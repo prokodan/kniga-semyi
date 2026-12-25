@@ -10,14 +10,14 @@
 | 7-02 | — на стенде нет сочетания «новый сайт включён, центры выключены»; с флагами как в проде /centers отвечает «Такой страницы нет» (ПК, iPh) |  | `b33-a-prod` | iPh, And, ПК | — на стенде нет сочетания «новый сайт включён, центры выключены»; с флагами как в проде /centers отвечает «Такой страницы нет» (ПК, iPh) |
 | 7-03 | ✅ ПК, iPh |  | `b33-a-prod` | ПК | ✅ iPh, ПК |
 | 7-04 | ✅ iPh, And, ПК |  | `b33-g-apply` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 7-05 | ✅ ПК, iPh |  | `b33-c-zayavka` | ПК, iPh | ✅ iPh, ПК |
-| 7-06 | ✅ iPh, And, ПК |  | `b33-c-zayavka` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-07 | ✅ ПК, iPh |  | `b33-c-zayavka` | ПК, iPh | ✅ iPh, ПК |
-| 7-08 | ✅ iPh, ПК; текст без подсказки #1992 |  | `b33-c-zayavka` | ПК, iPh | ✅ iPh, ПК |
-| 7-09 | ✅ ПК, iPh |  | `b33-c-zayavka` | ПК, iPh | ✅ iPh, ПК |
+| 7-05 | ✅ ПК, iPh |  | `b33-c-zayavka` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-06 | ✅ iPh, And, ПК |  | `b33-c-zayavka` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-07 | ✅ ПК, iPh |  | `b33-c-zayavka` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-08 | ✅ iPh, ПК; текст без подсказки #1992 |  | `b33-c-zayavka` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-09 | ✅ ПК, iPh |  | `b33-c-zayavka` | ПК, iPh | ✅ iPh, And, ПК |
 | 7-10 | ✅ iPh, ПК |  | `b33-g-login` | ПК, iPh | ✅ iPh, And, ПК |
 | 7-11 | ✅ iPh, And, ПК |  | `b33-g-login` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 7-12 | ✅ ПК, iPh |  | `b33-c-zayavka` | ПК, iPh | ✅ iPh, ПК |
+| 7-12 | ✅ ПК, iPh |  | `b33-c-zayavka` | ПК, iPh | ✅ iPh, And, ПК |
 | 7-13 | ✅ iPh, ПК |  | `b33-g-switch` | ПК, iPh | ✅ iPh, And, ПК |
 | 7-14 | ✅ ПК, iPh |  | `b33-c-lyudi` | ПК, iPad | ✅ iPh, And, ПК, iPad |
 | 7-15 | ✅ ПК, iPh |  | `b33-c-lyudi`, `b33-c-prochee` | ПК | ✅ iPh, And, ПК, iPad |
@@ -32,9 +32,9 @@
 | 7-24 | ✅ iPad, And |  | `b33-c-lyudi` | iPad, And | ✅ iPh, And, ПК, iPad |
 | 7-25 | ✅ ПК |  | `b33-c-lyudi` | ПК | ✅ iPh, And, ПК, iPad |
 | 7-26 | ✅ ПК |  | `b33-c-lyudi` | ПК | ✅ iPh, And, ПК, iPad |
-| 7-27 | ❌ ПК, iPh #1954 («Готово»); остальное ✅ | #1954 закрыта (PR #2062) — «Готово» в «Сводке» и «Статистике» считают одинаково: все главы готовы | `b33-c-knigi` | ПК, iPh | ✅ iPh, ПК |
-| 7-28 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК | ✅ iPh, ПК |
-| 7-29 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК | ✅ iPh, ПК |
+| 7-27 | ❌ ПК, iPh #1954 («Готово»); остальное ✅ | #1954 закрыта (PR #2062) — «Готово» в «Сводке» и «Статистике» считают одинаково: все главы готовы | `b33-c-knigi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-28 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК | ✅ iPh, And, ПК |
+| 7-29 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК | ✅ iPh, And, ПК |
 | 7-30 | ✅ ПК, iPh |  | `b33-c-prochee`, `b33-c-zayavka` | ПК, iPh | ✅ iPh, And, ПК, iPad |
 | 7-31 | ✅ ПК; ❌ iPh #1958 (цвет «Нефрит» за рамкой), остальное ✅ | #1958 открыта | `b33-c-prochee` | ПК, iPh | ✅ ПК; ❌ iPh #1958 (цвет «Нефрит» за рамкой), остальное ✅ |
 | 7-32 | ✅ ПК, iPh |  | `b33-c-prochee` | ПК, iPh | ✅ iPh, And, ПК, iPad |
@@ -43,50 +43,50 @@
 | 7-35 | ✅ ПК, iPh |  | `b33-c-lyudi` | iPh, And, ПК | ✅ iPh, And, ПК, iPad |
 | 7-36 | ✅ ПК, iPh |  | `b33-c-lyudi` | ПК, iPh | ✅ iPh, And, ПК, iPad |
 | 7-37 | ✅ ПК, iPh; письмо стенда, не настоящее |  | `b33-c-lyudi` | ПК, iPh | ✅ iPh, And, ПК, iPad |
-| 7-38 | ✅ ПК, iPh |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, ПК |
-| 7-39 | ✅ iPh, ПК |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, ПК |
-| 7-40 | ✅ ПК, iPh |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, ПК |
-| 7-41 | ✅ ПК |  | `b33-c-dengi` | ПК | ✅ iPh, ПК |
-| 7-42 | ✅ ПК |  | `b33-c-dengi` | ПК | ✅ iPh, ПК |
-| 7-43 | ✅ ПК |  | `b33-c-dengi` | ПК | ✅ iPh, ПК |
-| 7-44 | ✅ ПК, iPh | книга у семьи 90 дней без первой главы сама возвращается на баланс центра | `b33-c-dengi`, `b33-c-podozr` | ПК, iPh | ✅ iPh, ПК |
-| 7-45 | ✅ ПК, iPh |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, ПК |
-| 7-46 | ✅ ПК |  | `b33-c-dengi` | ПК | ✅ iPh, ПК |
-| 7-47 | ✅ ПК, iPh |  | `b33-c-dengi` | ПК | ✅ iPh, ПК |
-| 7-48 | ✅ ПК, iPh | форма, нажатая до загрузки страницы, больше не молчит | `b33-c-dengi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-49 | ✅ ПК, iPh |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, ПК |
+| 7-38 | ✅ ПК, iPh |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-39 | ✅ iPh, ПК |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-40 | ✅ ПК, iPh |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-41 | ✅ ПК |  | `b33-c-dengi` | ПК | ✅ iPh, And, ПК |
+| 7-42 | ✅ ПК |  | `b33-c-dengi` | ПК | ✅ iPh, And, ПК |
+| 7-43 | ✅ ПК |  | `b33-c-dengi` | ПК | ✅ iPh, And, ПК |
+| 7-44 | ✅ ПК, iPh | книга у семьи 90 дней без первой главы сама возвращается на баланс центра | `b33-c-dengi`, `b33-c-podozr` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-45 | ✅ ПК, iPh |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-46 | ✅ ПК |  | `b33-c-dengi` | ПК | ✅ iPh, And, ПК |
+| 7-47 | ✅ ПК, iPh |  | `b33-c-dengi` | ПК | ✅ iPh, And, ПК |
+| 7-48 | ✅ ПК, iPh | форма, нажатая до загрузки страницы, больше не молчит | `b33-c-dengi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-49 | ✅ ПК, iPh |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, And, ПК |
 | 7-50 | ❌ ПК, iPh #1934 | #1934 закрыта (PR #2041) — подарок старше 90 дней отзывают на странице ссылок; «Ждут первой главы» на балансе — только книги с планшета | `b33-c-podozr` | ПК, iPh | ✅ iPh, ПК |
-| 7-51 | ✅ ПК, iPh |  | `b33-c-dengi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-52 | ✅ iPh, ПК | форма, нажатая до загрузки страницы, больше не молчит | `b33-c-dengi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-53 | ✅ iPh, ПК |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, ПК |
-| 7-54 | ✅ iPh, ПК |  | `b33-c-dengi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-55 | ✅ iPh, ПК |  | `b33-c-dengi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-56 | ✅ iPh, And, ПК; 12 665 ₸ на оплате и в «Спасибо», традиции корё-сарам уже выбраны |  | `n1-bez-start`, `b33-a-dop`, `b33-c-dengi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-57 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, ПК |
-| 7-58 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, ПК |
-| 7-59 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, ПК |
-| 7-60 | ✅ ПК, iPh | планшет не спрашивает «Кому будет книга?»: сразу «Пока в центре», сменить — в карточке; передача меняет на «Семье позже» | `b33-c-knigi` | ПК, iPh | ✅ iPh, ПК |
-| 7-61 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, ПК |
-| 7-62 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, ПК |
-| 7-63 | ✅ ПК, iPh |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-64 | ✅ iPh, And, ПК |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-65 | ✅ ПК |  | `b33-c-knigi` | ПК | ✅ iPh, ПК |
-| 7-66 | ✅ iPh, And, ПК |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-67 | ✅ iPh, And, ПК | форма, нажатая до загрузки страницы, больше не молчит. на передаче есть «Войти другой почтой» | `b33-c-dengi`, `b33-c-knigi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-68 | ✅ ПК, iPh |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-69 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, ПК |
-| 7-70 | ✅ iPh, And, ПК |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, ПК |
+| 7-51 | ✅ ПК, iPh |  | `b33-c-dengi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-52 | ✅ iPh, ПК | форма, нажатая до загрузки страницы, больше не молчит | `b33-c-dengi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-53 | ✅ iPh, ПК |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-54 | ✅ iPh, ПК |  | `b33-c-dengi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-55 | ✅ iPh, ПК |  | `b33-c-dengi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-56 | ✅ iPh, And, ПК; 12 665 ₸ на оплате и в «Спасибо», традиции корё-сарам уже выбраны |  | `n1-bez-start`, `b33-a-dop`, `b33-c-dengi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-57 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-58 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-59 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-60 | ✅ ПК, iPh | планшет не спрашивает «Кому будет книга?»: сразу «Пока в центре», сменить — в карточке; передача меняет на «Семье позже» | `b33-c-knigi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-61 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-62 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-63 | ✅ ПК, iPh |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-64 | ✅ iPh, And, ПК |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-65 | ✅ ПК |  | `b33-c-knigi` | ПК | ✅ iPh, And, ПК |
+| 7-66 | ✅ iPh, And, ПК |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-67 | ✅ iPh, And, ПК | форма, нажатая до загрузки страницы, больше не молчит. на передаче есть «Войти другой почтой» | `b33-c-dengi`, `b33-c-knigi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-68 | ✅ ПК, iPh |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-69 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-70 | ✅ iPh, And, ПК |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 7-71 | ❌ ПК, iPh #1952 (текст про две книги); передача ✅ | #1952 открыта | `b33-c-knigi` | ПК, iPh | ❌ ПК, iPh #1952 (текст про две книги); передача ✅ |
-| 7-72 | ✅ ПК, iPh |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-73 | ✅ ПК, iPh |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, ПК |
+| 7-72 | ✅ ПК, iPh |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-73 | ✅ ПК, iPh |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 7-74 | ❌ ПК, iPh #1953 (в списке не видно); удаление и возврат ✅ | #1953 открыта | `b33-c-knigi` | ПК, iPh | ❌ ПК, iPh #1953 (в списке не видно); удаление и возврат ✅ |
-| 7-75 | ❌ ПК, iPh #1994 (книга в заказе печати центра удаляется) | #1994 закрыта (PR #2062) — книгу, которую печатают, удалить нельзя | `b33-c-knigi` | ПК | ✅ iPh, ПК |
+| 7-75 | ❌ ПК, iPh #1994 (книга в заказе печати центра удаляется) | #1994 закрыта (PR #2062) — книгу, которую печатают, удалить нельзя | `b33-c-knigi` | ПК | ✅ iPh, And, ПК |
 | 7-76 | ✅ ПК, iPh |  | `b33-c-lyudi` | ПК | ✅ iPh, And, ПК, iPad |
 | 7-77 | ✅ iPh, ПК; iPad не проходили |  | `b33-c-prochee` | ПК, iPad | ✅ iPh, And, ПК, iPad |
 | 7-78 | ✅ ПК, iPh |  | `b33-c-prochee` | ПК | ✅ iPh, And, ПК, iPad |
-| 7-79 | ✅ ПК, iPh | у сорвавшейся аудиокниги есть «Повторить», только у руководителя | `b33-c-dengi` | ПК, iPh | ✅ iPh, ПК |
-| 7-80 | ✅ ПК, iPh |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, ПК |
-| 7-81 | ✅ ПК, iPh | у сорвавшейся аудиокниги есть «Повторить», только у руководителя | `b33-c-dengi` | ПК, iPh | ✅ iPh, ПК |
+| 7-79 | ✅ ПК, iPh | у сорвавшейся аудиокниги есть «Повторить», только у руководителя | `b33-c-dengi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-80 | ✅ ПК, iPh |  | `b33-c-dengi` | ПК, iPh | ✅ iPh, And, ПК |
+| 7-81 | ✅ ПК, iPh | у сорвавшейся аудиокниги есть «Повторить», только у руководителя | `b33-c-dengi` | ПК, iPh | ✅ iPh, And, ПК |
 | 7-82 | ❌ ПК, iPh #1922 (двойное нажатие вносит человека дважды), остальное ✅; #1957 (форма стирается) | #1922 закрыта (PR #2041); #1957 открыта | `b33-c-prochee` | ПК, iPh | ❌ ПК, iPh #1957 (форма стирается); остальное ✅ |
 | 7-83 | ✅ ПК, iPh |  | `b33-c-prochee` | ПК, iPh | ✅ iPh, And, ПК, iPad |
 | 7-84 | ✅ ПК, iPh |  | `b33-c-prochee` | ПК, iPh | ✅ iPh, And, ПК, iPad |
@@ -100,17 +100,17 @@
 | 7-92 | ✅ ПК, iPh |  | `b33-c-prochee` | ПК, iPh | ✅ iPh, And, ПК, iPad |
 | 7-93 | ✅ ПК, iPh |  | `b33-c-prochee` | ПК, iPad | ✅ iPh, And, ПК, iPad |
 | 7-94 | ✅ ПК, iPh |  | `b33-c-prochee` | ПК | ✅ iPh, And, ПК, iPad |
-| 7-95 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, ПК |
+| 7-95 | ✅ ПК, iPh |  | `b33-c-knigi` | ПК, iPh | ✅ iPh, And, ПК |
 | 7-96 | — письма на стенде видны только строкой в логе; текст прочитан в коде: центр и 7 дней есть, роли нет, она на странице приглашения |  | `b33-c-lyudi` | iPh, And, ПК | — письма на стенде видны только строкой в логе; само приглашение открывается и принимается ✅ |
-| 7-97 | ✅ iPh, ПК |  | `b33-c-zayavka` | iPh, ПК | ✅ iPh, ПК |
-| 7-98 | ✅ iPh, And, ПК |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, ПК |
+| 7-97 | ✅ iPh, ПК |  | `b33-c-zayavka` | iPh, ПК | ✅ iPh, And, ПК |
+| 7-98 | ✅ iPh, And, ПК |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 7-99 | ❌ ПК, iPh #1935 | #1935 открыта | `b33-c-dengi`, `b33-c-podozr` | iPh, ПК | ❌ iPh, ПК #1935 (второе письмо «Счёт готов»); остальное ✅ |
-| 7-100 | ✅ iPh, And, ПК |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, ПК |
-| 7-101 | ✅ ПК |  | `b33-c-knigi` | ПК | ✅ iPh, ПК |
+| 7-100 | ✅ iPh, And, ПК |  | `b33-c-knigi` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 7-101 | ✅ ПК |  | `b33-c-knigi` | ПК | ✅ iPh, And, ПК |
 | 7-102 | ✅ ПК, iPh |  | `b33-c-prochee` | ПК, iPh | ✅ iPh, And, ПК, iPad |
-| 7-103 | ✅ ПК |  | `b33-c-dengi` | ПК | ✅ iPh, ПК |
-| 7-104 | ✅ ПК |  | `b33-c-dengi` | ПК | ✅ iPh, ПК |
-| 7-105 | ✅ ПК |  | `b33-c-knigi` | ПК | ✅ iPh, ПК |
+| 7-103 | ✅ ПК |  | `b33-c-dengi` | ПК | ✅ iPh, And, ПК |
+| 7-104 | ✅ ПК |  | `b33-c-dengi` | ПК | ✅ iPh, And, ПК |
+| 7-105 | ✅ ПК |  | `b33-c-knigi` | ПК | ✅ iPh, And, ПК |
 | 7-106 | ✅ ПК |  | `b33-c-prochee` | ПК | ✅ iPh, And, ПК, iPad |
 | 7-107 | ✅ ПК, iPad |  | `b33-a-prod` | ПК, iPad | ✅ iPh, ПК |
 | 7-108 | ✅ ПК |  | `b33-a-prod` | ПК | ✅ iPh, ПК |
@@ -119,7 +119,7 @@
 
 | № | Кто | Что сделать → чего ждём | Чем гнать | Устройства | Стало |
 | --- | --- | --- | --- | --- | --- |
-| 7-N01 | руководитель | Книга у семьи 90 дней без первой главы → вернулась на баланс центра, семья всё ещё может продолжить | `b33-c-dengi` | iPh, ПК | ✅ iPh, ПК |
+| 7-N01 | руководитель | Книга у семьи 90 дней без первой главы → вернулась на баланс центра, семья всё ещё может продолжить | `b33-c-dengi` | iPh, ПК | ✅ iPh, And, ПК |
 | 7-N02 | руководитель | Центр с первым языком не русским, книга без анкеты → на первом языке центра, второго нет | своим шагом | ПК | — досмотр #2093 |
 | 7-N03 | сотрудник | Открыл передачу книги «Пока в центре» → стало «Семье позже» | `b33-k-kniga` | iPad, And | ✅ And, iPad |
 | 7-N04 | сотрудник | Удалить книгу, которую печатают → отказ с причиной | `b33-c-knigi`, `b33-g-desk` | iPh, ПК | ✅ iPh, And, ПК |
@@ -131,15 +131,15 @@
 
 | № | Было | Задача тогда и что теперь иначе | Чем гнать | Устройства | Стало |
 | --- | --- | --- | --- | --- | --- |
-| 8-01 | ✅ iPh, ПК |  | `b33-k-dostup` | iPh, ПК | ✅ And, iPad |
+| 8-01 | ✅ iPh, ПК |  | `b33-k-dostup` | iPh, ПК | ✅ iPh, And, ПК, iPad |
 | 8-02 | ✅ iPad, And |  | `b33-g-k-tablet` | iPad, And | ✅ iPad, iPad верт., планшет And |
-| 8-03 | ✅ iPad, And | без сети — наши слова, а не английские слова браузера | `b33-k-dostup` | iPad, And | ✅ And, iPad |
-| 8-04 | ✅ iPad, And |  | `b33-k-dostup` | iPad, And | ✅ And, iPad |
-| 8-05 | ✅ iPad, And |  | `b33-k-dostup` | iPad, And | ✅ And, iPad |
-| 8-06 | ✅ iPad, And | больше 20 неверных кодов за день — одно письмо руководителю | `b33-k-dostup` | iPad, And | ✅ And, iPad |
-| 8-07 | ❌ iPad, And #1939 | #1939 закрыта (PR #2062) — после пяти неверных кодов идёт отсчёт, ввод возвращается сам | `b33-k-dostup` | iPad, And | ✅ And, iPad |
+| 8-03 | ✅ iPad, And | без сети — наши слова, а не английские слова браузера | `b33-k-dostup` | iPad, And | ✅ iPh, And, ПК, iPad |
+| 8-04 | ✅ iPad, And |  | `b33-k-dostup` | iPad, And | ✅ iPh, And, ПК, iPad |
+| 8-05 | ✅ iPad, And |  | `b33-k-dostup` | iPad, And | ✅ iPh, And, ПК, iPad |
+| 8-06 | ✅ iPad, And | больше 20 неверных кодов за день — одно письмо руководителю | `b33-k-dostup` | iPad, And | ✅ iPh, And, ПК, iPad |
+| 8-07 | ❌ iPad, And #1939 | #1939 закрыта (PR #2062) — после пяти неверных кодов идёт отсчёт, ввод возвращается сам | `b33-k-dostup` | iPad, And | ✅ iPh, And, ПК, iPad |
 | 8-08 | ✅ iPad, And |  | `b33-k-dostup` | iPad, And | ✅ iPad, And |
-| 8-09 | ✅ iPh, ПК |  | `b33-k-dostup` | iPh, ПК | ✅ And, iPad |
+| 8-09 | ✅ iPh, ПК |  | `b33-k-dostup` | iPh, ПК | ✅ iPh, And, ПК, iPad |
 | 8-10 | ✅ iPad, And |  | `b33-k-kniga` | iPad, And | ✅ And, iPad |
 | 8-11 | ✅ iPad, And |  | `b33-k-kniga` | iPad, And | ✅ And, iPad |
 | 8-12 | ❌ iPad, And #1937 (счётчик обнуляется после перезагрузки; продолжение с того же вопроса ✅) | #1937 открыта | `b33-k-kniga` | iPad, And | ❌ iPad, And #1937 (счётчик обнуляется); продолжение с того же вопроса ✅ |
@@ -170,10 +170,10 @@
 | 8-37 | ✅ iPad, And |  | `b33-k-ekran` | iPad, And | ✅ And, iPad |
 | 8-38 | ✅ iPad, And |  | `b33-k-ekran` | iPad, And | ✅ And, iPad |
 | 8-39 | ✅ iPad, And |  | `b33-g-k-show` | iPad, And | ✅ iPad, iPad верт., планшет And |
-| 8-40 | ✅ iPad, And |  | `b33-k-dostup` | iPad, And | ✅ And, iPad |
+| 8-40 | ✅ iPad, And |  | `b33-k-dostup` | iPad, And | ✅ iPh, And, ПК, iPad |
 | 8-41 | ✅ iPad, And |  | `b33-k-dostup` | iPad, And | ✅ iPad, And |
 | 8-42 | ❌ iPad, And #1993 | #1993 закрыта (PR #2062) — «сегодня» и часы — по поясу центра | `b33-k-kniga` | iPad, And | ✅ And, iPad |
-| 8-43 | ✅ iPad, And |  | `b33-k-dostup` | iPad, And, ПК | ✅ iPad, And |
+| 8-43 | ✅ iPad, And |  | `b33-k-dostup` | iPad, And, ПК | ✅ iPad, And, ПК |
 | 8-44 | ✅ iPad, And |  | `b33-k-kniga` | iPad, And | ✅ And, iPad |
 | 8-45 | ✅ iPad, ПК |  | `b33-k-pin` | iPad, And | ✅ And, iPad |
 | 8-46 | ✅ iPad, ПК |  | `b33-k-pin` | iPad, And | ✅ And, iPad |
@@ -261,16 +261,16 @@
 | 10-58 | ✅ iPh, ПК | `/admin/tales` → «Проверка глав и сказок», вкладки стали пунктами меню | `b33-a-raznoe` | iPh, ПК | ✅ iPh, ПК |
 | 10-59 | ✅ ПК, iPh |  | `b33-a-prod` | ПК | ✅ iPh, ПК |
 | 10-60 | ✅ ПК, iPh |  | `b33-c-lyudi` | ПК | ✅ iPh, And, ПК, iPad |
-| 10-61 | ✅ iPh, ПК |  | `b33-c-zayavka` | iPh, ПК | ✅ iPh, ПК |
+| 10-61 | ✅ iPh, ПК |  | `b33-c-zayavka` | iPh, ПК | ✅ iPh, And, ПК |
 | 10-62 | ✅ iPh, ПК |  | `b33-g-apply` | iPh, ПК | ✅ iPh, And, ПК |
 | 10-63 | ✅ iPh, ПК |  | `b33-a-raznoe` | iPh, ПК | ✅ iPh, ПК |
 | 10-64 | ✅ ПК, iPh |  | `b33-c-prochee` | iPh, ПК | ✅ iPh, And, ПК, iPad |
 | 10-65 | ✅ ПК, iPh |  | `b33-c-lyudi`, `b33-c-prochee` | iPh, ПК | ✅ iPh, And, ПК, iPad |
 | 10-66 | ✅ ПК, iPh |  | `b33-c-prochee` | iPh, ПК | ✅ iPh, And, ПК, iPad |
-| 10-67 | ✅ ПК, iPh; две точки #1952 |  | `b33-c-knigi` | iPh, ПК | ✅ iPh, ПК |
-| 10-68 | ✅ iPh, ПК |  | `b33-c-knigi` | iPh, ПК | ✅ iPh, ПК |
-| 10-69 | ✅ iPh, ПК |  | `b33-c-dengi` | iPh, ПК | ✅ iPh, ПК |
-| 10-70 | ✅ iPh, ПК |  | `b33-c-dengi` | iPh, ПК | ✅ iPh, ПК |
+| 10-67 | ✅ ПК, iPh; две точки #1952 |  | `b33-c-knigi` | iPh, ПК | ✅ iPh, And, ПК |
+| 10-68 | ✅ iPh, ПК |  | `b33-c-knigi` | iPh, ПК | ✅ iPh, And, ПК |
+| 10-69 | ✅ iPh, ПК |  | `b33-c-dengi` | iPh, ПК | ✅ iPh, And, ПК |
+| 10-70 | ✅ iPh, ПК |  | `b33-c-dengi` | iPh, ПК | ✅ iPh, And, ПК |
 | 10-71 | ✅ ПК, iPh |  | `b33-c-lyudi` | iPh, ПК | ✅ iPh, And, ПК, iPad |
 | 10-72 | ✅ iPh, ПК |  | `b33-c-prochee` | iPh, ПК | ✅ iPh, And, ПК, iPad |
 | 10-73 | ✅ iPh, ПК |  | `b33-c-prochee` | iPh, ПК | ✅ iPh, And, ПК, iPad |
