@@ -19,7 +19,7 @@ export function ListenLabel({ speech, text, blocked, idle, v3 = false }: { speec
     }
     return (
       <span className="inline-flex items-center gap-2" aria-live="polite">
-        <span aria-hidden className="inline-block size-2 animate-pulse rounded-full bg-seal" />
+        <span aria-hidden className="inline-block size-2 motion-safe:animate-pulse rounded-full bg-seal" />
         {t("record.question")} <span className="text-sm text-muted">{t("record.voicePreparing")}</span>
       </span>
     );

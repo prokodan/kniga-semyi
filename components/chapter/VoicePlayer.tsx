@@ -200,7 +200,7 @@ export function VoiceControls({ chain, label, lang = "ru" }: { chain: VoiceChain
         type="button"
         onClick={() => void chain.toggle()}
         aria-label={playing ? t("listen.pause") : (label ?? t("listen.playVoice"))}
-        className="flex size-24 items-center justify-center rounded-full bg-seal text-paper shadow-card transition-transform active:scale-95 active:bg-seal-dark"
+        className="press flex size-24 items-center justify-center rounded-full bg-seal text-paper shadow-card active:bg-seal-dark"
       >
         {playing ? (
           <svg viewBox="0 0 24 24" className="size-10" fill="currentColor" aria-hidden>
@@ -208,7 +208,7 @@ export function VoiceControls({ chain, label, lang = "ru" }: { chain: VoiceChain
             <rect x="14" y="5" width="4" height="14" rx="1" />
           </svg>
         ) : (
-          <svg viewBox="0 0 24 24" className={`ml-1 size-11 ${loading ? "animate-pulse" : ""}`} fill="currentColor" aria-hidden>
+          <svg viewBox="0 0 24 24" className={`ml-1 size-11 ${loading ? "motion-safe:animate-pulse" : ""}`} fill="currentColor" aria-hidden>
             <path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z" />
           </svg>
         )}

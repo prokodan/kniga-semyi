@@ -211,7 +211,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
                 <span
                   aria-hidden
                   className={`flex size-7 shrink-0 items-center justify-center rounded-full text-sm ${
-                    state === "done" ? "bg-jade text-paper" : state === "now" ? "animate-pulse bg-seal text-paper" : "bg-line"
+                    state === "done" ? "bg-jade text-paper" : state === "now" ? "motion-safe:animate-pulse bg-seal text-paper" : "bg-line"
                   }`}
                 >
                   {state === "done" ? "✓" : i + 1}

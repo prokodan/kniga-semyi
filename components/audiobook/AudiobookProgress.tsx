@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ProgressFill } from "@/components/ui/motion/ProgressFill";
 import { buttonCls } from "@/components/ui/v3/Button";
 import { building } from "./order";
 import type { ProgressRow } from "./types";
@@ -140,7 +141,7 @@ export function AudiobookProgress({
             )}
             {building(r) && (
               <div className="h-2 w-full overflow-hidden rounded-full bg-linen" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-                <div className="h-full rounded-full bg-copper transition-all" style={{ width: `${Math.max(4, pct)}%` }} />
+                <ProgressFill value={Math.max(4, pct) / 100} className="rounded-full bg-copper" />
               </div>
             )}
             {canRetry(r) && (

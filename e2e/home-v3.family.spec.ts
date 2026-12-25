@@ -99,4 +99,12 @@ test("главная v3: при prefers-reduced-motion ничего не дви�
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBeGreaterThan(10);
+
+  // #2010: чего не видно, то стоит; доехали до раздела — сцена пошла, а волна первого экрана остановилась
+  const states = (name: string) => page.evaluate((n) => [...new Set(document.getAnimations().filter((a) => (a as CSSAnimation).animationName?.includes(n)).map((a) => a.playState))], name);
+  await expect.poll(() => states("scene1")).toEqual(["paused"]);
+  await expect.poll(() => states("quote")).toEqual(["running"]);
+  await page.locator("#how").evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + 80, behavior: "instant" }));
+  await expect.poll(() => states("scene1")).toEqual(["running"]);
+  await expect.poll(() => states("quote")).toEqual(["paused"]);
 });
