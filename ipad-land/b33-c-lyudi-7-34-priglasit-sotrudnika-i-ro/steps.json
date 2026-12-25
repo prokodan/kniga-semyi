@@ -1,0 +1,167 @@
+{
+ "scenario": "7-34 Пригласить сотрудника и роль меняется",
+ "file": "b33-c-lyudi",
+ "role": "руководитель",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пригласить сотрудника по почте",
+   "status": "прошёл",
+   "ms": 788,
+   "page": "/center/settings/people",
+   "shots": [
+    "01-priglasit-sotrudnika-po-pochte.jpg",
+    "01-priglasit-sotrudnika-po-pochte-ves.jpg"
+   ],
+   "remarks": [
+    "письма: [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Открыть приглашение без входа",
+   "status": "прошёл",
+   "ms": 233,
+   "page": "/center/join/<скрыто>",
+   "shots": [
+    "02-otkryt-priglashenie-bez-vhoda.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Войти под той же почтой",
+   "status": "прошёл",
+   "ms": 626,
+   "page": "/center/join/<скрыто>",
+   "shots": [
+    "03-voyti-pod-toy-zhe-pochtoy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Присоединиться",
+   "status": "прошёл",
+   "ms": 210,
+   "page": "/center",
+   "shots": [
+    "04-prisoedinit-sya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "7-35 Приглашение второй раз",
+   "status": "прошёл",
+   "ms": 335,
+   "page": "/center/join/<скрыто>",
+   "shots": [
+    "05-7-35-priglashenie-vtoroy-raz.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "7-35 Приглашение под другой почтой",
+   "status": "прошёл",
+   "ms": 1007,
+   "page": "/center/join/<скрыто>",
+   "shots": [
+    "06-7-35-priglashenie-pod-drugoy-pochtoy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "7-35 Просроченное приглашение",
+   "status": "прошёл",
+   "ms": 951,
+   "page": "/center/join/<скрыто>",
+   "shots": [
+    "07-7-35-prosrochennoe-priglashenie.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "7-36 Отозвать приглашение",
+   "status": "прошёл",
+   "ms": 1023,
+   "page": "/center/settings/people",
+   "shots": [
+    "08-7-36-otozvat-priglashenie.jpg",
+    "08-7-36-otozvat-priglashenie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "7-36 Единственного руководителя не понизить",
+   "status": "прошёл",
+   "ms": 592,
+   "page": "/center/settings/people",
+   "shots": [
+    "09-7-36-edinstvennogo-rukovoditelya-ne-poni.jpg",
+    "09-7-36-edinstvennogo-rukovoditelya-ne-poni-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "7-36 Единственного руководителя не убрать",
+   "status": "прошёл",
+   "ms": 648,
+   "page": "/center/settings/people",
+   "shots": [
+    "10-7-36-edinstvennogo-rukovoditelya-ne-ubra.jpg",
+    "10-7-36-edinstvennogo-rukovoditelya-ne-ubra-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "7-36 Сделать сотрудника руководителем и обратно",
+   "status": "прошёл",
+   "ms": 1300,
+   "page": "/center/settings/people",
+   "shots": [
+    "11-7-36-sdelat-sotrudnika-rukovoditelem-i-o.jpg",
+    "11-7-36-sdelat-sotrudnika-rukovoditelem-i-o-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "7-36 Убрать сотрудника: кабинет закрылся сразу",
+   "status": "прошёл",
+   "ms": 804,
+   "page": "/center/settings/people",
+   "shots": [
+    "12-7-36-ubrat-sotrudnika-kabinet-zakrylsya.jpg",
+    "12-7-36-ubrat-sotrudnika-kabinet-zakrylsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Человек без центра видит, что делать",
+   "status": "прошёл",
+   "ms": 97,
+   "page": "/center",
+   "shots": [
+    "13-chelovek-bez-centra-vidit-chto-delat.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}
