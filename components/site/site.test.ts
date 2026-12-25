@@ -80,15 +80,13 @@ describe("витрина цен", () => {
     expect(JSON.stringify(o)).not.toContain("27900"); // АКНЦ: org_prices, не публичный прайс
     expect(fromPrice(o)).toBe(12_900);
   });
-  it("Ф4: в «Скоро» нет того, что уже есть, — древа; перевода — когда казахский включён", async () => {
+  it("Ф4: в «Скоро» нет того, что уже есть: древа и перевода на казахский (lang_kk включён всем)", async () => {
     for (const base of ["landing_v3", "landing_v3,payments_v2"]) {
       vi.stubEnv("FLAGS_ON", base);
-      const off = (await siteOffers()).soon.map((x) => x.title);
-      expect(off, base).not.toContain("Семейное древо");
-      expect(off, base).toContain("Перевод KZ / EN");
-      vi.stubEnv("FLAGS_ON", `${base},lang_kk`);
-      const on = (await siteOffers()).soon.map((x) => x.title);
-      expect(on, base).toEqual(off.filter((t) => t !== "Перевод KZ / EN"));
+      const soon = (await siteOffers()).soon.map((x) => x.title);
+      expect(soon, base).toContain("Ещё экземпляр");
+      expect(soon, base).not.toContain("Семейное древо");
+      expect(soon, base).not.toContain("Перевод KZ / EN");
     }
   });
 });
