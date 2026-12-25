@@ -1,0 +1,13 @@
+{
+ "scenario": "Рассказчик и читатель: ни цен, ни чужих кнопок",
+ "file": "n1-novoe",
+ "role": "рассказчик, читатель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [],
+ "books": [],
+ "site": []
+}
