@@ -8,15 +8,30 @@ const NAMES: readonly RegExp[] = [
   /(?:корейск|корейськ)\p{L}*\s+(?:национальн|національн|культурн|этнокультурн|етнокультурн)\p{L}*\s+(?:культурн\p{L}*\s+)?центр/iu,
   // «национальный корейский центр», «алматинский корейский центр»
   /(?:национальн|національн|алмат)\p{L}*\s+(?:корейск|корейськ)\p{L}*\s+(?:культурн\p{L}*\s+)?центр/iu,
+  // [Ф-контроль] без «национальный»: «Корейский центр Алматы», «корейский центр в г. Алматы», «корейський центр Алмати»
+  /(?:корейск|корейськ)\p{L}*\s+центр\p{L}*\s+(?:(?:в|у)\s+)?(?:(?:г\.|м\.|город\p{L}*|міст\p{L}*)\s*)?алмат/iu,
+  // kk: «Алматы корей орталығы», «Алматы қаласының корей орталығы»
+  /алматы\p{L}*\s+(?:қала\p{L}*\s+)?(?:корей|кәріс)\p{L}*\s+орталы/iu,
   // kk: «Алматы корей ұлттық орталығы»
   /(?:корей|кәріс)\p{L}*\s+(?:ұлттық|мәдени|этномәдени)\p{L}*(?:\s+мәдени)?\s+орталы/iu,
-  // en, tr
+  // en, tr: «Almaty Korean Center», «Korean Center (in / of) Almaty», «Almatı Kore Merkezi»
+  /almaty\s+korean\s+cent(?:er|re)/i,
+  /korean\s+cent(?:er|re),?\s+(?:(?:in|of)\s+)?almaty/i,
+  /almat[ıyi]\p{L}*\s+kore\s+merkez/iu,
   /korean\s+(?:national|cultural|ethno-?cultural|community)(?:\s+cultural)?\s+cent(?:er|re)/i,
   /kore\s+(?:ulusal|milli|millî|kültür)(?:\s+kültür)?\s+merkez/i,
   // ko: «알마티 고려인 센터», «알마티 한국 민족 센터», «고려문화중앙»
   /알마티\s*(?:고려인|고려|한인|한국|한민족)[\s가-힣]{0,12}(?:센터|중앙|협회)/,
   /(?:고려인|한국|한인)\s*(?:민족|국립|문화)\s*(?:문화\s*)?센터/,
 ];
+
+/**
+ * [Ф-контроль] Строка без пробелов и заглавных обычно ключ или id, но адрес сайта, почта и страница в соцсети центра — тоже название:
+ * «aknc.kz», «info@aknc.kz», «https://instagram.com/aknc_almaty». Наши собственные ссылки («/start?center=akcc») — не адрес центра.
+ */
+export function centerAddressIn(text: string): string | null {
+  return /(?:https?:\/\/|www\.|t\.me\/|instagram\.com\/)[^\s"'<>?]*(?:aknc|akcc|akno)[^\s"'<>]*|(?:[\w.-]+@)?[\w-]*(?:aknc|akcc|akno)[\w-]*\.(?:kz|com|org|net|ru|info|center)(?!\w|\.\w)/i.exec(text)?.[0] ?? null;
+}
 
 /** Что в тексте выдаёт центр: найденный кусок или null. */
 export function centerNameIn(text: string): string | null {
