@@ -16,9 +16,10 @@ import { EditionCompare } from "@/components/edition/EditionCompare";
 import { choosable, RECOMMENDED, EDITION_PLAN, type EditionCard } from "@/components/edition/edition-view";
 import type { CenterPrintOffer } from "@/lib/payments/pricing";
 import { expects, type RodView } from "@/lib/payments/rod/view";
-import { communityKept, creditLabel, discountLabel, payErrorText, planLine, planPrice, planSku, startPlan, type PlanPrice, type PlanPriceInput } from "@/lib/payments/screen";
+import { communityKept, creditLabel, discountLabel, payErrorText, payFailText, planLine, planPrice, planSku, startPlan, type PlanPrice, type PlanPriceInput } from "@/lib/payments/screen";
 import { pricedEditionCards } from "@/lib/payments/shop";
-import { isNetError } from "@/lib/net-error";
+import { SlowNote } from "@/components/ui/form";
+import { answerIn, isLate, isNetError } from "@/lib/net-error";
 import { useT } from "@/lib/i18n/client";
 import { phrase } from "@/lib/i18n/phrases";
 import { PriceChanged, priceChangeOf, type PriceChange } from "@/components/pay/PriceChanged";
@@ -224,6 +225,7 @@ export function CheckoutForm({
         method: "POST",
         headers: { "content-type": "application/json", "x-family-token": token },
         body: JSON.stringify({ plan: plan.id, code: value, preview: true }),
+        signal: answerIn(),
       });
       const data = (await res.json().catch(() => ({}))) as { preview?: { community: string | null }; message?: string };
       if (!res.ok || !data.preview?.community) {
@@ -342,6 +344,7 @@ export function CheckoutForm({
               }
             : { plan: plan.id, extras: chosen },
         ),
+        signal: answerIn(),
       });
       const data = (await res.json().catch(() => ({}))) as { orderId?: string; message?: string; redirectUrl?: string | null };
       const changed = priceChangeOf(res.status, data);
@@ -368,9 +371,11 @@ export function CheckoutForm({
       }
       router.push(doneHref);
     } catch (e) {
-      setError(payErrorText(e, t, "pay.err.order"));
+      setError(payFailText(e, t, "pay.err.order"));
+      // #2007: ответа не дождались — деньги могли уйти: повтор идёт с тем же ключом заказа, а страница перечитает, куплена ли книга
+      if (isLate(e)) router.refresh();
       // #1909: без сети обновлять страницу нельзя (Chrome уводит с неё), а повтор — тот же заказ
-      if (!isNetError(e)) {
+      if (!isNetError(e) && !isLate(e)) {
         if (promoApplied) {
           // #1990: код больше не действует (кончился бюджет, срок) — пересчитать: полная цена и причина рядом с кодом
           setPromoState(null);
@@ -692,10 +697,12 @@ export function CheckoutForm({
                 {error}
               </p>
             )}
+            <SlowNote busy={busy} className="text-center text-ink-soft" />
             <button data-testid="checkout-pay"
               type="button"
               onClick={pay}
               disabled={busy || !plan || promoWait}
+              aria-busy={busy || undefined}
               className={c.primary}
             >
               {busy ? t("pay.processing") : promoWait ? t("pay.checking") : change ? t("pay.price.pay", { price: formatKzt(change.nowKzt) }) : t("pay.payDemo")}

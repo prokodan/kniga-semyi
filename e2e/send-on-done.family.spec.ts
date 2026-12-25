@@ -91,7 +91,11 @@ test("нет сети и потерянный ответ: запись цела,
     await expect(auto(page)).toBeVisible();
     await context.setOffline(true);
     await expect(send(page)).toBeEnabled({ timeout: 40_000 });
-    await expect(page.getByText(/Нет связи|нет связи|Нет сети|интернет/).first()).toBeVisible();
+    // #2011: причина одна, над кнопкой, и её читает диктор
+    const fail = page.getByTestId("record-fail");
+    await expect(fail).toHaveAttribute("role", "alert");
+    await expect(fail).toContainText(/связи|сети|интернет/i);
+    expect((await fail.boundingBox())!.y).toBeLessThan((await send(page).boundingBox())!.y);
     await context.setOffline(false);
   });
 

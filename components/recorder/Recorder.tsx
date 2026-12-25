@@ -5,6 +5,8 @@ import { errorText } from "@/lib/net-error";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { FailNote, SlowNote } from "@/components/ui/form";
+import { ProgressFill } from "@/components/ui/motion/ProgressFill";
 import { AutoSend } from "./AutoSend";
 import { autoSendable } from "./auto-send";
 import type { DraftMeta } from "./draft";
@@ -155,7 +157,7 @@ function WaveV3({ paused }: { paused: boolean }) {
 }
 
 // Плавная смена подписи: обе строки лежат в одной ячейке, меняется прозрачность (prefers-reduced-motion — сразу).
-const FADE = "col-start-1 row-start-1 transition-opacity duration-700 ease-out motion-reduce:transition-none";
+const FADE = "col-start-1 row-start-1 transition-opacity duration-[240ms] ease-out motion-reduce:transition-none";
 
 export function Recorder({
   maxSec = 300,
@@ -263,6 +265,12 @@ export function Recorder({
 
   const recording = r.state === "recording";
   const paused = r.state === "paused";
+  // #2011: отказ — один, над кнопкой записи или отправки, и слышен диктору
+  const reason = sendError ?? r.error;
+  const fail = reason ? <FailNote text={reason} testId="record-fail" className={v3 ? REC_V3.error : cardCls("paper", "md", "text-danger", "border-danger/40")} /> : null;
+  const pct = Math.round(progress * 100);
+  // #2007: молчит — это когда проценты стоят: длинная запись на медленной связи идёт дольше 12 секунд, но идёт
+  const slow = <SlowNote key={pct} busy={sending} className={v3 ? REC_V3.soft : "text-ink-soft"} />;
   const left = Math.max(0, maxSec - r.elapsed);
   // #677 D: до мягкого предела — «/ 5:00», после — «/ 20:00», другой цвет таймера и подсказка
   const long = softSec != null && softSec < maxSec;
@@ -273,6 +281,7 @@ export function Recorder({
   if (v3) {
     return (
       <div className="flex flex-col gap-4" data-testid="recorder-v3" data-state={r.state}>
+        {fail}
         {(r.state === "idle" || r.state === "error" || r.state === "requesting") && (
           <button data-testid="record-start" type="button" onClick={() => void r.start()} disabled={r.state === "requesting" || Boolean(locked)} {...lock} className={REC_V3.round} data-rec-main="start">
             <span aria-hidden className={REC_V3.circle} data-rec-circle>
@@ -289,7 +298,7 @@ export function Recorder({
               <span
                 data-testid="rec-timer"
                 data-extended={extended ? "true" : "false"}
-                className={`${REC_V3.timer} transition-colors duration-1000 ease-out motion-reduce:transition-none ${extended ? "text-copper-light" : "text-paper"}`}
+                className={`${REC_V3.timer} transition-colors duration-[240ms] ease-out motion-reduce:transition-none ${extended ? "text-copper-light" : "text-paper"}`}
               >
                 {formatTime(r.elapsed)}
               </span>
@@ -350,12 +359,13 @@ export function Recorder({
             </p>
             {r.take.parts ? <PartsPlayer parts={r.take.parts} v3 /> : <audio controls src={r.take.url} className="w-full" preload="metadata" />}
             {sending && (
-              <div className="h-2 w-full overflow-hidden rounded-full bg-line-dark" role="progressbar" aria-valuenow={Math.round(progress * 100)}>
-                <div className="h-full bg-copper-light transition-all motion-reduce:transition-none" style={{ width: `${Math.round(progress * 100)}%` }} />
+              <div className="h-2 w-full overflow-hidden rounded-full bg-line-dark" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={t("rec.sending", { p: pct })}>
+                <ProgressFill value={progress} className="bg-copper-light" />
               </div>
             )}
-            <button data-testid="record-send" type="button" onClick={() => void send()} disabled={sending || Boolean(locked)} {...lock} className={REC_V3.primary}>
-              {sending ? t("rec.sending", { p: Math.round(progress * 100) }) : sendLabel}
+            {slow}
+            <button data-testid="record-send" type="button" onClick={() => void send()} disabled={sending || Boolean(locked)} aria-busy={sending || undefined} {...lock} className={REC_V3.primary}>
+              {sending ? t("rec.sending", { p: pct }) : sendLabel}
             </button>
             <button data-testid="record-again" type="button" onClick={r.reset} disabled={sending} className={REC_V3.secondary}>
               {t("rec.again")}
@@ -365,7 +375,6 @@ export function Recorder({
 
         {!recording && !paused && lockNote}
         {r.notice && <p className={REC_V3.warn}>{r.notice}</p>}
-        {(r.error || sendError) && <p className={REC_V3.error}>{sendError ?? r.error}</p>}
 
         {allowFile && !recording && !paused && !sending && !counting && (
           <>
@@ -381,6 +390,7 @@ export function Recorder({
 
   return (
     <div className="flex flex-col gap-4">
+      {fail}
       {(r.state === "idle" || r.state === "error" || r.state === "requesting") && (
         <button data-testid="record-start"
           type="button"
@@ -398,11 +408,11 @@ export function Recorder({
       {(recording || paused) && (
         <div className={cardCls("paper", "md", "flex flex-col items-center gap-4")} data-rec-main="live">
           <div className="flex items-center gap-3" aria-live="polite">
-            <span aria-hidden className={`inline-block size-4 rounded-full ${recording ? "animate-pulse bg-seal" : "bg-muted"}`} />
+            <span aria-hidden className={`inline-block size-4 rounded-full ${recording ? "motion-safe:animate-pulse bg-seal" : "bg-muted"}`} />
             <span
               data-testid="rec-timer"
               data-extended={extended ? "true" : "false"}
-              className={`font-serif text-4xl tabular-nums transition-colors duration-1000 ease-out motion-reduce:transition-none ${extended ? "text-jade" : "text-ink"}`}
+              className={`font-serif text-4xl tabular-nums transition-colors duration-[240ms] ease-out motion-reduce:transition-none ${extended ? "text-jade" : "text-ink"}`}
             >
               {formatTime(r.elapsed)}
             </span>
@@ -462,18 +472,20 @@ export function Recorder({
           </p>
           {r.take.parts ? <PartsPlayer parts={r.take.parts} /> : <audio controls src={r.take.url} className="w-full" preload="metadata" />}
           {sending && (
-            <div className="h-2 w-full overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={Math.round(progress * 100)}>
-              <div className="h-full bg-jade transition-all" style={{ width: `${Math.round(progress * 100)}%` }} />
+            <div className="h-2 w-full overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={t("rec.sending", { p: pct })}>
+              <ProgressFill value={progress} className="bg-jade" />
             </div>
           )}
+          {slow}
           <button data-testid="record-send"
             type="button"
             onClick={() => void send()}
             disabled={sending || Boolean(locked)}
+            aria-busy={sending || undefined}
             {...lock}
             className={buttonCls("primary", "lg", `py-4 text-elder ${MAIN}`)}
           >
-            {sending ? t("rec.sending", { p: Math.round(progress * 100) }) : sendLabel}
+            {sending ? t("rec.sending", { p: pct }) : sendLabel}
           </button>
           <button data-testid="record-again" type="button" onClick={r.reset} disabled={sending} className={buttonCls("secondary", "md", "text-ink-soft")}>
             {t("rec.again")}
@@ -483,7 +495,6 @@ export function Recorder({
 
       {!recording && !paused && lockNote}
       {r.notice && <p className={cardCls("paper", "md", "text-ink", "border-warning/40")}>{r.notice}</p>}
-      {(r.error || sendError) && <p className={cardCls("paper", "md", "text-danger", "border-danger/40")}>{sendError ?? r.error}</p>}
 
       {allowFile && !recording && !paused && !sending && !counting && (
         <>
