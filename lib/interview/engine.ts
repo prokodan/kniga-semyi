@@ -352,6 +352,17 @@ export const TOUCH_WAIT_TURNS = 2;
 /** #321: отметка уточнения «семья ушла» — давно в прошлом, конвейер главу не держит (holdsStory). */
 export const LEFT_AT = new Date(0).toISOString();
 
+/** «Ушли» со страницы записи: answered — рассказ, записанный за этот визит (П3 № 7). */
+export interface LeaveInput {
+  token?: string;
+  answered?: string;
+}
+/** storyId — рассказ, который держало уточнение (толкнуть конвейер); answered — рассказ, раздел которого пора собирать. */
+export interface LeaveResult {
+  storyId: string | null;
+  answered?: string;
+}
+
 // Л1a: тексты — в каталоге фраз (lib/interview/phrases), здесь — русский вариант, как до Л1a. Начало refused — как в
 // eval/prompt-checks.ts (ENGINE_BRIDGES): фраза движка, а не модели.
 export const PHRASES = {
@@ -813,8 +824,8 @@ export function createInterview(deps: InterviewDeps) {
       return withUpgrade(sessionId, async (core, session) => speakAnswer(await core.skip(sessionId, action, opts, session), session));
     },
 
-    /** #321: семья закрыла страницу записи на уточнении — не держать главу. */
-    async leave(sessionId: string, opts: { token?: string } = {}): Promise<{ storyId: string | null }> {
+    /** #321: семья закрыла страницу записи — не держать главу (на уточнении и, П3 № 7, на обычном вопросе). */
+    async leave(sessionId: string, opts: LeaveInput = {}): Promise<LeaveResult> {
       return withSession(sessionId, (core, session) => core.leave(sessionId, opts, session));
     },
 
@@ -2690,8 +2701,11 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
      * больше незачем: отметка уточнения становится «давней» — конвейер (interviewHold, FOLLOWUP_IDLE_MS) собирает
      * главу сразу, а не через 5 мин. Вопрос и уточнение остаются: вернулись и ответили — свежая глава пересоберётся
      * с ответом (как сейчас). Возвращает основную историю, которую стоит подтолкнуть, или null.
+     * П3 № 7: ушли на обычном вопросе или пока ждали следующий — телефон называет рассказ, записанный за этот визит
+     * (answered): его раздел пора собирать, не дожидаясь таймера. Состояние сессии здесь не пишем: ответ может ещё
+     * обрабатываться рядом, и поздняя запись затёрла бы его. Чужой рассказ (другая семья или рассказчик) — null.
      */
-    async leave(sessionId: string, opts: { token?: string } = {}, pre?: Session | null): Promise<{ storyId: string | null }> {
+    async leave(sessionId: string, opts: LeaveInput = {}, pre?: Session | null): Promise<LeaveResult> {
       const session = pre !== undefined ? pre : await repo.getSession(sessionId);
       if (!session) throw new InterviewError("not_found", "Сессия не найдена");
       if (opts.token !== undefined && !(await repo.checkFamilyToken(session.family_id, opts.token))) {
@@ -2699,6 +2713,11 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       }
       const state = structuredClone(session.state ?? {}) as SessionState;
       const storyId = state.current_story_id ?? null;
+      if (opts.answered && !session.ended_at && !state.finished) {
+        const story = await repo.getStory(opts.answered);
+        const own = story && story.family_id === session.family_id && story.storyteller_id === session.storyteller_id && story.status !== "skipped";
+        return own ? { storyId: null, answered: story.id } : { storyId: null };
+      }
       if (session.ended_at || state.finished || !state.pending_followup || !storyId) return { storyId: null };
       if (state.followup_at !== LEFT_AT) {
         state.followup_at = LEFT_AT;

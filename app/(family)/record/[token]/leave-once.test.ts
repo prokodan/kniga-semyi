@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createLeaveOnce } from "./leave-once";
+import { createLeaveOnce, leaveBody } from "./leave-once";
 
 describe("#965: «ушли» со страницы записи — один сигнал за уход", () => {
   it("закрытие вкладки: hidden и следом pagehide — отправлено один раз", () => {
@@ -34,5 +34,17 @@ describe("#965: «ушли» со страницы записи — один с�
     const l = createLeaveOnce(send);
     l.back();
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("П3 № 7: что сказать серверу при уходе", () => {
+  it("обычный вопрос, за визит записан рассказ — называем рассказ; ничего не записали — молчим", () => {
+    expect(leaveBody({ token: "t", onFollowup: false, answered: "s1" })).toEqual({ token: "t", storyId: "s1" });
+    expect(leaveBody({ token: "t", onFollowup: false, answered: null })).toBeNull();
+  });
+
+  it("уточнение — как раньше: без рассказа, сервер знает его сам", () => {
+    expect(leaveBody({ token: "t", onFollowup: true, answered: "s1" })).toEqual({ token: "t" });
+    expect(leaveBody({ token: "t", onFollowup: true, answered: null })).toEqual({ token: "t" });
   });
 });
