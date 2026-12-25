@@ -114,6 +114,9 @@ const PARAMS: { [T in MailTemplate]: MailParams[T] } = {
   rod_notice: { kind: "requested", url: BOOK },
   rod_reminder: { hours: 24, url: BOOK, unsubscribeUrl: UNSUB },
   center_mail: centerMailSample(BOOK),
+  support_email_confirm: { code: "123456", url: BOOK },
+  support_email_notice: { url: BOOK, masked: "a•••@m•••.ru" },
+  support_email_done: { side: "new", masked: "a•••@m•••.ru", url: BOOK },
 };
 const REMINDERS: MailTemplate[] = ["lc_inactive", "lc_roots_ready", "rod_reminder"];
 const OTHERS = (Object.keys(PARAMS) as MailTemplate[]).filter((t) => !REMINDERS.includes(t));

@@ -324,6 +324,158 @@ const BUILD: { [T in MailTemplate]: (p: MailParams[T], c: Ctx) => Body } = {
     ],
   }),
 
+  // Ф9 (#2042): поддержка меняет почту, к которой у человека нет доступа
+  support_email_confirm: (p, c) => ({
+    subject: {
+      en: "Confirm your new email — Family Book",
+      kk: "Жаңа поштаңызды растаңыз — «Отбасы кітабы»",
+      ko: "새 이메일을 확인해 주세요 — 가족의 책",
+      uk: "Підтвердьте нову пошту — «Книга родини»",
+      tr: "Yeni e-postanızı onaylayın — Aile Kitabı",
+    },
+    preheader: c.l("Код вводите сами, поддержка его не спрашивает", "Enter the code yourself, support never asks for it", {
+      kk: "Кодты өзіңіз енгізіңіз, қолдау қызметі оны сұрамайды",
+      ko: "코드는 직접 입력해 주세요. 고객 지원은 코드를 묻지 않아요",
+      uk: "Код вводьте самі, підтримка його не питає",
+      tr: "Kodu kendiniz girin, destek ekibi kodu sormaz",
+    }),
+    heading: c.l("Подтвердите новую почту", "Confirm your new email", { kk: "Жаңа поштаңызды растаңыз", ko: "새 이메일을 확인해 주세요", uk: "Підтвердьте нову пошту", tr: "Yeni e-postanızı onaylayın" }),
+    body: [
+      c.l(
+        "Здравствуйте! Вы попросили поддержку «Книги семьи» сменить почту аккаунта на эту. Откройте страницу и введите код:",
+        "Hello! You asked Family Book support to change your account email to this one. Open the page and enter the code:",
+        {
+          kk: "Сәлеметсіз бе! Сіз «Отбасы кітабының» қолдау қызметінен аккаунт поштасын осы поштаға ауыстыруды сұрадыңыз. Бетті ашып, кодты енгізіңіз:",
+          ko: "안녕하세요! 가족의 책 고객 지원에 계정 이메일을 이 주소로 바꿔 달라고 요청하셨어요. 페이지를 열고 코드를 입력해 주세요:",
+          uk: "Вітаємо! Ви попросили підтримку «Книги родини» змінити пошту акаунта на цю. Відкрийте сторінку й введіть код:",
+          tr: "Merhaba! Aile Kitabı destek ekibinden hesap e-postanızı bu adresle değiştirmesini istediniz. Sayfayı açıp kodu girin:",
+        },
+      ),
+    ],
+    code: p.code,
+    button: c.button("Открыть страницу", "Open the page", p.url, { kk: "Бетті ашу", ko: "페이지 열기", uk: "Відкрити сторінку", tr: "Sayfayı aç" }),
+    note: c.l("Если вы не просили менять почту — ничего не делайте: без кода ничего не изменится.", "If you didn't ask to change the email, do nothing: without the code nothing will change.", {
+      kk: "Поштаны ауыстыруды сұрамаған болсаңыз — ештеңе істемеңіз: кодсыз ештеңе өзгермейді.",
+      ko: "이메일 변경을 요청하지 않으셨다면 아무것도 하지 않으셔도 돼요. 코드가 없으면 아무것도 바뀌지 않아요.",
+      uk: "Якщо ви не просили змінювати пошту — нічого не робіть: без коду нічого не зміниться.",
+      tr: "E-postayı değiştirmeyi istemediyseniz bir şey yapmayın: kod olmadan hiçbir şey değişmez.",
+    }),
+    steps: [
+      c.l("Код действует 24 часа. Никому его не говорите, даже поддержке.", "The code works for 24 hours. Don't tell it to anyone, not even to support.", {
+        kk: "Код 24 сағат жарамды. Оны ешкімге, тіпті қолдау қызметіне де айтпаңыз.",
+        ko: "코드는 24시간 동안 쓸 수 있어요. 고객 지원을 포함해 누구에게도 알려 주지 마세요.",
+        uk: "Код діє 24 години. Нікому його не кажіть, навіть підтримці.",
+        tr: "Kod 24 saat geçerlidir. Destek ekibi dahil kimseye söylemeyin.",
+      }),
+      c.l("Почта сменится не раньше чем через 24 часа после просьбы, мы напишем вам сюда.", "The email will change no sooner than 24 hours after the request, and we will write to you here.", {
+        kk: "Пошта өтініштен кейін кемінде 24 сағаттан соң ауысады, біз осында жазамыз.",
+        ko: "이메일은 요청하신 뒤 24시간이 지나야 바뀌어요. 바뀌면 이 주소로 알려 드릴게요.",
+        uk: "Пошта зміниться не раніше ніж за 24 години після прохання, ми напишемо вам сюди.",
+        tr: "E-posta, istekten en erken 24 saat sonra değişir; size buraya yazacağız.",
+      }),
+    ],
+  }),
+
+  support_email_notice: (p, c) => ({
+    subject: {
+      en: "Support is changing your account email — Family Book",
+      kk: "Қолдау қызметі аккаунтыңыздың поштасын ауыстырып жатыр — «Отбасы кітабы»",
+      ko: "고객 지원에서 계정 이메일을 바꾸고 있어요 — 가족의 책",
+      uk: "Підтримка змінює пошту вашого акаунта — «Книга родини»",
+      tr: "Destek ekibi hesap e-postanızı değiştiriyor — Aile Kitabı",
+    },
+    preheader: c.l("Если это не вы, остановите смену", "If this isn't you, stop the change", { kk: "Бұл сіз болмасаңыз, ауыстыруды тоқтатыңыз", ko: "본인이 아니라면 변경을 멈춰 주세요", uk: "Якщо це не ви, зупиніть зміну", tr: "Bu siz değilseniz değişikliği durdurun" }),
+    heading: c.l("Поддержка меняет почту вашего аккаунта", "Support is changing your account email", {
+      kk: "Қолдау қызметі аккаунтыңыздың поштасын ауыстырып жатыр",
+      ko: "고객 지원에서 계정 이메일을 바꾸고 있어요",
+      uk: "Підтримка змінює пошту вашого акаунта",
+      tr: "Destek ekibi hesap e-postanızı değiştiriyor",
+    }),
+    body: [
+      c.l(
+        `Здравствуйте! Нас попросили сменить почту вашего аккаунта в «Книге семьи» на ${p.masked}. Она изменится не раньше чем через 24 часа.`,
+        `Hello! We were asked to change the email of your Family Book account to ${p.masked}. It will change no sooner than in 24 hours.`,
+        {
+          kk: `Сәлеметсіз бе! Бізден «Отбасы кітабындағы» аккаунтыңыздың поштасын мынаған ауыстыруды сұрады: ${p.masked}. Ол кемінде 24 сағаттан кейін ауысады.`,
+          ko: `안녕하세요! 가족의 책 계정 이메일을 ${p.masked} 주소로 바꿔 달라는 요청을 받았어요. 24시간이 지나야 바뀌어요.`,
+          uk: `Вітаємо! Нас попросили змінити пошту вашого акаунта в «Книзі родини» на ${p.masked}. Вона зміниться не раніше ніж за 24 години.`,
+          tr: `Merhaba! Aile Kitabı hesabınızın e-postasını şu adresle değiştirmemiz istendi: ${p.masked}. En erken 24 saat sonra değişecek.`,
+        },
+      ),
+    ],
+    button: c.button("Это не я", "This isn't me", p.url, { kk: "Бұл мен емес", ko: "제가 아니에요", uk: "Це не я", tr: "Bu ben değilim" }),
+    steps: [
+      c.l("Если это не вы — нажмите кнопку и остановите смену. Вход останется с прежней почтой.", "If this isn't you, press the button and stop the change. You will keep signing in with your current email.", {
+        kk: "Бұл сіз болмасаңыз — түймені басып, ауыстыруды тоқтатыңыз. Кіру бұрынғы поштамен қалады.",
+        ko: "본인이 아니라면 버튼을 눌러 변경을 멈춰 주세요. 로그인은 지금 이메일로 그대로 하시면 돼요.",
+        uk: "Якщо це не ви — натисніть кнопку й зупиніть зміну. Вхід залишиться з попередньою поштою.",
+        tr: "Bu siz değilseniz düğmeye basıp değişikliği durdurun. Girişiniz şimdiki e-postayla kalır.",
+      }),
+      c.l("Если это вы — ничего делать не нужно.", "If this is you, there is nothing to do.", {
+        kk: "Бұл сіз болсаңыз — ештеңе істеудің қажеті жоқ.",
+        ko: "본인이 맞다면 아무것도 하지 않으셔도 돼요.",
+        uk: "Якщо це ви — нічого робити не потрібно.",
+        tr: "Bu sizseniz bir şey yapmanıza gerek yok.",
+      }),
+    ],
+  }),
+
+  support_email_done: (p, c) => ({
+    subject: {
+      en: "Your account email has changed — Family Book",
+      kk: "Аккаунт поштасы өзгерді — «Отбасы кітабы»",
+      ko: "계정 이메일이 바뀌었어요 — 가족의 책",
+      uk: "Пошту акаунта змінено — «Книга родини»",
+      tr: "Hesap e-postanız değişti — Aile Kitabı",
+    },
+    preheader:
+      p.side === "new"
+        ? c.l("Теперь входите с этой почтой", "Sign in with this email from now on", { kk: "Енді осы поштамен кіріңіз", ko: "이제 이 이메일로 로그인해 주세요", uk: "Тепер входьте із цією поштою", tr: "Artık bu e-postayla giriş yapın" })
+        : c.l("Если это были не вы — ответьте на письмо", "If this wasn't you, reply to this email", {
+            kk: "Бұл сіз болмасаңыз — хатқа жауап беріңіз",
+            ko: "본인이 아니라면 이 메일에 답장해 주세요",
+            uk: "Якщо це були не ви — відповідайте на лист",
+            tr: "Bu siz değilseniz bu e-postayı yanıtlayın",
+          }),
+    heading: c.l("Почта аккаунта изменена", "Your account email has changed", { kk: "Аккаунт поштасы өзгерді", ko: "계정 이메일이 바뀌었어요", uk: "Пошту акаунта змінено", tr: "Hesap e-postanız değişti" }),
+    body: [
+      p.side === "new"
+        ? c.l("Здравствуйте! Почта вашего аккаунта в «Книге семьи» изменена на эту. Теперь входите с ней.", "Hello! The email of your Family Book account has been changed to this one. Sign in with it from now on.", {
+            kk: "Сәлеметсіз бе! «Отбасы кітабындағы» аккаунтыңыздың поштасы осы поштаға ауыстырылды. Енді осымен кіріңіз.",
+            ko: "안녕하세요! 가족의 책 계정 이메일이 이 주소로 바뀌었어요. 이제 이 이메일로 로그인해 주세요.",
+            uk: "Вітаємо! Пошту вашого акаунта в «Книзі родини» змінено на цю. Тепер входьте з нею.",
+            tr: "Merhaba! Aile Kitabı hesabınızın e-postası bu adresle değiştirildi. Artık bu adresle giriş yapın.",
+          })
+        : c.l(`Здравствуйте! Почта вашего аккаунта в «Книге семьи» теперь ${p.masked}.`, `Hello! The email of your Family Book account is now ${p.masked}.`, {
+            kk: `Сәлеметсіз бе! «Отбасы кітабындағы» аккаунтыңыздың поштасы енді: ${p.masked}.`,
+            ko: `안녕하세요! 가족의 책 계정 이메일이 이제 ${p.masked} 주소로 바뀌었어요.`,
+            uk: `Вітаємо! Пошта вашого акаунта в «Книзі родини» тепер ${p.masked}.`,
+            tr: `Merhaba! Aile Kitabı hesabınızın e-postası artık ${p.masked}.`,
+          }),
+    ],
+    ...(p.side === "new" ? { button: c.button("Войти", "Sign in", p.url, { kk: "Кіру", ko: "로그인", uk: "Увійти", tr: "Giriş yap" }) } : {}),
+    note: c.l("Если это были не вы — ответьте на это письмо как можно скорее, мы поможем.", "If this wasn't you, reply to this email as soon as you can and we will help.", {
+      kk: "Бұл сіз болмасаңыз — осы хатқа мүмкіндігінше тезірек жауап беріңіз, біз көмектесеміз.",
+      ko: "본인이 아니라면 최대한 빨리 이 메일에 답장해 주세요. 도와드릴게요.",
+      uk: "Якщо це були не ви — відповідайте на цей лист якомога швидше, ми допоможемо.",
+      tr: "Bu siz değilseniz bu e-postayı en kısa sürede yanıtlayın, yardımcı olacağız.",
+    }),
+    steps: [
+      c.l("Коды для входа теперь приходят только на новую почту.", "Sign-in codes now come only to the new email.", {
+        kk: "Кіру кодтары енді тек жаңа поштаға келеді.",
+        ko: "로그인 코드는 이제 새 이메일로만 와요.",
+        uk: "Коди для входу тепер надходять лише на нову пошту.",
+        tr: "Giriş kodları artık yalnızca yeni e-postaya gelir.",
+      }),
+      c.l("Мы вышли из аккаунта на всех устройствах.", "We signed the account out on all devices.", {
+        kk: "Біз барлық құрылғыда аккаунттан шықтық.",
+        ko: "모든 기기에서 계정을 로그아웃했어요.",
+        uk: "Ми вийшли з акаунта на всіх пристроях.",
+        tr: "Tüm cihazlarda hesaptan çıkış yaptık.",
+      }),
+    ],
+  }),
+
   owner_claimed: (p, c) => ({
     subject: {
       en: "The book is saved to your account",

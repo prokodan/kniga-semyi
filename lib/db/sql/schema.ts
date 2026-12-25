@@ -1572,6 +1572,33 @@ export interface Storytellers {
   gender: string | null;
 }
 
+export interface SupportEmailChanges {
+  id: Generated<string>;
+  account_id: string;
+  old_email_hmac: string;
+  new_email_hmac: string;
+  new_email_enc: string;
+  confirm_hmac: string;
+  code_hmac: string;
+  attempts: Generated<number>;
+  sends: Generated<number>;
+  code_sent_at: Timestamp;
+  cancel_hmac: string;
+  old_notice: Generated<string>;
+  basis: string;
+  ticket: string | null;
+  requested_by: string;
+  requested_at: Timestamp;
+  not_before: Timestamp;
+  expires_at: Timestamp;
+  code_ok_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  approved_by: string | null;
+  approved_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  applied_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  closed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  close_reason: string | null;
+}
+
 export interface TaleAccess {
   id: Generated<string>;
   family_id: string;
@@ -1786,6 +1813,7 @@ export interface DB {
   stories: Stories;
   story_texts: StoryTexts;
   storytellers: Storytellers;
+  support_email_changes: SupportEmailChanges;
   tale_access: TaleAccess;
   token_index: TokenIndex;
   voice_clips: VoiceClips;
