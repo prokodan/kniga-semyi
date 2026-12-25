@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { clearDraft, Recorder, UploadError, uploadAudio, usePostJson, type Take } from "@/components/recorder";
+import { uploadOnce } from "@/components/recorder/uploaded";
 import { MicHint } from "@/components/recorder/MicHint";
 import { REC_V3 } from "@/components/recorder/record-v3";
 import { ASK_FIT, useAskFit } from "@/components/recorder/ask-fit";
@@ -61,6 +62,7 @@ export function RecipeFlow({
   askLang,
   headKo = false,
   autoStart = false,
+  autoSend = false,
 }: {
   token: string;
   storyteller: { id: string; name: string };
@@ -81,6 +83,8 @@ export function RecipeFlow({
   headKo?: boolean;
   /** Пришли с приглашения («Записать рецепт»): сразу первый вопрос следующего рецепта, без второго «Записать?» */
   autoStart?: boolean;
+  /** #816 (флаг send_on_done): «Готово» само отправляет рассказ через 10 секунд */
+  autoSend?: boolean;
 }) {
   const { t } = useT();
   const postJson = usePostJson(); // Л11c (#1459)
@@ -92,6 +96,7 @@ export function RecipeFlow({
   const [waiting, setWaiting] = useState(false);
   const [take, setTake] = useState(0);
   const [pending, setPending] = useState<Take | null>(null); // записано, ещё не отправлено
+  const [autoBusy, setAutoBusy] = useState(false); // #816
 
   useEffect(() => {
     getState(token, storyteller.id, t).then(
@@ -155,7 +160,8 @@ export function RecipeFlow({
     if (!ask) return;
     stopSpeaking();
     setError(null);
-    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: tk, t, onProgress });
+    // #816: повтор после потерянного ответа — тот же путь, второй рассказ не появится
+    const { path } = await uploadOnce(tk, draftKey, async () => ({ path: await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: tk, t, onProgress }) }));
     const { storyId } = await postJson<{ storyId: string }>("/api/stories", token, {
       storytellerId: storyteller.id,
       path,
@@ -298,8 +304,8 @@ export function RecipeFlow({
             </div>
           )}
           <div className={v3 ? REC_V3.bottom : "flex flex-col gap-4"} data-ask="dock">
-            <Recorder v3={v3} key={`${ask.questionId}-${take}`} onSend={onSend} sendLabel={t("rcp.send")} draftKey={draftKey} onTakeChange={setPending} />
-            <button type="button" data-testid="recipe-skip" disabled={busy || recording} onClick={() => void skip(ask)} className={C.quiet}>
+            <Recorder v3={v3} key={`${ask.questionId}-${take}`} onSend={onSend} sendLabel={t("rcp.send")} draftKey={draftKey} onTakeChange={setPending} autoSend={autoSend} onAutoSend={setAutoBusy} />
+            <button type="button" data-testid="recipe-skip" disabled={busy || recording || autoBusy} onClick={() => void skip(ask)} className={C.quiet}>
               {t("rcp.skip")}
             </button>
           </div>

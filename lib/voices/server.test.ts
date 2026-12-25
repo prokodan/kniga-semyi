@@ -96,6 +96,40 @@ describe("запись голоса", () => {
     await expect(saveVoice({ ...base, audio: new Uint8Array(10), durationSec: 30 })).rejects.toMatchObject({ code: "bad_audio" });
   });
 
+  it("#816: повтор с тем же ключом записи — тот же голос, лимит не тратится; ключ нового дубля — новый голос", async () => {
+    const { linkId } = await linkOf();
+    const base = { familyId: FAM, linkId, limit: 2, consent, audio, mime: "audio/webm", durationSec: 30, hint: null };
+    const key = "a".repeat(64);
+    const first = await saveVoice({ ...base, key });
+    expect(first.ownerKey).toBe(key);
+    expect(await saveVoice({ ...base, key })).toEqual(first);
+    const both = await Promise.all([saveVoice({ ...base, key: "b".repeat(64) }), saveVoice({ ...base, key: "b".repeat(64) })]);
+    expect(both[0]).toEqual(both[1]);
+    expect(await saveVoice({ ...base, key })).toEqual(first); // мест уже нет, но этот голос принят
+    await expect(saveVoice({ ...base, key: "c".repeat(64) })).rejects.toMatchObject({ code: "limit" });
+    expect(await listVoices(FAM)).toHaveLength(2);
+    // тот же ключ в другой семье — своя запись, чужую не возвращает
+    const alien = await linkOf(OTHER);
+    expect((await saveVoice({ ...base, familyId: OTHER, linkId: alien.linkId, key })).id).not.toBe(first.id);
+  });
+
+  it("#816: повтор не стирает уже расшифрованный текст", async () => {
+    const { linkId } = await linkOf();
+    const v = { familyId: FAM, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: "ru", key: "d".repeat(64) };
+    const first = await saveVoice(v);
+    await processVoice(FAM, first.id, { storytellerName: "Мария" });
+    const [before] = await listVoices(FAM);
+    await saveVoice(v);
+    expect(await listVoices(FAM)).toEqual([before]);
+  });
+
+  it("#816: ключ не из 64 шестнадцатеричных знаков не принимаем — свой, случайный", async () => {
+    const { linkId } = await linkOf();
+    const v = { familyId: FAM, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: null };
+    for (const key of ["", "1", "A".repeat(64), "z".repeat(64)]) expect((await saveVoice({ ...v, limit: 9, key })).ownerKey).not.toBe(key);
+    expect(await listVoices(FAM)).toHaveLength(4);
+  });
+
   it("свою запись убирает только своим ключом", async () => {
     const { linkId } = await linkOf();
     const base = { familyId: FAM, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: null };

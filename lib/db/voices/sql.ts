@@ -62,6 +62,8 @@ export class SqlVoiceStore implements VoiceStore {
   async insertWithin(v: NewVoice, max: number) {
     return withTx(this.db, async (tx) => {
       await xactLock(tx, `family_voices:${v.family_id}`);
+      const same = v.id ? await tx.selectFrom("family_voices").selectAll().where("family_id", "=", v.family_id).where("id", "=", v.id).executeTakeFirst() : null;
+      if (same) return asVoice(same);
       const c = await tx.selectFrom("family_voices").select((eb) => eb.fn.countAll<number>().as("n")).where("family_id", "=", v.family_id).where("status", "<>", "failed").executeTakeFirstOrThrow();
       if (Number(c.n) >= max) return null;
       const r = await tx.insertInto("family_voices").values(v).returningAll().executeTakeFirstOrThrow();

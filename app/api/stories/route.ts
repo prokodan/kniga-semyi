@@ -63,6 +63,11 @@ export async function POST(req: Request) {
     // #1745: разговор — только этого рассказчика этой книги (как запись и основная история)
     if (body.sessionId && !(await ownSession(body.sessionId, view.family.id, st.id))) throw new AccessError("bad_request", (await apiT())("api.story.badSession"));
 
+    // #816: телефон повторил отправку той же записи (ответ потерялся) — рассказ уже есть, второй не создаём. Рассказ, у которого
+    // не сохранились части (failed), отправляем заново, как раньше.
+    const sent = await getFamilyStore().storyByAudio(view.family.id, st.id, body.path);
+    if (sent) return ok({ storyId: sent.id, status: sent.status }, 201);
+
     const story = await getFamilyStore().createStory(view.family.id, {
       storyteller_id: st.id,
       audio_path: body.path,

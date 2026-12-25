@@ -171,9 +171,18 @@ export function ownerKeyHash(key: string): string {
   return createHash("sha256").update(`fv-owner:${key}`, "utf8").digest("hex");
 }
 
+/** #816: ключ записи придумывает телефон — один на дубль, поэтому повтор отправки узнаётся; чужой вид не принимаем. */
+export const isOwnerKey = (key: string | null | undefined): key is string => Boolean(key && /^[0-9a-f]{64}$/.test(key));
+
+/** #816: id записи — из семьи и ключа: тот же дубль отправили ещё раз — та же строка (в базе — только он и хэш ключа). */
+export function voiceIdOf(familyId: string, key: string): string {
+  const h = createHash("sha256").update(`fv-id:${familyId}:${key}`, "utf8").digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
 /** Ключ подходит записи (в постоянное время). */
 export function ownerKeyMatches(key: string | null | undefined, hash: string): boolean {
-  if (!key || !/^[0-9a-f]{64}$/.test(key)) return false;
+  if (!isOwnerKey(key)) return false;
   const a = Buffer.from(ownerKeyHash(key), "hex");
   const b = Buffer.from(hash, "hex");
   return a.length === b.length && timingSafeEqual(a, b);

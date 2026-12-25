@@ -51,6 +51,7 @@ test("v2+ как в проде: запись не обрывается на 5:00
   await expect(timer).toHaveText(/^5:[2-5]\d$|^[6-9]:/, { timeout: 15_000 });
   await page.getByRole("button", { name: "Готово" }).click();
   await expect(page.getByText("Часть 1 из 2")).toBeVisible();
+  await expect(page.getByTestId("record-auto")).toHaveCount(0); // #816: без флага send_on_done «Готово» само ничего не отправляет
   const created = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/stories");
   await page.getByRole("button", { name: "Отправить рассказ" }).click();
   const res = await created;
