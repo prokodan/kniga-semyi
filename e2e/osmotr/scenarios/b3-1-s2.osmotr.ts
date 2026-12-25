@@ -224,6 +224,7 @@ osmotr("2-24 Один рассказ правят с двух устройств
   }, { page: second });
   await osm.check("Без сети: понятная ошибка, правка на экране, потом сохраняется", async () => {
     await page.goto(url);
+    await page.waitForLoadState("networkidle").catch(() => undefined); // скрипты страницы нужны до обрыва сети
     await page.locator('[name="title"]').fill("Правка без сети");
     await page.context().setOffline(true);
     try {

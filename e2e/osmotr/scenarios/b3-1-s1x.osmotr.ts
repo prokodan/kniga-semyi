@@ -740,6 +740,7 @@ osmotr("1-55 1-56 PDF: одна сборка, без сети, без глав, 
   await osm.step("1-56 Нажал сборку без сети", async () => {
     await page.goto(`/book/${f.token}`);
     await expect(build).toBeEnabled();
+    await page.waitForLoadState("networkidle").catch(() => undefined); // скрипты страницы нужны до обрыва сети
     await page.context().setOffline(true);
     await build.click();
   });

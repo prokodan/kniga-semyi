@@ -32,6 +32,7 @@ osmotr("8-01 8-03 Код подключения: срок вышел, невер
   await osm.check("Без интернета: «Нет связи», введённое не пропало", async () => {
     await kiosk.goto("/kiosk/connect");
     await kiosk.getByTestId("kiosk-connect-input").fill("AAAAAA");
+    await kiosk.waitForLoadState("networkidle").catch(() => undefined); // скрипты страницы нужны до обрыва сети
     await kiosk.context().setOffline(true);
     await kiosk.getByRole("button", { name: "Подключить" }).click();
     await expect(kiosk.getByText("Нет связи. Проверьте интернет и попробуйте ещё раз")).toBeVisible();

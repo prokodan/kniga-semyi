@@ -42,6 +42,7 @@ osmotr("№3 Голос родного: записал и закрыл вкла�
   const { path } = (await link.json()) as { path: string };
   osm.secret(path.split("/").pop()!);
   const consent = async () => {
+    await page.waitForLoadState("networkidle").catch(() => undefined); // набранное до загрузки скриптов теряется — #2092, строка 11-N04
     await page.getByTestId("voice-name").fill("Анна");
     await page.getByTestId("voice-relation").selectOption({ index: 1 });
     await page.getByTestId("voice-agree").check();
@@ -111,6 +112,7 @@ osmotr("П-02 Нет сети: старт, оплата и вопрос гово
     await page.goto(`/checkout/${f.token}?plan=digital-1`);
     const go = page.getByRole("button", { name: /Оплатить.*\(демо\)/ }).first();
     await expect(go).toBeEnabled();
+    await page.waitForLoadState("networkidle").catch(() => undefined); // скрипты страницы нужны до обрыва сети
     await page.context().setOffline(true);
     await go.click();
     await ru();

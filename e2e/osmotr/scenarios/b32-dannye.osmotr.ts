@@ -286,6 +286,7 @@ osmotr("Родные: вопрос и голос", { role: "родной по с
   const kZapisi = async (p: Page) => {
     await p.goto(r2.path);
     await expect(p.getByTestId("voice-consent")).toBeVisible();
+    await p.waitForLoadState("networkidle").catch(() => undefined); // #2092: до загрузки скриптов поля теряются
     await p.getByTestId("voice-name").fill("Пётр");
     await p.getByTestId("voice-relation").selectOption({ index: 1 });
     await p.getByTestId("voice-agree").check();

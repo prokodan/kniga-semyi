@@ -95,6 +95,7 @@ osmotr("1-56 Сборка без сети: что на экране через �
     await page.goto(`/book/${f.token}`);
     const build = page.getByRole("button", { name: /^(Собрать|Пересобрать)/ });
     await expect(build).toBeEnabled();
+    await page.waitForLoadState("networkidle").catch(() => undefined); // скрипты страницы нужны до обрыва сети
     await page.context().setOffline(true);
     await build.click();
     await page.waitForTimeout(500);
