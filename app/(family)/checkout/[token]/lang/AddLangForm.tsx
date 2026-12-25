@@ -5,14 +5,15 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SlowNote } from "@/components/ui/form";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { useT } from "@/lib/i18n/client";
 import { formatKzt } from "@/lib/payments/plans";
-import { isNetError } from "@/lib/net-error";
-import { payErrorText } from "@/lib/payments/screen";
+import { answerIn, isLate, isNetError } from "@/lib/net-error";
+import { payErrorText, payFailText } from "@/lib/payments/screen";
 import { PriceChanged, priceChangeOf, type PriceChange } from "@/components/pay/PriceChanged";
 import { PromoRow, type PromoRowCls, type PromoView } from "../PromoRow";
 
@@ -120,6 +121,7 @@ export function AddLangForm({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ lang, agree: true, ...(applied ? { promo: applied.input } : {}), ...(expectKzt !== undefined ? { expectKzt: change ? change.nowKzt : applied ? applied.amountKzt : expectKzt } : {}) }),
+        signal: answerIn(),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string; queued?: number; redirectUrl?: string | null };
       const changed = priceChangeOf(res.status, data);
@@ -136,10 +138,10 @@ export function AddLangForm({
       }
       setDone({ queued: data.queued ?? 0 });
     } catch (e) {
-      setError(payErrorText(e, t, "pay.err.retry"));
+      setError(payFailText(e, t, "pay.err.retry"));
       if (isNetError(e)) return; // #1909: без сети обновлять страницу нельзя — браузер ушёл бы с неё
       if (applied) showPromo(await fetchPromo(applied.input)); // #1990: код мог перестать действовать — полная цена и причина
-      if (expectKzt !== undefined) router.refresh(); // цена могла измениться — показать новую
+      if (expectKzt !== undefined || isLate(e)) router.refresh(); // цена могла измениться, а покупка — пройти без ответа (#2007): страница покажет
     } finally {
       setBusy(false);
     }
@@ -193,6 +195,7 @@ export function AddLangForm({
       </label>
       {change && <PriceChanged change={change} t={t} v3={v3} />}
       {error && <p role="alert" className={cardCls("paper", "md", "text-danger", "border-danger/40")}>{error}</p>}
+      <SlowNote busy={busy} />
       <button data-testid="lang-pay"
         type="button"
         onClick={() => void pay()}

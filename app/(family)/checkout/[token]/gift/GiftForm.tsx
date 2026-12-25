@@ -2,12 +2,14 @@
 // Л1f (флаг promo_v1): код подарка → «Проверить» (что дарят) → «Активировать» → POST /api/checkout/gift. Без оплаты.
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { answerIn } from "@/lib/net-error";
+import { SlowNote } from "@/components/ui/form";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { DeliveryFields, EMPTY_DELIVERY, focusDelivery } from "@/components/pay/DeliveryFields";
 import { checkDelivery, type DeliveryField } from "@/lib/payments/delivery";
-import { payErrorText } from "@/lib/payments/screen";
+import { payErrorText, payFailText } from "@/lib/payments/screen";
 import { useT } from "@/lib/i18n/client";
 
 /** print — подарили печатную книгу: спросим, куда её отправить (#1910) */
@@ -34,6 +36,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
       method: "POST",
       headers: { "content-type": "application/json", "x-family-token": token },
       body: JSON.stringify(body),
+      signal: answerIn(),
     });
     const data = (await res.json().catch(() => ({}))) as { gift?: Gift; title?: string; status?: string; message?: string };
     return { res, data };
@@ -88,7 +91,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
       if (!res.ok || data.status !== "paid") throw new Error(data.message ?? t("pay.gift.failed"));
       setDone({ title: data.title ?? gift.title });
     } catch (e) {
-      setError(payErrorText(e, t, "pay.gift.failed", "pay.err.netShort"));
+      setError(payFailText(e, t, "pay.gift.failed", "pay.err.netShort"));
     } finally {
       setBusy(false);
     }
@@ -174,6 +177,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
           {error}
         </p>
       )}
+      <SlowNote busy={busy} />
       <button type="button" onClick={() => void activate()} disabled={busy || !gift} className={primary} data-testid="gift-activate">
         {busy && gift ? t("pay.gift.activating") : t("pay.gift.title")}
       </button>

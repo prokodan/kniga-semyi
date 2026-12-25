@@ -2,5 +2,6 @@
 export { ActionForm, type FormAction } from "./ActionForm";
 export { useAnswer } from "./useAnswer";
 export { FailNote } from "./FailNote";
+export { SlowNote } from "./SlowNote";
 export { SubmitButton, type BusyVerb, type SubmitButtonProps } from "./SubmitButton";
 export { RepeatKey } from "./RepeatKey";
