@@ -45,7 +45,7 @@ export default async function ConsentPage({ params, searchParams }: Props) {
         </p>
       )}
       {done ? <ConsentDone token={token} /> : <ConsentAgree token={token} storytellerId={st.id} next={next} gender={st.gender ?? null} />}
-      <PolicyFooter from={`/consent/${token}`} />
+      <PolicyFooter from={`/consent/${token}`} label={t("policy.link")} />
     </main>
   );
 

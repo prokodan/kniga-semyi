@@ -103,8 +103,10 @@ export const PHRASES_TR: Readonly<Record<string, string>> = {
   "Добавить русский": "Rusça ekle",
   "английский": "İngilizce",
   "украинский": "Ukraynaca",
+  "турецкий": "Türkçe",
   "Добавить английский": "İngilizce ekle",
   "Добавить украинский": "Ukraynaca ekle",
+  "Добавить турецкий": "Türkçe ekle",
   // А4: допы «Аудиокнига» в каталоге
   "Аудиокнига": "Sesli kitap",
   "Две дорожки на основном языке книги: живой голос рассказчика и книга вслух — диктор читает текст по главам": "Kitabın ana dilinde iki kayıt: anlatıcının kendi sesi ve bir seslendirmenin bölüm bölüm okuduğu kitap",
