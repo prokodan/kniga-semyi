@@ -1,0 +1,111 @@
+{
+ "scenario": "10-30 Данные семьи на 15 минут",
+ "file": "b33-a-semyi",
+ "role": "PIN-админки",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Без причины не открывается",
+   "status": "прошёл",
+   "ms": 2013,
+   "page": "/admin/families",
+   "shots": [
+    "01-bez-prichiny-ne-otkryvaetsya.jpg",
+    "01-bez-prichiny-ne-otkryvaetsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "С причиной: имя и ссылки",
+   "status": "прошёл",
+   "ms": 762,
+   "page": "/admin/families",
+   "shots": [
+    "02-s-prichinoy-imya-i-ssylki.jpg",
+    "02-s-prichinoy-imya-i-ssylki-ves.jpg"
+   ],
+   "remarks": [
+    "Данные семьи fam-dxqyvg открыты на 15 мин · запись в журнале доступа · тревога в бот НЕ ушла: бот не настроен (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)",
+    "ссылки карточки: Семья и главы, Книга, Словарь имён"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Ссылка Семья и главы",
+   "status": "прошёл",
+   "ms": 3913,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "03-ssylka-sem-ya-i-glavy.jpg",
+    "03-ssylka-sem-ya-i-glavy-ves.jpg"
+   ],
+   "remarks": [
+    "П Книга: ПР-Центр, киоск, админка Вымышленная Мария ▾ Войти КНИГА СЕМЬИ ПР-Центр, киоск, админка Раскрытие iphone 51790773992 П 📷 ПР-Центр, киоск, админка Вымы"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Ссылка ^Книга",
+   "status": "прошёл",
+   "ms": 3743,
+   "page": "/book/<ссылка>",
+   "shots": [
+    "04-ssylka-kniga.jpg",
+    "04-ssylka-kniga-ves.jpg"
+   ],
+   "remarks": [
+    "П Книга: ПР-Центр, киоск, админка Вымышленная Мария ▾ Войти ← ПР-Центр, киоск, админка Раскрытие iphone 51790773992 КНИГА СЕМЬИ ПР-Центр, киоск, админка Вымышле"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Ссылка Словарь имён",
+   "status": "прошёл",
+   "ms": 3329,
+   "page": "/f/<ссылка>/names",
+   "shots": [
+    "05-ssylka-slovar-imen.jpg",
+    "05-ssylka-slovar-imen-ves.jpg"
+   ],
+   "remarks": [
+    "П Книга: ПР-Центр, киоск, админка Вымышленная Мария ▾ ← ПР-Центр, киоск, админка Раскрытие iphone 51790773992 КНИГА СЕМЬИ Словарь имён Все люди, места и особые "
+   ]
+  },
+  {
+   "n": 6,
+   "title": "«Скрыть сейчас»",
+   "status": "прошёл",
+   "ms": 2148,
+   "page": "/admin/families",
+   "shots": [
+    "06-skryt-seychas.jpg",
+    "06-skryt-seychas-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Семья видит просмотр в журнале",
+   "status": "прошёл",
+   "ms": 316,
+   "page": "/account/books/95db8007…",
+   "shots": [
+    "07-sem-ya-vidit-prosmotr-v-zhurnale.jpg",
+    "07-sem-ya-vidit-prosmotr-v-zhurnale-ves.jpg"
+   ],
+   "remarks": [
+    "журнал: operator:read, operator:reveal, family:claim"
+   ]
+  }
+ ],
+ "books": [
+  "95db8007"
+ ],
+ "site": []
+}

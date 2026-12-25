@@ -1,0 +1,63 @@
+{
+ "scenario": "10-11 Предпросмотр v3",
+ "file": "b33-a-vhod",
+ "role": "оператор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Смотреть сайт в v3»",
+   "status": "прошёл",
+   "ms": 320,
+   "page": "/admin",
+   "shots": [
+    "01-smotret-sayt-v-v3.jpg",
+    "01-smotret-sayt-v-v3-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Главная с плашкой",
+   "status": "упал",
+   "ms": 20267,
+   "page": "/",
+   "shots": [
+    "02-glavnaya-s-plashkoy-upal.jpg",
+    "02-glavnaya-s-plashkoy-upal-ves.jpg"
+   ],
+   "remarks": [
+    "плашка: 0"
+   ],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText('Предпросмотр v3').first()\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 3,
+   "title": "У других плашки нет",
+   "status": "прошёл",
+   "ms": 423,
+   "page": "/",
+   "shots": [
+    "03-u-drugih-plashki-net.jpg",
+    "03-u-drugih-plashki-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "«Выключить» на плашке",
+   "status": "упал",
+   "ms": 455947,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for getByRole('button', { name: /^Выключить/ }).or(getByRole('link', { name: /^Выключить/ })).first()\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}

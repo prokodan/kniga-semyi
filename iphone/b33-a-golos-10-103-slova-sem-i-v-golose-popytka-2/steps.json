@@ -1,0 +1,50 @@
+{
+ "scenario": "10-103 Слова семьи в «Голосе»",
+ "file": "b33-a-golos",
+ "role": "лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-103: слова закрытой семьи скрыты",
+   "status": "прошёл",
+   "ms": 23647,
+   "page": "/admin/voice",
+   "shots": [
+    "01-10-103-slova-zakrytoy-sem-i-skryty.jpg",
+    "01-10-103-slova-zakrytoy-sem-i-skryty-ves.jpg"
+   ],
+   "remarks": [
+    "имён и мест Форма для голоса у слов словаря семьи: сначала правило по буквам (ү→у, ө→о, қ→к…), потом ударение шагом ИИ. На экране — исходное написание. Ударение — плюсом после гласной: «Уштобе+» → «Уштобе́». Показать Заполнить произношение (правило + ударение ИИ) Слова словаря этой семьи (имена людей и места) — скрыто — «Показать данные семьи» в «Семьи». Заполнить произношение можно и не открывая.",
+    "прокрутка вбок на 19 px: «Голос вопросов», «3 — полная библиотека1 — чтобы зазвучали»"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-103: слова открытой (демо) семьи: заполнить, исправить, послушать, сохранить",
+   "status": "упал",
+   "ms": 76008,
+   "page": "/admin/voice",
+   "shots": [
+    "02-10-103-slova-otkrytoy-demo-sem-i-zapolni-upal.jpg",
+    "02-10-103-slova-otkrytoy-demo-sem-i-zapolni-upal-ves.jpg"
+   ],
+   "remarks": [
+    "заполнить: (плашки нет)",
+    "форма: Ёжанна",
+    "кнопки: ▶ послушать | Сохранить",
+    "после «послушать»: ▶ послушать Сохранить",
+    "прокрутка вбок на 19 px: «Голос вопросов», «3 — полная библиотека1 — чтобы зазвучали»"
+   ],
+   "error": "locator.click: Timeout 10000ms exceeded.\nCall log:\n  - waiting for getByLabel('Как произносить: Ёжанна').locator('xpath=ancestor::*[.//button[contains(., \\'послушать\\')]][1]').getByRole('button', { name: /Сохранить/ }).first()\n    - locator resolved to <button disabled type=\"button\" class=\"press inline-flex items-center justify-center gap-2 rounded-button text-center disabled:opacity-50 min-h-12 py-2 text-base px-5 border bg-paper font-medium text-ink active:bg-paper-deep border-line\">Сохранить</button>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n    - element is not stable\n  - retrying click action"
+  }
+ ],
+ "books": [
+  "8d196a21"
+ ],
+ "site": []
+}

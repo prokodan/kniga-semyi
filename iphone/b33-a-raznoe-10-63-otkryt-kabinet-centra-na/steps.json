@@ -1,0 +1,268 @@
+{
+ "scenario": "10-63 Открыть кабинет центра на час",
+ "file": "b33-a-raznoe",
+ "role": "оператор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Без причины не открывается",
+   "status": "прошёл",
+   "ms": 413,
+   "page": "/admin/centers/eiphonemy30tq2n2rc8",
+   "shots": [
+    "01-bez-prichiny-ne-otkryvaetsya.jpg",
+    "01-bez-prichiny-ne-otkryvaetsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Номер обращения с именем не пройдёт",
+   "status": "прошёл",
+   "ms": 129,
+   "page": "/admin/centers/eiphonemy30tq2n2rc8",
+   "shots": [
+    "02-nomer-obrascheniya-s-imenem-ne-proydet.jpg",
+    "02-nomer-obrascheniya-s-imenem-ne-proydet-ves.jpg"
+   ],
+   "remarks": [
+    "поле верно: false"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "С причиной кабинет открыт, полоса сверху",
+   "status": "прошёл",
+   "ms": 270,
+   "page": "/center",
+   "shots": [
+    "03-s-prichinoy-kabinet-otkryt-polosa-sverhu.jpg",
+    "03-s-prichinoy-kabinet-otkryt-polosa-sverhu-ves.jpg"
+   ],
+   "remarks": [
+    "Вы в кабинете центра «ПР-Центр, киоск, админка Кабинет iphone 51790773992» как команда memoroots. Рассказы закрыты. Каждое действие видно центру.\n\nВыйти",
+    "срок входа: ks_org_support ещё 60 мин"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Раздел /center/books",
+   "status": "прошёл",
+   "ms": 201,
+   "page": "/center/books",
+   "shots": [
+    "04-razdel-center-books.jpg"
+   ],
+   "remarks": [
+    "404 /center/books: КНИГА СЕМЬИ Такой страницы нет Возможно, ссылка неполная или страница уже переехала. Ничего не потерялось — рассказы вашей семьи на месте. Откройте книгу или вернитесь на главную. На главную"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Раздел /center/settings/people",
+   "status": "прошёл",
+   "ms": 233,
+   "page": "/center/settings/people",
+   "shots": [
+    "05-razdel-center-settings-people.jpg"
+   ],
+   "remarks": [
+    "404 /center/settings/people: "
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Раздел /center/tablets",
+   "status": "прошёл",
+   "ms": 119,
+   "page": "/center/tablets",
+   "shots": [
+    "06-razdel-center-tablets.jpg",
+    "06-razdel-center-tablets-ves.jpg"
+   ],
+   "remarks": [
+    "200 /center/tablets: Вы в кабинете центра «ПР-Центр, киоск, админка Кабинет iphone 51790773992» как команда memoroots. Рассказы закрыты. Каждое действие видно центру. Выйти Центр: ПР-Центр, киоск, админка Кабинет iphone 51790773992 · Команда memoroots Разделы: Планшеты ▾ Планшеты "
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Раздел /center/links",
+   "status": "прошёл",
+   "ms": 139,
+   "page": "/center/links",
+   "shots": [
+    "07-razdel-center-links.jpg"
+   ],
+   "remarks": [
+    "404 /center/links: КНИГА СЕМЬИ Такой страницы нет Возможно, ссылка неполная или страница уже переехала. Ничего не потерялось — рассказы вашей семьи на месте. Откройте книгу или вернитесь на главную. На главную"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Раздел /center/balance",
+   "status": "прошёл",
+   "ms": 107,
+   "page": "/center/balance",
+   "shots": [
+    "08-razdel-center-balance.jpg"
+   ],
+   "remarks": [
+    "404 /center/balance: КНИГА СЕМЬИ Такой страницы нет Возможно, ссылка неполная или страница уже переехала. Ничего не потерялось — рассказы вашей семьи на месте. Откройте книгу или вернитесь на главную. На главную"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Раздел /center/settings",
+   "status": "прошёл",
+   "ms": 125,
+   "page": "/center/settings",
+   "shots": [
+    "09-razdel-center-settings.jpg"
+   ],
+   "remarks": [
+    "200 /center/settings: Вы в кабинете центра «ПР-Центр, киоск, админка Кабинет iphone 51790773992» как команда memoroots. Рассказы закрыты. Каждое действие видно центру. Выйти Центр: ПР-Центр, киоск, админка Кабинет iphone 51790773992 · Команда memoroots Разделы: Настройки ▾ Настройк"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Раздел /center/print",
+   "status": "прошёл",
+   "ms": 94,
+   "page": "/center/print",
+   "shots": [
+    "10-razdel-center-print.jpg"
+   ],
+   "remarks": [
+    "404 /center/print: КНИГА СЕМЬИ Такой страницы нет Возможно, ссылка неполная или страница уже переехала. Ничего не потерялось — рассказы вашей семьи на месте. Откройте книгу или вернитесь на главную. На главную"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Раздел /center/help",
+   "status": "прошёл",
+   "ms": 169,
+   "page": "/center/help",
+   "shots": [
+    "11-razdel-center-help.jpg"
+   ],
+   "remarks": [
+    "404 /center/help: "
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Раздел /center/settings/log",
+   "status": "прошёл",
+   "ms": 120,
+   "page": "/center/settings/log",
+   "shots": [
+    "12-razdel-center-settings-log.jpg"
+   ],
+   "remarks": [
+    "404 /center/settings/log: КНИГА СЕМЬИ Такой страницы нет Возможно, ссылка неполная или страница уже переехала. Ничего не потерялось — рассказы вашей семьи на месте. Откройте книгу или вернитесь на главную. На главную"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "Раздел /center/settings/brand",
+   "status": "прошёл",
+   "ms": 210,
+   "page": "/center/settings/brand",
+   "shots": [
+    "13-razdel-center-settings-brand.jpg",
+    "13-razdel-center-settings-brand-ves.jpg"
+   ],
+   "remarks": [
+    "200 /center/settings/brand: Вы в кабинете центра «ПР-Центр, киоск, админка Кабинет iphone 51790773992» как команда memoroots. Рассказы закрыты. Каждое действие видно центру. Выйти Центр: ПР-Центр, киоск, админка Кабинет iphone 51790773992 · Команда memoroots Разделы: Настройки ▾ Профиль "
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Раздел /center/stats",
+   "status": "прошёл",
+   "ms": 149,
+   "page": "/center/stats",
+   "shots": [
+    "14-razdel-center-stats.jpg"
+   ],
+   "remarks": [
+    "200 /center/stats: Вы в кабинете центра «ПР-Центр, киоск, админка Кабинет iphone 51790773992» как команда memoroots. Рассказы закрыты. Каждое действие видно центру. Выйти Центр: ПР-Центр, киоск, админка Кабинет iphone 51790773992 · Команда memoroots Разделы: Статистика ▾ Статист"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Раздел /center/elders",
+   "status": "прошёл",
+   "ms": 143,
+   "page": "/center/elders",
+   "shots": [
+    "15-razdel-center-elders.jpg"
+   ],
+   "remarks": [
+    "404 /center/elders: КНИГА СЕМЬИ Такой страницы нет Возможно, ссылка неполная или страница уже переехала. Ничего не потерялось — рассказы вашей семьи на месте. Откройте книгу или вернитесь на главную. На главную"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "Раздел /center/volunteers",
+   "status": "прошёл",
+   "ms": 215,
+   "page": "/center/volunteers",
+   "shots": [
+    "16-razdel-center-volunteers.jpg",
+    "16-razdel-center-volunteers-ves.jpg"
+   ],
+   "remarks": [
+    "200 /center/volunteers: Вы в кабинете центра «ПР-Центр, киоск, админка Кабинет iphone 51790773992» как команда memoroots. Рассказы закрыты. Каждое действие видно центру. Выйти Центр: ПР-Центр, киоск, админка Кабинет iphone 51790773992 · Команда memoroots Разделы: Волонтёры ▾ Волонтёр"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "Выйти из кабинета",
+   "status": "прошёл",
+   "ms": 2185,
+   "page": "/center",
+   "shots": [
+    "17-vyyti-iz-kabineta.jpg"
+   ],
+   "remarks": [
+    "после выхода: /admin/centers/eiphonemy30tq2n2rc8",
+    "журнал центра: support_in, support_out"
+   ]
+  },
+  {
+   "n": 18,
+   "title": "Руководитель видит вход команды",
+   "status": "прошёл",
+   "ms": 147,
+   "page": "/center/settings/log",
+   "shots": [
+    "18-rukovoditel-vidit-vhod-komandy.jpg"
+   ],
+   "remarks": [
+    "Журнал Кто и что делал в кабинете. Имён и рассказов здесь нет. Команда вышла из кабинета Команда memoroots · 25 декабря в 18:23 Команда открыла кабинет Команда memoroots · 25 декабря в 18:23"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "«Открыть заявку» у центра на проверке",
+   "status": "прошёл",
+   "ms": 420,
+   "page": "/admin/centers/requests",
+   "shots": [
+    "19-otkryt-zayavku-u-centra-na-proverke.jpg",
+    "19-otkryt-zayavku-u-centra-na-proverke-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

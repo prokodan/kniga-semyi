@@ -1,0 +1,143 @@
+{
+ "scenario": "10-82 / 10-83 / 10-84 Изменения и История",
+ "file": "b33-a-kachestvo",
+ "role": "суперадмин, лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-84: пустая «История»",
+   "status": "прошёл",
+   "ms": 152,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "01-10-84-pustaya-istoriya.jpg"
+   ],
+   "remarks": [
+    "Правки перед выпуском Ждут выпуска Прошлые Все пары RU → KR RU → KZ KZ → RU Прошлые правки Что меняли, по каким отзывам и как изменились проверки пары. Пока ничего не решали. Первые записи появятся, когда правку сольют или отклонят."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-82: «Одобрить» неактивна, причина рядом",
+   "status": "прошёл",
+   "ms": 246,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "02-10-82-odobrit-neaktivna-prichina-ryadom.jpg",
+    "02-10-82-odobrit-neaktivna-prichina-ryadom-ves.jpg"
+   ],
+   "remarks": [
+    "Слить правку в прод: активна false; причина: Кнопка неактивна: PR ещё не открыт.",
+    "Слить правку №1 в прод: активна false; причина: Кнопка неактивна: Нет токена для слияния: QUALITY_MERGE_TOKEN в Vercel Env (инструкция — в issue про токен)."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-82: лаборатории правка видна, выпускает и отклоняет только суперадмин",
+   "status": "прошёл",
+   "ms": 153,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "03-10-82-laboratorii-pravka-vidna-vypuskaet.jpg",
+    "03-10-82-laboratorii-pravka-vidna-vypuskaet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "10-83: без причины кнопки не работают, «Отмена» ничего не меняет",
+   "status": "прошёл",
+   "ms": 2486,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "04-10-83-bez-prichiny-knopki-ne-rabotayut-o.jpg",
+    "04-10-83-bez-prichiny-knopki-ne-rabotayut-o-ves.jpg"
+   ],
+   "remarks": [
+    "без причины: false / false",
+    "тексты: Отклонить правку c293be4d: правка неудачная → замечания в новые | Отклонить правку c293be4d: замечания неверные → скрыть"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Вопрос «Отклонить?»",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "05-vopros-otklonit.jpg",
+    "05-vopros-otklonit-ves.jpg"
+   ],
+   "remarks": [
+    "после «Отмена»: proposed"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "10-83: «находки неверные → скрыть»",
+   "status": "прошёл",
+   "ms": 623,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "06-10-83-nahodki-nevernye-skryt.jpg",
+    "06-10-83-nahodki-nevernye-skryt-ves.jpg"
+   ],
+   "remarks": [
+    "Отклонено. Замечания (1) скрыты. Проверок не было, закрывать нечего. → находка dismissed"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "10-83: «правка неудачная → находки в новые» при открытом PR",
+   "status": "прошёл",
+   "ms": 2512,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "07-10-83-pravka-neudachnaya-nahodki-v-novye.jpg",
+    "07-10-83-pravka-neudachnaya-nahodki-v-novye-ves.jpg"
+   ],
+   "remarks": [
+    "Отклонено. Замечания (1) вернулись в новые — их можно предложить снова. На GitHub правка №1 осталась открытой: доступ не настроен (QUALITY_MERGE_TOKEN), закройте её там. → находка new"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "10-84: «История», пара, «Было / стало подробно»",
+   "status": "прошёл",
+   "ms": 306,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "08-10-84-istoriya-para-bylo-stalo-podrobno.jpg",
+    "08-10-84-istoriya-para-bylo-stalo-podrobno-ves.jpg"
+   ],
+   "remarks": [
+    "строк: 2; RU → KZ: выпущено 0, отклонено 2",
+    "отклонено RU → KZ Правка №1 решено 25.12, 18:27 Что меняли: prompts/translate.kk.md (Промпт перевода) По отзывам: 1 · замечания: PR есть, проверки не прошли (×1) Проверки: смысл 4.1 → 4.4 · регистр 3 → 1 · имена 0 → 0 · флажков 4 → 2 · эталонные примеры лучше 5 / хуже 0 Причина: Б3-3: правка неудачная Было / стало подробно"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "10-84: чужая вкладка",
+   "status": "прошёл",
+   "ms": 120,
+   "page": "/admin/quality/b33-net-takoy",
+   "shots": [
+    "09-10-84-chuzhaya-vkladka.jpg"
+   ],
+   "remarks": [
+    "вкладки: Ждут выпуска | Прошлые | Все пары | RU → KR | RU → KZ | KZ → RU",
+    "404",
+    "КНИГА СЕМЬИ Такой страницы нет Возможно, ссылка неполная или страница уже переехала. Ничего не потерялось — рассказы вашей семьи на месте. Откройте книгу или вернитесь на главную. На главную"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

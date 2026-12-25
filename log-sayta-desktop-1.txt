@@ -1,0 +1,170 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.4:3000
+[32m[1m✓[22m[39m Ready in 86ms
+[32m[1m✓[22m[39m Running next.config.ts took 43ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 830 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 726 мс
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[mail] console login_code h:e3d59777
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[mail] console owner_claimed h:e3d59777
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[sql] область staff: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[assemble] 89b4e057/roots assemble → assembling (дальше)
+[assemble] 89b4e057/childhood assemble → assembling (дальше)
+[admin/chapters] собрать сейчас: 89b4e057 разделов 2
+[assemble] 89b4e057/roots retry → rejected
+[assemble] 89b4e057/childhood retry → rejected
+[mail] console login_code h:2f308663
+[mail] console login_code h:576b791a
+[mail] console owner_claimed h:576b791a
+[assemble] 89b4e057/roots — → rejected
+[assemble] 89b4e057/childhood — → rejected
+[admin/chapters] собрать сейчас: 89b4e057 разделов 2
+[mail] console login_code h:1c478a81
+[mail] console owner_claimed h:1c478a81
+[assemble] 89b4e057/childhood assemble → assembling (дальше)
+[assemble] 89b4e057/roots assemble → assembling (дальше)
+[admin/chapters] собрать сейчас: 89b4e057 разделов 2, заново 2
+[assemble] 89b4e057/childhood retry → rejected
+[assemble] 89b4e057/roots retry → rejected
+[mail] console login_code h:6cd4f71c
+[sql] область decisions: Kysely (unknown)
+[assemble] fda542aa/childhood assemble → assembling (дальше)
+[assemble] fda542aa/love assemble → assembling (дальше)
+[assemble] fda542aa/roots assemble → assembling (дальше)
+[admin/chapters] собрать сейчас: fda542aa разделов 3
+[assemble] fda542aa/childhood retry → rejected
+[assemble] fda542aa/roots retry → rejected
+[assemble] fda542aa/love retry → rejected
+[mail] console login_code h:1e825d39
+[admin/chapters] fda542aa/roots: stories — Осмотр Б3-3
+[assemble] fda542aa/roots link → связки нет — перед главой нет главы (дальше)
+[assemble] fda542aa/roots — → готово
+[admin/chapters] fda542aa/roots: reset
+[assemble] fda542aa/roots — → готово
+[admin/chapters] fda542aa/childhood: chapter — Осмотр Б3-3
+[assemble] fda542aa/childhood translate:ko → checking (дальше)
+[assemble] fda542aa/childhood back:ko → ready (дальше)
+[assemble] fda542aa/childhood link → связка готова (дальше)
+[assemble] fda542aa/childhood link:ko → связка переведена (дальше)
+[assemble] fda542aa/childhood — → готово
+[admin/chapters] fda542aa/roots: chapter — Осмотр Б3-3
+[assemble] fda542aa/roots — → готово
+[mail] console login_code h:bba4461c
+[mail] console login_code h:5db62dae
+[mail] console login_code h:0bde3409
+[mail] console login_code h:09204db6
+[mail] console login_code h:4092f9c6
+[mail] console login_code h:363e8bfe
+[mail] console login_code h:d4e2a7b2
+[quality-digest] ru-kk: текстов 2 → новых находок 0, слито 0
+[mail] console login_code h:8d07f73d
+[mail] console login_code h:7a669794
+[admin/quality/changes] GitHub: GitHub 404: Not Found
+[admin/quality/changes] GitHub: GitHub 404: Not Found
+[admin/quality/changes] GitHub: GitHub 404: Not Found
+[admin/quality/changes] GitHub: GitHub 404: Not Found
+[admin/quality/changes] GitHub: GitHub 404: Not Found
+[admin/quality/changes] GitHub: GitHub 404: Not Found
+[mail] console login_code h:e780f65a
+[mail] console login_code h:862cc0f4
+[mail] console owner_claimed h:862cc0f4
+[promo] кампания 86620124: campaign, pct 20
+[promo] бронь: код dc852a5c, кампания 86620124, скидка 2580 ₸
+[promo] активирован: код dc852a5c, кампания 86620124, скидка 2580 ₸
+[mail] console login_code h:259b523d
+[mail] console owner_claimed h:259b523d
+[promo] кампания e23f3f2f: campaign, pct 20
+[promo] кампания 47776166: campaign, pct 20
+[promo] кампания c51b98fd: campaign, pct 20
+[mail] console login_code h:281ddb56
+[mail] console owner_claimed h:281ddb56
+[mail] console login_code h:5f5c4548
+[mail] console login_code h:1832d56d
+[mail] console owner_claimed h:1832d56d
+[mail] console login_code h:bb087e7a
+[mail] console owner_claimed h:bb087e7a
+[promo] кампания 0e6320de: personal, kzt 3000
+[promo] выдан код c16e3f5c, кампания 0e6320de
+[promo] выдан код 46a59b0c, кампания 0e6320de
+[promo] бронь: код c16e3f5c, кампания 0e6320de, скидка 3000 ₸
+[promo] активирован: код c16e3f5c, кампания 0e6320de, скидка 3000 ₸
+[promo] кампания d85c0df1: personal, pct 10
+[promo] выдан код d8cc366c, кампания d85c0df1, почта h:7ca5e8e2
+[mail] console promo_code h:7ca5e8e2
+[mail] console login_code h:7ca5e8e2
+[mail] console owner_claimed h:7ca5e8e2
+[promo] кампания 1c310011: gift, free 0
+[promo] выдан код 1b77dff3, кампания 1c310011
+[promo] кампания 1a5df0c2: gift, free 0
+[promo] выдан код 4c041d25, кампания 1a5df0c2
+[promo] кампания 59e88788: personal, free 0
+[promo] выдан код cd0ae4b6, кампания 59e88788
+[promo] кампания fe4358c4: personal, free 0
+[promo] выдан код 97a851fd, кампания fe4358c4
+[voice-library] пачка 1: готово 0/1350, упало 0, осталось 1350; дублей +885, падений 0, лимит 0; stopped
+[voice-library] пачка 1: готово 0/1350, упало 0, осталось 1350; дублей +1066, падений 0, лимит 0; running
+[voice-library] пачка 2: готово 382/1350, упало 0, осталось 968; дублей +1132, падений 0, лимит 0; running
+[voice-library] пачка 3: готово 1350/1350, упало 0, осталось 0; дублей +967, падений 0, лимит 0; done
+[voice-library] пачка 1: готово 1350/1350, упало 0, осталось 0; дублей +4, падений 0, лимит 0; done
+[mail] console login_code h:51f846b8

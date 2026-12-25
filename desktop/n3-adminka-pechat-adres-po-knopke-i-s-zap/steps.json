@@ -1,0 +1,25 @@
+{
+ "scenario": "Печать: адрес по кнопке и с записью в журнал",
+ "file": "n3-adminka",
+ "role": "оператор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Адрес спрятан, по кнопке виден, в журнале одна запись",
+   "status": "прошёл",
+   "ms": 406,
+   "page": "/admin/centers/print",
+   "shots": [
+    "01-adres-spryatan-po-knopke-viden-v-zhurnal.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

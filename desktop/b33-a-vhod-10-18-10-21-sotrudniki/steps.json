@@ -1,0 +1,234 @@
+{
+ "scenario": "10-18…10-21 Сотрудники",
+ "file": "b33-a-vhod",
+ "role": "суперадмин, PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-18 Роль «центр» новому сотруднику не предлагается",
+   "status": "прошёл",
+   "ms": 103,
+   "page": "/admin/staff",
+   "shots": [
+    "01-10-18-rol-centr-novomu-sotrudniku-ne-pre.jpg",
+    "01-10-18-rol-centr-novomu-sotrudniku-ne-pre-ves.jpg"
+   ],
+   "remarks": [
+    ", superadmin, support, lab"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-18 Добавить: support",
+   "status": "прошёл",
+   "ms": 1639,
+   "page": "/admin/staff",
+   "shots": [
+    "02-10-18-dobavit-support.jpg",
+    "02-10-18-dobavit-support-ves.jpg"
+   ],
+   "remarks": [
+    "Сотрудник с ролью «поддержка» сохранён. Он входит в /admin кодом на эту почту (/login?next=/admin)."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-18 Вход: support",
+   "status": "прошёл",
+   "ms": 3154,
+   "page": "/admin",
+   "shots": [
+    "03-10-18-vhod-support.jpg"
+   ],
+   "remarks": [
+    "после входа: /admin; /admin: 200; КНИГА СЕМЬИ · АДМИНКА Сегодня Выйти Вы вошли кодом на почту · роль: поддержка Печать: книги, которые ещё не отправлены 1 Просят вернуть деньги 0 Просьбы родни «уберите меня» 0 Новые заявки центров 0 Обращения центров без ответа 0 Сообщения о проблема",
+    "/center: 200"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-19 «Сменить роль», пока он в админке",
+   "status": "прошёл",
+   "ms": 1950,
+   "page": "/admin/staff",
+   "shots": [
+    "04-10-19-smenit-rol-poka-on-v-adminke.jpg",
+    "04-10-19-smenit-rol-poka-on-v-adminke-ves.jpg"
+   ],
+   "remarks": [
+    "Роль изменена: «лаборатория».",
+    "у него: /admin/centers → 200 → /admin, /admin/quality → 200 → /admin/languages/decisions"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-19 «Выключить»: больше ничего не открывает",
+   "status": "прошёл",
+   "ms": 589,
+   "page": "/admin",
+   "shots": [
+    "05-10-19-vyklyuchit-bol-she-nichego-ne-otkr.jpg"
+   ],
+   "remarks": [
+    "Сотрудник выключен: вход в админку закрыт, открытые им доступы к семьям не действуют.",
+    "у него: 200 → /admin"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "10-19 «Включить» возвращает вход",
+   "status": "прошёл",
+   "ms": 504,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "06-10-19-vklyuchit-vozvraschaet-vhod.jpg"
+   ],
+   "remarks": [
+    "Сотрудник снова может входить.",
+    "у него: 200 → /admin/languages/decisions"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "10-18 Добавить: lab",
+   "status": "прошёл",
+   "ms": 1549,
+   "page": "/admin/staff",
+   "shots": [
+    "07-10-18-dobavit-lab.jpg",
+    "07-10-18-dobavit-lab-ves.jpg"
+   ],
+   "remarks": [
+    "Сотрудник с ролью «лаборатория» сохранён. Он входит в /admin кодом на эту почту (/login?next=/admin)."
+   ]
+  },
+  {
+   "n": 8,
+   "title": "10-18 Вход: lab",
+   "status": "прошёл",
+   "ms": 2846,
+   "page": "/admin",
+   "shots": [
+    "08-10-18-vhod-lab.jpg"
+   ],
+   "remarks": [
+    "после входа: /admin; /admin: 200; КНИГА СЕМЬИ · АДМИНКА Сегодня Выйти Вы вошли кодом на почту · роль: лаборатория Откройте раздел в меню. Смотреть сайт в v3: выключено Новый дизайн увидите только вы и только в этом браузере, 7 дней. Письма, PDF семей и другие устройства не меняются. ",
+    "/center: 200"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "10-18 Добавить: superadmin",
+   "status": "прошёл",
+   "ms": 1663,
+   "page": "/admin/staff",
+   "shots": [
+    "09-10-18-dobavit-superadmin.jpg",
+    "09-10-18-dobavit-superadmin-ves.jpg"
+   ],
+   "remarks": [
+    "Сотрудник с ролью «суперадмин» сохранён. Он входит в /admin кодом на эту почту (/login?next=/admin)."
+   ]
+  },
+  {
+   "n": 10,
+   "title": "10-18 Вход: superadmin",
+   "status": "прошёл",
+   "ms": 3253,
+   "page": "/admin",
+   "shots": [
+    "10-10-18-vhod-superadmin.jpg"
+   ],
+   "remarks": [
+    "после входа: /admin; /admin: 200; КНИГА СЕМЬИ · АДМИНКА Сегодня Выйти Вы вошли кодом на почту · роль: суперадмин Считаем, что ждёт ответа… Смотреть сайт в v3: выключено Новый дизайн увидите только вы и только в этом браузере, 7 дней. Письма, PDF семей и другие устройства не меняются.",
+    "/center: 200"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "10-20 Выключить последнего суперадмина",
+   "status": "прошёл",
+   "ms": 1258,
+   "page": "/admin/staff",
+   "shots": [
+    "11-10-20-vyklyuchit-poslednego-superadmina.jpg",
+    "11-10-20-vyklyuchit-poslednego-superadmina-ves.jpg"
+   ],
+   "remarks": [
+    "Это последний суперадмин — сначала добавьте другого."
+   ]
+  },
+  {
+   "n": 12,
+   "title": "10-20 Сменить ему роль",
+   "status": "прошёл",
+   "ms": 470,
+   "page": "/admin/staff",
+   "shots": [
+    "12-10-20-smenit-emu-rol.jpg",
+    "12-10-20-smenit-emu-rol-ves.jpg"
+   ],
+   "remarks": [
+    "Это последний суперадмин — сначала добавьте другого."
+   ]
+  },
+  {
+   "n": 13,
+   "title": "10-20 Добавить свою же почту с ролью ниже",
+   "status": "прошёл",
+   "ms": 1400,
+   "page": "/admin",
+   "shots": [
+    "13-10-20-dobavit-svoyu-zhe-pochtu-s-rol-yu.jpg"
+   ],
+   "remarks": [
+    "добавил себя как «поддержка»: Это последний суперадмин — сначала добавьте другого.",
+    "роль в базе теперь: superadmin; ссылок в меню: 25"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "10-21 Код старше 10 минут",
+   "status": "прошёл",
+   "ms": 1216,
+   "page": "/admin/staff",
+   "shots": [
+    "14-10-21-kod-starshe-10-minut.jpg",
+    "14-10-21-kod-starshe-10-minut-ves.jpg"
+   ],
+   "remarks": [
+    "Подтвердите вход: войдите кодом ещё раз (/login?next=/admin/staff) — код действует 10 минут."
+   ]
+  },
+  {
+   "n": 15,
+   "title": "10-21 По PIN, когда суперадмин есть",
+   "status": "прошёл",
+   "ms": 2097,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "Это действие — только для сотрудника, вошедшего кодом на почту (не по PIN)."
+   ]
+  },
+  {
+   "n": 16,
+   "title": "Список по PIN",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/staff",
+   "shots": [
+    "16-spisok-po-pin.jpg",
+    "16-spisok-po-pin-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
