@@ -109,10 +109,10 @@ test("Язык, выбранный кнопкой на планшете: и во
   const org = await newCenter(`Языки ${Date.now().toString(36)}`);
   await pairTablet(context, baseURL!, org);
   await must("языки центра", db().from("org_brand").insert({ org_id: org, langs: ["ru", "ko", "en"] }));
+  await page.goto("/kiosk");
   for (const [lang, label, title] of [["ko", "한국어", "뿌리"], ["en", "English", "Roots"]] as const) {
     await test.step(label, async () => {
       const was = new Set((await booksOf(org)).map((b) => b.family_id));
-      await page.goto("/kiosk");
       await page.getByTestId("kiosk-langs").getByRole("button", { name: label }).click();
       await expect(page.locator("[data-kiosk-v3]")).toHaveAttribute("lang", lang);
       await page.getByTestId("kiosk-home-record").click();
@@ -132,6 +132,9 @@ test("Язык, выбранный кнопкой на планшете: и во
       expect(await must("рассказчик", db().from("storytellers").select("spoken_langs").eq("family_id", book!.family_id))).toEqual([{ spoken_langs: [lang] }]);
       await page.getByTestId("kiosk-finish").click();
       await page.getByTestId("kiosk-done-close").click();
+      // экран сам уходит на начальный; следующий старейшина начинает с языка центра
+      await expect(page.getByTestId("kiosk-langs")).toBeVisible();
+      await expect(page.locator("[data-kiosk-v3]")).toHaveAttribute("lang", "ru");
     });
   }
 });
