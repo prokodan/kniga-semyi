@@ -1,0 +1,48 @@
+{
+ "scenario": "Отписка от напоминаний",
+ "file": "b32-podozreniya",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "9-18 П-12 Страница после отписки",
+   "status": "прошёл",
+   "ms": 156,
+   "page": "/mail/unsubscribed",
+   "shots": [
+    "01-9-18-p-12-stranica-posle-otpiski.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-18 П-12 Ссылка устарела",
+   "status": "прошёл",
+   "ms": 129,
+   "page": "/mail/unsubscribed",
+   "shots": [
+    "02-9-18-p-12-ssylka-ustarela.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-18 П-12 Подделанная ссылка из письма",
+   "status": "упал",
+   "ms": 20060,
+   "page": "/mail/unsubscribed",
+   "shots": [
+    "03-9-18-p-12-poddelannaya-ssylka-iz-pis-ma-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByTestId('mail-unsubscribed')\nExpected substring: \"Ссылка не сработала\"\nReceived string:    \"Family BookThe link didn't workIt may be damaged. You can also turn reminders off yourself: sign in to your account and open “Settings → Book reminders”.Open settings\"\nTimeout: 20000ms\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

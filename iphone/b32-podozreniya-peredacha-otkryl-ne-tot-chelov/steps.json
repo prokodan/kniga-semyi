@@ -1,0 +1,86 @@
+{
+ "scenario": "Передача: открыл не тот человек",
+ "file": "b32-podozreniya",
+ "role": "соавтор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 2985,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-kniga-vladel-ca.jpg",
+    "01-kniga-vladel-ca-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Получатель входит",
+   "status": "прошёл",
+   "ms": 1244,
+   "page": "/account",
+   "shots": [
+    "02-poluchatel-vhodit.jpg",
+    "02-poluchatel-vhodit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Владелец передаёт книгу",
+   "status": "прошёл",
+   "ms": 609,
+   "page": "/account/books/bb85108a…",
+   "shots": [
+    "03-vladelec-peredaet-knigu.jpg",
+    "03-vladelec-peredaet-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Третий человек вошёл своей почтой",
+   "status": "прошёл",
+   "ms": 1150,
+   "page": "/account",
+   "shots": [
+    "04-tretiy-chelovek-voshel-svoey-pochtoy.jpg",
+    "04-tretiy-chelovek-voshel-svoey-pochtoy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Открыл письмо передачи: «не тот аккаунт»",
+   "status": "прошёл",
+   "ms": 146,
+   "page": "/account/transfer/<скрыто>",
+   "shots": [
+    "05-otkryl-pis-mo-peredachi-ne-tot-akkaunt.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-41 П-09 «Войти другой почтой» ведёт на вход",
+   "status": "прошёл",
+   "ms": 3064,
+   "page": "/login",
+   "shots": [
+    "06-9-41-p-09-voyti-drugoy-pochtoy-vedet-na.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "bb85108a"
+ ],
+ "site": []
+}

@@ -1,0 +1,61 @@
+{
+ "scenario": "Рецепт: закрыли вкладку до отправки",
+ "file": "b32-podozreniya",
+ "role": "рассказчик",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга для рецепта",
+   "status": "прошёл",
+   "ms": 469,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-kniga-dlya-recepta.jpg",
+    "01-kniga-dlya-recepta-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Начать рецепт",
+   "status": "прошёл",
+   "ms": 414,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "02-nachat-recept.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Записать ответ и не отправлять",
+   "status": "прошёл",
+   "ms": 6159,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "03-zapisat-otvet-i-ne-otpravlyat.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-18 П-01 Открыть снова: запись предлагают восстановить",
+   "status": "прошёл",
+   "ms": 236,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "04-11-18-p-01-otkryt-snova-zapis-predlagayu.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "7ae4c879"
+ ],
+ "site": []
+}

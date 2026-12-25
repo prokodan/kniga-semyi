@@ -1,0 +1,89 @@
+{
+ "scenario": "Центр: старейшина и подарок дважды",
+ "file": "b32-podozreniya",
+ "role": "руководитель центра",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Руководитель входит",
+   "status": "прошёл",
+   "ms": 1034,
+   "page": "/account",
+   "shots": [
+    "01-rukovoditel-vhodit.jpg",
+    "01-rukovoditel-vhodit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Форма старейшины",
+   "status": "прошёл",
+   "ms": 272,
+   "page": "/center/elders",
+   "shots": [
+    "02-forma-stareyshiny.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-33 П-21 Двойное нажатие «Добавить старейшину»: запись одна",
+   "status": "прошёл",
+   "ms": 3046,
+   "page": "/center/elders",
+   "shots": [
+    "03-11-33-p-21-dvoynoe-nazhatie-dobavit-star.jpg",
+    "03-11-33-p-21-dvoynoe-nazhatie-dobavit-star-ves.jpg"
+   ],
+   "remarks": [
+    "записей в базе: 1"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Форма подарка",
+   "status": "прошёл",
+   "ms": 126,
+   "page": "/center/links",
+   "shots": [
+    "04-forma-podarka.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-33 Двойное нажатие «Подарить книгу»: подарок один",
+   "status": "прошёл",
+   "ms": 2144,
+   "page": "/center/links",
+   "shots": [
+    "05-11-33-dvoynoe-nazhatie-podarit-knigu-pod.jpg",
+    "05-11-33-dvoynoe-nazhatie-podarit-knigu-pod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "11-41 П-25 «Назад» и подарок другому: не молча",
+   "status": "прошёл",
+   "ms": 4570,
+   "page": "/center/links",
+   "shots": [
+    "06-11-41-p-25-nazad-i-podarok-drugomu-ne-mo.jpg",
+    "06-11-41-p-25-nazad-i-podarok-drugomu-ne-mo-ves.jpg"
+   ],
+   "remarks": [
+    "адрес после «Назад»: /center/links",
+    "второй подарок создан"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

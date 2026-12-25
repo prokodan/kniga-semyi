@@ -1,0 +1,61 @@
+{
+ "scenario": "Фото рассказчика: страница книги и древо",
+ "file": "b32-drevo",
+ "role": "владелец",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга с людьми",
+   "status": "прошёл",
+   "ms": 1792,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-26 Фото рассказчика на странице книги",
+   "status": "прошёл",
+   "ms": 927,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-3-26-foto-rasskazchika-na-stranice-knigi.jpg",
+    "02-3-26-foto-rasskazchika-na-stranice-knigi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-26 То же фото у рассказчика на древе",
+   "status": "прошёл",
+   "ms": 535,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-3-26-to-zhe-foto-u-rasskazchika-na-dreve.jpg",
+    "03-3-26-to-zhe-foto-u-rasskazchika-na-dreve-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "3-26 Файл не картинка: понятный отказ на странице книги",
+   "status": "прошёл",
+   "ms": 535,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-3-26-fayl-ne-kartinka-ponyatnyy-otkaz-na.jpg",
+    "04-3-26-fayl-ne-kartinka-ponyatnyy-otkaz-na-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "f3f56d37"
+ ],
+ "site": []
+}
