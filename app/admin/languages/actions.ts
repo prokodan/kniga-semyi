@@ -8,6 +8,7 @@ import { requestOrigin } from "@/lib/book/chapter";
 import { env } from "@/lib/env";
 import { requireActor } from "@/lib/authz/server";
 import { flag } from "@/lib/flags";
+import { repeatFormToken } from "@/lib/repeat-key";
 import { isLab } from "../ai/_lib/session";
 import { isN2Kind } from "@/app/review/_lib/n2/core";
 import { N2Error, createN2Task } from "@/app/review/_lib/n2/store";
@@ -222,7 +223,7 @@ export async function buildTwoWaysAction(fd: FormData): Promise<void> {
   const subject = str(fd, "subject");
   const block = str(fd, "block");
   if (!isLang(lang) || !TWO_WAY_LANGS.includes(lang) || !isBlock(block)) back(to, "Не понял язык или раздел.", "err");
-  if (!parseSubject(subject)) back(to, "Только вымышленные персонажи eval и демо-семьи песочницы.", "err");
+  if (!parseSubject(subject)) back(to, "Только вымышленные персонажи и демо-семьи.", "err");
   let msg: string;
   try {
     const run = await runTwoWays({ subject, lang, block }, { store: langsStore(), real: true, ai, deadline: Date.now() + 55_000 });
@@ -230,7 +231,7 @@ export async function buildTwoWaysAction(fd: FormData): Promise<void> {
     console.log(`[languages] песочница: ${lang} · ${block} · ${run.mode} · вызовов ${run.calls} · ${usdLabel(run.usd)}`);
     msg = saved
       ? `Собрано моделью: вызовов ${run.calls}, ${usdLabel(run.usd)}. Сохранено — можно отправлять носителям.`
-      : "Собрано моделью, но сохранить негде (нет DATABASE_URL) — носителям уйдёт заглушка.";
+      : "Собрано моделью, но сохранить негде: база не настроена (DATABASE_URL). Носителям уйдёт заглушка.";
   } catch (e) {
     if (e instanceof TwoWaysError) back(to, e.message, "err");
     console.error("[languages] песочница моделью:", e instanceof Error ? e.message.slice(0, 160) : e);
@@ -257,7 +258,7 @@ export async function newTaskAction(_prev: NewTaskState, fd: FormData): Promise<
     let cards: number;
     let note = "";
     if (isN2Kind(type)) {
-      if (persona && !parseSubject(persona)) return { kind: "err", message: "Только вымышленные персонажи eval и демо-семьи песочницы." };
+      if (persona && !parseSubject(persona)) return { kind: "err", message: "Только вымышленные персонажи и демо-семьи." };
       const r = await createN2Task({
         lang,
         kind: type,
@@ -265,13 +266,14 @@ export async function newTaskAction(_prev: NewTaskState, fd: FormData): Promise<
         block: isBlock(block) ? block : undefined,
         real: type === "dialog" && real,
         reviewer: str(fd, "reviewer"),
+        token: repeatFormToken(fd),
       });
       token = r.token;
       cards = r.cards;
       note = r.note;
       if (note) console.log(`[languages] задание ${type} · ${lang}: ${note}`);
     } else if (isTaskType(type)) {
-      const r = await createTask({ lang, type, size: "S", reviewer: str(fd, "reviewer") });
+      const r = await createTask({ lang, type, size: "S", reviewer: str(fd, "reviewer"), token: repeatFormToken(fd) });
       token = r.token;
       cards = r.cards;
     } else return { kind: "err", message: "Выберите тип задания." };

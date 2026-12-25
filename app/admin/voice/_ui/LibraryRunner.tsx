@@ -1,5 +1,5 @@
 "use client";
-// #572: «Сгенерировать библиотеку» — пачками по 4 фразы × 3 дубля (функция живёт 60 с), пока не останется 0.
+// #572: «Озвучить все фразы» — пачками по 4 фразы × 3 дубля (функция живёт 60 с), пока не останется 0.
 // Пачка без единой новой готовой фразы (лимит модели в минуту) — пауза 20 с и ещё раз; три такие подряд — стоп.
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -26,7 +26,7 @@ export function LibraryRunner({ env, remaining: initial }: { env: string; remain
         }
         setLine(`Готово ${r.ready} из ${r.total}${r.failed ? ` · не вышло в этой пачке: ${r.failed}` : ""}`);
         if (r.remaining === 0) {
-          setLine(`Библиотека готова: ${r.ready} из ${r.total} фраз, по 3 дубля.`);
+          setLine(`Библиотека готова: ${r.ready} из ${r.total} фраз, по 3 варианта.`);
           break;
         }
         if (r.ready <= lastReady) {
@@ -49,7 +49,7 @@ export function LibraryRunner({ env, remaining: initial }: { env: string; remain
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
         <button type="button" className={btnCls} disabled={running} onClick={run}>
-          {running ? "Генерируем…" : `Сгенерировать библиотеку (${env})`}
+          {running ? "Озвучиваем…" : `Озвучить все фразы (${env})`}
         </button>
         {running ? (
           <button type="button" className={btnGhostCls} onClick={() => (stop.current = true)}>

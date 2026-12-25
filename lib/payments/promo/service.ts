@@ -22,6 +22,7 @@ import {
   personalCode,
   promoHash,
   refusalOf,
+  repeatCode,
   RESERVE_MIN,
   shortHash,
   SPIKE_FAILS,
@@ -85,6 +86,8 @@ export interface CampaignInput {
   allowFreePrint?: boolean;
   createdBy?: string;
   slug?: string | null;
+  /** Повтор формы (#2051): тот же id — та же кампания, второй не будет */
+  id?: string | null;
 }
 
 const id8 = (id: string) => id.replace(/-/g, "").slice(0, 8);
@@ -207,31 +210,52 @@ export function createPromo(deps: PromoDeps) {
       allow_free_print: Boolean(i.allowFreePrint),
       created_by: (i.createdBy ?? "system").slice(0, 80),
       ...(i.slug ? { slug: i.slug } : {}),
+      ...(i.id ? { id: i.id } : {}),
     };
     const row = await store.createCampaign(c);
     log(`[promo] кампания ${id8(row.id)}: ${row.kind}, ${row.discount_kind} ${row.discount_value}`);
     return row;
   }
 
-  /** Читаемый код кампании (его раздают): «ZIMA2027». Занят — PromoError. */
-  async function addCampaignCode(campaign: PromoCampaign, text: string): Promise<PromoCode> {
+  const taken = () => new PromoError("code_taken", "Такой код уже есть — придумайте другой");
+
+  function campaignCode(text: string): string {
     const code = normalizePromo(text);
     if (!isCampaignCode(code)) throw new PromoError("bad_input", "Код кампании — латиница, цифры и дефис, 4–24 знака");
-    const row = await store.insertCode({ campaign_id: campaign.id, code_hash: promoHash(pepper, code), code_text: code, max_uses: campaign.max_uses });
-    if (!row) throw new PromoError("code_taken", "Такой код уже есть — придумайте другой");
-    return row;
+    return code;
   }
+
+  /** Код годится и не занят другой кампанией — проверить ДО createCampaign, чтобы не осталось кампании без кода. */
+  async function assertCodeFree(text: string, campaignId: string | null): Promise<void> {
+    const hit = await store.codeByHash(promoHash(pepper, campaignCode(text)));
+    if (hit && hit.campaign.id !== campaignId) throw taken();
+  }
+
+  /** Читаемый код кампании (его раздают): «ZIMA2027». Уже её код (повтор, #2051) — он и вернётся; занят другой — PromoError. */
+  async function addCampaignCode(campaign: PromoCampaign, text: string): Promise<PromoCode> {
+    const code = campaignCode(text);
+    const hash = promoHash(pepper, code);
+    const row = await store.insertCode({ campaign_id: campaign.id, code_hash: hash, code_text: code, max_uses: campaign.max_uses });
+    if (row) return row;
+    const mine = await store.codeByHash(hash);
+    if (mine?.campaign.id !== campaign.id) throw taken();
+    return mine.code;
+  }
+
+  /** Случайный код; с ключом повтора — всегда один и тот же */
+  const codeFor = (repeat: string | null) => (repeat ? repeatCode(pepper, repeat) : personalCode());
 
   /**
    * Личный код (или подарок): 10 знаков, в базе — только хэш; вернуть его можно один раз (здесь). email — привязка к почте
    * (HMAC, как accounts.email_hmac). holder — кому выдаёт система (Н2: HMAC носителя): не чаще 1 кода за 30 дней по этим
-   * кампаниям (cooldownCampaigns; по умолчанию — эта).
+   * кампаниям (cooldownCampaigns; по умолчанию — эта). repeat — ключ повтора (#2051): тот же ключ даёт тот же код, второго не будет.
    */
   async function issueCode(i: {
     campaign: PromoCampaign;
     emailHash?: string | null;
     holder?: string | null;
     cooldownCampaigns?: readonly string[];
+    repeat?: string | null;
   }): Promise<{ code: string; row: PromoCode }> {
     if (i.campaign.kind === "campaign") throw new PromoError("bad_input", "У кампании один читаемый код — личные коды выдаются в личных кампаниях и подарках");
     const holderHash = i.holder ? shortHash(pepper, "holder", i.holder) : null;
@@ -242,10 +266,11 @@ export function createPromo(deps: PromoDeps) {
       }
     }
     for (let attempt = 0; attempt < 5; attempt++) {
-      const code = personalCode();
+      const code = codeFor(i.repeat ? `${i.repeat}:${i.campaign.id}:${attempt}` : null);
+      const hash = promoHash(pepper, code);
       const row = await store.insertCode({
         campaign_id: i.campaign.id,
-        code_hash: promoHash(pepper, code),
+        code_hash: hash,
         email_hash: i.emailHash ?? null,
         holder_hash: holderHash,
         max_uses: i.campaign.max_uses ?? 1,
@@ -253,6 +278,10 @@ export function createPromo(deps: PromoDeps) {
       if (row) {
         log(`[promo] выдан код ${id8(row.id)}, кампания ${id8(i.campaign.id)}${i.emailHash ? `, почта h:${i.emailHash.slice(0, 8)}` : ""}`);
         return { code, row };
+      }
+      if (i.repeat) {
+        const mine = await store.codeByHash(hash);
+        if (mine?.campaign.id === i.campaign.id) return { code, row: mine.code };
       }
     }
     throw new PromoError("code_taken", "Не получилось выдать код — попробуйте ещё раз");
@@ -289,7 +318,7 @@ export function createPromo(deps: PromoDeps) {
     return (await store.campaignBySlug(slug)) ?? createCampaign({ ...i, slug });
   }
 
-  return { check, reserve, attach, release, consume, createCampaign, addCampaignCode, issueCode, reviewerReward, ensure, isFullOffer };
+  return { check, reserve, attach, release, consume, createCampaign, assertCodeFree, addCampaignCode, codeFor, issueCode, reviewerReward, ensure, isFullOffer };
 }
 
 export type Promo = ReturnType<typeof createPromo>;

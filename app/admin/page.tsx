@@ -68,7 +68,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   if (!isAdminConfigured()) {
     return (
       <Shell title="Вход в админку">
-        <Notice tone="info">Админка выключена: задайте ADMIN_PIN в Vercel → Environment Variables и сделайте redeploy.</Notice>
+        <Notice tone="info">Админка на этом сайте не настроена: в Vercel нужна переменная ADMIN_PIN, потом новый выпуск.</Notice>
       </Shell>
     );
   }
@@ -124,7 +124,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       title="Сегодня"
       right={
         <ActionForm action={logout}>
-          <SubmitButton busy="wait" className={btnGhostCls}>
+          <SubmitButton className={btnGhostCls}>
             Выйти
           </SubmitButton>
         </ActionForm>
@@ -147,7 +147,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       >
         {previewSecret() ? (
           <ActionForm action={preview ? turnPreviewOff : turnPreviewOn}>
-            <SubmitButton busy="wait" className={`${preview ? btnGhostCls : btnCls} w-full`} data-testid="admin-preview-toggle">
+            <SubmitButton className={`${preview ? btnGhostCls : btnCls} w-full`} data-testid="admin-preview-toggle">
               {preview ? "Выключить предпросмотр" : "Смотреть сайт в v3"}
             </SubmitButton>
           </ActionForm>

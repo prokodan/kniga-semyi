@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { btnCls, btnGhostCls, inputCls, Section } from "@/components/admin/ui";
+import { ActionForm, RepeatKey, SubmitButton } from "@/components/ui/form";
 import { StatusChip } from "@/components/center/StatusChip";
 import { STATUS } from "@/lib/centers/status";
 import { readMessages, TEXT_MAX } from "@/lib/centers/tickets";
@@ -50,24 +51,24 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         ))}
       </ol>
       <Section title="Ответить" hint="Ответ появится в кабинете центра. Тому, кто спрашивал, уйдёт письмо с номером обращения, без текста.">
-        <form action={answerAction} className="flex flex-col gap-3" data-testid="ticket-answer">
-          <input type="hidden" name="id" value={randomUUID()} />
+        <ActionForm action={answerAction} className="flex flex-col gap-3" data-testid="ticket-answer">
+          <RepeatKey value={randomUUID()} />
           <input type="hidden" name="ticket" value={x.id} />
           <label className="flex flex-col gap-1">
             Ответ
             <textarea name="text" required maxLength={TEXT_MAX} rows={5} autoComplete="off" className={`${inputCls} py-3`} />
           </label>
-          <button type="submit" className={`${btnCls} self-start`}>
+          <SubmitButton busy="send" className={`${btnCls} self-start`}>
             Отправить ответ
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
         {x.status !== "closed" ? (
-          <form action={closeAction}>
+          <ActionForm action={closeAction}>
             <input type="hidden" name="ticket" value={x.id} />
-            <button type="submit" className={btnGhostCls}>
+            <SubmitButton className={btnGhostCls}>
               {x.status === "new" ? "Закрыть без ответа" : "Закрыть обращение"}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         ) : null}
       </Section>
     </SuperShell>

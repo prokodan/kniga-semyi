@@ -8,6 +8,7 @@ import { flag } from "@/lib/flags";
 import { RequestError } from "@/lib/rod/requests";
 import { clientIp } from "../ai/_lib/attempts";
 import { adminActorId, ipHash } from "../_lib/privacy";
+import { ASK_FIRST, confirmed } from "../_lib/confirm";
 import { NO_RIGHT } from "../_lib/texts";
 import { backWith } from "../_lib/super";
 import { inRequestRegion } from "./_lib/load";
@@ -22,6 +23,7 @@ export async function personRequestAction(fd: FormData) {
   if (!flag("rod_v1")) backWith(PATH, "err", "Род выключен (флаг rod_v1).");
   const [id, family, region, act] = ["id", "family", "region", "act"].map((k) => String(fd.get(k) ?? ""));
   if (!UUID.test(id!) || !UUID.test(family!) || (act !== "answered" && act !== "closed")) backWith(PATH, "err", "Просьба не найдена.");
+  if (act === "closed" && !confirmed(fd)) backWith(PATH, "err", ASK_FIRST);
   const who = { actor_id: await adminActorId(), ip_hash: ipHash(clientIp(await headers())) };
   let message = "Просьба не найдена.";
   let ok = false;

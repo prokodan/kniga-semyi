@@ -37,7 +37,7 @@ function SoundsRight({ textKey, take, save }: { textKey: string; take: number; s
           className={btnGhostCls}
           onClick={() => start(async () => setAnswer(await save(textKey, take).catch(() => ({ ok: false, message: "Нет связи. Попробуйте ещё раз." }))))}
         >
-          {busy ? "Сохраняем…" : `Дубль ${take + 1}: звучит верно`}
+          {busy ? "Сохраняем…" : `Вариант ${take + 1}: звучит верно`}
         </button>
       )}
       <span role="status" className={`text-sm ${answer && !answer.ok ? "text-danger" : "text-muted"}`}>
@@ -105,7 +105,7 @@ export function TakePicker({
             }}
             className="size-5"
           />
-          <span className="w-16 text-sm">Дубль {i + 1}</span>
+          <span className="w-16 text-sm">Вариант {i + 1}</span>
           {c.status === "ready" && c.via ? (
             <span className="text-xs text-muted" data-via={c.viaKey ?? "before"}>
               {c.via}
@@ -146,14 +146,14 @@ export function TakePicker({
       ))}
       <p className={`min-h-6 text-sm ${state.status === "error" ? "text-danger" : "text-muted"}`} data-take-state={state.status} role="status">
         {state.status === "saving"
-          ? `Сохраняем дубль ${state.take + 1}…`
+          ? `Сохраняем вариант ${state.take + 1}…`
           : state.status === "saved"
-            ? `Сохранено: играет дубль ${state.take + 1} ✓`
+            ? `Сохранено: играет вариант ${state.take + 1} ✓`
             : state.status === "error"
               ? state.message
               : chosen === null
-                ? `Дубль не выбран — играет лучший: дубль ${best + 1}. Нажмите на нужный: сохранится сам.`
-                : `Играет дубль ${chosen + 1}. Нажмите на другой — сохранится сам.`}
+                ? `Вариант не выбран — играет лучший: вариант ${best + 1}. Нажмите на нужный: сохранится сам.`
+                : `Играет вариант ${chosen + 1}. Нажмите на другой — сохранится сам.`}
       </p>
     </div>
   );

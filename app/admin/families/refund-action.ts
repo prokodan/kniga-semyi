@@ -33,7 +33,7 @@ export async function refundOrderAction(fd: FormData) {
   if (!(await requireActor("staff", { action: "refund" }).then(() => true, () => false))) {
     back(ret, "err", NO_RIGHT);
   }
-  if (!paymentsV2()) back(ret, "err", "Возврат доступен с флагом payments_v2.");
+  if (!paymentsV2()) back(ret, "err", "Возврат на этом сайте ещё не включён (payments_v2).");
   const orderId = String(fd.get("order") ?? "");
   const reason = String(fd.get("reason") ?? "");
   // Т12 (#1126): сумма — «Вернуть часть»; пусто — возврат остатка целиком (как раньше)
@@ -54,7 +54,7 @@ export async function refundOrderAction(fd: FormData) {
     if (!plan) back(ret, "err", "Сумма возврата не посчиталась, возврат не сделан. Попробуйте ещё раз.", `family-${order.family_id}`);
     if (plan.withheldKzt > 0) {
       const where = plan.second ? ` (заказ № ${plan.second})` : "";
-      back(ret, "err", `Заказ № ${order.number} пока не возвращён. Вернём ${plan.returnKzt} ₸, удержим ${plan.withheldKzt} ₸: на столько дешевле куплена вторая книга${where}. Согласны — отметьте «Вычет проверил» и нажмите ещё раз.`, `family-${order.family_id}`);
+      back(ret, "err", `Заказ № ${order.number} пока не возвращён. Вернём ${plan.returnKzt} ₸, удержим ${plan.withheldKzt} ₸: на столько дешевле куплена вторая книга${where}. Согласны — отметьте «Скидку проверил» и нажмите ещё раз.`, `family-${order.family_id}`);
     }
   }
   const h = await headers();
@@ -85,7 +85,7 @@ export async function refundOrderAction(fd: FormData) {
           : "возврат запрошен у провайдера";
     // Р6а: зачёт за эту книгу могли потратить в другой книге того же владельца — на карточке этой семьи того заказа нет
     const credit = await rodCreditFor(order.id);
-    const spent = credit?.usedOrder ? `; зачёт Рода ${credit.spentKzt} ₸ уже потрачен в заказе № ${credit.usedOrder.number}` : "";
+    const spent = credit?.usedOrder ? `; скидка родне ${credit.spentKzt} ₸ уже потрачена в заказе № ${credit.usedOrder.number}` : "";
     back(ret, "ok", `Заказ № ${done.number}: ${text}${spent}`, `family-${order.family_id}`);
   } catch (e) {
     if (e instanceof PaymentError) back(ret, "err", e.message);

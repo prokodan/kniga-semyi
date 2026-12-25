@@ -7,6 +7,7 @@ import { requestOrigin } from "@/lib/book/chapter";
 import { qrSvg } from "@/lib/book/qr";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { repeatFormToken } from "@/lib/repeat-key";
 import { isLab } from "@/app/admin/ai/_lib/session";
 import { isReviewPair } from "@/app/admin/reviews/_lib/core";
 import { isCheckKind, isUiLang } from "./_lib/core";
@@ -40,7 +41,7 @@ export async function createCheckAction(_prev: CreateCheckState, fd: FormData): 
   const terms = new Map<string, string>();
   if (kind === "terms") for (const id of ids) if (fd.has(`terms:${id}`)) terms.set(id, str(fd, `terms:${id}`).slice(0, 600));
   try {
-    const r = await createCheckLink({ pair, kind, uiLang: ui, reviewer: str(fd, "reviewer"), days: Number(str(fd, "days") || 14), ids, terms });
+    const r = await createCheckLink({ pair, kind, uiLang: ui, reviewer: str(fd, "reviewer"), days: Number(str(fd, "days") || 14), ids, terms, token: repeatFormToken(fd) });
     const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
     const url = `${origin}/review/${r.token}`;
     revalidatePath(PATH);

@@ -71,7 +71,7 @@ function StatusButton({ pair, kind, id, archived }: { pair: QualityPair; kind: "
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="status" value={archived ? "active" : "archived"} />
-      <SubmitButton busy="wait" className={btnGhostCls}>
+      <SubmitButton className={btnGhostCls}>
         {archived ? "Вернуть из архива" : "В архив"}
       </SubmitButton>
     </ActionForm>
@@ -199,7 +199,7 @@ export default async function QualityBankPage({ searchParams }: { searchParams: 
               <option value="persona">Только личности</option>
             </select>
           </label>
-          <SubmitButton busy="wait" className={btnCls} data-testid="quality-run">
+          <SubmitButton className={btnCls} data-testid="quality-run">
             Прогнать
           </SubmitButton>
           <a className="flex min-h-12 items-center text-sm underline" href={QUALITY_RUN_URL}>
@@ -290,7 +290,7 @@ export default async function QualityBankPage({ searchParams }: { searchParams: 
             Чей рассказ (для текстов)
             <PersonaSelect personas={livePersonas} optional="По очереди все личности пары" />
           </label>
-          <SubmitButton busy="wait" className={btnCls}>
+          <SubmitButton className={btnCls}>
             Сгенерировать
           </SubmitButton>
         </ActionForm>
@@ -322,7 +322,7 @@ export default async function QualityBankPage({ searchParams }: { searchParams: 
               <textarea name="speech_style" rows={3} className={`${inputCls} py-2`} />
             </label>
             <TagBoxes />
-            <SubmitButton busy="wait" className={btnCls}>
+            <SubmitButton className={btnCls}>
               Добавить личность
             </SubmitButton>
           </ActionForm>
@@ -348,7 +348,7 @@ export default async function QualityBankPage({ searchParams }: { searchParams: 
               <input name="focus_terms" className={inputCls} autoComplete="off" />
             </label>
             <TagBoxes />
-            <SubmitButton busy="wait" className={btnCls}>
+            <SubmitButton className={btnCls}>
               Добавить текст
             </SubmitButton>
           </ActionForm>

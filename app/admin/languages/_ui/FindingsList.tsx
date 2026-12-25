@@ -104,7 +104,7 @@ function FindingRow({ f, pair, prs, canDecide }: { f: QualityFinding; pair: Qual
           <input type="hidden" name="pair" value={pair} />
           <input type="hidden" name="id" value={f.id} />
           <input type="hidden" name="status" value={f.status === "dismissed" ? "new" : "dismissed"} />
-          <SubmitButton busy="wait" className={btnGhostCls}>
+          <SubmitButton className={btnGhostCls}>
             {f.status === "dismissed" ? "Вернуть" : "Скрыть"}
           </SubmitButton>
         </ActionForm>
@@ -263,7 +263,7 @@ export async function FindingsList({ sp, canDecide, cards }: { sp: Record<string
                 <ActionForm action={proposeAction}>
                   <input type="hidden" name="pair" value={pair} />
                   <input type="hidden" name="component" value={g.component} />
-                  <SubmitButton busy="wait" className={btnCls} disabled={!g.open} data-testid={`propose-${g.component}`}>
+                  <SubmitButton className={btnCls} disabled={!g.open} data-testid={`propose-${g.component}`}>
                     {g.component === "model_route" ? "Завести задачу" : "Собрать правку"}
                   </SubmitButton>
                 </ActionForm>
