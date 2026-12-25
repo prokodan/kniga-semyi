@@ -15,13 +15,15 @@ export function planOffer(page: Page, plan: string): { row: Locator; cta: Locato
 }
 
 /** П1 (флаг pay_one_screen): на оплате печать, коды и «скоро» свёрнуты, пока книга не куплена. Без флага или после покупки блоков нет. */
-export async function openFold(page: Page, id: "print" | "codes" | "more"): Promise<void> {
+export async function openFold(page: Page, id: "print" | "codes" | "more", opts: { early?: boolean } = {}): Promise<void> {
   await expect(page.getByTestId("checkout-pay").or(page.getByTestId("checkout-owned")).first()).toBeVisible();
   const fold = page.getByTestId(`checkout-fold-${id}`);
   if (!(await fold.count()) || (await fold.getAttribute("open")) !== null) return;
-  // force: пока скрипты придержаны (typedEarly), кадров может не быть, и обычный клик ждёт «неподвижности» до таймаута теста.
-  // Что клик дошёл и блок открылся — проверяем сами.
-  await fold.locator("summary").click({ force: true });
+  const summary = fold.locator("summary");
+  // early: скрипты придержаны (typedEarly) — WebKit может не нарисовать ни одного кадра (#1220), обычный клик ждёт его до таймаута.
+  // Клик по координатам (force) не годится: строку может закрывать нижняя панель оплаты.
+  if (opts.early) await summary.evaluate((el: HTMLElement) => el.click());
+  else await summary.click();
   await expect(fold).toHaveAttribute("open", "");
 }
 
