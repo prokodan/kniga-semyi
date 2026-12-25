@@ -1,6 +1,7 @@
 // S2d (флаг accounts_v1): кабинет книги — оплата (демо-заказ, демо-чек, заявка на возврат), экспорт, удаление с отменой
 // (ссылка семьи на это время показывает «Книга удаляется»), журнал доступа. Письма — адаптер dev (код на экране).
 import { expect, test, type Page } from "@playwright/test";
+import { enterCode } from "./auth-code";
 
 const email = (tag: string) => `${tag}-${test.info().project.name}-${Date.now().toString(36)}@e2e.test`;
 
@@ -9,8 +10,7 @@ async function enterDevCode(page: Page) {
   await expect(hint).toBeVisible();
   const code = ((await hint.locator("strong").textContent()) ?? "").trim();
   expect(code).toMatch(/^\d{6}$/);
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
 }
 
 async function createOwnedBook(page: Page, title: string, me: string): Promise<string> {

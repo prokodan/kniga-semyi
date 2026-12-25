@@ -3,6 +3,7 @@ export const chapter = {
   "ch.meta": "Глава · Книга семьи",
   "ch.toc": "← Оглавление",
   "ch.next": "Следующая глава →",
+  "ch.nextStory": "Следующий рассказ →",
   "ch.chaptersAria": "Главы",
   "ch.langAria": "Язык главы",
   "ch.storiesAria": "Рассказы раздела",

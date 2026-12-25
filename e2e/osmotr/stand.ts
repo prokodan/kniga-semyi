@@ -6,6 +6,7 @@ import { expect, test, type Browser, type Page, type TestInfo } from "@playwrigh
 import { agreeConsent, audioFile } from "../support";
 import { CHAT, DEVICE, DEVICES, deviceUse, OUT, PLACE, RAW, RUN, VOICES, type Place } from "./run";
 import { MASKED, redact, SCREEN_SECRETS } from "./secrets";
+import { enterCode } from "../auth-code";
 
 export { expect };
 
@@ -212,8 +213,7 @@ export class Osm {
     const code = ((await hint.locator("strong").textContent()) ?? "").trim();
     expect(/^\d{6}$/.test(code), "на экране шесть цифр кода").toBe(true);
     this.secret(code);
-    await page.getByTestId("auth-code").fill(code);
-    await page.getByTestId("auth-verify").click();
+    await enterCode(page, code);
   }
 
   /** Вход по почте на /login. */

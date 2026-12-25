@@ -5,6 +5,7 @@ export const chapter: Record<keyof typeof RU, string> = {
   "ch.meta": "장 · 가족의 책",
   "ch.toc": "← 목차",
   "ch.next": "다음 장 →",
+  "ch.nextStory": "다음 이야기 →",
   "ch.chaptersAria": "장 목록",
   "ch.langAria": "장의 언어",
   "ch.storiesAria": "이 파트의 이야기",

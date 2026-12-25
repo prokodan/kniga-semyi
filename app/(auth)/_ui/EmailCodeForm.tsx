@@ -9,6 +9,7 @@ import { useT } from "@/lib/i18n/client";
 import { errorText } from "@/lib/net-error";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { codeDigits, codeToSend } from "./auto-code";
 
 type Purpose = "login" | "claim" | "reauth";
 
@@ -47,6 +48,7 @@ export function EmailCodeForm({
   skip,
   startAtCode = false,
   initialDevCode = null,
+  autoVerify = false,
 }: {
   purpose: Purpose;
   /** claim: токен ссылки книги */
@@ -62,6 +64,8 @@ export function EmailCodeForm({
   startAtCode?: boolean;
   /** Т14: код на экране — только адаптер dev вне Production (сервер решил сам) */
   initialDevCode?: string | null;
+  /** П1 (steps_forward): код уходит сам после шестой цифры. Нужен только со startAtCode — иначе это говорит ответ /api/auth/code */
+  autoVerify?: boolean;
 }) {
   const router = useRouter();
   const { t } = useT();
@@ -75,6 +79,8 @@ export function EmailCodeForm({
   const [devCode, setDevCode] = useState<string | null>(startAtCode ? initialDevCode : null);
   const [wait, setWait] = useState(startAtCode && initialEmail ? 60 : 0);
   const sent = useRef(false);
+  const [auto, setAuto] = useState(startAtCode && autoVerify);
+  const tried = useRef<string | null>(null);
 
   // Набранное до гидрации: React 19 оставляет текст в поле, но onChange не зовёт — без этого кнопка остаётся выключенной (#1243: общий хук)
   const early = useEarlyFields((name, value) => (name === "code" ? setCode(value) : setEmail(value)));
@@ -99,12 +105,15 @@ export function EmailCodeForm({
         message?: string;
         resendAfterSec?: number;
         devCode?: string;
+        auto?: boolean;
         retryAfterSec?: number;
       };
       if (res.status === 429 && stage === "code") setWait(data.retryAfterSec ?? 60);
       if (!res.ok) throw new Error(data.message ?? t("code.err.send"));
       setStage("code");
       setCode("");
+      tried.current = null;
+      setAuto(data.auto === true);
       setWait(data.resendAfterSec ?? 60);
       setDevCode(data.devCode ?? null);
     } catch (e) {
@@ -122,9 +131,9 @@ export function EmailCodeForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- один раз при открытии
   }, []);
 
-  async function verify(e: React.FormEvent) {
-    e.preventDefault();
+  async function verify() {
     if (busy) return;
+    tried.current = codeDigits(code);
     setBusy(true);
     setError(null);
     try {
@@ -153,6 +162,12 @@ export function EmailCodeForm({
       setBusy(false);
     }
   }
+
+  // П1 (steps_forward): набран новый код из шести цифр — проверяем без нажатия
+  useEffect(() => {
+    if (stage === "code" && codeToSend({ on: auto, busy, value: code, tried: tried.current })) void verify();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- verify берёт код и почту этого же рендера
+  }, [auto, busy, code, stage]);
 
   if (stage === "done") {
     return (
@@ -204,7 +219,13 @@ export function EmailCodeForm({
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={(e) => void verify(e)}>
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void verify();
+      }}
+    >
       <p className={k.sent}>
         {t("code.sent")}
       </p>
@@ -228,10 +249,11 @@ export function EmailCodeForm({
           className={`${k.field} text-center text-2xl tracking-[0.4em]`}
           placeholder="••••••"
           data-testid="auth-code"
+          data-auto={auto || undefined}
         />
       </label>
       {error && <p className={k.error}>{error}</p>}
-      <button type="submit" disabled={busy || code.replace(/\D/g, "").length !== 6} className={k.primary} data-testid="auth-verify">
+      <button type="submit" disabled={busy || codeDigits(code).length !== 6} className={k.primary} data-testid="auth-verify">
         {busy ? t("code.checking") : purpose === "reauth" ? t("code.confirm") : t("login.signIn")}
       </button>
       <div className="flex flex-wrap items-center justify-between gap-2">

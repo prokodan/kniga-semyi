@@ -315,8 +315,21 @@ describe("#1067: вход на глобальном хосте не выдаёт
     setRegionSqlForTests("kz1", null); // KZ1_DATABASE_URL нет → регион «не настроен»
     const r = await request(() => codePOST(post("/api/auth/code", { email: kzMail, purpose: "login" })));
     expect(r.status).toBe(202);
-    expect(Object.keys((await r.json()) as object)).toEqual(["resendAfterSec"]);
+    expect(Object.keys((await r.json()) as object)).toEqual(["resendAfterSec", "auto"]);
     expect(await count(pgKz, "public.auth_codes where email_hmac = $1", [kzHmac])).toBe(0);
+  });
+
+  it("П1: steps_forward выключен — в ответе на код нового поля нет (вход прежний)", async () => {
+    const prev = process.env.FLAGS_ON;
+    process.env.FLAGS_ON = "accounts_v1";
+    try {
+      const r = await request(() => codePOST(post("/api/auth/code", { email: mail(), purpose: "login" })));
+      expect(r.status).toBe(202);
+      expect(Object.keys((await r.json()) as object)).toEqual(["resendAfterSec", "devCode"]);
+    } finally {
+      if (prev === undefined) delete process.env.FLAGS_ON;
+      else process.env.FLAGS_ON = prev;
+    }
   });
 
   it("билет: подделка, чужой регион, истёкший срок — не открываются", () => {

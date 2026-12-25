@@ -9,6 +9,7 @@ import { GoogleButton } from "../_ui/GoogleButton";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { centersOn } from "@/lib/centers/on";
+import { flag } from "@/lib/flags";
 import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +50,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const v3 = await designV3();
   const c = v3 ? V3 : LEGACY;
   const codeForm = confirm ? (
-    <EmailCodeForm purpose="login" next={safeNext(confirm.next)} initialEmail={confirm.email} startAtCode initialDevCode={confirm.devCode} />
+    <EmailCodeForm purpose="login" next={safeNext(confirm.next)} initialEmail={confirm.email} startAtCode initialDevCode={confirm.devCode} autoVerify={flag("steps_forward")} />
   ) : (
     <EmailCodeForm purpose="login" next={next} />
   );

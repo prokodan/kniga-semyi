@@ -31,6 +31,7 @@ export function BookActions({
   heavy = false,
   progress: initial,
   familyTree = null,
+  auto = false,
 }: {
   familyId: string;
   token: string;
@@ -41,10 +42,12 @@ export function BookActions({
   progress?: BookProgress;
   /** Р4б (флаг family_names): галочка «Добавить древо семьи» — только владельцу с двумя книгами; null — экран как раньше */
   familyTree?: FamilyTreePdf | null;
+  /** П1 (steps_forward): первого PDF ещё не было — собрать сразу, без нажатия (lib/book/first-build.ts) */
+  auto?: boolean;
 }) {
   const router = useRouter();
   const { t } = useT();
-  const [busy, setBusy] = useState(building);
+  const [busy, setBusy] = useState(building || auto);
   const [message, setMessage] = useState<string | null>(null);
   const [progress, setProgress] = useState<BookProgress | null>(heavy && initial?.active ? initial : null);
   const [withTree, setWithTree] = useState(false);
@@ -81,7 +84,7 @@ export function BookActions({
     };
   }, [heavy, progress?.active, familyId, token, router, t]);
 
-  async function build() {
+  async function build(self = false) {
     setBusy(true);
     setMessage(null);
     try {
@@ -91,7 +94,8 @@ export function BookActions({
         body: "{}",
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string | null };
-      if (!res.ok) setMessage(data.message ?? t("pdf.err.build"));
+      // кто-то из родных уже собирает — это не ошибка того, кто просто открыл экран
+      if (!res.ok && !(self && res.status === 409)) setMessage(data.message ?? t("pdf.err.build"));
       if (res.status === 202) {
         const q = (data as { progress?: BookProgress }).progress;
         setProgress(q?.active ? q : { active: true, stage: "queued", step: 0, of: 3, pct: 0 });
@@ -106,6 +110,15 @@ export function BookActions({
     setBusy(false);
     refreshOnline(router);
   }
+
+  // П1 (steps_forward): первый PDF — сам и один раз за открытие экрана
+  const started = useRef(false);
+  useEffect(() => {
+    if (!auto || started.current) return;
+    started.current = true;
+    void build(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- один раз при открытии
+  }, []);
 
   // Р4б: книга с древом семьи — отдельный файл: обычный PDF, его кнопки и ход сборки не трогаем
   const treePdf = `/api/books/${familyId}/family-pdf?token=${encodeURIComponent(token)}`;
@@ -154,7 +167,7 @@ export function BookActions({
           )}
         </div>
       )}
-      <button type="button" onClick={withTree ? buildWithTree : build} disabled={busy || !canBuild} className={hasPdf ? secondary : primary}>
+      <button type="button" onClick={() => void (withTree ? buildWithTree() : build())} disabled={busy || !canBuild} className={hasPdf ? secondary : primary}>
         {withTree
           ? t(busy ? "pdf.fam.building" : "pdf.fam.build")
           : busy

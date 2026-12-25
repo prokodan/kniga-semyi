@@ -25,6 +25,7 @@ import { adminLogin, audioFile, continueAfterChapter, E2E_ENV, familyIdByToken, 
 import { pgInsertStories, pgQuery, plainDb } from "./plain-db";
 import { DELIVERY, fillDelivery } from "./delivery";
 import { planOffer } from "./plan-shop";
+import { enterCode } from "./auth-code";
 
 const DIR = "e2e-screens/saas";
 /** Сумма как на экране (formatKzt: неразрывные пробелы), не часть большей: 6 900 ₸ не находится в «16 900 ₸». */
@@ -39,8 +40,7 @@ async function enterDevCode(page: Page) {
   await expect(hint).toBeVisible();
   const code = ((await hint.locator("strong").textContent()) ?? "").trim();
   expect(code).toMatch(/^\d{6}$/);
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
 }
 
 /** Ключевой экран: нет горизонтальной прокрутки, главные кнопки ≥ 48 px; на iPhone — снимок в e2e-screens/saas/. */

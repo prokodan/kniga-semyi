@@ -17,6 +17,7 @@ import { FragmentsList, StoriesList } from "../StoriesList";
 import { ChapterLangProvider, ChapterLangTabs } from "./ChapterLang";
 import { ChapterTextV3, type ChapterWordV3 } from "./ChapterTextV3";
 import { BOOK_V3 } from "./classes";
+import { Forward } from "../Forward";
 
 export function SectionPageV3({
   view,
@@ -27,6 +28,7 @@ export function SectionPageV3({
   words = [],
   any = null,
   extra,
+  choose = null,
   tx = RU_TX,
 }: {
   view: BookView;
@@ -40,6 +42,8 @@ export function SectionPageV3({
   any?: SectionAnyText | null;
   /** Л2c: правка абзацев главы семьёй */
   extra?: React.ReactNode;
+  /** П1 (steps_forward): «Выбрать книгу» — адрес экрана версий; нет — кнопки нет */
+  choose?: string | null;
   /** Л9c: подписи на языке интерфейса (семья); без него — по-русски */
   tx?: TX;
 }) {
@@ -130,6 +134,8 @@ export function SectionPageV3({
             </span>
           </a>
         ) : null}
+
+        {s.status === "none" ? null : <Forward choose={choose} v3 t={tx.t} />}
 
         <nav aria-label={tx.t("ch.chaptersAria")} className="mt-2 grid grid-cols-2 gap-3 border-t border-line pt-6">
           {hub ? (

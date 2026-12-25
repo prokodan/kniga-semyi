@@ -7,6 +7,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_GOOGLE_ENV, E2E_OIDC_MOCK_PORT } from "./env";
 import { startOidcMock, type OidcClaims, type OidcMock } from "./oidc-mock";
+import { enterCode } from "./auth-code";
 
 const withGoogle = () => test.info().project.name === "saas";
 
@@ -140,8 +141,7 @@ test.describe("Т15 (#1170): «Google → кабинет» на моке OIDC", 
     await expect(hint).toBeVisible();
     const code = ((await hint.locator("strong").textContent()) ?? "").trim();
     expect(code).toMatch(/^\d{6}$/);
-    await page.getByTestId("auth-code").fill(code);
-    await page.getByTestId("auth-verify").click();
+    await enterCode(page, code);
   }
 
   async function expectCabinet(page: Page, email: string) {

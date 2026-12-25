@@ -5,6 +5,7 @@ import { emailHmac } from "../../../lib/auth/core";
 import { E2E_ENV } from "../../support";
 import { akk, davno, db, eshche, must, rows, uchastnik, vladelec } from "../b32-support";
 import { expect, osmotr, type Osm } from "../stand";
+import { enterCode } from "../../auth-code";
 
 const proshlo = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 const poslat = async (page: Page, mail: string) => {
@@ -15,8 +16,7 @@ const poslat = async (page: Page, mail: string) => {
 };
 const neverno = async (page: Page) => {
   const c = ((await page.getByTestId("dev-code").locator("strong").textContent()) ?? "").trim();
-  await page.getByTestId("auth-code").fill(c === "000000" ? "111111" : "000000");
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, c === "000000" ? "111111" : "000000");
 };
 /** Попросить новый код, не дожидаясь минуты: прежний «ушёл давно». */
 const eshcheKod = async (osm: Osm, page: Page, mail: string) => {
@@ -54,15 +54,13 @@ osmotr("Вход: коды, попытки, лимит", { role: "гость", t
     await expect(page.getByTestId("dev-code").locator("strong")).not.toHaveText(staryi);
   });
   await osm.check("9-03 Прежний код погас", async () => {
-    await page.getByTestId("auth-code").fill(staryi);
-    await page.getByTestId("auth-verify").click();
+    await enterCode(page, staryi);
     await expect(page.getByText(/не подошёл|Осталось попыток/).first()).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
   });
   await osm.check("9-03 11-53 Код старше 10 минут: «Код устарел»", async () => {
     await must("срок", db().from("auth_codes").update({ expires_at: proshlo(1) }).eq("email_hmac", emailHmac(E2E_ENV.AUTH_PEPPER, mail)));
-    await page.getByTestId("auth-code").fill(((await page.getByTestId("dev-code").locator("strong").textContent()) ?? "").trim());
-    await page.getByTestId("auth-verify").click();
+    await enterCode(page, ((await page.getByTestId("dev-code").locator("strong").textContent()) ?? "").trim());
     await expect(page.getByText(/Код устарел/)).toBeVisible();
   });
   await osm.check("9-03 «Другая почта» возвращает к почте", async () => {
