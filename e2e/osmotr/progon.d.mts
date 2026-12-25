@@ -10,3 +10,4 @@ export function table(md: string): Table;
 export function compare(old: Map<string, Row>, fresh: Map<string, Row>): { pairs: Record<string, number>; added: Record<string, number>; bad: string[] };
 export function readChat(chat: string): Table;
 export function readFirst(): Map<string, string>;
+export function failed(run: string, md: string): string[];

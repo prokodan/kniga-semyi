@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import catalog from "./devices.json";
 import { LIVE_WORD, plan } from "./plan.mjs";
-import { CHATS, NABORY, compare, mark, readChat, readFirst } from "./progon.mjs";
+import { CHATS, NABORY, compare, failed, mark, readChat, readFirst } from "./progon.mjs";
 import { findQr } from "./qr";
 import { leaks, redact, redactDeep } from "./secrets";
 import { collect, render, totals } from "./svod.mjs";
@@ -185,6 +185,13 @@ describe("повторный прогон (ПР0): docs/qa/progon-2", () => {
       }
       expect(compare(t.old, t.fresh).bad.filter((x) => /непонятно/.test(x))).toEqual([]);
     }
+  });
+  it("«упало»: только непрошедшие шаги; пустой запуск назван пустым", () => {
+    const head = (n: string) => `# Осмотр\n\n- **Сценарий × устройство:** ${n}\n`;
+    const bad = `${head("2, прошло 1, не прошло 1")}\n## Не прошло\n\n| Сценарий | Устройство | Шаг | Что случилось | Снимок |\n| --- | --- | --- | --- | --- |\n| 1-01 Старт | iphone | 2. Имя | нет кнопки | iphone/a.jpg |\n\n## Все шаги\n\n| 1 | Прошёл | ✅ | |\n`;
+    expect(failed("7", bad)).toEqual(["7: 2, прошло 1, не прошло 1", "  ❌ 1-01 Старт · iphone · 2. Имя\n     нет кнопки\n     снимок: iphone/a.jpg"]);
+    expect(failed("7", head("3, прошло 3, не прошло 0"))).toEqual(["7: 3, прошло 3, не прошло 0"]);
+    expect(failed("7", head("0, прошло 0, не прошло 0"))[0]).toContain("НИЧЕГО НЕ ЗАПУСТИЛОСЬ");
   });
   it("каждый сценарий, кроме живого ИИ, — ровно в одном наборе, и стенд такой запуск принимает", () => {
     const got: string[] = [];

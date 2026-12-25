@@ -79,6 +79,12 @@ osmotr("Прежний кабинет: книги, настройки, архи�
     await page.getByRole("button", { name: /^(Собрать|Пересобрать)/ }).first().click();
     const l = page.getByRole("link", { name: /Открыть/ }).first();
     await expect(l).toBeVisible({ timeout: 180_000 });
+    await expect(page.getByRole("button", { name: /Собираем/ })).toHaveCount(0, { timeout: 180_000 });
+    // пока собирается новый файл, на экране ссылка на прежний; новая — после обновления страницы
+    await expect(async () => {
+      await page.goto(`/book/${a.token}`);
+      expect((await page.request.get((await l.getAttribute("href"))!)).status()).toBe(200);
+    }).toPass({ timeout: 60_000 });
     await osm.pdf((await l.getAttribute("href"))!);
     const z = await rows<{ id: string }>("задания", db().from("jobs").select("id").eq("kind", "book.pdf"));
     osm.note(`заданий book.pdf в очереди: ${z.length}`);

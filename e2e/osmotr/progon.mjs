@@ -1,6 +1,7 @@
 // ПР0: повторный прогон 725 строк docs/qa/COVERAGE.md. Таблицы — docs/qa/progon-2: первый результат в COVERAGE.md не трогаем.
 //   node e2e/osmotr/progon.mjs                         — итог «было → стало» по трём чатам
 //   node e2e/osmotr/progon.mjs наборы <чат> <коммит> <ветка>  — команды запуска стенда по порядку
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -106,6 +107,18 @@ export function compare(old, fresh) {
   return { pairs, added, bad };
 }
 
+/** README прогона стенда → короткий список: что запущено и какие шаги упали. Снимки прошедших открывать не нужно. */
+export function failed(run, md) {
+  const total = md.match(/\*\*Сценарий × устройство:\*\* (.+)/)?.[1] ?? "итог не прочитан";
+  const lost = md.match(/\*\*Не дошло до снимков:\*\* (.+)/)?.[1];
+  const part = md.split("## Не прошло")[1]?.split("\n## ")[0] ?? "";
+  const rows = part.split("\n").filter((l) => l.startsWith("| ") && !/^\| (Сценарий|---)/.test(l)).map((l) => {
+    const c = cells(l);
+    return `  ❌ ${c[0]} · ${c[1]} · ${c[2]}\n     ${(c[3] ?? "").slice(0, 200)}\n     снимок: ${c.at(-1)}`;
+  });
+  return [`${run}: ${total}${/^0\b/.test(total) ? " — НИЧЕГО НЕ ЗАПУСТИЛОСЬ, проверить имена" : ""}${lost ? `; без снимков: ${lost}` : ""}`, ...rows];
+}
+
 export const readChat = (chat) => table(readFileSync(path.join(DOCS, "progon-2", `${chat}.md`), "utf8"));
 export const readFirst = () => first(readFileSync(path.join(DOCS, "COVERAGE.md"), "utf8"));
 
@@ -120,6 +133,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (n.day) console.log("# первым, пока в Алматы с 9 до 21: строки 9-50 и 9-17");
       const input = { scenarios: n.scenarios, devices: n.devices, parts: n.parts, flags: n.flags ?? "все", version, chat: `ПР-${CHATS[chat].title}` };
       console.log(`gh api -X POST repos/prokodan/kniga-semyi/actions/workflows/osmotr.yml/dispatches -f ref=${ref} ${Object.entries(input).map(([k, v]) => `-f 'inputs[${k}]=${v}'`).join(" ")}`);
+    }
+  } else if (cmd === "упало") {
+    const runs = process.argv.slice(3);
+    if (!runs.length || runs.some((x) => !/^\d+$/.test(x))) {
+      console.error("нужно: упало <номер прогона> [ещё номера]");
+      process.exit(1);
+    }
+    for (const run of runs) {
+      const git = (...a) => execFileSync("git", a, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+      const last = git("ls-remote", "origin", `refs/osmotr/${run}.*`).trim().split("\n").filter(Boolean).map((l) => l.split("\t")[1]).sort((a, b) => Number(a.split(".").pop()) - Number(b.split(".").pop())).pop();
+      if (!last) {
+        console.log(`${run}: итога ещё нет — задание «svod» не закончилось`);
+        continue;
+      }
+      git("fetch", "-q", "--depth=1", "--filter=blob:none", "origin", last);
+      console.log(failed(run, git("show", "FETCH_HEAD:README.md")).join("\n"));
     }
   } else {
     const all = { old: new Map(), fresh: new Map() };

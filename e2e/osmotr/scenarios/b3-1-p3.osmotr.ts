@@ -96,12 +96,15 @@ osmotr("2-17 Третий язык куплен: что стало с готов
       await page.goto(url);
       await page.waitForTimeout(1_500);
       names = await tabs.allInnerTexts();
-      if (names.length > 2) break;
+      if (names.includes("Қазақша")) break;
       await page.waitForTimeout(6_000);
     }
     const rows = await must<{ lang: string; status: string }[]>("главы", db().from("book_chapters").select("lang, status").eq("family_id", f.familyId));
     osm.note(`вкладки: ${names.join(" | ") || "нет"}; в базе: ${rows.map((r) => `${r.lang} ${r.status}`).join(", ")}; на экране: ${(await seen(page)).slice(0, 300)}`);
-    expect(names.length).toBe(3);
+    expect(names).toEqual(expect.arrayContaining(["Русский", "Қазақша"]));
+    // Корейский переводит заглушка, и её ответ проверку перевода не проходит (в базе «ko failed»): тогда вкладки нет, книга показывает
+    // переводы рассказов (lib/book/assemble/job.ts). Живой корейский — в досмотре. Любая другая пропажа вкладки — ошибка.
+    if (!names.includes("한국어")) expect(rows.find((r) => r.lang === "ko")?.status, "корейская вкладка пропала").toBe("failed");
   });
 });
 

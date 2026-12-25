@@ -211,6 +211,8 @@ osmotr("8-08 8-28 8-41 8-43 8-54 Прямые адреса, чужая и заб
       await k.goto(from);
       await expect(k).toHaveURL(new RegExp(`${to}$`));
       expect(await k.content()).not.toContain("Чужая Ольга");
+      // режим меняет сам экран запросом после загрузки: вернуть «запись» раньше него — планшет останется в показе
+      await expect.poll(async () => (await must<{ mode: string }[]>("режим", db().from("org_tablets").select("mode").eq("id", a.id)))[0]!.mode).toBe(to.endsWith("read") ? "read" : "show");
       await must("режим записи", db().from("org_tablets").update({ mode: "work" }).eq("id", a.id));
     }, { page: k });
   await osm.check("Ночь: день закрыт заданием, экран очереди сам просит код (ждём минуту)", async () => {
