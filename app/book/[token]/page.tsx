@@ -54,7 +54,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const LEGACY = {
   main: "mx-auto flex max-w-xl flex-col gap-6 px-5 py-8",
   eyebrow: "text-sm tracking-widest text-muted uppercase",
-  cover: cardCls("deep", "none", "flex flex-col items-center gap-2 px-6 py-10 text-center"),
+  cover: cardCls("deep", "none", "flex flex-col items-center gap-2 px-6 py-10 text-center wrap-anywhere"),
   coverRule: "mb-4 h-px w-12 bg-gold",
   coverName: "font-serif text-3xl leading-tight",
   coverKo: "font-serif text-xl text-ink-soft",

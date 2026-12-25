@@ -1,5 +1,8 @@
 // #1913: ссылка с промокодом, в которой есть лишний «%», не роняет страницу. Next отдаёт код уже раскодированным.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
 import { PROMO_COOKIE } from "@/lib/payments/promo/server";
 import { GET } from "./route";
 

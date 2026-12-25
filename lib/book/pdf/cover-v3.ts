@@ -28,7 +28,24 @@ export function coverFamilyLine(title: string, storytellerName: string): string 
   return s ? `Семья ${s}` : null;
 }
 
-/** #1977: кегль строки обложки — пока всегда прежний (правка — следующим коммитом) */
-export function coverFontSize(_text: string, base: number, _size: "A5" | "A4" = "A5"): number {
-  return base;
+/** Ширина обложки под текст: лист минус поля по 44 pt */
+const COVER_PAD = 44 * 2;
+const SHEET_W = { A5: 419.53, A4: 595.28 } as const;
+/** Ширина буквы в долях кегля, с запасом под полужирный: обычная / широкая (ж, м, ш, щ, ы, ю, ф, m, w), строчная / заглавная */
+const EM = { v3: { low: 0.54, lowWide: 0.8, up: 0.82, upWide: 1.1 }, serif: { low: 0.68, lowWide: 1, up: 0.86, upWide: 1.16 } } as const;
+
+/**
+ * #1977: кегль строки обложки. Слова на обложке не переносятся, поэтому слишком длинная фамилия уходила за край листа.
+ * Самое длинное слово помещается — кегль прежний; нет — ровно такой, чтобы поместилось.
+ */
+export function coverFontSize(text: string, base: number, size: keyof typeof SHEET_W = "A5", font: keyof typeof EM = "v3"): number {
+  const em = EM[font];
+  const wide = (word: string) =>
+    [...word].reduce((sum, c) => {
+      if (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/u.test(c)) return sum + 1;
+      const big = /\p{Lu}/u.test(c);
+      return sum + (/[жмшщыюфmw]/iu.test(c) ? (big ? em.upWide : em.lowWide) : big ? em.up : em.low);
+    }, 0);
+  const longest = Math.max(1, ...text.trim().split(/\s+/).map(wide));
+  return Math.min(base, Math.floor(((SHEET_W[size] - COVER_PAD) / longest) * 10) / 10);
 }

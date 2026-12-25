@@ -15,7 +15,7 @@ import type { ChapterPiece } from "../chapters";
 import { langOwnName, pdfFontKind } from "../display";
 import { ANY_INSERT_TITLE, ANY_PDF_TEXT, type AnyBody, type AnyBookModel, type AnyChapter, type AnyLine, type AnyTreePerson, type AnyTreeRow } from "./any";
 import { EMBLEM, MEMOROOTS, type BrandMark } from "./brand";
-import { coverFamilyLine } from "./cover-v3";
+import { coverFamilyLine, coverFontSize } from "./cover-v3";
 import { KIN_LEAD, kinAsker } from "../level/kin";
 import type { BookSize, PageCollector, PageMap } from "./document";
 import { FAMILY_ANY, FAMILY_ANY_KO } from "./fonts";
@@ -268,7 +268,7 @@ function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
           <Mark mark={EMBLEM} width={book.photo ? 62 : 84} color={th.seal} />
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ fontSize: family ? 34 : 26, fontWeight: 700, textAlign: "center", lineHeight: 1.15 }}>{family ?? book.title}</Text>
+          <Text style={{ fontSize: coverFontSize(family ?? book.title, family ? 34 : 26, size), fontWeight: 700, textAlign: "center", lineHeight: 1.15 }}>{family ?? book.title}</Text>
           {/* «Книга семьи» на основном языке книги (решение 18.12, A-05 #1398); memoroots — латиницей внизу */}
           <Text style={{ fontSize: 12, fontWeight: 700, letterSpacing: 2.4, color: th.sealDark, marginTop: 10, textAlign: "center", fontFamily: fontOf(th, book.main) }}>{brandCaps(book.main)}</Text>
           <View style={{ width: 40, height: 1, backgroundColor: th.rule, marginVertical: book.photo ? 14 : 22 }} />
@@ -278,7 +278,7 @@ function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
               <Image src={book.photo} style={{ width: 112, height: 138, objectFit: "cover" }} />
             </View>
           ) : null}
-          <Text style={{ fontSize: 16, fontWeight: 700, textAlign: "center", lineHeight: 1.25 }}>{book.coverName ?? st.name}</Text>
+          <Text style={{ fontSize: coverFontSize(book.coverName ?? st.name, 16, size), fontWeight: 700, textAlign: "center", lineHeight: 1.25 }}>{book.coverName ?? st.name}</Text>
           {ko && st.name_ko && !book.coverName ? <Text style={{ fontFamily: th.ko, fontSize: 12, color: th.inkSoft, marginTop: 3, textAlign: "center" }}>{st.name_ko}</Text> : null}
           {meta ? <Text style={{ fontSize: 11, color: th.muted, marginTop: 5, textAlign: "center" }}>{meta}</Text> : null}
           {langs}
@@ -297,7 +297,7 @@ function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
       <View style={{ flexGrow: 1, justifyContent: "center" }}>
         {/* eslint-disable-next-line jsx-a11y/alt-text -- Image из react-pdf, не <img> */}
         {book.photo ? <Image src={book.photo} style={{ width: 120, height: 120, borderRadius: 60, objectFit: "cover", marginBottom: 18 }} /> : null}
-        <Text style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.2 }}>{book.coverName ?? st.name}</Text>
+        <Text style={{ fontSize: coverFontSize(book.coverName ?? st.name, 28, size, "serif"), fontWeight: 700, lineHeight: 1.2 }}>{book.coverName ?? st.name}</Text>
         {ko && st.name_ko && !book.coverName ? <Text style={{ fontFamily: th.ko, fontSize: 16, color: th.inkSoft, marginTop: 4 }}>{st.name_ko}</Text> : null}
         {meta ? <Text style={{ fontSize: 10, color: th.muted, marginTop: 6 }}>{meta}</Text> : null}
         <View style={{ height: 1, width: 48, backgroundColor: th.gold, marginVertical: 16 }} />

@@ -21,7 +21,7 @@ import type { ChapterPiece } from "../chapters";
 import { chapterVoiceCaption, voiceCaption, type NarratorGender } from "../narrator";
 import type { BookDocumentProps, BookSize, PageMap } from "./document";
 import { EMBLEM, MEMOROOTS, type BrandMark } from "./brand";
-import { coverFamilyLine } from "./cover-v3";
+import { coverFamilyLine, coverFontSize } from "./cover-v3";
 import { FAMILY_V3, FAMILY_V3_KO, FAMILY_V3_SMALL } from "./fonts-v3";
 import { COLOR_V3 as C, PAGE_V3 as PAGE, TYPE_V3 as T } from "./theme-v3";
 import { branchTitle, familyTreeNote, treeNote } from "./tree-note";
@@ -235,12 +235,12 @@ function Cover({ book, size = "A5" }: { book: BookModel } & Sized) {
       </View>
 
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-        <Text style={{ fontSize: family ? 34 : 28, fontWeight: 700, textAlign: "center", lineHeight: 1.15 }}>{family ?? book.title}</Text>
+        <Text style={{ fontSize: coverFontSize(family ?? book.title, family ? 34 : 28, size), fontWeight: 700, textAlign: "center", lineHeight: 1.15 }}>{family ?? book.title}</Text>
         <Text style={{ fontSize: 12, fontWeight: 700, letterSpacing: 2.4, color: C.sealDark, marginTop: 10, textAlign: "center" }}>КНИГА СЕМЬИ</Text>
         {book.second && (
           <Text style={{ fontFamily: fontOf(book.second), fontSize: 12, color: C.inkSoft, marginTop: 4, textAlign: "center" }}>{COVER_SECOND[book.second]}</Text>
         )}
-        {ownTitle && <Text style={{ fontStyle: "italic", fontSize: 14, color: C.inkSoft, marginTop: 8, textAlign: "center" }}>{ownTitle}</Text>}
+        {ownTitle && <Text style={{ fontStyle: "italic", fontSize: coverFontSize(ownTitle, 14, size), color: C.inkSoft, marginTop: 8, textAlign: "center" }}>{ownTitle}</Text>}
         <View style={{ ...s.rule, marginVertical: photo ? 14 : 22 }} />
         {book.photo && (
           <View style={{ padding: 5, backgroundColor: C.paper, borderWidth: 0.75, borderColor: C.line, marginBottom: 14 }}>
@@ -248,7 +248,7 @@ function Cover({ book, size = "A5" }: { book: BookModel } & Sized) {
             <Image src={book.photo} style={{ width: 112, height: 138, objectFit: "cover" }} />
           </View>
         )}
-        <Text style={{ fontSize: 16, fontWeight: 700, textAlign: "center", lineHeight: 1.25 }}>{book.coverName ?? st.name}</Text>
+        <Text style={{ fontSize: coverFontSize(book.coverName ?? st.name, 16, size), fontWeight: 700, textAlign: "center", lineHeight: 1.25 }}>{book.coverName ?? st.name}</Text>
         {book.second === "ko" && st.name_ko && !book.coverName && (
           <Text style={{ fontFamily: FAMILY_V3_KO, fontSize: 12, color: C.inkSoft, marginTop: 3, textAlign: "center" }}>{st.name_ko}</Text>
         )}
