@@ -1,0 +1,215 @@
+{
+ "scenario": "Род: три семьи, второй Род, исключённые",
+ "file": "b32-rod",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 807,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дядя вошёл в Род",
+   "status": "прошёл",
+   "ms": 3126,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Книга третьей семьи",
+   "status": "прошёл",
+   "ms": 685,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-16 Книга уже в Роде идёт во второй: что скроется",
+   "status": "прошёл",
+   "ms": 495,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "04-4-16-kniga-uzhe-v-rode-idet-vo-vtoroy-ch.jpg",
+    "04-4-16-kniga-uzhe-v-rode-idet-vo-vtoroy-ch-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-16 «Не вступать»: вернулись, ничего не изменилось",
+   "status": "прошёл",
+   "ms": 151,
+   "page": "/account/rod",
+   "shots": [
+    "05-4-16-ne-vstupat-vernulis-nichego-ne-izme.jpg",
+    "05-4-16-ne-vstupat-vernulis-nichego-ne-izme-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-16 «Понятно, вступить»: запрос ушёл, семья подтвердила",
+   "status": "прошёл",
+   "ms": 1552,
+   "page": "/account/rod",
+   "shots": [
+    "06-4-16-ponyatno-vstupit-zapros-ushel-sem-y.jpg",
+    "06-4-16-ponyatno-vstupit-zapros-ushel-sem-y-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "4-16 В первом Роде скрылось столько, сколько обещали",
+   "status": "прошёл",
+   "ms": 382,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "07-4-16-v-pervom-rode-skrylos-stol-ko-skol.jpg",
+    "07-4-16-v-pervom-rode-skrylos-stol-ko-skol-ves.jpg"
+   ],
+   "remarks": [
+    "обещали 5, скрылось 5"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "4-16 «Ваш Род»: книга в двух Родах",
+   "status": "прошёл",
+   "ms": 163,
+   "page": "/account/rod",
+   "shots": [
+    "08-4-16-vash-rod-kniga-v-dvuh-rodah.jpg",
+    "08-4-16-vash-rod-kniga-v-dvuh-rodah-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "4-16 Общий предок второго Рода",
+   "status": "прошёл",
+   "ms": 1005,
+   "page": "/account/rod",
+   "shots": [
+    "09-4-16-obschiy-predok-vtorogo-roda.jpg",
+    "09-4-16-obschiy-predok-vtorogo-roda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "4-16 На древе: «Какой Род:»",
+   "status": "прошёл",
+   "ms": 237,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "10-4-16-na-dreve-kakoy-rod.jpg",
+    "10-4-16-na-dreve-kakoy-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "4-16 Родня двух Родов друг друга не видит",
+   "status": "прошёл",
+   "ms": 167,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "11-4-16-rodnya-dvuh-rodov-drug-druga-ne-vid.jpg",
+    "11-4-16-rodnya-dvuh-rodov-drug-druga-ne-vid-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "4-32 В двух Родах выбора «Что видит Род» нет",
+   "status": "прошёл",
+   "ms": 542,
+   "page": "/account/rod/manage",
+   "shots": [
+    "12-4-32-v-dvuh-rodah-vybora-chto-vidit-rod.jpg",
+    "12-4-32-v-dvuh-rodah-vybora-chto-vidit-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Четвёртая семья просится к книге из двух Родов",
+   "status": "прошёл",
+   "ms": 1627,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "4-14 «Да, это наши»: «В какой Род войдёт эта семья?»",
+   "status": "прошёл",
+   "ms": 758,
+   "page": "/account/rod/confirm",
+   "shots": [
+    "14-4-14-da-eto-nashi-v-kakoy-rod-voydet-eta.jpg"
+   ],
+   "remarks": [
+    "варианты: В какой Род войдёт эта семья? | Род по линии: Степан Югай | Род по линии: Цай Борис"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "4-14 «Отдельный Род» предлагают на приглашении",
+   "status": "прошёл",
+   "ms": 284,
+   "page": "/account/rod/confirm",
+   "shots": [
+    "15-4-14-otdel-nyy-rod-predlagayut-na-prigla.jpg"
+   ],
+   "remarks": [
+    "на экране «В какой Род войдёт эта семья?» «Отдельного Рода» нет, только два своих"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "4-14 Без выбора не пускает, с выбором — вошла",
+   "status": "прошёл",
+   "ms": 811,
+   "page": "/account/rod",
+   "shots": [
+    "16-4-14-bez-vybora-ne-puskaet-s-vyborom-vos.jpg",
+    "16-4-14-bez-vybora-ne-puskaet-s-vyborom-vos-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "4-14 Запроса уже нет: «Этого запроса или ссылки уже нет.»",
+   "status": "прошёл",
+   "ms": 269,
+   "page": "/account/rod",
+   "shots": [
+    "17-4-14-zaprosa-uzhe-net-etogo-zaprosa-ili.jpg",
+    "17-4-14-zaprosa-uzhe-net-etogo-zaprosa-ili-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "365fb0f4",
+  "219aed51",
+  "eac3c7fa",
+  "2750bfb1"
+ ],
+ "site": []
+}

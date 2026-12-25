@@ -1,0 +1,136 @@
+{
+ "scenario": "Род: исключённую семью зовёт другая",
+ "file": "b32-rod",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 601,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дядя вошёл в Род",
+   "status": "прошёл",
+   "ms": 2668,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Сваты вошли в тот же Род",
+   "status": "прошёл",
+   "ms": 2494,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-37 «Исключить семью»: сколько людей исчезнет",
+   "status": "прошёл",
+   "ms": 792,
+   "page": "/account/rod/manage",
+   "shots": [
+    "04-4-37-isklyuchit-sem-yu-skol-ko-lyudey-is.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-15 Сватов исключили",
+   "status": "прошёл",
+   "ms": 114,
+   "page": "/account/rod/manage",
+   "shots": [
+    "05-4-15-svatov-isklyuchili.jpg",
+    "05-4-15-svatov-isklyuchili-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-15 Дядя зовёт сватов обратно",
+   "status": "прошёл",
+   "ms": 446,
+   "page": "/account/rod/invite",
+   "shots": [
+    "06-4-15-dyadya-zovet-svatov-obratno.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Сваты отправили запрос",
+   "status": "прошёл",
+   "ms": 444,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "4-15 «Эту семью раньше исключили»",
+   "status": "прошёл",
+   "ms": 457,
+   "page": "/account/rod/confirm",
+   "shots": [
+    "08-4-15-etu-sem-yu-ran-she-isklyuchili.jpg",
+    "08-4-15-etu-sem-yu-ran-she-isklyuchili-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "4-15 «Создать отдельный Род»",
+   "status": "прошёл",
+   "ms": 237,
+   "page": "/account/rod",
+   "shots": [
+    "09-4-15-sozdat-otdel-nyy-rod.jpg",
+    "09-4-15-sozdat-otdel-nyy-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "4-15 Исключившая семья сватов больше не видит",
+   "status": "прошёл",
+   "ms": 318,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "10-4-15-isklyuchivshaya-sem-ya-svatov-bol-s.jpg",
+    "10-4-15-isklyuchivshaya-sem-ya-svatov-bol-s-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "4-15 Исключившая зовёт сама: «Да, это наши» возвращает в тот же Род",
+   "status": "прошёл",
+   "ms": 2004,
+   "page": "/account/rod",
+   "shots": [
+    "11-4-15-isklyuchivshaya-zovet-sama-da-eto-n.jpg",
+    "11-4-15-isklyuchivshaya-zovet-sama-da-eto-n-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "5294ceee",
+  "dfe4f5e8",
+  "61783eb9"
+ ],
+ "site": []
+}

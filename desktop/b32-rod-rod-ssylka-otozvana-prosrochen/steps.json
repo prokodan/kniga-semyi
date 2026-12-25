@@ -1,0 +1,209 @@
+{
+ "scenario": "Род: ссылка отозвана, просрочена, чужая, своя",
+ "file": "b32-rod",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 622,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "4-03 В древе никого нет: сначала добавить человека",
+   "status": "прошёл",
+   "ms": 279,
+   "page": "/account/rod/invite",
+   "shots": [
+    "02-4-03-v-dreve-nikogo-net-snachala-dobavit.jpg"
+   ],
+   "remarks": [
+    "на экране: Человек в книге «ФК2-Родня и аккаунт пустая desktop 51858640002» выберите Рая — рассказчик этой книги Дальше"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "4-04 Новая ссылка",
+   "status": "прошёл",
+   "ms": 455,
+   "page": "/account/rod/invite",
+   "shots": [
+    "03-4-04-novaya-ssylka.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-08 Своя же ссылка: «Это ваша ссылка»",
+   "status": "прошёл",
+   "ms": 82,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "04-4-08-svoya-zhe-ssylka-eto-vasha-ssylka.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-08 «Мои приглашения»",
+   "status": "прошёл",
+   "ms": 117,
+   "page": "/account/rod",
+   "shots": [
+    "05-4-08-moi-priglasheniya.jpg",
+    "05-4-08-moi-priglasheniya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-04 «Отозвать ссылку»: её нет в списке",
+   "status": "прошёл",
+   "ms": 126,
+   "page": "/account/rod",
+   "shots": [
+    "06-4-04-otozvat-ssylku-ee-net-v-spiske.jpg",
+    "06-4-04-otozvat-ssylku-ee-net-v-spiske-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "4-07 Ссылка, у которой выйдет срок",
+   "status": "прошёл",
+   "ms": 444,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "4-04 4-07 отозванная: «Ссылка больше не действует»",
+   "status": "прошёл",
+   "ms": 151,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "08-4-04-4-07-otozvannaya-ssylka-bol-she-ne.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "4-07 просроченная: «Ссылка больше не действует»",
+   "status": "прошёл",
+   "ms": 63,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "09-4-07-prosrochennaya-ssylka-bol-she-ne-de.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "4-07 выдуманная: «Ссылка больше не действует»",
+   "status": "прошёл",
+   "ms": 79,
+   "page": "/rod/<токен>",
+   "shots": [
+    "10-4-07-vydumannaya-ssylka-bol-she-ne-deyst.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "4-12 Незнакомая семья отправила запрос",
+   "status": "прошёл",
+   "ms": 1369,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "11-4-12-neznakomaya-sem-ya-otpravila-zapros.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "4-07 Все четыре экрана одинаковы",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "12-4-07-vse-chetyre-ekrana-odinakovy.jpg"
+   ],
+   "remarks": [
+    "разных экранов: 2"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "4-12 «Не знаю этих людей»: «Запрос отклонён»",
+   "status": "прошёл",
+   "ms": 477,
+   "page": "/account/rod",
+   "shots": [
+    "13-4-12-ne-znayu-etih-lyudey-zapros-otklone.jpg",
+    "13-4-12-ne-znayu-etih-lyudey-zapros-otklone-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "4-12 У просившего запрос пропал, книга как была",
+   "status": "прошёл",
+   "ms": 210,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "14-4-12-u-prosivshego-zapros-propal-kniga-k.jpg",
+    "14-4-12-u-prosivshego-zapros-propal-kniga-k-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "4-10 Соавтор чужой книги без своей: предлагают начать свою",
+   "status": "прошёл",
+   "ms": 1506,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "15-4-10-soavtor-chuzhoy-knigi-bez-svoey-pre.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "4-10 Читатель чужой книги: то же, что соавтор",
+   "status": "прошёл",
+   "ms": 64,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "16-4-10-chitatel-chuzhoy-knigi-to-zhe-chto.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "4-10 Соавтор открывает «Ваш Род»",
+   "status": "прошёл",
+   "ms": 104,
+   "page": "/account/rod",
+   "shots": [
+    "17-4-10-soavtor-otkryvaet-vash-rod.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "adc7221d",
+  "6e90096a",
+  "0019e052"
+ ],
+ "site": []
+}

@@ -1,0 +1,105 @@
+{
+ "scenario": "Род: вход был давно",
+ "file": "b32-rod",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 740,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "4-05 Код устарел, пока читали предупреждение",
+   "status": "прошёл",
+   "ms": 373,
+   "page": "/account/rod/invite",
+   "shots": [
+    "02-4-05-kod-ustarel-poka-chitali-preduprezh.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "4-05 Код введён: та же страница, ссылка получается",
+   "status": "прошёл",
+   "ms": 331,
+   "page": "/account/rod/invite",
+   "shots": [
+    "03-4-05-kod-vveden-ta-zhe-stranica-ssylka-p.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Семья отправила запрос",
+   "status": "прошёл",
+   "ms": 1008,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-05 «Да, это наши» со старым входом: сначала код",
+   "status": "прошёл",
+   "ms": 497,
+   "page": "/account/rod",
+   "shots": [
+    "05-4-05-da-eto-nashi-so-starym-vhodom-snach.jpg",
+    "05-4-05-da-eto-nashi-so-starym-vhodom-snach-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-05 После кода «Да, это наши» проходит",
+   "status": "прошёл",
+   "ms": 432,
+   "page": "/account/rod",
+   "shots": [
+    "06-4-05-posle-koda-da-eto-nashi-prohodit.jpg",
+    "06-4-05-posle-koda-da-eto-nashi-prohodit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "4-05 «Выйти из Рода» со старым входом: сначала код",
+   "status": "прошёл",
+   "ms": 302,
+   "page": "/account/rod/manage",
+   "shots": [
+    "07-4-05-vyyti-iz-roda-so-starym-vhodom-snac.jpg",
+    "07-4-05-vyyti-iz-roda-so-starym-vhodom-snac-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "4-05 После кода выход проходит",
+   "status": "прошёл",
+   "ms": 454,
+   "page": "/account/rod",
+   "shots": [
+    "08-4-05-posle-koda-vyhod-prohodit.jpg",
+    "08-4-05-posle-koda-vyhod-prohodit-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "21560f61",
+  "8cb73046"
+ ],
+ "site": []
+}

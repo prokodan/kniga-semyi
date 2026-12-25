@@ -1,0 +1,275 @@
+{
+ "scenario": "Род на пяти языках",
+ "file": "b32-rod-drevo",
+ "role": "носитель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 2045,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дядя вошёл в Род",
+   "status": "прошёл",
+   "ms": 4053,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "4-44 en: «Ваш Род»",
+   "status": "прошёл",
+   "ms": 212,
+   "page": "/account/rod",
+   "shots": [
+    "03-4-44-en-vash-rod.jpg",
+    "03-4-44-en-vash-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-44 en: предупреждение о показе людей",
+   "status": "прошёл",
+   "ms": 118,
+   "page": "/account/rod/invite",
+   "shots": [
+    "04-4-44-en-preduprezhdenie-o-pokaze-lyudey.jpg",
+    "04-4-44-en-preduprezhdenie-o-pokaze-lyudey-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-44 en: древо Рода",
+   "status": "прошёл",
+   "ms": 323,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "05-4-44-en-drevo-roda.jpg",
+    "05-4-44-en-drevo-roda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-44 en: выход из Рода",
+   "status": "прошёл",
+   "ms": 236,
+   "page": "/account/rod/manage",
+   "shots": [
+    "06-4-44-en-vyhod-iz-roda.jpg",
+    "06-4-44-en-vyhod-iz-roda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "4-44 kk: «Ваш Род»",
+   "status": "прошёл",
+   "ms": 187,
+   "page": "/account/rod",
+   "shots": [
+    "07-4-44-kk-vash-rod.jpg",
+    "07-4-44-kk-vash-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "4-44 kk: предупреждение о показе людей",
+   "status": "прошёл",
+   "ms": 138,
+   "page": "/account/rod/invite",
+   "shots": [
+    "08-4-44-kk-preduprezhdenie-o-pokaze-lyudey.jpg",
+    "08-4-44-kk-preduprezhdenie-o-pokaze-lyudey-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "4-44 kk: древо Рода",
+   "status": "прошёл",
+   "ms": 248,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "09-4-44-kk-drevo-roda.jpg",
+    "09-4-44-kk-drevo-roda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "4-44 kk: выход из Рода",
+   "status": "прошёл",
+   "ms": 306,
+   "page": "/account/rod/manage",
+   "shots": [
+    "10-4-44-kk-vyhod-iz-roda.jpg",
+    "10-4-44-kk-vyhod-iz-roda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "4-44 ko: «Ваш Род»",
+   "status": "прошёл",
+   "ms": 161,
+   "page": "/account/rod",
+   "shots": [
+    "11-4-44-ko-vash-rod.jpg",
+    "11-4-44-ko-vash-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "4-44 ko: предупреждение о показе людей",
+   "status": "прошёл",
+   "ms": 142,
+   "page": "/account/rod/invite",
+   "shots": [
+    "12-4-44-ko-preduprezhdenie-o-pokaze-lyudey.jpg",
+    "12-4-44-ko-preduprezhdenie-o-pokaze-lyudey-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "4-44 ko: древо Рода",
+   "status": "прошёл",
+   "ms": 240,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "13-4-44-ko-drevo-roda.jpg",
+    "13-4-44-ko-drevo-roda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "4-44 ko: выход из Рода",
+   "status": "прошёл",
+   "ms": 214,
+   "page": "/account/rod/manage",
+   "shots": [
+    "14-4-44-ko-vyhod-iz-roda.jpg",
+    "14-4-44-ko-vyhod-iz-roda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "4-44 uk: «Ваш Род»",
+   "status": "прошёл",
+   "ms": 190,
+   "page": "/account/rod",
+   "shots": [
+    "15-4-44-uk-vash-rod.jpg",
+    "15-4-44-uk-vash-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "4-44 uk: предупреждение о показе людей",
+   "status": "прошёл",
+   "ms": 76,
+   "page": "/account/rod/invite",
+   "shots": [
+    "16-4-44-uk-preduprezhdenie-o-pokaze-lyudey.jpg",
+    "16-4-44-uk-preduprezhdenie-o-pokaze-lyudey-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "4-44 uk: древо Рода",
+   "status": "прошёл",
+   "ms": 218,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "17-4-44-uk-drevo-roda.jpg",
+    "17-4-44-uk-drevo-roda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "4-44 uk: выход из Рода",
+   "status": "прошёл",
+   "ms": 321,
+   "page": "/account/rod/manage",
+   "shots": [
+    "18-4-44-uk-vyhod-iz-roda.jpg",
+    "18-4-44-uk-vyhod-iz-roda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "4-44 tr: «Ваш Род»",
+   "status": "прошёл",
+   "ms": 219,
+   "page": "/account/rod",
+   "shots": [
+    "19-4-44-tr-vash-rod.jpg",
+    "19-4-44-tr-vash-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "4-44 tr: предупреждение о показе людей",
+   "status": "прошёл",
+   "ms": 134,
+   "page": "/account/rod/invite",
+   "shots": [
+    "20-4-44-tr-preduprezhdenie-o-pokaze-lyudey.jpg",
+    "20-4-44-tr-preduprezhdenie-o-pokaze-lyudey-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "4-44 tr: древо Рода",
+   "status": "прошёл",
+   "ms": 303,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "21-4-44-tr-drevo-roda.jpg",
+    "21-4-44-tr-drevo-roda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "4-44 tr: выход из Рода",
+   "status": "прошёл",
+   "ms": 284,
+   "page": "/account/rod/manage",
+   "shots": [
+    "22-4-44-tr-vyhod-iz-roda.jpg",
+    "22-4-44-tr-vyhod-iz-roda-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "019eb78a",
+  "24308a77"
+ ],
+ "site": []
+}

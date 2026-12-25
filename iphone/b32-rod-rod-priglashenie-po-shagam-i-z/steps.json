@@ -1,0 +1,335 @@
+{
+ "scenario": "Род: приглашение по шагам и запрос",
+ "file": "b32-rod",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "4-01 «Ваш Род» без своих книг",
+   "status": "прошёл",
+   "ms": 2324,
+   "page": "/account/rod",
+   "shots": [
+    "01-4-01-vash-rod-bez-svoih-knig.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 1469,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "4-01 «Ваш Род»: книга ещё не в Роде",
+   "status": "прошёл",
+   "ms": 665,
+   "page": "/account/rod",
+   "shots": [
+    "03-4-01-vash-rod-kniga-esche-ne-v-rode.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-02 Шаг 1: «Через кого вы родня?»",
+   "status": "прошёл",
+   "ms": 95,
+   "page": "/account/rod/invite",
+   "shots": [
+    "04-4-02-shag-1-cherez-kogo-vy-rodnya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-02 Шаг 1 без человека дальше не пускает",
+   "status": "прошёл",
+   "ms": 875,
+   "page": "/account/rod/invite",
+   "shots": [
+    "05-4-02-shag-1-bez-cheloveka-dal-she-ne-pus.jpg"
+   ],
+   "remarks": [
+    "подсказка браузера: Select an item in the list"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "4-02 Шаг 2: «Что увидит родня»",
+   "status": "прошёл",
+   "ms": 156,
+   "page": "/account/rod/invite",
+   "shots": [
+    "06-4-02-shag-2-chto-uvidit-rodnya.jpg",
+    "06-4-02-shag-2-chto-uvidit-rodnya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "4-02 Без «Понимаю» ссылки не дают",
+   "status": "прошёл",
+   "ms": 853,
+   "page": "/account/rod/invite",
+   "shots": [
+    "07-4-02-bez-ponimayu-ssylki-ne-dayut.jpg",
+    "07-4-02-bez-ponimayu-ssylki-ne-dayut-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "4-02 Шаг 3: ссылка со сроком 14 дней",
+   "status": "прошёл",
+   "ms": 265,
+   "page": "/account/rod/invite",
+   "shots": [
+    "08-4-02-shag-3-ssylka-so-srokom-14-dney.jpg",
+    "08-4-02-shag-3-ssylka-so-srokom-14-dney-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "4-04 «Скопировать ссылку»: надпись и целая ссылка",
+   "status": "прошёл",
+   "ms": 46,
+   "page": "/account/rod/invite",
+   "shots": [
+    "09-4-04-skopirovat-ssylku-nadpis-i-celaya-s.jpg",
+    "09-4-04-skopirovat-ssylku-nadpis-i-celaya-s-ves.jpg"
+   ],
+   "remarks": [
+    "браузер не даёт читать буфер: проверена только надпись"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "4-06 Ссылка без входа: ни имён, ни книги",
+   "status": "прошёл",
+   "ms": 129,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "10-4-06-ssylka-bez-vhoda-ni-imen-ni-knigi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "4-06 «У меня уже есть книга» ведёт на вход",
+   "status": "прошёл",
+   "ms": 90,
+   "page": "/login",
+   "shots": [
+    "11-4-06-u-menya-uzhe-est-kniga-vedet-na-vho.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "4-06 «Продолжить» ведёт на старт своей книги",
+   "status": "прошёл",
+   "ms": 340,
+   "page": "/start",
+   "shots": [
+    "12-4-06-prodolzhit-vedet-na-start-svoey-kni.jpg",
+    "12-4-06-prodolzhit-vedet-na-start-svoey-kni-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "4-06 После своей книги — экран запроса",
+   "status": "прошёл",
+   "ms": 683,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "13-4-06-posle-svoey-knigi-ekran-zaprosa.jpg",
+    "13-4-06-posle-svoey-knigi-ekran-zaprosa-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "4-09 Запрос без «Понимаю» не уходит",
+   "status": "прошёл",
+   "ms": 850,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "14-4-09-zapros-bez-ponimayu-ne-uhodit.jpg",
+    "14-4-09-zapros-bez-ponimayu-ne-uhodit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "4-09 «Запрос отправлен»: ждём ответа, чужих имён нет",
+   "status": "прошёл",
+   "ms": 178,
+   "page": "/account/rod",
+   "shots": [
+    "15-4-09-zapros-otpravlen-zhdem-otveta-chuzh.jpg",
+    "15-4-09-zapros-otpravlen-zhdem-otveta-chuzh-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "4-09 Ссылка погасла после запроса",
+   "status": "прошёл",
+   "ms": 90,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "16-4-09-ssylka-pogasla-posle-zaprosa.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "4-11 У пригласившего: кто просится",
+   "status": "прошёл",
+   "ms": 211,
+   "page": "/account/rod",
+   "shots": [
+    "17-4-11-u-priglasivshego-kto-prositsya.jpg",
+    "17-4-11-u-priglasivshego-kto-prositsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "4-13 Предупреждение сменилось: пригласившему говорят, чего ждать",
+   "status": "прошёл",
+   "ms": 188,
+   "page": "/account/rod",
+   "shots": [
+    "18-4-13-preduprezhdenie-smenilos-priglasivs.jpg",
+    "18-4-13-preduprezhdenie-smenilos-priglasivs-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "4-13 У просящей семьи: прочитать ещё раз",
+   "status": "прошёл",
+   "ms": 145,
+   "page": "/account/rod",
+   "shots": [
+    "19-4-13-u-prosyaschey-sem-i-prochitat-esche.jpg",
+    "19-4-13-u-prosyaschey-sem-i-prochitat-esche-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "4-13 «Подтвердить»: «Спасибо, подтвердили.»",
+   "status": "прошёл",
+   "ms": 219,
+   "page": "/account/rod",
+   "shots": [
+    "20-4-13-podtverdit-spasibo-podtverdili.jpg",
+    "20-4-13-podtverdit-spasibo-podtverdili-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "4-11 «Да, это наши»: «Семья вошла в ваш Род.»",
+   "status": "прошёл",
+   "ms": 514,
+   "page": "/account/rod",
+   "shots": [
+    "21-4-11-da-eto-nashi-sem-ya-voshla-v-vash-r.jpg",
+    "21-4-11-da-eto-nashi-sem-ya-voshla-v-vash-r-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "4-11 У новой семьи тоже две семьи и вопрос об общем предке",
+   "status": "прошёл",
+   "ms": 200,
+   "page": "/account/rod",
+   "shots": [
+    "22-4-11-u-novoy-sem-i-tozhe-dve-sem-i-i-vop.jpg",
+    "22-4-11-u-novoy-sem-i-tozhe-dve-sem-i-i-vop-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 23,
+   "title": "4-22 «Кто из ваших — …?»",
+   "status": "прошёл",
+   "ms": 181,
+   "page": "/account/rod/anchor",
+   "shots": [
+    "23-4-22-kto-iz-vashih.jpg",
+    "23-4-22-kto-iz-vashih-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "4-22 «Позже»: вопрос остаётся",
+   "status": "прошёл",
+   "ms": 175,
+   "page": "/account/rod",
+   "shots": [
+    "24-4-22-pozzhe-vopros-ostaetsya.jpg",
+    "24-4-22-pozzhe-vopros-ostaetsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 25,
+   "title": "4-22 «Это один и тот же человек»: карточки соединены",
+   "status": "прошёл",
+   "ms": 1019,
+   "page": "/account/rod",
+   "shots": [
+    "25-4-22-eto-odin-i-tot-zhe-chelovek-kartoch.jpg",
+    "25-4-22-eto-odin-i-tot-zhe-chelovek-kartoch-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 26,
+   "title": "4-22 Древа сошлись на этом человеке",
+   "status": "прошёл",
+   "ms": 442,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "26-4-22-dreva-soshlis-na-etom-cheloveke.jpg",
+    "26-4-22-dreva-soshlis-na-etom-cheloveke-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "4-03 Книга уже в Роде: «В какой Род вы зовёте?»",
+   "status": "прошёл",
+   "ms": 95,
+   "page": "/account/rod/invite",
+   "shots": [
+    "27-4-03-kniga-uzhe-v-rode-v-kakoy-rod-vy-zo.jpg",
+    "27-4-03-kniga-uzhe-v-rode-v-kakoy-rod-vy-zo-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "ca8b4ddc",
+  "67984a22"
+ ],
+ "site": []
+}
