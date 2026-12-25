@@ -1,0 +1,392 @@
+{
+ "scenario": "Братья: вопросы, права, показ рассказчику, передача",
+ "file": "b32-semya",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга Герасима",
+   "status": "прошёл",
+   "ms": 941,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Книга Платона",
+   "status": "прошёл",
+   "ms": 97,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-42 По ссылке без входа: только эта книга",
+   "status": "прошёл",
+   "ms": 817,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-3-42-po-ssylke-bez-vhoda-tol-ko-eta-knig.jpg",
+    "03-3-42-po-ssylke-bez-vhoda-tol-ko-eta-knig-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "3-42 /account/links без входа просит войти",
+   "status": "прошёл",
+   "ms": 148,
+   "page": "/login",
+   "shots": [
+    "04-3-42-account-links-bez-vhoda-prosit-voyt.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "3-36 Древо зовёт ответить на вопросы",
+   "status": "прошёл",
+   "ms": 369,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "05-3-36-drevo-zovet-otvetit-na-voprosy.jpg",
+    "05-3-36-drevo-zovet-otvetit-na-voprosy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "3-36 Вопросы «Это один человек?»",
+   "status": "прошёл",
+   "ms": 84,
+   "page": "/account/links",
+   "shots": [
+    "06-3-36-voprosy-eto-odin-chelovek.jpg",
+    "06-3-36-voprosy-eto-odin-chelovek-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "3-36 «Нет, разные»",
+   "status": "прошёл",
+   "ms": 180,
+   "page": "/account/links",
+   "shots": [
+    "07-3-36-net-raznye.jpg",
+    "07-3-36-net-raznye-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "3-36 «Да, один»",
+   "status": "прошёл",
+   "ms": 117,
+   "page": "/account/links",
+   "shots": [
+    "08-3-36-da-odin.jpg",
+    "08-3-36-da-odin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "3-36 Вопросы не возвращаются",
+   "status": "прошёл",
+   "ms": 195,
+   "page": "/account/links",
+   "shots": [
+    "09-3-36-voprosy-ne-vozvraschayutsya.jpg",
+    "09-3-36-voprosy-ne-vozvraschayutsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "3-37 Разъединили: «Эти книги пока не связаны»",
+   "status": "прошёл",
+   "ms": 523,
+   "page": "/account/links",
+   "shots": [
+    "10-3-37-raz-edinili-eti-knigi-poka-ne-svyaz.jpg",
+    "10-3-37-raz-edinili-eti-knigi-poka-ne-svyaz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "3-37 «Указать, кто здесь один человек»",
+   "status": "прошёл",
+   "ms": 99,
+   "page": "/account/links",
+   "shots": [
+    "11-3-37-ukazat-kto-zdes-odin-chelovek.jpg",
+    "11-3-37-ukazat-kto-zdes-odin-chelovek-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "3-37 «Отмена» без изменений",
+   "status": "прошёл",
+   "ms": 60,
+   "page": "/account/links",
+   "shots": [
+    "12-3-37-otmena-bez-izmeneniy.jpg",
+    "12-3-37-otmena-bez-izmeneniy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "3-37 Выбрали людей: связали",
+   "status": "прошёл",
+   "ms": 805,
+   "page": "/account/links",
+   "shots": [
+    "13-3-37-vybrali-lyudey-svyazali.jpg",
+    "13-3-37-vybrali-lyudey-svyazali-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "3-37 Книги в одном древе",
+   "status": "прошёл",
+   "ms": 303,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "14-3-37-knigi-v-odnom-dreve.jpg",
+    "14-3-37-knigi-v-odnom-dreve-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "3-41 Соавтор: люди закрытой книги числом",
+   "status": "прошёл",
+   "ms": 547,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "15-3-41-soavtor-lyudi-zakrytoy-knigi-chislo.jpg",
+    "15-3-41-soavtor-lyudi-zakrytoy-knigi-chislo-ves.jpg"
+   ],
+   "remarks": [
+    "Ещё 11 человек — в других книгах семьи."
+   ]
+  },
+  {
+   "n": 16,
+   "title": "3-41 Соавтор: на карточке нет «Разъединить» и ссылок владельца",
+   "status": "прошёл",
+   "ms": 571,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "16-3-41-soavtor-na-kartochke-net-raz-edinit.jpg",
+    "16-3-41-soavtor-na-kartochke-net-raz-edinit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "3-41 Соавтор: «Как связаны» без чужих имён",
+   "status": "прошёл",
+   "ms": 131,
+   "page": "/account/links",
+   "shots": [
+    "17-3-41-soavtor-kak-svyazany-bez-chuzhih-im.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "3-44 Соавтор: раздела «Древо семьи для рассказчика» нет",
+   "status": "прошёл",
+   "ms": 163,
+   "page": "/account/books/87de2b09…",
+   "shots": [
+    "18-3-44-soavtor-razdela-drevo-sem-i-dlya-ra.jpg",
+    "18-3-44-soavtor-razdela-drevo-sem-i-dlya-ra-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "3-41 Читатель: люди закрытой книги числом",
+   "status": "прошёл",
+   "ms": 465,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "19-3-41-chitatel-lyudi-zakrytoy-knigi-chisl.jpg",
+    "19-3-41-chitatel-lyudi-zakrytoy-knigi-chisl-ves.jpg"
+   ],
+   "remarks": [
+    "Ещё 11 человек — в других книгах семьи."
+   ]
+  },
+  {
+   "n": 20,
+   "title": "3-41 Читатель: на карточке нет «Разъединить» и ссылок владельца",
+   "status": "прошёл",
+   "ms": 524,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "20-3-41-chitatel-na-kartochke-net-raz-edini.jpg",
+    "20-3-41-chitatel-na-kartochke-net-raz-edini-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "3-41 Читатель: «Как связаны» без чужих имён",
+   "status": "прошёл",
+   "ms": 103,
+   "page": "/account/links",
+   "shots": [
+    "21-3-41-chitatel-kak-svyazany-bez-chuzhih-i.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "3-44 Читатель: раздела «Древо семьи для рассказчика» нет",
+   "status": "прошёл",
+   "ms": 273,
+   "page": "/account/books/87de2b09…",
+   "shots": [
+    "22-3-44-chitatel-razdela-drevo-sem-i-dlya-r.jpg",
+    "22-3-44-chitatel-razdela-drevo-sem-i-dlya-r-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 23,
+   "title": "3-43 «Показывать рассказчику древо семьи»",
+   "status": "прошёл",
+   "ms": 1066,
+   "page": "/account/books/87de2b09…",
+   "shots": [
+    "23-3-43-pokazyvat-rasskazchiku-drevo-sem-i.jpg",
+    "23-3-43-pokazyvat-rasskazchiku-drevo-sem-i-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "3-43 Рассказчик видит слой «Семья»",
+   "status": "прошёл",
+   "ms": 371,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "24-3-43-rasskazchik-vidit-sloy-sem-ya.jpg",
+    "24-3-43-rasskazchik-vidit-sloy-sem-ya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 25,
+   "title": "3-43 Карточка у рассказчика без кнопок владельца",
+   "status": "прошёл",
+   "ms": 538,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "25-3-43-kartochka-u-rasskazchika-bez-knopok.jpg",
+    "25-3-43-kartochka-u-rasskazchika-bez-knopok-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 26,
+   "title": "3-43 «Больше не показывать»",
+   "status": "прошёл",
+   "ms": 643,
+   "page": "/account/books/87de2b09…",
+   "shots": [
+    "26-3-43-bol-she-ne-pokazyvat.jpg",
+    "26-3-43-bol-she-ne-pokazyvat-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "3-43 Рассказчик снова видит только книгу",
+   "status": "прошёл",
+   "ms": 518,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "27-3-43-rasskazchik-snova-vidit-tol-ko-knig.jpg",
+    "27-3-43-rasskazchik-snova-vidit-tol-ko-knig-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 28,
+   "title": "Новый владелец — соавтор",
+   "status": "прошёл",
+   "ms": 1004,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 29,
+   "title": "3-45 Передать книгу соавтору",
+   "status": "прошёл",
+   "ms": 911,
+   "page": "/account/books/87de2b09…",
+   "shots": [
+    "29-3-45-peredat-knigu-soavtoru.jpg",
+    "29-3-45-peredat-knigu-soavtoru-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 30,
+   "title": "3-45 У нового владельца показ выключен",
+   "status": "прошёл",
+   "ms": 138,
+   "page": "/account/books/87de2b09…",
+   "shots": [
+    "30-3-45-u-novogo-vladel-ca-pokaz-vyklyuchen.jpg",
+    "30-3-45-u-novogo-vladel-ca-pokaz-vyklyuchen-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 31,
+   "title": "3-45 Имён из книг прежнего владельца не видно",
+   "status": "прошёл",
+   "ms": 414,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "31-3-45-imen-iz-knig-prezhnego-vladel-ca-ne.jpg",
+    "31-3-45-imen-iz-knig-prezhnego-vladel-ca-ne-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 32,
+   "title": "3-45 Прежний владелец: связей с отданной книгой нет",
+   "status": "прошёл",
+   "ms": 105,
+   "page": "/account/links",
+   "shots": [
+    "32-3-45-prezhniy-vladelec-svyazey-s-otdanno.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "87de2b09",
+  "46b7b8cb"
+ ],
+ "site": []
+}

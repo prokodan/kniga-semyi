@@ -1,0 +1,26 @@
+{
+ "scenario": "каждый из шести языков: страница на своём языке, а из словарей скачан только свой",
+ "file": "n1-rodnye",
+ "role": "рассказчик и родные",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 7,
+   "page": "/",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toHaveAttribute(expected) failed\n\nLocator:  locator('html')\nExpected: \"en\"\nReceived: \"ru\"\nTimeout:  20000ms\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

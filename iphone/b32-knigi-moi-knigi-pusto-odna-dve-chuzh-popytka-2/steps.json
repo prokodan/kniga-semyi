@@ -1,0 +1,129 @@
+{
+ "scenario": "Мои книги: пусто, одна, две, чужая",
+ "file": "b32-knigi",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "3-03 Новая почта: книг нет",
+   "status": "прошёл",
+   "ms": 924,
+   "page": "/account",
+   "shots": [
+    "01-3-03-novaya-pochta-knig-net.jpg",
+    "01-3-03-novaya-pochta-knig-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-03 «Создать книгу» ведёт на старт",
+   "status": "прошёл",
+   "ms": 168,
+   "page": "/start",
+   "shots": [
+    "02-3-03-sozdat-knigu-vedet-na-start.jpg",
+    "02-3-03-sozdat-knigu-vedet-na-start-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Первая книга",
+   "status": "прошёл",
+   "ms": 87,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "3-04 Одна книга: «Ваш Род» есть, «Как связаны» нет",
+   "status": "упал",
+   "ms": 20081,
+   "page": "/account",
+   "shots": [
+    "04-3-04-odna-kniga-vash-rod-est-kak-svyazan-upal.jpg",
+    "04-3-04-odna-kniga-vash-rod-est-kak-svyazan-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('account-rod-link')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 5,
+   "title": "3-02 Не оплачено: о скидке ни слова",
+   "status": "прошёл",
+   "ms": 5,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "3-02 Одна оплачена: скидка на вторую",
+   "status": "прошёл",
+   "ms": 128,
+   "page": "/account",
+   "shots": [
+    "06-3-02-odna-oplachena-skidka-na-vtoruyu.jpg",
+    "06-3-02-odna-oplachena-skidka-na-vtoruyu-ves.jpg"
+   ],
+   "remarks": [
+    "строка: Вторая книга — со скидкой 20 %"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "3-02 «Начать новую книгу» открывает старт",
+   "status": "прошёл",
+   "ms": 93,
+   "page": "/start",
+   "shots": [
+    "07-3-02-nachat-novuyu-knigu-otkryvaet-start.jpg",
+    "07-3-02-nachat-novuyu-knigu-otkryvaet-start-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Вторая книга",
+   "status": "прошёл",
+   "ms": 106,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "3-02 Две оплачены: скидку не обещают",
+   "status": "прошёл",
+   "ms": 91,
+   "page": "/account",
+   "shots": [
+    "09-3-02-dve-oplacheny-skidku-ne-obeschayut.jpg",
+    "09-3-02-dve-oplacheny-skidku-ne-obeschayut-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "3-04 «Как связаны книги» и «Ваш Род» открывают свои страницы",
+   "status": "упал",
+   "ms": 576021,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test timeout of 600000ms exceeded.\nCall log:\n  - waiting for getByTestId('account-rod-link')\n"
+  }
+ ],
+ "books": [
+  "046eea02",
+  "58bb6888"
+ ],
+ "site": []
+}
