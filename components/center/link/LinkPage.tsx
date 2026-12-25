@@ -3,12 +3,13 @@ import "server-only";
 // нажатия. Отозванная, чужая и битая ссылки — один экран: по нему не понять, была ли такая.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { currentAccount } from "@/lib/auth/server";
 import { openLink, type LinkKind } from "@/lib/centers/links";
+import { movedLinkUrl } from "@/lib/centers/moved";
 import { centersForMe } from "@/lib/centers/shown";
 import { getT } from "@/lib/i18n/server";
 import { COMMUNITY_PCT } from "@/lib/payments/catalog";
@@ -39,6 +40,10 @@ async function communityPrice(): Promise<{ now: string; was: string } | null> {
 export async function LinkPage({ kind, token }: { kind: LinkKind; token: string }) {
   if (!(await centersForMe())) notFound();
   const [opened, { t }] = await Promise.all([openLink(kind, token), getT()]);
+  if (!opened) {
+    const url = await movedLinkUrl("org_links", token, `/${kind}/${token}`); // #1819: центр теперь в другом регионе
+    if (url) redirect(url);
+  }
   if (!opened || opened.state === "started") {
     const used = Boolean(opened);
     return (

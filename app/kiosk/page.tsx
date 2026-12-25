@@ -13,6 +13,7 @@ import { pinLoginOpen } from "@/lib/authz/center-actor";
 import { AKNC } from "@/lib/centers/ids";
 import { kioskT } from "@/lib/centers/kiosk/brand";
 import { kioskByCenters, kioskNow, kioskOrg, lockedToShow } from "@/lib/centers/kiosk/tablet";
+import { movedTabletUrl } from "@/lib/centers/moved";
 import { centersForMe } from "@/lib/centers/shown";
 import { requireTabletStore } from "@/lib/db/centers/kiosk";
 
@@ -26,6 +27,10 @@ export const dynamic = "force-dynamic";
 export default async function KioskPinPage() {
   const centers = await kioskByCenters();
   const k = await kioskNow();
+  if (k.kind !== "tablet") {
+    const url = await movedTabletUrl(); // #1819: центр планшета теперь в другом регионе
+    if (url) redirect(url);
+  }
   if (centers) {
     // идёт «Показ» или «Чтение»: главный экран — только после кода
     if (k.kind === "tablet" ? k.mode !== "work" : lockedToShow(k)) redirect("/kiosk/code");

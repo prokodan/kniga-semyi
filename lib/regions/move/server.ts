@@ -7,13 +7,15 @@ import "server-only";
 // запроса нет). Флаг regions_v1 — рубильник: выключен — переезд не запрашивается и задание не берётся.
 import { regionAuthKeys } from "@/lib/auth/config";
 import type { Actor } from "@/lib/authz";
+import { AKNC } from "@/lib/centers/ids";
+import { newRules } from "@/lib/centers/old-cabinet";
 import { centersOn } from "@/lib/centers/on";
 import { RegionUnavailableError, regionsRouting } from "@/lib/db";
 import { keystoreFor, sealedKeystoreFor } from "@/lib/db/keys/server";
 import { moveCandidates, movesStartedSince, type MoveCandidate } from "@/lib/db/move/queue";
 import { familyExists } from "@/lib/db/move/rows";
 import { SqlMoveStore } from "@/lib/db/move/store";
-import { moveFamilyIndex, payerHmac, payerIndex, regionIndexStore } from "@/lib/db/region-index";
+import { moveFamilyIndex, moveLoginIndex, payerHmac, payerIndex, regionIndexStore } from "@/lib/db/region-index";
 import { runInRegion } from "@/lib/db/region-scope";
 import { tokenConfig } from "@/lib/db/token-service";
 import { dataRegion } from "@/lib/hosting";
@@ -28,6 +30,7 @@ import { regionInfo } from "@/lib/regions/registry";
 import { rodService } from "@/lib/rod/service";
 import { MOVE_ALERT_WINDOWS, moveAlertStats, type MoveAlertStats } from "./alerts";
 import { centerKeeps } from "./center";
+import { planCenterMove, runCenterMove, startCenterMove, undoCenterMove, type CenterAnswer, type CenterMoveDeps } from "./center-move";
 import {
   familyMoveStatus,
   planFamilyMove,
@@ -122,6 +125,22 @@ export async function moveFamily(familyId: string, toRegion: string, actor: Acto
 export async function rollbackFamilyMove(familyId: string, actor: Actor, reason: string): Promise<MoveAnswer> {
   const d = moveDeps();
   return d ? requestRollback(d, familyId, actor, reason) : noDeps();
+}
+
+export type CenterStep = "plan" | "start" | "run" | "undo";
+const CENTER_STEPS = { plan: planCenterMove, start: startCenterMove, run: runCenterMove, undo: undoCenterMove } as const satisfies Record<CenterStep, unknown>;
+
+/** #1819: переезд центра целиком, один шаг. null — глобальной базы нет. */
+export async function moveCenter(step: CenterStep, r: { org: string; from: string; to: string }): Promise<CenterAnswer | null> {
+  const base = moveDeps();
+  if (!base) return null;
+  const d: CenterMoveDeps = {
+    ...base,
+    moveLogins: moveLoginIndex,
+    // АКНЦ на прежнем кабинете строку центра не читает: киоск и кабинет работали бы и во время переезда
+    oldCabinet: async (org) => org === AKNC && !(await newRules(true, AKNC)),
+  };
+  return CENTER_STEPS[step](d, r);
 }
 
 /** Статус последнего переезда семьи (кнопка А5-1, экран семьи) или null. */

@@ -47,7 +47,8 @@ export async function pinLoginOpen(): Promise<boolean> {
   const open = await closedOnError("общий PIN", async () => {
     if (!(await akncMoved())) return true;
     const store = centerStore();
-    return store ? (await store.org(AKNC))?.pin_login === true : true;
+    const org = store && (await store.org(AKNC));
+    return store ? org?.pin_login === true && org.status !== "closed" : true; // #1819: закрыт или переехал в другой регион — PIN здесь не действует
   });
   return open === true;
 }

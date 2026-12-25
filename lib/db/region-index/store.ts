@@ -38,6 +38,8 @@ export interface RegionIndexStore {
   putAccount(loginHmac: string, region: string): Promise<void>;
   /** true — переехала (epoch + 1), false — регион или epoch уже другие. Ссылки и аккаунты — в той же транзакции (Kysely). */
   move(m: IndexMove): Promise<boolean>;
+  /** #1819: центр переехал целиком — вход его людей, у которых в прежнем регионе больше ничего нет, теперь там же. Только глобальная часть, как move. */
+  moveAccounts(loginHmacs: readonly string[], region: string): Promise<void>;
 }
 
 function checkRegion(region: string): string {
@@ -93,6 +95,9 @@ export class MemoryRegionIndex implements RegionIndexStore {
     for (const h of tokens) this.tokens.set(h, m.to);
     for (const h of logins) this.accounts.set(h, m.to);
     return true;
+  }
+  async moveAccounts(list: readonly string[], region: string) {
+    for (const h of checkHmacs(list)) this.accounts.set(h, checkRegion(region));
   }
 }
 
@@ -200,6 +205,19 @@ export class SqlRegionIndex implements RegionIndexStore {
       return true;
     });
   }
+
+  async moveAccounts(list: readonly string[], region: string) {
+    const logins = checkHmacs(list);
+    if (!logins.length) return;
+    checkRegion(region);
+    await tagged("account_index", () =>
+      this.db
+        .insertInto("account_index")
+        .values(logins.map((login_hmac) => ({ login_hmac, region })))
+        .onConflict((oc) => oc.column("login_hmac").doUpdateSet({ region, updated_at: new Date() }))
+        .execute(),
+    );
+  }
 }
 
 // ---------------------------------------------------------------- supabase-js (прод без DATABASE_URL)
@@ -282,6 +300,14 @@ export class SupabaseRegionIndex implements RegionIndexStore {
     }
     return true;
   }
+
+  async moveAccounts(list: readonly string[], region: string) {
+    const logins = checkHmacs(list);
+    if (!logins.length) return;
+    const updated_at = new Date().toISOString();
+    const r = await this.db.from("account_index").upsert(logins.map((login_hmac) => ({ login_hmac, region: checkRegion(region), updated_at })), { onConflict: "login_hmac" });
+    if (r.error) this.fail("account_index", r.error);
+  }
 }
 
 // ---------------------------------------------------------------- регион читает глобальную часть (решения по #1068, #1095)
@@ -339,6 +365,9 @@ export class ReadOnlyRegionIndex implements RegionIndexStore {
     await this.write.putAccount(loginHmac, checkRegion(region));
   }
   async move(): Promise<boolean> {
+    throw new Error("region_index: переезд — только глобальная часть (А6), не выкладка региона");
+  }
+  async moveAccounts(): Promise<void> {
     throw new Error("region_index: переезд — только глобальная часть (А6), не выкладка региона");
   }
 }

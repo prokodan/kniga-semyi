@@ -409,6 +409,7 @@ export class SqlMoneyStore implements MoneyStore {
       .innerJoin("orgs", "orgs.id", "org_books.org_id")
       .leftJoin("org_balance", (j) => j.onRef("org_balance.org_id", "=", "org_books.org_id").on("org_balance.unit", "=", "book"))
       .select("org_books.id")
+      .where((eb) => eb.not(away(eb, "org_books.org_id")))
       .where("org_books.first_chapter_at", "is", null)
       .where((eb) =>
         eb.or([
@@ -438,6 +439,7 @@ export class SqlMoneyStore implements MoneyStore {
     const gifts = await this.db
       .selectFrom("org_links")
       .select(["id", "org_id", "org_book_id"])
+      .where((eb) => eb.not(away(eb, "org_links.org_id")))
       .where("kind", "=", "gift")
       .where("status", "=", "revoked")
       .where((eb) => eb.exists(eb.selectFrom("org_balance_log").select("org_balance_log.id").whereRef("org_balance_log.link_id", "=", "org_links.id").where("kind", "=", "hold")))
@@ -518,9 +520,16 @@ const readyChapter = (eb: ExpressionBuilder<DB, "org_books">) =>
     .where("book_chapters.status", "=", "ready");
 
 /** #1849: отложены, но давно у семьи, а первой главы нет. Подарок отзывает руководитель; книгу, уехавшую в другой регион, отсюда не видно. */
+/** #1819: центр переезжает в другой регион или уже там — его баланс считают там. Признак — тот же, что в lib/db/sql/move-center.ts. */
+const away = (eb: ExpressionBuilder<DB, "org_books"> | ExpressionBuilder<DB, "org_links">, org: "org_books.org_id" | "org_links.org_id") =>
+  (eb as ExpressionBuilder<DB, "org_books" | "org_links">).exists((q) =>
+    q.selectFrom("orgs").select("orgs.id").whereRef("orgs.id", "=", org).where("orgs.status", "=", "closed").where("orgs.closed_at", "is", null),
+  );
+
 const handedIdle = (db: DbOrTx) =>
   db
     .selectFrom("org_books")
+    .where((eb) => eb.not(away(eb, "org_books.org_id")))
     .where("org_books.paid", "=", "held")
     .where("org_books.origin", "<>", "gift")
     .where("org_books.custody", "in", ["family", "detached"])
