@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { clearDraft, Recorder, type Take } from "@/components/recorder";
 import { loadDraft } from "@/components/recorder/draft";
+import { takeKey } from "@/components/recorder/uploaded";
 import { Button, buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { useT } from "@/lib/i18n/client";
@@ -42,9 +43,11 @@ export interface VoiceRecordFlowProps {
   needAb?: string[];
   /** П1 (флаг kin_one_screen): согласие и запись — на одном экране; false — шаг за шагом, как раньше */
   oneScreen?: boolean;
+  /** #816 (флаг send_on_done): «Готово» само отправляет голос через 10 секунд; false — как раньше */
+  autoSend?: boolean;
 }
 
-export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [], oneScreen = false }: VoiceRecordFlowProps) {
+export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [], oneScreen = false, autoSend = false }: VoiceRecordFlowProps) {
   const { t } = useT();
   const [step, setStep] = useState<Step>("consent");
   const [left, setLeft] = useState(left0);
@@ -116,6 +119,7 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
     form.set("relation", relation);
     if (relation === "other") form.set("relationText", relationText.trim());
     form.set("durationSec", String(Math.round(tk.durationSec)));
+    form.set("key", await takeKey(tk, draftKey)); // #816: ответ потерялся — повтор не создаст второй голос
     form.set("audio", tk.blob, `voice.${tk.mime.includes("mp4") ? "m4a" : "webm"}`);
     const res = await fetch(`/api/voices/r/${encodeURIComponent(token)}`, { method: "POST", body: form }).catch(() => null);
     const data = (await res?.json().catch(() => null)) as { id?: string; ownerKey?: string; left?: number; message?: string } | null;
@@ -233,7 +237,7 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
       </label>
     </>
   );
-  const recorder = <Recorder key={take} maxSec={MAX_SEC} onSend={onSend} sendLabel={t("fv.rec.send")} locked={locked} draftKey={draftKey} draftMeta={{ name: name.trim(), relation, relationText: relationText.trim() }} />;
+  const recorder = <Recorder key={take} maxSec={MAX_SEC} onSend={onSend} sendLabel={t("fv.rec.send")} locked={locked} autoSend={autoSend} draftKey={draftKey} draftMeta={{ name: name.trim(), relation, relationText: relationText.trim() }} />;
 
   return (
     <div className="flex flex-col gap-6">

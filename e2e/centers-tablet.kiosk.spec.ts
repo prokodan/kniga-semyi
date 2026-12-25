@@ -152,13 +152,18 @@ test("планшет центра: подключение, код, запись,
     expect(await page.content()).not.toContain(TOKEN);
     expect(asked.filter((a) => a.includes(TOKEN))).toEqual([]);
     expect(asked.some((a) => a.includes("/api/kiosk/tablet/do/"))).toBe(true);
+    // #816 (send_on_done): рассказ от 5 секунд уходит сам; «Завершить» посреди отсчёта его не бросает, а отправляет сразу
+    await recordWithMic(page, "Начать запись", 5600);
+    await expect(page.getByTestId("record-auto")).toBeVisible();
+    await expect(page.getByTestId("kiosk-skip")).toBeDisabled();
+    await big(page, "05-auto");
     await page.getByTestId("kiosk-finish").click();
     await expect(page.getByTestId("kiosk-done")).toContainText("Спасибо! Ваш рассказ сохранён");
     await big(page, "06-done");
     await page.getByTestId("kiosk-done-close").click();
     await expect(page.getByTestId("kiosk-home")).toBeVisible();
-    const rows = await must<{ id: string }[]>("рассказы", db().from("stories").select("id").eq("family_id", BOOK.family));
-    expect(rows).toHaveLength(1);
+    const rows = () => must<{ id: string }[]>("рассказы", db().from("stories").select("id").eq("family_id", BOOK.family));
+    await expect.poll(async () => (await rows()).length, { timeout: 30_000 }).toBe(2);
   });
 
   await test.step("«Завершить день» — планшет подключён, код спросят снова; пять ошибок — пауза", async () => {

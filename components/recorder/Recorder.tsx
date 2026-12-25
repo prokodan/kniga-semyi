@@ -2,9 +2,11 @@
 // Кнопка записи с таймером, паузой, прослушиванием и запасным путём «загрузить файл».
 import { useT } from "@/lib/i18n/client";
 import { errorText } from "@/lib/net-error";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { AutoSend } from "./AutoSend";
+import { autoSendable } from "./auto-send";
 import type { DraftMeta } from "./draft";
 import { setLiveTake } from "./live-take";
 import { timerView } from "./long";
@@ -44,6 +46,12 @@ export interface RecorderProps {
    * Логика, кнопки, их порядок, тексты и data-testid те же. Не задан — прежняя разметка.
    */
   v3?: boolean;
+  /** #816 (флаг send_on_done): «Готово» само отправляет рассказ через 10 секунд, если не нажали «Отменить». Не задан — как раньше. */
+  autoSend?: boolean;
+  /** #816: идёт отсчёт или отправка — экран закрывает кнопки, которые увели бы от записи */
+  onAutoSend?: (busy: boolean) => void;
+  /** #816: планшет центра — «Завершить» во время отсчёта отправляет запись сразу */
+  sendNowRef?: RefObject<(() => void) | null>;
   /**
    * П1 (флаг kin_one_screen): согласие и запись на одном экране — пока согласие не дано, начать запись, выбрать файл и отправить
    * нельзя; текст (что осталось заполнить) стоит под кнопкой. Идущую запись остановить и прослушать можно всегда. Не задан — как раньше.
@@ -162,6 +170,9 @@ export function Recorder({
   draftMeta,
   onTakeChange,
   v3 = false,
+  autoSend = false,
+  onAutoSend,
+  sendNowRef,
   locked = null,
 }: RecorderProps) {
   const { t } = useT();
@@ -187,6 +198,18 @@ export function Recorder({
   const [progress, setProgress] = useState(0);
   const [sendError, setSendError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // #816: отсчёт — один раз на запись: отменили или отправка не удалась — дальше прежняя карточка с «Отправить»
+  const [handled, setHandled] = useState<Take | null>(null);
+  const counting = autoSend && !locked && !sending && handled !== ready && autoSendable(ready);
+  const autoBusy = counting || (autoSend && sending);
+  const onAutoRef = useRef(onAutoSend);
+  useEffect(() => {
+    onAutoRef.current = onAutoSend;
+  });
+  useEffect(() => {
+    onAutoRef.current?.(autoBusy);
+  }, [autoBusy]);
+  useEffect(() => () => onAutoRef.current?.(false), []);
   // Р2б: пока запись идёт или не отправлена, лист переключения книг в другую книгу не ведёт (live-take.ts)
   const live = sending || r.state === "requesting" || r.state === "recording" || r.state === "paused" || Boolean(ready);
   const [liveId] = useState(() => Symbol("take"));
@@ -197,6 +220,7 @@ export function Recorder({
 
   async function send() {
     if (!r.take || sending || locked) return;
+    setHandled(r.take);
     setSending(true);
     setSendError(null);
     setProgress(0);
@@ -209,6 +233,15 @@ export function Recorder({
       setSending(false);
     }
   }
+
+  useEffect(() => {
+    if (!sendNowRef) return;
+    sendNowRef.current = counting ? () => void send() : null;
+    return () => {
+      sendNowRef.current = null;
+    };
+  });
+  const auto = counting && <AutoSend v3={v3} onDue={() => void send()} onCancel={() => setHandled(r.take)} onAgain={r.reset} />;
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -308,7 +341,8 @@ export function Recorder({
           </div>
         )}
 
-        {r.state === "stopped" && r.take && (
+        {auto}
+        {r.state === "stopped" && r.take && !counting && (
           <div className={REC_V3.card} data-rec-main="take">
             <p className={REC_V3.text}>
               {r.take.source === "file" ? t("rec.fileChosen") : t("rec.takeReady")}
@@ -333,7 +367,7 @@ export function Recorder({
         {r.notice && <p className={REC_V3.warn}>{r.notice}</p>}
         {(r.error || sendError) && <p className={REC_V3.error}>{sendError ?? r.error}</p>}
 
-        {allowFile && !recording && !paused && !sending && (
+        {allowFile && !recording && !paused && !sending && !counting && (
           <>
             <button data-testid="record-upload" type="button" onClick={() => fileInput.current?.click()} disabled={Boolean(locked)} className={`${REC_V3.quiet} underline`}>
               {t("rec.upload")}
@@ -419,7 +453,8 @@ export function Recorder({
         </div>
       )}
 
-      {r.state === "stopped" && r.take && (
+      {auto}
+      {r.state === "stopped" && r.take && !counting && (
         <div className={cardCls("paper", "md", "flex flex-col gap-3")} data-rec-main="take">
           <p className="text-ink-soft">
             {r.take.source === "file" ? t("rec.fileChosen") : t("rec.takeReady")}
@@ -450,7 +485,7 @@ export function Recorder({
       {r.notice && <p className={cardCls("paper", "md", "text-ink", "border-warning/40")}>{r.notice}</p>}
       {(r.error || sendError) && <p className={cardCls("paper", "md", "text-danger", "border-danger/40")}>{sendError ?? r.error}</p>}
 
-      {allowFile && !recording && !paused && !sending && (
+      {allowFile && !recording && !paused && !sending && !counting && (
         <>
           <button data-testid="record-upload" type="button" onClick={() => fileInput.current?.click()} disabled={Boolean(locked)} className={buttonCls("quiet", "md", "underline")}>
             {t("rec.upload")}

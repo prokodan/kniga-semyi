@@ -70,7 +70,18 @@ describe("API семьи", () => {
 
     const res = await stories(json(body, f.token));
     expect(res.status).toBe(201);
-    expect((await res.json()).status).toBe("uploaded");
+    const first = await res.json();
+    expect(first.status).toBe("uploaded");
+
+    // #816: ответ потерялся, телефон повторил отправку той же записи — тот же рассказ, а не второй
+    const again = await stories(json(body, f.token));
+    expect(again.status).toBe(201);
+    expect((await again.json()).storyId).toBe(first.storyId);
+    expect((await getFamilyByToken(f.token))?.stories).toHaveLength(1);
+    // другая запись к тому же вопросу — новый рассказ, как раньше
+    const up2 = await (await uploadUrl(json({ storytellerId: f.storytellerId, kind: "story", mime: "audio/mp4" }, f.token))).json();
+    expect((await stories(json({ ...body, path: up2.path }, f.token))).status).toBe(201);
+    expect((await getFamilyByToken(f.token))?.stories).toHaveLength(2);
   });
 
   // чат 2C-1 (флаг family_region): страна рассказчика с /start → families.region

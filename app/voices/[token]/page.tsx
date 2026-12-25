@@ -34,7 +34,8 @@ async function load(token: string) {
     const needAb = ab ? (await listVoices(view.family.id).catch(() => [])).filter((v) => awaitsAudiobookConsent(v.row.consent_version)).map((v) => v.row.id) : [];
     // П1 (#2064): согласие и запись на одном экране
     const oneScreen = flagFor("kin_one_screen", { familyId: view.family.id, labs: view.family.labs ?? [], source: view.family.source });
-    return { storyteller: view.storyteller?.name ?? "", max, left: await voicesLeftFor(view.family), needAb, oneScreen };
+    const autoSend = flagFor("send_on_done", { familyId: view.family.id, labs: view.family.labs ?? [], source: view.family.source }); // #816
+    return { storyteller: view.storyteller?.name ?? "", max, left: await voicesLeftFor(view.family), needAb, oneScreen, autoSend };
   } catch (e) {
     if (e instanceof AccessError || e instanceof AuthzError || e instanceof FamilyMovingError) return { gone: true as const };
     throw e;
@@ -65,7 +66,7 @@ export default async function VoiceLinkPage({ params }: { params: Promise<{ toke
         <p className="text-elder text-ink-soft">{t("fv.lead")}</p>
         <p className="text-ink-soft">{t("fv.honest")}</p>
       </header>
-      <VoiceRecordFlow token={token} max={data.max} left={data.left} relations={[...RELATIONS]} needAb={data.needAb} oneScreen={data.oneScreen} />
+      <VoiceRecordFlow token={token} max={data.max} left={data.left} relations={[...RELATIONS]} needAb={data.needAb} oneScreen={data.oneScreen} autoSend={data.autoSend} />
     </main>
   );
 }

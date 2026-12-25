@@ -131,6 +131,14 @@ function familyContract(name: string, make: () => Promise<Made>) {
       expect(a).toMatchObject({ family_id: family.id, status: "uploaded", audio_url: "a.m4a", block: "childhood" });
       expect(typeof a.duration_sec).toBe("number");
       expect(a.duration_sec).toBe(61.5);
+      // #816: повтор отправки той же записи узнаётся по пути; чужая книга, чужой рассказчик и failed — нет
+      expect(await store.storyByAudio(family.id, storyteller.id, "a.m4a")).toEqual({ id: a.id, status: "uploaded" });
+      expect(await store.storyByAudio(family.id, storyteller.id, "нет.m4a")).toBeNull();
+      expect(await store.storyByAudio(crypto.randomUUID(), storyteller.id, "a.m4a")).toBeNull();
+      const c = await store.createStory(family.id, { ...base, audio_path: "c.m4a" });
+      await setStatus(c.id, "failed");
+      expect(await store.storyByAudio(family.id, storyteller.id, "c.m4a")).toBeNull();
+      await setStatus(c.id, "skipped");
       await setStatus(b.id, "skipped");
       const view = await store.getFamilyById(family.id);
       expect(view?.stories.map((s) => s.id)).toEqual([a.id]);

@@ -96,4 +96,6 @@ export interface FamilyStore {
   photoUrl(path: string): Promise<string | null>;
   saveConsent(storytellerId: string, audioPath: string): Promise<Storyteller>;
   createStory(familyId: string, input: NewStory): Promise<Story>;
+  /** #816: рассказ этой записи (путь в bucket audio), если он уже создан и не failed: повтор отправки не заводит второй. */
+  storyByAudio(familyId: string, storytellerId: string, audioPath: string): Promise<Pick<Story, "id" | "status"> | null>;
 }
