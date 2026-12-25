@@ -8,13 +8,14 @@
 // - «это один человек» (same_as) — на древе запись показывается главной;
 // - поколение не храним — его считает layout.ts по рёбрам.
 import { factPeople, sameEntity } from "@/lib/pipeline/entities";
-import { genderFromAnswers } from "@/lib/book/narrator";
+import { answersGender, genderFromAnswers } from "@/lib/book/narrator";
 import type { FamilySource } from "@/lib/source-rules";
 import type { FamilyEntity, FamilyRelation, FamilyRelationKind, StoryFact, Storyteller, TreeGender } from "@/lib/types";
 import { isKinOnlyName, KO_PARTICLE, parseKin, plainName, TR_KIN_TAIL, type Kin, type KinStep } from "./kinship";
 import { parseKinPhrase, type KinPhrase } from "./kin-phrase";
 import { textLang } from "@/lib/interview/lang-words";
 import { lowerIn, sameAny } from "@/lib/i18n/case";
+import { countsSpouses, sameGivenName, spouseOwner, type SpouseOwner } from "./whose-spouse";
 
 export type TreePerson = Pick<
   FamilyEntity,
@@ -108,6 +109,8 @@ export interface TreeSource {
   family?: { labs: string[] | null; source: FamilySource };
   /** Р1в: чьё родство не поняли — id человека → как сказано в рассказе; уточнит семья («Ещё в рассказах») */
   unclear?: Record<string, string>;
+  /** #2013: чужие мужья и жёны («Аиша вернулась с мужем») — на древе без подписи «муж» */
+  notMine?: string[];
   storytellers: TreeStoryteller[];
   /** Весь словарь семьи (люди, места, слова) */
   entities: TreePerson[];
@@ -125,7 +128,7 @@ export interface Claim {
 export interface TreePlan {
   /** Новые люди словаря (kind=person, source=auto) — с заранее выданным id, чтобы на них ссылались рёбра */
   people: (Omit<TreePerson, "same_as"> & { kind: "person" })[];
-  /** Пол из слова родства — только где пусто */
+  /** Пол из слова родства — только где пусто; пол рассказчика — по всем его рассказам (#2014): null — рассказы спорят */
   genders: { id: string; gender: TreeGender | null }[];
   /** storytellers.entity_id */
   links: { storytellerId: string; entityId: string }[];
@@ -136,9 +139,11 @@ export interface TreePlan {
   merges?: { id: string; into: string }[];
   /** Р1в (флаг kin_phrases): родство есть, но не понято — id → слова рассказа */
   unclear?: Record<string, string>;
+  /** #2013: чужие мужья и жёны из рассказов — id */
+  notMine?: string[];
   /** Р1в: чьё это место — связь → человек, которого ею поставили */
   subjects?: Map<string, string>;
-  /** Р1в: прежние связи автоматики по неверно понятому родству («дочь брата» — дочь): не показываем, из базы не удаляем */
+  /** Р1в: прежние связи автоматики по неверно понятому родству («дочь брата» — дочь; #2013 — муж соседки): не показываем, из базы не удаляем */
   stale?: TreeEdge[];
 }
 
@@ -209,6 +214,7 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
 
   // 1. рассказчик — человек древа
   const narratorOf = new Map<string, string>(); // storyteller.id → entity id
+  const genderWas = new Map<string, TreeGender | null>(); // пол рассказчика в базе — до пересмотра
   for (const st of [...src.storytellers].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     let id = st.entity_id && byId.has(st.entity_id) ? st.entity_id : null;
     if (!id) {
@@ -218,13 +224,16 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
       id = made.id;
       plan.links.push({ storytellerId: st.id, entityId: id });
     }
-    // #415: пол рассказчика → человек древа, где пусто: поле /start, иначе формы глаголов в его ответах («родилась»)
+    // #415: пол рассказчика → человек древа: поле /start, иначе формы глаголов в его ответах («родилась»)
+    // #2014: считаем по всем рассказам и пересматриваем, когда их стало больше; рассказы спорят — по отчеству, иначе пусто
+    // (подписи нейтральные). Поле /start и человека, которого правила семья, не трогаем
     const me = byId.get(canon(id));
-    const g = me && !me.gender ? (st.gender ?? genderFromAnswers(src.chapters.filter((c) => c.storyteller_id === st.id).map((c) => c.text_ru))) : null;
-    if (me && g) {
-      me.gender = g;
-      if (!plan.people.some((n) => n.id === me.id)) plan.genders.push({ id: me.id, gender: g });
-      else plan.people.find((n) => n.id === me.id)!.gender = g;
+    if (me) {
+      if (!genderWas.has(me.id)) genderWas.set(me.id, me.gender ?? null);
+      if (!me.gender || (!st.gender && me.source !== "family")) {
+        const said = st.gender ? null : answersGender(src.chapters.filter((c) => c.storyteller_id === st.id).map((c) => c.text_ru));
+        me.gender = st.gender ?? (said === "mixed" ? guessGender(st.name) : (said ?? me.gender ?? null));
+      }
     }
     narratorOf.set(st.id, canon(id));
   }
@@ -260,12 +269,49 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
     else if (canon(whose) !== canon(person)) claim(person, canon(whose), got.kin);
   };
 
+  // ---- #2013: «муж» в facts — чей: по словам рассказов рядом с именем ----
+  const notMine = new Set<string>(); // кого не ставим супругом рассказчика
+  const foreign = new Set<string>(); // из них — кого рассказ прямо называет чужим мужем или женой
+  const owners = new Map<string, SpouseOwner>();
+  /** Супруг рассказчика по всем его рассказам: хоть один говорит «мой» — свой; только чужой — чужой; иначе не ясно */
+  const spouseOf = (person: string, narrator: string): SpouseOwner => {
+    const key = `${narrator}|${person}`;
+    const was = owners.get(key);
+    if (was !== undefined) return was;
+    const names = [...new Set(all.filter((e) => e.kind === "person" && canon(e.id) === person).map((e) => e.name_ru))];
+    const mine = (n: string) => names.some((x) => sameEntity(x, n));
+    let out: SpouseOwner = null;
+    for (const ch of src.chapters) {
+      if (chapterNarrator.get(ch.id) !== narrator) continue;
+      const facts = (ch.facts ?? []).filter((f) => f.type === "person");
+      const about = facts.filter((f) => factPeople(f).some(mine));
+      if (!about.length) continue;
+      if (about.some((f) => countsSpouses(f.relation))) out = "own";
+      const others = [...facts.flatMap((f) => factPeople(f)), ...persons().filter((e) => !isKinOnlyName(e.name_ru)).map((e) => e.name_ru)].filter((n) => !mine(n) && !sameEntity(n, byId.get(narrator)?.name_ru ?? ""));
+      for (const n of names) {
+        const got = spouseOwner(ch.text_ru, n, others);
+        if (got === "own" || (got && !out)) out = got;
+      }
+      if (out === "own") break;
+    }
+    owners.set(key, out);
+    return out;
+  };
+  const isNarrator = new Set(narratorOf.values());
+  function foreignSpouse(person: string, narrator: string): boolean {
+    if (!isNarrator.has(narrator) || byId.get(person)?.source === "family" || spouseOf(person, narrator) !== "other") return false;
+    notMine.add(person);
+    foreign.add(person);
+    return true;
+  }
+
   const claims: Claim[] = [];
   const claim = (person: string, narrator: string | null, kin: Kin | null) => {
     if (!narrator || !kin) return;
     const p = canon(person);
     if (p === narrator) return;
     if (claims.some((c) => c.person === p && c.narrator === narrator)) return;
+    if (kin.role === "spouse" && !kin.steps && foreignSpouse(p, narrator)) return;
     claims.push({ person: p, narrator, kin });
   };
   /** У рассказчика уже есть человек с этой ролью (другой, не except): второй «отец» без имени не нужен */
@@ -350,12 +396,50 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
     claim(p.id, narrator, { role: "spouse", gender, side: null, gen: 0, ru: plainName("spouse", gender) });
   }
 
+  // 4в′. #2013: супругов двое. «Коля» и «Николай Цой» — один муж под домашним и полным именем (same_as); о ком-то сказано «мой», а о
+  // другом только слово «муж» — второй ждёт слова семьи («Ещё в рассказах»). Никто не назван своим — не выбираем, как раньше
+  const placedByFamily = new Set(src.relations.filter((r) => r.source === "family").flatMap((r) => [canon(r.from_entity_id), canon(r.to_entity_id)]));
+  const merges: { id: string; into: string }[] = [];
+  /** Запись p — тот же человек, что into: новую не ставим, у прежней — same_as */
+  const mergeInto = (p: TreePerson, into: string) => {
+    const fresh = plan.people.findIndex((n) => n.id === p.id);
+    if (fresh >= 0) {
+      plan.people.splice(fresh, 1);
+      all.splice(all.indexOf(p), 1);
+      byId.delete(p.id);
+    } else {
+      p.same_as = into;
+      merges.push({ id: p.id, into });
+    }
+  };
+  for (const narrator of isNarrator) {
+    const spouses = () => claims.filter((c) => c.narrator === narrator && c.kin.role === "spouse" && !c.kin.steps);
+    const free = (id: string) => byId.get(id)?.source !== "family" && !placedByFamily.has(id);
+    for (const c of spouses()) {
+      const p = byId.get(c.person)!;
+      const full = spouses().filter((o) => o !== c && sameGivenName(p.name_ru, byId.get(o.person)!.name_ru));
+      if (full.length !== 1 || !free(p.id)) continue;
+      claims.splice(claims.indexOf(c), 1);
+      if (spouseOf(p.id, narrator) === "own") owners.set(`${narrator}|${full[0]!.person}`, "own");
+      mergeInto(p, full[0]!.person);
+    }
+    const list = spouses();
+    if (list.length < 2 || !list.some((c) => spouseOf(c.person, narrator) === "own")) continue;
+    for (const c of list) {
+      if (spouseOf(c.person, narrator) === "own" || !free(c.person)) continue;
+      claims.splice(claims.indexOf(c), 1);
+      notMine.add(c.person);
+      if (!unclear.has(c.person)) unclear.set(c.person, c.kin.ru);
+    }
+  }
+  if (merges.length) plan.merges = merges;
+
   // 4г. U3 (флаг book_assembler): человек без имени («Амани · мама»), чья роль у рассказчика уже занята человеком
   // с именем («Пак Ён Сук · мама»), — тот же человек: «это один человек» (same_as), на древе одна мама.
   // Только автоматика: человека, которого поставила или подписала семья, не склеиваем.
   if (src.assembler) {
     const familyEdge = new Set(src.relations.filter((r) => r.source === "family").flatMap((r) => [canon(r.from_entity_id), canon(r.to_entity_id)]));
-    plan.merges = [];
+    plan.merges = merges;
     const namedFor = (narrator: string, kin: Kin) =>
       claims.find(
         (o) =>
@@ -372,16 +456,7 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
       const named = namedFor(narrator, kin);
       if (!named || named.person === p.id) continue;
       if (own) claims.splice(claims.indexOf(own), 1);
-      const fresh = plan.people.findIndex((n) => n.id === p.id);
-      if (fresh >= 0) {
-        // новый в этом плане — просто не ставим
-        plan.people.splice(fresh, 1);
-        all.splice(all.indexOf(p), 1);
-        byId.delete(p.id);
-      } else {
-        p.same_as = named.person;
-        plan.merges.push({ id: p.id, into: named.person });
-      }
+      mergeInto(p, named.person);
     }
   }
 
@@ -412,14 +487,27 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
     const p = byId.get(c.person);
     if (p && !p.gender && c.kin.gender) {
       p.gender = c.kin.gender;
+      if (genderWas.has(p.id)) continue; // рассказчик — ниже
       if (!plan.people.some((n) => n.id === p.id)) plan.genders.push({ id: p.id, gender: c.kin.gender });
       else plan.people.find((n) => n.id === p.id)!.gender = c.kin.gender;
     }
   }
 
+  // #2014: пол рассказчика пересмотрен — новому человеку сразу, прежнему — правкой в базе
+  for (const [id, was] of genderWas) {
+    const g = byId.get(id)?.gender ?? null;
+    const fresh = plan.people.find((n) => n.id === id);
+    if (fresh) fresh.gender = g;
+    else if (g !== was) plan.genders = [...plan.genders.filter((x) => x.id !== id), { id, gender: g }];
+  }
+
   // 6. рёбра
   const canonEdge = (r: TreeEdge): TreeEdge => ({ ...r, from_entity_id: canon(r.from_entity_id), to_entity_id: canon(r.to_entity_id) });
-  const isStale = (r: TreeEdge) => r.source === "auto" && (misread.has(canon(r.from_entity_id)) || misread.has(canon(r.to_entity_id)));
+  // #2013: автосвязи чужого мужа — с рассказчицей и её детьми — тоже от ошибки; связи, которые он заслужил иначе, строятся ниже заново
+  const stays = new Set(claims.map((c) => c.person));
+  for (const p of notMine) if (stays.has(p) || familyTouched.has(p) || !byId.has(p)) notMine.delete(p);
+  const wrong = (id: string) => misread.has(canon(id)) || notMine.has(canon(id));
+  const isStale = (r: TreeEdge) => r.source === "auto" && (wrong(r.from_entity_id) || wrong(r.to_entity_id));
   let stale = src.relations.filter(isStale);
   const edges: TreeEdge[] = src.relations.filter((r) => !isStale(r)).map(canonEdge);
   const has = (kind: FamilyRelationKind, a: string, b: string) =>
@@ -533,11 +621,12 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
   }
 
   plan.claims = claims;
+  if (foreign.size) plan.notMine = [...foreign].filter((id) => notMine.has(id));
   if (src.kin) {
     const placed = new Set([...claims.map((c) => c.person), ...familyTouched, ...narratorOf.values()]);
     plan.unclear = Object.fromEntries([...unclear].filter(([id]) => byId.has(id) && !placed.has(canon(id))).map(([id, text]) => [canon(id), text]));
     plan.stale = stale;
-  }
+  } else if (stale.length) plan.stale = stale; // #2013: чужой муж — и без флага
   return plan;
 }
 
@@ -587,6 +676,7 @@ export function applyPlan(src: TreeSource, plan: TreePlan): TreeSource {
       ...plan.people.map((p) => ({ ...p, same_as: null })),
     ],
     ...(plan.unclear ? { unclear: plan.unclear } : {}),
+    ...(plan.notMine?.length ? { notMine: plan.notMine } : {}),
     relations: [...(plan.stale?.length ? src.relations.filter((r) => !stale.has(edgeKey(r))) : src.relations), ...plan.edges],
   };
 }

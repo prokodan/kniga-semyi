@@ -78,6 +78,8 @@ export interface BookLevelInput {
   anyLang?: boolean;
   /** story_texts историй семьи (для anyLang) */
   texts?: readonly StoryTextRow[];
+  /** #1963: правки словаря имён семьи — и для «Слов нашей семьи» (familyWords); нет — без правок */
+  spell?: (text: string) => string;
 }
 
 export function bookLevel(o: BookLevelInput): BookLevel {
@@ -94,7 +96,7 @@ export function bookLevel(o: BookLevelInput): BookLevel {
   const withFacts = stories.map((s) => ({ id: s.id, block: s.block, title: s.title, facts: Array.isArray(s.facts) ? s.facts : [] }));
   return {
     conflicts: factConflicts(withFacts),
-    words: familyWords({ texts, packs: o.packs, entities: o.entities }),
+    words: familyWords({ texts, packs: o.packs, entities: o.entities, ...(o.spell ? { spell: o.spell } : {}) }),
     behest,
     behestLines: behestLines(behestView(behest, o.behestStored ?? null)),
     recipes: o.recipes ? familyRecipes(stories.map((s) => ({ id: s.id, block: s.block, questionId: s.question_id ?? null, title: s.title, text: s.text_ru ?? "" }))) : [],
@@ -153,7 +155,7 @@ function bookLevelAny(o: BookLevelInput): BookLevel {
   const words: FamilyWords = { words: [], missing: [] };
   for (const lang of langsOf(stories)) {
     const texts = [...chapters.map((c) => textOfChapter(c.texts[lang])), ...stories.filter((n) => n.lang === lang).map((n) => n.text)];
-    const one = familyWords({ texts, packs: o.packs, entities: o.entities, ...(lang !== "ru" ? { lang } : {}) });
+    const one = familyWords({ texts, packs: o.packs, entities: o.entities, ...(lang !== "ru" ? { lang } : {}), ...(o.spell ? { spell: o.spell } : {}) });
     for (const w of one.words) if (!words.words.some((x) => sameAny(x.word, w.word))) words.words.push(w);
     for (const m of one.missing) if (!words.missing.includes(m)) words.missing.push(m);
   }

@@ -347,6 +347,7 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
   for (const o of others) {
     if (o.label) continue;
     const e = people.get(o.id)!;
+    if (src.notMine?.includes(o.id)) continue; // #2013: «муж» — чужой, подпись была бы неправдой
     const said = e.description || src.unclear?.[o.id]; // Р1в: родство не поняли — показываем слова рассказа, семья уточнит
     o.label = said ? { ru: said.slice(0, 40), gen: said.slice(0, 40), ko: null } : null;
   }

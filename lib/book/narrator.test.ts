@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { genderFromAnswers, genderFromName, narratorGender, voiceCaption } from "./narrator";
+import { answersGender, genderFromAnswers, genderFromName, narratorGender, voiceCaption } from "./narrator";
 
 // Тексты — как у «Сәуле Ахметқызы» (staging, книга Ахметқызы) и демо Ким
 const SAULE = [
@@ -25,9 +25,11 @@ describe("#415 пол рассказчика", () => {
     expect(genderFromName("Ким Чер Су")).toBeNull();
   });
 
-  it("порядок: рассказчик → древо → ответы → имя → нейтрально", () => {
+  it("порядок: рассказчик → ответы → древо → имя → нейтрально", () => {
     expect(narratorGender({ storyteller: "m", entity: "f", answers: SAULE })).toBe("m");
-    expect(narratorGender({ storyteller: null, entity: "f", answers: KIM })).toBe("f");
+    // #2014: пол древа ставит автоматика по первому рассказу — все рассказы вместе важнее (решение 01.12 уточнено)
+    expect(narratorGender({ storyteller: null, entity: "f", answers: KIM })).toBe("m");
+    expect(narratorGender({ storyteller: null, entity: "f", answers: ["Жили мы на краю города."] })).toBe("f");
     expect(narratorGender({ answers: SAULE, name: "Тен Иван Петрович" })).toBe("f");
     expect(narratorGender({ answers: [], name: "Тен Иван Петрович" })).toBe("m");
     expect(narratorGender({ answers: [], name: "Ким Чер Су" })).toBeNull();
@@ -83,6 +85,28 @@ describe("#550 подписи пунктов костяка на втором я
 });
 
 // ТР3: у турецкого рода глагола нет — пол только по явным словам о себе; без них — null, и ничего не падает
+describe("#2014: пол по всем рассказам", () => {
+  const FIRST = "Я родился в Уштобе в сорок девятом году.";
+  const REST = ["Я старшая, я поехала учиться.", "Я работала медсестрой. Потом я стала старшей сестрой."];
+  it("ошибка расшифровки в первом рассказе не делает рассказчицу дедушкой", () => {
+    expect(narratorGender({ entity: "m", answers: [FIRST, ...REST], name: "Цой Роза" })).toBe("f");
+  });
+  it("рассказы спорят — нейтрально, даже если древо уже решило; отчество решает спор", () => {
+    expect(answersGender([FIRST, "Я поехала учиться."])).toBe("mixed");
+    expect(narratorGender({ entity: "m", answers: [FIRST, "Я поехала учиться."], name: "Цой Роза" })).toBeNull();
+    expect(narratorGender({ entity: "m", answers: [FIRST, "Я поехала учиться."], name: "Цой Роза Ивановна" })).toBe("f");
+  });
+  it("чужая речь и чужое рождение — не о рассказчике", () => {
+    expect(genderFromAnswers(["Папа рассказывал: «Я родился под Посьетом, я работал на шхуне»."])).toBeNull();
+    expect(genderFromAnswers(["Папа рассказывал: „Я родился под Посьетом“."])).toBeNull();
+    expect(genderFromAnswers(["Дед сказал так.\n— Я родился в море."])).toBeNull();
+    expect(genderFromAnswers(["В том же году родился сын.", "Потом Олег родился."])).toBeNull();
+    expect(genderFromAnswers(["Родилась дочь, потом родилась вторая дочь."])).toBeNull();
+    expect(genderFromAnswers(["Родилась в Уштобе, в марте."])).toBe("f"); // сама о себе, без «я»
+    expect(genderFromAnswers(["«Я родилась в Уштобе»."])).toBe("f"); // весь рассказ в кавычках — свои слова
+  });
+});
+
 describe("ТР3: пол рассказчика по турецкому тексту", () => {
   it("явные слова о себе — пол; обычный рассказ — null; английские правила к турецкому не применяются", () => {
     expect(genderFromAnswers(["Ben Kızılorda'da doğdum. Kız çocuğuydum, annemle birlikte ekmek pişirirdik.", "Tek kızıydım, babam beni çok severdi."])).toBe("f");

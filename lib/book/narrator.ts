@@ -1,7 +1,8 @@
 // #415 (решения 01.12): пол рассказчика для подписей книги и страницы главы — «её / его голосом», «рассказала / рассказал».
-// Порядок: storytellers.gender (поле на /start) → пол человека древа (family_entities.gender) → формы глаголов в русских
-// ответах («родилась / родился», «я работала / я работал») → явное отчество или «бабушка / дедушка» в имени → не знаем
-// (подписи нейтральные: «голосом рассказчика»). Без сервера — тестируется напрямую.
+// Порядок: storytellers.gender (поле на /start; правка пола на древе пишется туда же) → формы глаголов во всех русских ответах
+// («родилась / родился», «я работала / я работал») → пол человека древа (family_entities.gender — его ставила автоматика) → явное
+// отчество или «бабушка / дедушка» в имени → не знаем (подписи нейтральные: «голосом рассказчика»). #2014: рассказы спорят —
+// пол древа не берём (он мог остаться от первого рассказа): отчество или нейтрально. Без сервера — тестируется напрямую.
 import type { TreeGender } from "@/lib/types";
 import { textLang } from "@/lib/interview/lang-words";
 import { lowerIn } from "@/lib/i18n/case";
@@ -10,9 +11,6 @@ import { isTurkishText } from "./words";
 export type NarratorGender = TreeGender | null;
 
 const VOWEL = "аеёиоуыэюя";
-/** «родилась / родился» — самый надёжный признак, считаем как несколько обычных */
-const BORN_F = /(^|[^\p{L}])родилась([^\p{L}]|$)/giu;
-const BORN_M = /(^|[^\p{L}])родился([^\p{L}]|$)/giu;
 /** Глагол прошедшего времени: женский -ла / -лась, мужской -л / -лся (после гласной: «работал», «пришёл») */
 const PAST_F = new RegExp(`^\\p{L}{1,}[${VOWEL}]ла(сь)?$`, "u");
 const PAST_M = new RegExp(`^\\p{L}{1,}[${VOWEL}]л(ся)?$`, "u");
@@ -72,16 +70,51 @@ function words(text: string): string[] {
     .filter(Boolean);
 }
 
-/**
- * Пол по русским ответам рассказчика (тексты глав — от первого лица). Берём глаголы рядом с «я» (до трёх слов после
- * и одно слово до: «родилась я»), плюс любые «родилась / родился». Решаем, только если перевес явный: ≥ 2 признаков и
- * вдвое больше, чем у другого пола. Иначе — null.
- */
-export function genderFromAnswers(texts: readonly (string | null | undefined)[]): NarratorGender {
+/** Свои слова рассказчика: чужая речь — «Папа рассказывал: „Я родился под Посьетом“», реплики с тире — не о нём (#2014). */
+function ownSpeech(text: string): string {
+  const own = text
+    .replace(/„[^“”"„]*[“”"]|“[^“”]*”|"[^"\n]*"/gu, " . ")
+    .replace(/«[^«»]*»/gu, " . ")
+    .replace(/«[^«»]*»/gu, " . ") // кавычки в кавычках
+    .replace(/^[ \t]*[—–-][ \t].*$/gmu, " ");
+  return /\p{L}/u.test(own) ? own : text;
+}
+
+/** О ком «родился / родилась», если рядом нет «я»: «родилась дочь», «брат родился» — не о рассказчике */
+const BORN_OTHER = new Set(
+  ("он она они кто сын сынок дочь дочка дочери брат братик братишка сестра сестренка внук внучка правнук правнучка мама мать папа отец дед дедушка бабушка дядя тетя муж жена " +
+    "ребенок малыш первенец мальчик девочка племянник племянница").split(" "),
+);
+const PLACE_PREP = new Set(["в", "во", "на", "под", "из", "у", "за", "около", "возле"]);
+
+/** Сколько раз рассказчик сказал «родилась / родился» о себе. */
+function bornAboutMe(text: string, word: string): number {
+  let n = 0;
+  for (const clause of text.split(/[.!?…,;:()\n]+|\s[—–-]\s/u)) {
+    const raw = clause.match(/\p{L}+/gu) ?? [];
+    const low = raw.map((w) => w.toLowerCase());
+    low.forEach((w, i) => {
+      if (w !== word) return;
+      const named = (x: string | undefined) => !!x && /^\p{Lu}\p{Ll}/u.test(x);
+      const other =
+        low.some((x) => BORN_OTHER.has(x)) ||
+        (named(raw[i - 1]) && !PLACE_PREP.has(low[i - 2] ?? "") && (i > 1 || !/^(?:потом|затем|тогда|там|тут|здесь|сама|сам|весной|летом|осенью|зимой|родом)$/u.test(low[i - 1]!))) ||
+        named(raw[i + 1]);
+      if (low.includes("я") || !other) n++;
+    });
+  }
+  return n;
+}
+
+/** Признаки пола во всех ответах: сколько женских и мужских; near — из них глагол вплотную к «я», born — «родилась / родился». */
+function genderMarks(texts: readonly (string | null | undefined)[]) {
   let f = 0;
   let m = 0;
-  for (const raw of texts) {
-    if (!raw) continue;
+  const near = { f: 0, m: 0 };
+  const born = { f: 0, m: 0 };
+  for (const full of texts) {
+    if (!full) continue;
+    const raw = ownSpeech(full);
     // Л9a (#1387): текст не по-русски (uk / en / ko) — свои правила; русский — как раньше
     const other = otherGenderMarks(raw);
     if (other) {
@@ -90,23 +123,44 @@ export function genderFromAnswers(texts: readonly (string | null | undefined)[])
       continue;
     }
     const text = raw.replace(/ё/g, "е");
-    f += 2 * (text.match(BORN_F)?.length ?? 0);
-    m += 2 * (text.match(BORN_M)?.length ?? 0);
+    born.f += bornAboutMe(text, "родилась");
+    born.m += bornAboutMe(text, "родился");
     const w = words(text);
     for (let i = 0; i < w.length; i++) {
       if (w[i] !== "я") continue;
-      const near = [w[i - 1], w[i + 1], w[i + 2], w[i + 3]].filter((x): x is string => !!x && x !== "родилась" && x !== "родился");
-      for (const x of near) {
-        if (x.length < 3) continue;
-        if (NOT_VERB.has(x)) continue;
-        if (PAST_F.test(x)) f++;
-        else if (PAST_M.test(x)) m++;
+      for (const at of [i - 1, i + 1, i + 2, i + 3]) {
+        const x = w[at];
+        if (!x || x.length < 3 || x === "родилась" || x === "родился" || NOT_VERB.has(x)) continue;
+        const g = PAST_F.test(x) ? "f" : PAST_M.test(x) ? "m" : null;
+        if (!g) continue;
+        if (g === "f") f++;
+        else m++;
+        if (at < i + 2) near[g]++;
       }
     }
   }
-  if (f >= 2 && f >= 2 * m) return "f";
-  if (m >= 2 && m >= 2 * f) return "m";
-  return null;
+  return { f, m, near, born };
+}
+
+/**
+ * Пол по русским ответам рассказчика (тексты глав — от первого лица). Берём глаголы рядом с «я» (до трёх слов после
+ * и одно слово до: «родилась я»), плюс «родилась / родился» о себе. Решаем, только если перевес явный: ≥ 2 признаков и
+ * вдвое больше, чем у другого пола («родилась» — за два). Одно «я родился» против «я поехала» перевеса не даёт: первое могла
+ * ослышать расшифровка. Есть признаки обоих, а перевеса нет — "mixed" (#2014: рассказы спорят); признаков мало — null.
+ */
+export function answersGender(texts: readonly (string | null | undefined)[]): NarratorGender | "mixed" {
+  const { near, born, ...marks } = genderMarks(texts);
+  const f = marks.f + 2 * born.f;
+  const m = marks.m + 2 * born.m;
+  if (f >= 2 && f >= 2 * m && marks.f + born.f >= 2 * near.m) return "f";
+  if (m >= 2 && m >= 2 * f && marks.m + born.m >= 2 * near.f) return "m";
+  return f && m ? "mixed" : null;
+}
+
+/** То же, но спор рассказов — тоже «не знаем». */
+export function genderFromAnswers(texts: readonly (string | null | undefined)[]): NarratorGender {
+  const g = answersGender(texts);
+  return g === "mixed" ? null : g;
 }
 
 /** По имени — только явное: отчество, «бабушка / дедушка», «апа / ата». Корейские и казахские имена без отчества — null. */
@@ -128,9 +182,12 @@ export interface NarratorGenderInput {
   name?: string | null;
 }
 
-/** Пол рассказчика по порядку решений 01.12; не ясно — null (нейтральные подписи). */
+/** Пол рассказчика по порядку решений 01.12 и #2014 (рассказы — раньше автоматики древа); не ясно — null (нейтральные подписи). */
 export function narratorGender(input: NarratorGenderInput): NarratorGender {
-  return input.storyteller || input.entity || genderFromAnswers(input.answers ?? []) || genderFromName(input.name) || null;
+  if (input.storyteller) return input.storyteller;
+  const said = answersGender(input.answers ?? []);
+  if (said === "mixed") return genderFromName(input.name);
+  return said || input.entity || genderFromName(input.name) || null;
 }
 
 /** «Послушайте этот рассказ её голосом» / «его голосом» / «голосом рассказчика» */

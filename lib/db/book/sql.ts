@@ -18,6 +18,7 @@ import type {
   BookFamily,
   BookRepo,
   ChapterKey,
+  ChapterManualRow,
   ChapterScoresRow,
   ChapterStateRow,
   DraftPatch,
@@ -434,6 +435,14 @@ export class SqlBookRepo implements BookRepo {
       [] as { lang: string; manual: unknown }[],
     );
     return Object.fromEntries(rows.map((r) => [r.lang, r.manual ?? []]));
+  }
+
+  async familyManual(familyId: string) {
+    const rows = await quiet(
+      () => this.db.selectFrom("book_chapters").select(["storyteller_id", "block", "lang", "manual"]).where("family_id", "=", familyId).execute() as Promise<ChapterManualRow[]>,
+      [] as ChapterManualRow[],
+    );
+    return rows.map((r) => ({ ...r, manual: r.manual ?? [] }));
   }
 
   async saveChapterManual(key: ChapterKey, lang: BookLang, manual: unknown[]) {

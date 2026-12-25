@@ -635,6 +635,7 @@
       },
       "pdf": {
         "ru": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -673,6 +674,7 @@
           "ladder": null
         },
         "ru+ko": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -711,6 +713,7 @@
           "ladder": null
         },
         "ru+kk": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -861,6 +864,7 @@
       },
       "pdf": {
         "ru": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -908,6 +912,7 @@
           "ladder": null
         },
         "ru+ko": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -955,6 +960,7 @@
           "ladder": null
         },
         "ru+kk": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -1145,6 +1151,7 @@
       },
       "pdf": {
         "ru": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -1220,6 +1227,7 @@
           "ladder": {"title":"Родословная","second":null,"names":["Есім Төлеуұлы","Байжан Есімұлы","Жақсыбек Байжанұлы","Ахмет Жақсыбекұлы","Сәуле Ахметқызы"]}
         },
         "ru+ko": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -1295,6 +1303,7 @@
           "ladder": {"title":"Родословная","second":"족보","names":["Есім Төлеуұлы","Байжан Есімұлы","Жақсыбек Байжанұлы","Ахмет Жақсыбекұлы","Сәуле Ахметқызы"]}
         },
         "ru+kk": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -1758,6 +1767,7 @@
       },
       "pdf": {
         "ru": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -1833,6 +1843,7 @@
           "ladder": {"title":"Родословная","second":null,"names":["Цой Николай Петрович","Цой Константин Николаевич","Цой Владислав Константинович","Цой Валентин Владиславович"]}
         },
         "ru+ko": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -1908,6 +1919,7 @@
           "ladder": {"title":"Родословная","second":"족보","names":["Цой Николай Петрович","Цой Константин Николаевич","Цой Владислав Константинович","Цой Валентин Владиславович"]}
         },
         "ru+kk": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -2198,6 +2210,7 @@
       },
       "pdf": {
         "ru": {
+          "edited": true,
           "core": {
             "rows": [],
             "narrator": {
@@ -2228,6 +2241,7 @@
           "ladder": null
         },
         "ru+ko": {
+          "edited": true,
           "core": {
             "rows": [],
             "narrator": {
@@ -2258,6 +2272,7 @@
           "ladder": null
         },
         "ru+kk": {
+          "edited": true,
           "core": {
             "rows": [],
             "narrator": {
@@ -2567,6 +2582,7 @@
       },
       "pdf": {
         "ru": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -2605,6 +2621,7 @@
           "ladder": null
         },
         "ru+ko": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -2643,6 +2660,7 @@
           "ladder": null
         },
         "ru+kk": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -3169,6 +3187,7 @@
       },
       "pdf": {
         "ru": {
+          "edited": true,
           "core": {
             "rows": [],
             "narrator": {
@@ -3199,6 +3218,7 @@
           "ladder": null
         },
         "ru+ko": {
+          "edited": true,
           "core": {
             "rows": [],
             "narrator": {
@@ -3229,6 +3249,7 @@
           "ladder": null
         },
         "ru+kk": {
+          "edited": true,
           "core": {
             "rows": [],
             "narrator": {
@@ -3365,6 +3386,7 @@
       },
       "pdf": {
         "ru": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -3403,6 +3425,7 @@
           "ladder": null
         },
         "ru+ko": {
+          "edited": true,
           "core": {
             "rows": [
               {
@@ -3441,6 +3464,7 @@
           "ladder": null
         },
         "ru+kk": {
+          "edited": true,
           "core": {
             "rows": [
               {

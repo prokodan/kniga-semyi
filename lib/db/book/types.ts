@@ -74,6 +74,14 @@ export interface ChapterState {
   busy: boolean;
 }
 
+/** #1959: ручные правки строки главы (сырые — разбирает readManual). */
+export interface ChapterManualRow {
+  storyteller_id: string;
+  block: string;
+  lang: string;
+  manual: unknown;
+}
+
 /**
  * Запросы области book. Ошибки — исключение с текстом «<что>: <текст базы>» там, где прежний код бросал; там, где прежний
  * код считал сбой пустым ответом, — тот же пустой ответ (описано у метода). Тексты ошибок без данных семьи.
@@ -153,6 +161,8 @@ export interface BookRepo {
    * lib/book/assemble/manual.ts readManual). Ошибка (колонки ещё нет — миграция не применена) — пусто.
    */
   chapterManual(key: ChapterKey): Promise<Partial<Record<string, unknown>>>;
+  /** #1959: ручные правки всех глав семьи одним чтением (PDF, пометка «главы обновились»). Ошибка / нет колонки — пусто. */
+  familyManual(familyId: string): Promise<ChapterManualRow[]>;
   /** Л2b-1: записать ручные правки строки главы на языке lang (только колонку manual). Строки нет — ошибка «book_chapters: …». */
   saveChapterManual(key: ChapterKey, lang: BookLang, manual: unknown[]): Promise<void>;
   /** Рассказ (0 или 1 строка) и его уточнения — целиком. Ошибка — пусто. */

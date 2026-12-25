@@ -220,6 +220,25 @@ export interface FamilyWordsInput {
    * украинские, у tr (ТР3) — пакет tr и турецкие домашние обращения. Слова словаря семьи и корё мар остаются. Нет — русский текст, как было.
    */
   lang?: BookLang;
+  /**
+   * #1963: правки словаря имён семьи («кукси» → «куксу», lib/spelling): слово ищем и показываем в новом написании — тексты
+   * сюда приходят уже с ним. Нет — без правок.
+   */
+  spell?: (text: string) => string;
+}
+
+/** #1963: слово глоссария или словаря с правками семьи — ищем и по новому написанию, показываем только новое. */
+function respelled(c: Candidate, spell: (text: string) => string): Candidate {
+  const labels: Record<string, string> = {};
+  const forms: string[] = [];
+  for (const f of c.forms) {
+    const shown = spell(c.labels?.[f] ?? f);
+    const next = low(shown);
+    for (const x of [next, f]) if (!forms.includes(x)) forms.push(x);
+    labels[f] = shown;
+    labels[next] = shown;
+  }
+  return { ...c, word: spell(c.word), forms, labels, meaning: spell(c.meaning) };
 }
 
 /** Л6a: пакет, чьи слова — обычные слова языка (казахский глоссарий в казахском тексте не поясняем). */
@@ -243,7 +262,8 @@ export function familyWords(input: FamilyWordsInput): FamilyWords {
   if (!text.length) return { words: [], missing: [] };
   const ownPack = input.lang ? NATIVE_PACK[input.lang] : undefined;
   const ownHome = input.lang ? NATIVE_HOME[input.lang] : undefined;
-  const glossary = ownPack ? glossaryCandidates(input.packs).filter((c) => c.source !== ownPack) : glossaryCandidates(input.packs);
+  const packWords = ownPack ? glossaryCandidates(input.packs).filter((c) => c.source !== ownPack) : glossaryCandidates(input.packs);
+  const glossary = input.spell ? packWords.map((c) => respelled(c, input.spell!)) : packWords;
   const byForm = new Map<string, Candidate>();
   for (const c of glossary) for (const f of c.forms) if (!byForm.has(f)) byForm.set(f, c);
 
@@ -281,7 +301,10 @@ export function familyWords(input: FamilyWordsInput): FamilyWords {
       for (let i = 0; i + parts.length <= text.length; i++) {
         if (!parts.every((p, j) => isForm(text[i + j]!, p))) continue;
         if (parts.length === 1 && taken.has(i)) continue; // слово стоит только внутри многословного
-        if (best < 0 || i < best) {
+        // #1963: одно место — две формы глоссария («кукси» и «куксу»): берём ту, что стоит в тексте буква в букву;
+        // «апам» при показанном «апа» — то же слово с окончанием, начальная форма остаётся
+        const exact = i === best && parts.length === size && !form.startsWith(shown) && parts.every((p, j) => text[i + j] === p);
+        if (best < 0 || i < best || exact) {
           best = i;
           size = parts.length;
           shown = form;

@@ -7,7 +7,7 @@
 // Л3a (#1337): вставки уровня книги — «Слова нашей семьи», «Наказ внукам», «Рецепты нашей семьи» (family_recipe_v2, без
 // снятых семьёй в «Решениях») и древо — на языках книги: на основном языке, ниже — на втором, где текст на нём есть.
 // Текста на основном языке нет — пункта нет (русский — только если выбран: подменять им язык книги нельзя).
-import { branchTitle, familyTreeNote, SIBLINGS_ROW } from "./tree-note";
+import { branchTitle, familyTreeNote, SIBLINGS_ROW, treeNote } from "./tree-note";
 import type { BookLang, LifeBlock } from "@/lib/types";
 import { BEHEST_TITLES } from "../level/behest";
 import { RECIPE_LABELS, RECIPE_TITLE, RECIPES_TITLE, type RecipeTr } from "../level/recipe";
@@ -362,15 +362,6 @@ const KIN: Readonly<Record<string, Partial<Record<BookLang, string>>>> = {
 };
 
 const TREE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Наша семья", kk: "Біздің отбасымыз", ko: "우리 가족", en: "Our family", uk: "Наша родина", tr: "Ailemiz" };
-const TREE_NOTE: Readonly<Record<BookLang, string>> = {
-  ru: "Древо собрано из рассказов книги и поправлено семьёй.",
-  kk: "Шежіре кітаптағы әңгімелерден құралып, отбасы түзеткен.",
-  ko: "이 가계도는 책 속 이야기로 만들고 가족이 바로잡았습니다.",
-  en: "The tree was built from the stories in this book and checked by the family.",
-  uk: "Родовід складено з розповідей книги й виправлено родиною.",
-  tr: "Soy ağacı bu kitaptaki hikâyelerden oluşturuldu ve aile tarafından düzeltildi.",
-};
-
 /** Подпись ряда на языке: ru — как есть, иначе из таблицы; нет — null. */
 export function rowTitleIn(ru: string | null | undefined, lang: BookLang): string | null {
   if (!ru) return null;
@@ -398,7 +389,7 @@ function anyTree(tree: BookTree | null, shown: readonly BookLang[]): AnyInserts[
     ...(core.children ? [row(core.children.title, core.children.list.map((c) => c.unit))] : []),
   ];
   const title = lines(shown, (l) => TREE_TITLE[l]);
-  if (!tree.asOf) return { title, rows, note: TREE_NOTE[main] };
+  if (!tree.asOf) return { title, rows, note: treeNote(tree, main) };
   // Р4б: древо семьи — все люди: братья и сёстры, внуки именами и ветви
   const named = (titles: AnyLine[], names: readonly string[]): AnyTreeRow[] =>
     // по 12 имён: ряд печатается целиком, длинный не влез бы на страницу
