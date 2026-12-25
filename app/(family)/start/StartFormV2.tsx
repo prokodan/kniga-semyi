@@ -8,7 +8,7 @@
 // Название книги подсказываем из имени или фамилии рассказчика, пока семья не написала своё.
 import { FailNote, SlowNote } from "@/components/ui/form";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
 import { REGION_OPTIONS, isFamilyRegion } from "@/lib/family-region";
 import {
@@ -27,7 +27,7 @@ import {
 } from "@/lib/interview/start-choices";
 import { suggestBookTitle } from "@/lib/interview/start-title";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
-import { applyEarlyPacks, EMAIL_LATER, OWNER_EMAIL } from "./draft";
+import { applyEarlyPacks, EMAIL_LATER, GOOGLE_EARLY, OWNER_EMAIL } from "./draft";
 import { GenderChoice, field, genderOf, label, shrinkPhoto, type StartPrefill } from "./shared";
 import { useStartDraft } from "./useStartDraft";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
@@ -317,6 +317,9 @@ export function StartFormV2({
   const openMore = () => {
     if (moreRef.current) moreRef.current.open = true;
   };
+  // #2090: «Войти через Google» нажали до гидрации — уводим, когда набранное уже в состоянии (эффект ниже)
+  const [googleEarly, setGoogleEarly] = useState(false);
+  const googleRef = useRef<HTMLInputElement>(null);
   const draft = useStartDraft({
     formRef,
     extra: () => ({ titleTouched, sent: sent.current }),
@@ -364,6 +367,7 @@ export function StartFormV2({
       for (const c of checks) {
         if (c.name === "consent") setAgreed(c.checked);
         else if (c.name === EMAIL_LATER) setLater(c.checked); // #2080
+        else if (c.name === GOOGLE_EARLY) setGoogleEarly(c.checked); // #2090
         else if (c.name === "storytellerGender") setGender(genderOf(c.value));
         else if (c.name === "spoken") setSpoken(c.value);
         else if (c.name === "book") setBook(c.value);
@@ -375,6 +379,15 @@ export function StartFormV2({
       }
     },
   });
+  const saveDraft = draft.save;
+  const goGoogle = useCallback(() => {
+    if (googleRef.current) googleRef.current.checked = false; // «Назад» с Google не должен увести туда ещё раз
+    saveDraft();
+    setTimeout(() => startGoogle(from), 0); // черновик пишется тем же приёмом — сначала он
+  }, [saveDraft, from]);
+  useEffect(() => {
+    if (googleEarly) goGoogle();
+  }, [googleEarly, goGoogle]);
 
   async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -416,6 +429,7 @@ export function StartFormV2({
     form.delete("photoFile");
     form.delete(OWNER_EMAIL);
     form.delete(EMAIL_LATER);
+    form.delete(GOOGLE_EARLY);
     if (photo) form.set("photo", photo.blob, "photo.jpg");
     sent.current = repeatKeyFor(sent.current, who);
     draft.save();
@@ -648,17 +662,27 @@ export function StartFormV2({
           </label>
           {google && (
             // S1г: войти через Google до создания книги — черновик формы сохранён, после входа книга сразу станет вашей
-            <button
-              type="button"
-              onClick={() => {
-                draft.save();
-                startGoogle(from);
-              }}
-              className={googleButtonClass}
-              data-testid="start-google"
-            >
+            // #2090: кнопка на отметке, как «Позже»: нажатие до гидрации браузер помнит сам, форма подхватит его в onEarlyChecks
+            <label className={`${googleButtonClass} relative cursor-pointer has-checked:bg-paper-deep has-focus-visible:outline-2 has-focus-visible:outline-offset-2`}>
+              <input
+                ref={googleRef}
+                type="checkbox"
+                role="button"
+                name={GOOGLE_EARLY}
+                value="1"
+                autoComplete="off"
+                checked={false}
+                onChange={goGoogle}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault(); // как у кнопки; иначе Enter в отметке отправил бы форму
+                  goGoogle();
+                }}
+                className="absolute inset-0 size-full cursor-pointer opacity-0"
+                data-testid="start-google"
+              />
               <GoogleLabel text={t("google.signIn")} />
-            </button>
+            </label>
           )}
         </div>
       )}
