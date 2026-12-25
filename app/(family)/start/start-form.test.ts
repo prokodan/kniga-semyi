@@ -82,3 +82,12 @@ describe("start_short выключен", () => {
     });
   }
 });
+
+describe("#2080: почта и «Позже» до гидрации", () => {
+  it("у почты есть имя, «Позже» — отметка, которую браузер помнит без JS", () => {
+    for (const h of [html(), short()]) {
+      expect(h).toMatch(/<input[^>]*name="ownerEmail"/);
+      expect(h).toMatch(/<label[^>]*data-testid="start-email-later"[^>]*><input type="checkbox"[^>]*name="emailLater"/);
+    }
+  });
+});

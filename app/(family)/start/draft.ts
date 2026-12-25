@@ -257,12 +257,16 @@ export function applyEarlyPacks(current: readonly string[], checks: readonly Ear
   return { packs: [...set], generalPicked: false };
 }
 
-/** Снимок формы из DOM: все поля, кроме файлов; packs и согласие — отдельно. */
+/** #2080: почта владельца и «Позже» — с именем, чтобы набранное до гидрации дошло до состояния; ни в черновик, ни в POST /api/families не идут. */
+export const OWNER_EMAIL = "ownerEmail";
+export const EMAIL_LATER = "emailLater";
+
+/** Снимок формы из DOM: все поля, кроме файлов и почты владельца; packs и согласие — отдельно. */
 export function readForm(form: HTMLFormElement): Pick<StartDraft, "fields" | "packs" | "agreed"> {
   const data = new FormData(form);
   const fields: Record<string, string> = {};
   for (const [k, v] of data.entries()) {
-    if (typeof v !== "string" || k === "packs" || k === "consent" || k === "invite") continue;
+    if (typeof v !== "string" || k === "packs" || k === "consent" || k === "invite" || k === OWNER_EMAIL || k === EMAIL_LATER) continue;
     fields[k] = v;
   }
   return { fields, packs: data.getAll("packs").filter((p): p is string => typeof p === "string"), agreed: data.get("consent") === "1" };
