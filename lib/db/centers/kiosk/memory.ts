@@ -186,9 +186,18 @@ export class MemoryTabletStore implements TabletStore {
     return this.center.events.filter((e) => e.orgId === orgId && e.action === PAUSE_EVENT && e.at >= since.toISOString()).length;
   }
 
-  async pair(codeHmac: string, tokenHash: string, now: Date) {
+  private liveCode(codeHmac: string, now: Date) {
     const c = this.codes.find((x) => x.hmac === codeHmac && !x.usedAt && x.expiresAt > now.toISOString());
-    if (!c || this.center.orgs.get(c.orgId)?.status !== "active") return null;
+    return c && this.center.orgs.get(c.orgId)?.status === "active" ? c : null;
+  }
+
+  async codeCenter(codeHmac: string, now: Date) {
+    return this.liveCode(codeHmac, now)?.orgId ?? null;
+  }
+
+  async pair(codeHmac: string, tokenHash: string, now: Date) {
+    const c = this.liveCode(codeHmac, now);
+    if (!c) return null;
     c.usedAt = now.toISOString();
     const id = randomUUID();
     const iso = now.toISOString();

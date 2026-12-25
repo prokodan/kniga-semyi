@@ -6,6 +6,7 @@
 // Где прежний код считал сбой пустым ответом — здесь тоже (описано в types.ts). Логики книги и сборщика здесь нет.
 import type { CompletionStory } from "@/lib/book/complete";
 import type { SessionPick } from "@/lib/book/complete-input";
+import { centerRules } from "@/lib/centers/old-cabinet";
 import { centersOn } from "@/lib/centers/on";
 import type { Book, BookChapter, BookLang, FamilyEntity, LifeBlock, Story, Storyteller } from "@/lib/types";
 import { centerRows, ofCenter } from "../centers/query";
@@ -344,7 +345,7 @@ export class SqlBookRepo implements BookRepo {
 
   async centerFamilies(orgId: string, ids: readonly string[]) {
     if (!ids.length) return [];
-    const on = centersOn();
+    const on = await centerRules(centersOn(), orgId);
     try {
       const rows = await this.db
         .selectFrom("families")
@@ -354,7 +355,7 @@ export class SqlBookRepo implements BookRepo {
         .limit(2000)
         .execute();
       const marks = await centerRows(this.db, rows.map((f) => f.id), on);
-      return rows.map((f) => ({ ...f, ...(on ? { row: marks.get(f.id) ?? null } : {}) })) as ModuleFamilyRow[];
+      return rows.map((f) => ({ ...f, ...(on === true ? { row: marks.get(f.id) ?? null } : {}) })) as ModuleFamilyRow[];
     } catch (e) {
       throw new Error(`книжный модуль: семьи — ${msg(e)}`);
     }

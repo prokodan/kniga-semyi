@@ -15,6 +15,12 @@ export interface CarefulWords {
   but: string;
   /** «сказал», «said» — чужие слова, а не просьба рассказчика */
   said: string;
+  /** Забыта подробность (год, имя, «как», «где»), а не рассказ: «года не помню, но дом стоял у реки» — рассказывают охотно */
+  detail: string;
+  /** «тогда устали» — усталость из прошлого, а не просьба закончить */
+  then: string;
+  /** «ничего не помню», «всё забыл» — забыто всё, а не подробность */
+  nothing: string;
 }
 
 /** Строки — варианты, длинные раньше коротких («не-а» раньше «не»); пробел в варианте = любые пробелы и знаки между словами. */
@@ -29,7 +35,7 @@ const ru: CarefulWords = {
       "обойд[её]мся", "проехали", "замн[её]м", "пропустим", "пропусти(?:те)?", "(?:давай(?:те)?|пойд[её]мте?|ид[её]м|поехали) дальше", "не люблю(?: я)?(?: это| об этом| про это)*(?: вспоминать| говорить| рассказывать)?", "не берет?дите", "не береди(?:те)? (?:душу|рану|раны|старое)", "не для (?:записи|книги|чужих ушей)",
       "останется (?:при мне|со мной|между нами|у меня)", "без этого", "не лежит душа", "душа не лежит", "закры(?:ли|та|той) тема", "тема закрыта", "закроем (?:эту )?тему",
     ),
-    stop: alt(
+    stop: alt("голова(?: у меня| что-то| уже| сегодня| опять)+ (?:болит|разболелась|кружится|гудит)", "заканчивать", "закругляться", 
       "хватит(?: на сегодня| уже| пока| вопросов| расспросов| спрашивать| меня)*", "достаточно(?: на сегодня| пока| уже)*", "довольно(?: на сегодня| уже)*", "на сегодня (?:вс[её]|хватит|достаточно|довольно)",
       "вс[её] на сегодня", "на этом вс[её]", "останови(?:сь|тесь|те|мся)", "стоп", "прекрати(?:те)?", "перестань(?:те)?", "(?:вы|от)ключи(?:те)?(?: запись| телефон| эту штуку)?", "выключай(?:те)?",
       "уста(?:л|ла|ю|ли)", "притомил(?:ся|ась)", "утомил(?:ся|ась|и)", "умаял(?:ся|ась)", "выдохл(?:ся|ась)", "закончим", "заканчива(?:ем|йте|й)", "закончить", "прерв[её]мся", "передохн(?:[её]м|уть|у)", "отдохн(?:[её]м|уть|у)", "отдыхать",
@@ -51,7 +57,7 @@ const ru: CarefulWords = {
     ),
     no: alt("не", "не было(?: такого| этого)?", "такого не было", "нет", "нету", "не было", "никогда", "неа", "не-а", "ни разу", "не приходилось", "не довелось", "ничего", "никого", "да нет", "вовсе нет", "нисколько", "не случалось", "не (?:был|была|были|ходил|ходила|служил|служила)"),
     yes: alt("да", "ага", "угу", "конечно", "разумеется", "был[аои]?", "есть", "а как же", "как же", "а то", "правда", "верно", "точно", "правильно", "хорошо", "ладно", "именно", "приходилось", "доводилось", "случалось", "естественно"),
-    grief: alt("(?:его|её|их|всех|\\p{L}+а)?(?: на \\p{L}+)? ?убил[иа]", "убит(?:а|ы)?", "не верну(?:лся|лась|лись)", "не пришли с войны", "не приш[её]л с войны", "(?:до сих пор )?болит(?: до сих пор)?", "умер от голода", "схоронил[аи]?", 
+    grief: alt("(?:душа|сердце)(?: у меня| и)* болит до сих пор", "сл[её]зы(?: сами| так| и)* (?:текут|бегут|льются|наворачиваются)", "(?:его|её|их|всех|\\p{L}+а)?(?: на \\p{L}+)? ?убил[иа]", "убит(?:а|ы)?", "не верну(?:лся|лась|лись)", "не пришли с войны", "не приш[её]л с войны", "(?:до сих пор )?болит(?: до сих пор)?", "умер от голода", "схоронил[аи]?", 
       "(?:до сих пор |мне |так |очень )*(?:больно|тяжело|горько)(?: мне| до сих пор| очень| это)*", "сердце(?: до сих пор| у меня)* (?:болит|разрывается|щемит|ноет|сжимается|кровью обливается)", "плач[уе]м?", "плакать хочется", "сл[её]з(?:ы|ами|у)?", "ком(?:ок)? в горле", "душа болит", "не могу без сл[её]з", "потерял[аи]?", "скучаю", "тоскую", "горе",
     ),
   },
@@ -62,6 +68,9 @@ const ru: CarefulWords = {
   filler: "я|мы|мне|меня|нам|ну|вот|уж|уже|да|нет|ой|ох|эх|ах|ай|и|же|ж|бы|ли|это|этого|этом|этому|об|про|о|как|что|то|тоже|так|просто|очень|совсем|сейчас|теперь|тогда|сегодня|больше|пожалуйста|извини|извините|прости|простите|спасибо|честно|говоря|сказать|правду|по правде|вообще|даже|ещ[её]|наверное|наверно|видно|видимо|видите|видишь|понимаете|деточка|дет[оа]чка|милая|милый|миленький|миленькая|дочка|доченька|сынок|внучек|внучка|родная|родной|родненьк\\p{L}+|дорогая|дорогой|голубушка|голубчик|давай|давайте|лучше|было|был|была|вс[её]|ничего|немного|немножко|чуть|чуточку|минутку|что-то|чего-то|как-то|никак|хоть|убей|убейте|с|на|в|у|не|ни|тут|там|мой|моя|моей|ладно|хорошо|знаете|знаешь|точно|никому|из|за|пока|правда|прямо|особо|для|вам|вас|тебе",
   but: "но|а|зато|только|однако|помню",
   said: "сказал\\p{L}*|говорил\\p{L}*|говорит|говорят|кричал\\p{L}*|крикнул\\p{L}*|ответил\\p{L}*|просил\\p{L}*",
+  detail: "год\\p{L}*|имя|имени|им[её]н\\p{L}*|фамили\\p{L}*|названи\\p{L}*|числ\\p{L}*|месяц\\p{L}*|дат\\p{L}*|адрес\\p{L}*|как|какой|какая|какое|какие|каком|когда|где|кто|куда|сколько|чей|чья|почему|зачем",
+  then: "тогда|там|бывало|в то время",
+  nothing: "ничего|вс[её] забыл\\p{L}*",
 };
 
 const uk: CarefulWords = {
@@ -70,7 +79,7 @@ const uk: CarefulWords = {
       "не хочу", "не буду", "не будемо", "не хочеться", "не бажаю", "не треба", "не потрібно", "не варто", "не чіпайте", "не чіпай", "не чіпаймо", "не питай(?:те)?", "(?:це )?(?:моє |дуже |занадто |надто )?(?:особисте|приватне)", "моя справа", "не ваша справа",
       "інше(?: питання)?", "іншу тему", "про інше", "(?:змінимо|змінімо) тему", "залиш(?:имо|мо|те) (?:це|цю тему)", "лиш(?:имо|мо) (?:це|цю тему)", "обійдемося", "обійдемось", "пропусти(?:мо|ть)?", "промовчу", "мовчатиму", "(?:давай(?:те)?|ходімо|їдьмо) далі", "(?:спитай|запитай)(?:те)? (?:що-небудь |щось |шось )?інше", "хай (?:воно |це )?зі мною", "не люблю(?: я)?(?: це| про це)*(?: згадувати| говорити)?", "без цього", "залишиться (?:при мені|зі мною|між нами)", "не для (?:запису|книги)", "тема закрита", "закриємо (?:цю )?тему", "не ятріть", "не лежить душа",
     ),
-    stop: alt("зупиніть", 
+    stop: alt("голова(?: у мене| щось| вже| сьогодні| знов)+ (?:болить|розболілася|паморочиться|гуде)", "закінчувати", "закруглятися", "зупиніть", 
       "досить(?: на сьогодні| вже| питань)*", "годі(?: вже| на сьогодні)*", "вистачить(?: на сьогодні| вже)*", "хватить(?: на сьогодні| вже)*", "на сьогодні (?:все|досить|годі|вистачить|хватить)", "все на сьогодні", "на цьому все", "зупини(?:сь|ться|іться|ся|мось|мося)", "зупинімося", "стоп", "припини(?:ть|те)?", "перестань(?:те)?", "(?:вимкн|виключ)(?:и|ить|іть|ите)(?: запис| телефон| це)?",
       "(?:с|в)томи(?:в|вся|лась|лася|лися|лись)", "(?:за|при)мори(?:в|вся|лась|лася)", "вморил(?:ась|ася)", "вморився", "змучи(?:вся|лась|лася)", "закінч(?:имо|уємо|уйте|ити|ім)", "перепочин(?:емо|у|ьмо)", "перепочити", "відпочин(?:емо|у|ьмо)", "відпочити", "перерв(?:у|а|емося|емось)", "(?:завтра|потім|пізніше|іншим разом|наступного разу)(?: продовжимо| договоримо| розкажу| доскажу| поговоримо)?", "продовжимо(?: завтра| потім| пізніше| іншим разом| наступного разу)?",
       "(?:більше )?не можу(?: більше| сьогодні)?", "сил(?:и)?(?: вже| більше| моїх)* (?:немає|нема)", "(?:немає|нема)(?: вже| більше)* сил(?:и)?", "відчепи(?:ся|сь|ться)", "відчепіться", "дай(?:те)?(?: мені)?(?: чистий)? (?:спокій|спокою)", "залиш(?:те|іть)? мене(?: в спокої| у спокої)?", "в спокої", "у спокої", "хочу (?:спати|відпочити|закінчити|полежати)", "полежу", "полежати", "приляжу", "голова (?:болить|розболілася|розболілась|паморочиться)", "все", "не сьогодні", "не (?:хочу|буду)(?: більше| сьогодні)* (?:продовжувати|розповідати|говорити)",
@@ -85,7 +94,7 @@ const uk: CarefulWords = {
     ),
     no: alt("не було(?: такого| цього)?", "такого не було", "ні", "нє", "нема", "немає", "не було", "ніколи", "жодного разу", "ні разу", "не доводилос[яь]", "не довелос[яь]", "нічого", "нікого", "та ні", "зовсім ні", "не траплялос[яь]", "не (?:був|була|були)"),
     yes: alt("так", "да", "ага", "угу", "авжеж", "звичайно", "звісно", "аякже", "а як же", "був|була|було|були", "є", "правда", "еге(?: ж)?", "саме так", "певно", "певна річ", "правильно", "точно", "добре", "гаразд", "доводилос[яь]", "траплялос[яь]"),
-    grief: alt("(?:в|у)би(?:ли|то|тий)", "не поверну(?:вся|лась|лася|лися|лись)", "не вернул?(?:вся|ся|ась|ася|ись|ися)", "(?:досі )?болить(?: досі)?", "поховал[аи]", "(?:досі |мені |так |дуже |до сих пір )*(?:боляче|важко|тяжко|гірко)(?: мені| досі| дуже| це)*", "серце(?: досі| в мене| у мене)* (?:болить|крається|розривається|щемить|стискається|ниє)", "плачу", "плакати хочеться", "сл(?:ьо|і)з(?:и|ами|у)?", "сліз", "клубок(?: у| в)? (?:горлі)?", "душа болить", "втрати(?:в|ла|ли)", "сумую", "тужу", "горе"),
+    grief: alt("(?:душа|серце)(?: у мене| і)* болить(?: і)? досі", "сльози(?: самі| так| і)* (?:течуть|біжать|ллються|навертаються)", "(?:в|у)би(?:ли|то|тий)", "не поверну(?:вся|лась|лася|лися|лись)", "не вернул?(?:вся|ся|ась|ася|ись|ися)", "(?:досі )?болить(?: досі)?", "поховал[аи]", "(?:досі |мені |так |дуже |до сих пір )*(?:боляче|важко|тяжко|гірко)(?: мені| досі| дуже| це)*", "серце(?: досі| в мене| у мене)* (?:болить|крається|розривається|щемить|стискається|ниє)", "плачу", "плакати хочеться", "сл(?:ьо|і)з(?:и|ами|у)?", "сліз", "клубок(?: у| в)? (?:горлі)?", "душа болить", "втрати(?:в|ла|ли)", "сумую", "тужу", "горе"),
   },
   about: alt(
     "(?:я )?(?:зовсім |ще )?(?:мал(?:а|ий|ою|им|енька|енький|енькою|еньким)|дитин(?:а|ою))(?: я| ще| тоді| зовсім)*(?: бу(?:в|ла))?", "як (?:його|її|їх|вона|він|це)?(?: тоді)? ?(?:звали|звати|називал(?:ось|ося|ась|ася|и))", "в якому(?: це)?(?: було)? (?:році|місці|місті|класі)", "який(?: це)?(?: був)? рік", "коли(?: це)?(?: було)?", "рок[уи]", "імені", "імен", "назв[уи]", "прізвищ[ае]", "точно", "подробиць", "давно(?: це)?(?: було)?", "(?:стільки|багато|скільки) (?:років|літ)(?: вже)?(?: минуло| пройшло)?", "роки(?: вже)? не ті", "вік", "стар(?:ий|а|ість|еньк\\p{L}+)",
@@ -94,6 +103,9 @@ const uk: CarefulWords = {
   filler: "шось|нащо|воно|хай|лишиться|я|ми|мені|мене|нам|ну|от|ось|вже|уже|та|так|ні|ой|ох|ех|і|й|ж|же|б|би|чи|це|цього|цьому|цим|про|о|як|що|то|теж|просто|дуже|зовсім|зараз|тепер|тоді|сьогодні|більше|будь ласка|вибач|вибачте|пробач|пробачте|перепрошую|дякую|чесно|кажучи|по правді|правду|взагалі|навіть|ще|мабуть|певно|напевно|бачите|бачиш|розумієте|дитино|дитинко|донечко|доню|синку|онучко|онучечко|серденько|сонечко|голубко|голубчику|люба|любий|мила|милий|давай|давайте|краще|було|був|була|все|нічого|трохи|трошки|хвилинку|щось|чогось|якось|ніяк|хоч|убий|з|із|на|в|у|не|за|тут|там|мій|моя|моє|моєї|ладно|добре|гаразд|знаєте|знаєш|нікому|поки|прямо|особливо|для|вам|вас|тобі|до",
   but: "але|а|зате|тільки|однак|проте|пам'ятаю",
   said: "сказа(?:в|ла|ли)|каза(?:в|ла|ли)|каже|кажуть|говори(?:в|ла|ли)|крича(?:в|ла|ли)|крикну(?:в|ла)|відпові(?:в|ла)|проси(?:в|ла|ли)",
+  detail: "рок\\p{L}*|рік|ім'я|імені|імен\\p{L}*|прізвищ\\p{L}*|назв\\p{L}*|числ\\p{L}*|місяц\\p{L}*|дат\\p{L}*|адрес\\p{L}*|як|який|яка|яке|які|якому|коли|де|хто|куди|скільки|чий|чому",
+  then: "тоді|там|бувало",
+  nothing: "нічого|все забу\\p{L}*",
 };
 
 const en: CarefulWords = {
@@ -102,7 +114,7 @@ const en: CarefulWords = {
       "(?:i )?(?:don't|do not|won't|will not|wouldn't)(?! (?:really |even |quite |ever )*(?:remember|think))(?: really| even| ever)*(?: want to| wanna| care to| like to| wish to| feel like| like)?(?: talk| talking| speak| speaking| discuss| discussing| go| going| get| getting| say| saying| answer| answering| think| thinking| remember| remembering| dwell| tell| open| bring| share| sharing)*(?: into| about| on| up| there| over)*(?= (?:that|it|this|him|her|them|those|anything|any)\\b|[^\\p{L}]*$)", "(?:i )?(?:don't|do not) (?:want to|wanna|feel like(?: it)?)", "(?:i'd|i would|we'd)(?: really| much)*(?: rather| prefer| sooner)(?: not)?(?: to)?(?: talk| speak| say| discuss| go| answer| skip| leave| keep| move)*(?: into| about| there| on)*", "rather not(?: say| talk| speak| go| answer| discuss)*(?: into| about| there)*", "not (?:going to|gonna)(?: talk| speak| go| answer| discuss| say)+(?: into| about| there)*",
       "(?:it's|that's|this is|that is|it is)?(?: too| very| a bit| rather| quite| kind of)*(?: private| personal)(?: matter| thing| business)?", "my(?: own)? business", "none of your business", "between (?:me and \\p{L}+|us)", "let's (?:not|skip|pass|leave|move on|change|drop|talk about something)(?: talk| go| get| do| discuss)*(?: into| about| there)*", "let's have (?:another|a different)(?: question| one)?", "skip", "pass", "change the subject", "(?:ask(?: me)?|something|a) (?:about )?(?:something |a )?(?:else|different(?: question)?)", "(?:another|different|next)(?: question| one| subject| topic)?", "leave (?:it|that|this|that one|this one|that part)(?: there| at that| be| alone| out)?", "drop it", "not (?:this|that)(?: one)?", "don't ask(?: me)?", "don't bring (?:that|it|this) up", "off limits", "off the table", "no comment", "too painful", "(?:keep|stays?)(?: that| it)? (?:to myself|with me)", "sleeping dogs(?: lie)?", "we don't talk about", "move on", "moving on", "i(?:'m| am) not (?:talking|discussing|answering|going into|getting into)(?: about)?", "closed (?:chapter|subject|book)",
     ),
-    stop: alt(
+    stop: alt("(?:worn|tired|tuckered|wiped) out(?: already| now)?", 
       "stop(?: it| there| here| now| please| asking| recording| the recording| talking| this| for today| for now| me)*", "(?:that's|that is|that'll be|that'll do|i've had|i think that's)(?: quite| about| just)?(?: enough| all| it| plenty)(?: for (?:today|now|one day|tonight|me))?(?: thank you)?", "enough(?: for (?:today|now|one day|tonight|me)| of this| already| questions)*", "(?:i've |i have )?had(?: quite| about| more than)? enough(?: of (?:talking|this|it|that))*(?: for (?:today|now|one day|tonight))?", "no more(?: questions| for today| today| now| of this)*", "(?:i'm|i am|i've gotten|i'm getting|i get)(?: so| very| really| a bit| a little| getting| just| quite| all| feeling| rather| too| awfully| pretty| kind of)*(?: tired| exhausted| worn out| done| finished| weary| sleepy| talked out| wiped out| beat| wore out)(?: now| out| for today| today| for now| of this| of talking)*", "tired(?: now| out)*",
       "(?:let's|let us|can we|could we|shall we|we can|we could|maybe we can|may we)(?: please| just| maybe)*(?: stop| finish| end| take| have| rest| call it| continue| do| pick| carry on| wrap| leave it| talk| go on| quit| resume| get back)(?: a break| a rest| a day| a little break| it| this| up| the rest| here| there| more| to this| again| for)*(?: tomorrow| later| another day| another time| some other time| next time| today| for today| for now| now| some other day)*", "call it a day", "(?:turn|switch|shut)(?: it| this| that| the recording| the recorder| the phone| the thing| this thing| that thing)*(?: off)(?: it| this| that| the recording| the thing| this thing| the phone)*", "leave me (?:alone|be|in peace)", "go away", "(?:i )?(?:i'm |i am |am )?(?:going to|gonna|need|want|have|'d like|would like|got|gotta|ought)(?: to)?(?: go| lie| sit| have| take| get)*(?: a)?(?: little| short)?(?: rest| stop| lie down| sleep| finish| break| nap| quit| down| some rest)+(?: now| a bit| a while)*", "(?:i )?can't(?: go on| do(?: any| this| it)?| talk| keep going| keep this up)(?: more| anymore| any more| any longer| today| right now| now| this)*(?=[^\\p{L}]*$)", "(?:i )?(?:don't|do not) want to (?:go on|continue|do this|keep going|do any more|talk)(?: anymore| any more| today| now)+", "some other (?:day|time)", "(?:tomorrow|another day|another time|next time|later)(?: maybe| perhaps)?", "my (?:voice|throat) is (?:going|gone|dry|sore|tired)", "my head(?:'s| is)? (?:hurts|aches|aching|spinning|hurting)", "not today", "quit",
     ),
@@ -114,14 +126,17 @@ const en: CarefulWords = {
     ),
     no: alt("no", "nope", "nah", "never", "not (?:really|at all|me|that i know(?: of)?|once|ever|a one|any)", "(?:i|we|he|she|they) (?:didn't|don't|wasn't|weren't|haven't|hadn't|did not|do not|never did|never have|never was|never had)(?: any)?", "none", "nothing", "nobody", "there (?:wasn't|weren't|was not|were not|isn't|aren't)(?: any)?", "afraid not", "i'm afraid not", "not"),
     yes: alt("yes", "yeah", "yep", "yup", "aye", "of course", "sure", "certainly", "indeed", "(?:i|we|he|she|they|it|there) (?:did|do|was|were|had|have|does|is|are)", "that's right", "that's true", "right", "absolutely", "definitely", "surely", "m+-?h+m+", "uh-?huh", "true", "very much so", "correct", "okay", "ok"),
-    grief: alt("never came (?:home|back)(?: from \\p{L}+)?", "didn't come (?:home|back)", "starved(?: to death)?", "killed", "(?:it )?(?:still )?hurts(?: me)?(?: still| to this day)?", "br(?:ea|o)ke?s? my heart", "my heart (?:aches|breaks|is broken|hurts)", "i(?: still)?(?: do)? miss (?:him|her|them|my \\p{L}+)", "makes me (?:cry|sad|weep)", "i(?:'m| am)?(?: still)? cry(?:ing)?", "tears", "(?:he|she|they)(?:'s| is|'re| are)(?: all)? gone(?: now)?", "(?:i|we) lost", "lost (?:him|her|them|my)", "(?:it's |it is )?(?:still |so |too |very )*hard(?: for me)?"),
+    grief: alt("without crying", "without tears", "never came (?:home|back)(?: from \\p{L}+)?", "didn't come (?:home|back)", "starved(?: to death)?", "killed", "(?:it )?(?:still )?hurts(?: me)?(?: still| to this day)?", "br(?:ea|o)ke?s? my heart", "my heart (?:aches|breaks|is broken|hurts)", "i(?: still)?(?: do)? miss (?:him|her|them|my \\p{L}+)", "makes me (?:cry|sad|weep)", "i(?:'m| am)?(?: still)? cry(?:ing)?", "tears", "(?:he|she|they)(?:'s| is|'re| are)(?: all)? gone(?: now)?", "(?:i|we) lost", "lost (?:him|her|them|my)", "(?:it's |it is )?(?:still |so |too |very )*hard(?: for me)?"),
   },
   about: alt(
     "(?:i was|we were)?(?: just| only| too| very| so| such)*(?: a)?(?: young| small| little| wee| tiny)(?: child| girl| boy| thing| then| back then)*", "i was(?: just| only)*(?: a)? (?:child|baby|kid)", "(?:what|how|when|where|who|which)(?: exactly)?(?: \\p{L}+)?(?: it| he| she| they| that| we)?(?: was| were| is)?(?: called| named| year| name)?", "(?:his|her|their|the|its|exact|any)(?: name| names| year| date| details| place)+", "(?:it was|that was|it's been)?(?: all| so| such a| a)*(?: long| long long)(?: time)? ago", "(?:so |too )?many years(?: ago)?", "at my age", "old age", "i'm(?: too)? old", "getting old", "about (?:it|that|this|him|her|them|those \\p{L}+|that time)", "too (?:painful|hard|personal|private|much)", "painful", "question", "subject", "topic", "recording",
   ),
-  filler: "i|i'm|i've|i'd|i'll|we|me|my|you|your|it|it's|its|that|that's|this|those|these|the|a|an|and|so|well|oh|ah|um|uh|er|hm+|no|yes|yeah|okay|ok|please|sorry|excuse|thank|thanks|dear|darling|love|honey|sweetheart|sweetie|son|child|really|honestly|truly|just|now|then|today|any|anymore|more|all|much|very|too|bit|little|if|don't|mind|is|was|be|am|are|to|of|for|on|in|about|at|with|from|do|did|not|think|guess|suppose|believe|afraid|let|let's|maybe|perhaps|quite|right|sure|know|see|say|tell|there|here|what|can|could|would|will|even|still|kind|sort|like|such|actually|frankly|anything|everything|dearie|sir|young|man|lady|ever|never|as|or|some|one|i'm afraid",
+  filler: "already|i|i'm|i've|i'd|i'll|we|me|my|you|your|it|it's|its|that|that's|this|those|these|the|a|an|and|so|well|oh|ah|um|uh|er|hm+|no|yes|yeah|okay|ok|please|sorry|excuse|thank|thanks|dear|darling|love|honey|sweetheart|sweetie|son|child|really|honestly|truly|just|now|then|today|any|anymore|more|all|much|very|too|bit|little|if|don't|mind|is|was|be|am|are|to|of|for|on|in|about|at|with|from|do|did|not|think|guess|suppose|believe|afraid|let|let's|maybe|perhaps|quite|right|sure|know|see|say|tell|there|here|what|can|could|would|will|even|still|kind|sort|like|such|actually|frankly|anything|everything|dearie|sir|young|man|lady|ever|never|as|or|some|one|i'm afraid",
   but: "but|though|although|only|except|because",
   said: "said|says|told|shouted|yelled|asked|replied|answered|screamed",
+  detail: "years?|names?|dates?|month|address|how|which|what|when|where|who|whose|why|exactly",
+  then: "then|back then|those days|was|were|didn't",
+  nothing: "anything|nothing|a thing|any of it|none of it",
 };
 
 const ko: CarefulWords = {
@@ -138,6 +153,9 @@ const ko: CarefulWords = {
   filler: "저는?|나는?|난|전|제가|내가|우리|저희|좀|그냥|정말|진짜|아주|참|네|예|아니요?|아이고|아이구|에이|에고|아|어|음|뭐|그|이|저|거|것|게|걸|건|그건|그게|그거|그런|이건|이런|이거|죄송\\p{L}*|미안\\p{L}*|고마\\p{L}*|감사\\p{L}*|제발|잠깐\\p{L}*|잠시\\p{L}*|조금|다|안|못|잘|이젠|지금\\p{L}*|이미|아직\\p{L}*|또|다시|그만|주세요|줘요?|주시\\p{L}*|해요|하자|합시다|하죠|할게요|할래요|해|해서|하면|한|할|돼서|돼요|되겠\\p{L}*|됩니다|않\\p{L}*|있\\p{L}*|없\\p{L}*|같\\p{L}*|적|때|때라|때라서|애야|얘야|아가|애들아|솔직히|사실|그래서|그러니까|그리고|여기|수|도|왜|별로|전혀|하나도|도무지|도통|통|영|가요|가죠|가|해야|보고|버렸\\p{L}*|나|날|마세요|마요|마라|말아요?|했\\p{L}*|거든요?|아무것도|아무도|아무|뿐\\p{L}*|이에요|예요|입니다|데|왜요|자꾸",
   but: "하지만|그런데|근데|그래도|다만|그러나",
   said: "말했\\p{L}*|그랬\\p{L}*|하셨\\p{L}*|라고|하더\\p{L}*|[가-힣]+대요|했다",
+  detail: "몇\\p{L}*|언제\\p{L}*|누구\\p{L}*|누가|어디\\p{L}*|어떻게|어떤|무슨|이름\\p{L}*|성함\\p{L}*|연도\\p{L}*|년도\\p{L}*|날짜\\p{L}*|왜",
+  then: "그때\\p{L}*|그땐|그 ?시절\\p{L}*",
+  nothing: "하나도|전혀|통|아무것도|나머지는",
 };
 
 const kk: CarefulWords = {
@@ -156,12 +174,15 @@ const kk: CarefulWords = {
     ),
     no: alt("жоқ қой", "жоқ(?:-а)?", "жоқа", "жоға", "жо(?:-| )?жоқ", "болған жоқ", "болған емес", "болмады", "болмаған", "ешқашан", "ештеңе", "ешкім", "емес", "мүлдем(?: жоқ)?", "бар(?:ған жоқ|мадым)", "көрген жоқпын", "ондай (?:болған )?(?:жоқ|емес)", "олай емес"),
     yes: alt("әлбетте", "иә", "ия", "ие", "йә", "әрине", "болған(?:ды|мын)?", "бар(?: болатын| еді| болған)?", "солай(?: болған| болды)?", "дұрыс", "рас(?:ында)?", "болатын", "әбден", "жарайды", "мақұл", "дәл солай"),
-    grief: alt("(?:соғыстан |майданнан )?қайтпа(?:ды|й қалды|ған)", "қаза \\p{L}+", "аштан \\p{L}+", "маған(?: әлі(?: де)?| өте| тым| қатты| сондай)* (?:ауыр|қиын)", "(?:жүрегім|жаным|ішім|кеудем)(?: әлі(?: күнге)?| қатты| өте)*(?: ауыр\\p{L}*| сыздап\\p{L}*| сыздайды| қан жылайды| езіл\\p{L}*| өртен\\p{L}*| күй\\p{L}*| удай ашы\\p{L}*| ашы\\p{L}*| қысыл\\p{L}*)+(?: тұр| барады| кетті)?", "жыла(?:ғым кел\\p{L}*|ймын|й бер\\p{L}*|п \\p{L}+)", "көз(?:ім\\p{L}*)?(?:ге)? жас\\p{L}*", "көз ?жас\\p{L}*", "сағын\\p{L}*", "айырылды\\p{L}*", "айырылып\\p{L}*", "жоғалтты\\p{L}*", "қайғы\\p{L}*", "өксік\\p{L}*", "о дүниелік\\p{L}*", "бақилық\\p{L}*", "жесір\\p{L}*", "әлі ауыр"),
+    grief: alt("көңілім босап (?:кетті|тұр|отыр)", "(?:қатты )?қиналып (?:отырмын|тұрмын)", "(?:соғыстан |майданнан )?қайтпа(?:ды|й қалды|ған)", "қаза \\p{L}+", "аштан \\p{L}+", "маған(?: әлі(?: де)?| өте| тым| қатты| сондай)* (?:ауыр|қиын)", "(?:жүрегім|жаным|ішім|кеудем)(?: әлі(?: күнге)?| қатты| өте)*(?: ауыр\\p{L}*| сыздап\\p{L}*| сыздайды| қан жылайды| езіл\\p{L}*| өртен\\p{L}*| күй\\p{L}*| удай ашы\\p{L}*| ашы\\p{L}*| қысыл\\p{L}*)+(?: тұр| барады| кетті)?", "жыла(?:ғым кел\\p{L}*|ймын|й бер\\p{L}*|п \\p{L}+)", "көз(?:ім\\p{L}*)?(?:ге)? жас\\p{L}*", "көз ?жас\\p{L}*", "сағын\\p{L}*", "айырылды\\p{L}*", "айырылып\\p{L}*", "жоғалтты\\p{L}*", "қайғы\\p{L}*", "өксік\\p{L}*", "о дүниелік\\p{L}*", "бақилық\\p{L}*", "жесір\\p{L}*", "әлі ауыр"),
   },
   about: alt("(?:мен )?(?:тым |өте |ол кезде |онда )*(?:кішкентай|кіші|бала|жас|сәби)(?: кезім\\p{L}*| едім| болдым| болатынмын| болғанмын| болыппын| еді\\p{L}*)", "қартай\\p{L}*", "кәрі\\p{L}*", "жасым\\p{L}*", "көп (?:жыл|уақыт)(?: өтті| болды| өтіп кетті)?", "қанша (?:жыл|уақыт)(?: өтті)?", "баяғы\\p{L}*", "ескі\\p{L}*", "аты(?:н|-жөні\\p{L}*)?(?: кім\\p{L}*)?", "қай (?:жыл\\p{L}*|жер\\p{L}*)", "қашан(?: болған\\p{L}*)?", "нақты", "дәл", "(?:бұл|осы|ол|мұны|оны|сол) (?:туралы|жайлы|жөнінде|жайында|тақырып\\p{L}*|сұрақ\\p{L}*|жағын|әңгіме\\p{L}*)", "айту(?:ға)?", "айтып", "сөйлеу", "еске ал\\p{L}*", "тақырып\\p{L}*", "сұрақ\\p{L}*", "әңгіме\\p{L}*", "ауыр", "қиын", "өтейік\\p{L}*", "көшейік\\p{L}*", "жылдар"),
   filler: "мен|маған|мені|менің|менде|біз|бізге|сіз|сізге|жоқ|иә|ия|ой|ай|әй|оу|о|е|м+|ой-бай|ойбай|бұл|бұны|осы|осыны|ол|оны|мұны|сол|соны|енді|қазір|бүгін|бүгінге|тіпті|мүлдем|мүлде|тым|өте|қатты|сәл|біраз|аздап|ғой|да|де|та|те|ғана|ма|ме|ба|бе|па|пе|кешіріңіз\\p{L}*|кешір\\p{L}*|рақмет|рахмет|өтінемін|өтінем|өтініш\\p{L}*|балам|қызым|ұлым|айналайын|қалқам|шырағым|қарағым|немерем|күнім|жаным|шынымды|шыны\\p{L}*|айтсам|шынымен|керек|одан|да|ештеңе|ештеме|түк|дым|дәнеңе|ма|екен|еді|болып|тұр|тұрмын|отыр|отырмын|кетті|кеттім|қалды|қалдым|бір|және|сосын|жарайды|мақұл|болсын|болады|туралы|жайлы|сонда|онда|олай|солай|әлі|тағы|емес|әрі|мына|ана|соншалықты|берш\\p{L}*|беріңіз\\p{L}*",
   but: "бірақ|алайда|дегенмен|тек|есімде",
-  said: "деді|дейді|деген|айтты|айтқан|айқайла\\p{L}*",
+  said: "деді|дейді|деген|айтатын|айтты|айтқан|айқайла\\p{L}*",
+  detail: "жыл\\p{L}*|аты\\p{L}*|есімі\\p{L}*|фамилия\\p{L}*|күні|айы|қай|қалай|қандай|қашан|қайда|кім\\p{L}*|қанша|неше|неге",
+  then: "сонда|ол кезде|сол кезде|онда",
+  nothing: "ештеңе|ештене|түк|бәрі",
 };
 
 const tr: CarefulWords = {
@@ -186,6 +207,9 @@ const tr: CarefulWords = {
   filler: "ben|bana|beni|benim|biz|bize|bizim|siz|size|sen|sana|hayır|evet|yok|ah|of|ay|aman|vah|eh|e|ee|şey|işte|yani|ya|ki|bu|bunu|bundan|buna|o|onu|ondan|onun|şu|şunu|artık|şimdi|bugün|çok|biraz|az|azıcık|hiç|pek|daha|de|da|bir|lütfen|pardon|affet\\p{L}*|kusura bakma\\p{L}*|kusura|bakma\\p{L}*|özür dilerim|teşekkür\\p{L}*|sağ ol\\p{L}*|sağol\\p{L}*|yavrum|evladım|evlat|çocuğum|kızım|oğlum|torunum|canım|kuzum|tatlım|vallahi|valla|billahi|doğrusu|açıkçası|gerçekten|galiba|herhalde|sanırım|hadi|haydi|iyi|iyisi|en|mi|mı|mu|mü|ne|nasıl|gibi|kadar|için|ile|olsun|olur|oldu|var|tamam|peki|ama|hep|her|hala|hâlâ|sadece|yine|sonra|şöyle|böyle|öyle|nedense|inan\\p{L}*|bak\\p{L}*|hakkında|isterseniz|istersen|bence|şimdilik|anne\\p{L}*|teyze\\p{L}*",
   but: "ama|fakat|ancak|lakin|yalnız",
   said: "dedi\\p{L}*|diyor\\p{L}*|derdi\\p{L}*|söyledi\\p{L}*|bağırdı\\p{L}*",
+  detail: "yıl\\p{L}*|sene\\p{L}*|ad[ıi]\\p{L}*|ism\\p{L}*|isim\\p{L}*|soyad\\p{L}*|tarih\\p{L}*|hangi\\p{L}*|nasıl|ne zaman|nerede\\p{L}*|nereye|kim\\p{L}*|kaç\\p{L}*|neden|niye",
+  then: "o zaman\\p{L}*|o vakit|o günler\\p{L}*",
+  nothing: "hiç|hiçbir şey|hiçbiri\\p{L}*",
 };
 
 export const CAREFUL_WORDS: Record<CarefulLang, CarefulWords> = { ru, kk, ko, en, uk, tr };

@@ -12,7 +12,7 @@ import { InviteCard } from "@/components/center/InviteCard";
 import { orgInviteSummary } from "@/lib/community/server";
 import { CV3 } from "@/components/center/v3";
 import { cabinetEntry } from "@/lib/centers/gate";
-import { cabinetOn, cabinetV3 } from "@/lib/centers/look";
+import { cabinetShown, cabinetV3 } from "@/lib/centers/look";
 import { CenterHome } from "@/components/center/desk/Home";
 import { CenterLogin } from "@/components/center/desk/Login";
 import { centerMeta } from "@/lib/centers/title";
@@ -22,16 +22,16 @@ const meta = centerMeta("center", (c) => `Кабинет ${c.of} · Книга �
 /** Кабинет ещё не открыт — центр не известен: экран входа общий для всех, чужим названием вкладку не подписываем. */
 export const generateMetadata = async (): Promise<Metadata> => {
   const base = await meta();
-  return cabinetOn() && !(await cabinetEntry()) ? { ...base, title: (await getT()).t("ce.login.title") } : base;
+  return (await cabinetShown()) && !(await cabinetEntry()) ? { ...base, title: (await getT()).t("ce.login.title") } : base;
 };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
 // Д4a (флаг design_v3): вид v3 (каркас — CenterShell, карточки и кнопки — v3); данные и действия те же.
 export default async function CenterPage({ searchParams }: { searchParams: Search }) {
-  const v3 = await cabinetV3();
+  const [v3, shown] = [await cabinetV3(), await cabinetShown()];
   // Ц2 (centers_v1): вход по почте и сводка сотрудника; общий PIN АКНЦ — прежняя сводка ниже
-  if (cabinetOn()) {
+  if (shown) {
     const entry = await cabinetEntry();
     if (!entry) return <CenterLogin />;
     if (entry.actor.role !== "org_admin") return <CenterHome {...entry} />;
@@ -42,7 +42,7 @@ export default async function CenterPage({ searchParams }: { searchParams: Searc
       </CenterShell>
     );
   }
-  if (!cabinetOn() && !(await isCenterAdmin())) {
+  if (!shown && !(await isCenterAdmin())) {
     return (
       <CenterShell title="Кабинет центра" signedIn={false}>
         <p className={v3 ? "text-lg text-ink-soft" : "text-ink-soft"}>Сколько старейшин записано, сколько минут голоса сохранено и какие книги готовы.</p>

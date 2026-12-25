@@ -6,10 +6,11 @@ import type { Metadata } from "next";
 import { actorFor } from "@/lib/authz/server";
 import { centerStore } from "@/lib/db/centers";
 import { AKNC_TITLE, NO_TITLE, titleOf, type CenterTitle } from "./name";
+import { newRules } from "./old-cabinet";
 import { centersOn } from "./on";
 
 export const orgTitle = cache(async (orgId: string): Promise<CenterTitle> => {
-  if (!centersOn()) return AKNC_TITLE;
+  if (!(await newRules(centersOn(), orgId))) return AKNC_TITLE; // Ф3: и пока АКНЦ не переведён
   try {
     return titleOf(await centerStore()?.org(orgId));
   } catch (e) {

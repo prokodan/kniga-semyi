@@ -14,7 +14,7 @@ import { ApplyForm } from "@/components/site/centers/ApplyForm";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { accountsOn, authService, currentAccount, googleOn } from "@/lib/auth/server";
 import { openApplication } from "@/lib/centers/apply";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { regionFromCountry, regionOptions } from "@/lib/family-region";
 import { geoCountry } from "@/lib/hosting";
 import { phrase } from "@/lib/i18n/phrases";
@@ -32,7 +32,7 @@ const PAGE = "/centers/start";
 const TOTAL = 3;
 
 export default async function CenterStartPage({ searchParams }: { searchParams: Promise<{ country?: string; sure?: string }> }) {
-  if (!centersOn() || !accountsOn()) notFound();
+  if (!(await centersForMe()) || !accountsOn()) notFound();
   const { t, locale } = await getT();
   const auth = authService();
   const account = await currentAccount();

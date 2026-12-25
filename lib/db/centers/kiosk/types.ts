@@ -101,10 +101,12 @@ export interface TabletStore {
   pausesSince(orgId: string, since: Date): Promise<number>;
 
   // ── центр ещё неизвестен ──
+  /** Чей это код, пока он действует: код не тратится. null — не подошёл. */
+  codeCenter(codeHmac: string, now: Date): Promise<string | null>;
   /** Подключить по коду: код одноразовый и живёт недолго. null — не подошёл. */
   pair(codeHmac: string, tokenHash: string, now: Date): Promise<{ orgId: string; tabletId: string } | null>;
   /** Дни всех центров, которым пора закрыться. */
   dueDays(now: Date): Promise<OpenDayRow[]>;
 }
 
-export const TABLET_BY_KEY = ["pair", "dueDays"] as const satisfies readonly (keyof TabletStore)[];
+export const TABLET_BY_KEY = ["codeCenter", "pair", "dueDays"] as const satisfies readonly (keyof TabletStore)[];

@@ -6,8 +6,11 @@ import { ActionForm, SubmitButton, useAnswer } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { addTabletAction, type TabletCodeState } from "./actions";
 
-/** «Добавить планшет»: код крупно, адрес, куда его ввести, и сколько он ещё живёт. Планшет подключился — список обновится сам. */
-export function AddTablet({ address }: { address: string }) {
+/**
+ * «Добавить планшет»: код крупно, адрес, куда его ввести, и сколько он ещё живёт. Планшет подключился — список обновится сам.
+ * direct — центры ещё не открыты всем (Ф3): в адресе сразу код, без него страницы подключения для планшета нет.
+ */
+export function AddTablet({ address, direct = false }: { address: string; direct?: boolean }) {
   const { t } = useT();
   const router = useRouter();
   const [state, form] = useAnswer<TabletCodeState>(addTabletAction, {});
@@ -34,7 +37,7 @@ export function AddTablet({ address }: { address: string }) {
       </h2>
       {state.code && live ? (
         <div role="status" className="flex flex-col gap-2">
-          <p className="text-lg text-walnut">{t("ki.tab.code.where", { address })}</p>
+          <p className="text-lg text-walnut">{t("ki.tab.code.where", { address: direct ? `${address}/connect?c=${state.code.replace(/\s/g, "")}` : address })}</p>
           <p className="font-display text-5xl font-bold tracking-widest text-walnut" data-testid="tablet-code">
             {state.code}
           </p>

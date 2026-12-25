@@ -3,6 +3,7 @@ import "server-only";
 // stories.duration_sec — numeric: приходит строкой, статистика считает минуты арифметикой → Number() (§3, §8).
 import type { KioskVolunteer } from "@/lib/types";
 import type { BookRow, CenterRows, ConsentRow, SessionRow } from "@/app/api/center/_lib/stats";
+import { centerRules } from "@/lib/centers/old-cabinet";
 import { centersOn } from "@/lib/centers/on";
 import { centerRows, ofCenter, volunteersOf } from "../../centers/query";
 import type { DbOrTx } from "../../sql/core";
@@ -32,12 +33,13 @@ export class SqlCenterSource implements CenterSource {
 
   async rows(orgId: string): Promise<CenterRows> {
     const limit = CENTER_ROWS_MAX + 1;
+    const on = await centerRules(this.on, orgId); // Ф3: АКНЦ не переведён — прежний отбор
     // Ц1: и рассказчики, и главы, и сессии — только семей этого центра, а не всей базы
-    const own = () => this.db.selectFrom("families").select("families.id").where((eb) => ofCenter(eb, orgId, this.on));
+    const own = () => this.db.selectFrom("families").select("families.id").where((eb) => ofCenter(eb, orgId, on));
     const [families, storytellers, stories, books, sessions, volunteers] = await Promise.all([
       // #201, Ц1: кабинет центра — только его книги (то же ещё раз проверяет applyFilter)
       step("семьи", () =>
-        this.db.selectFrom("families").select(["id", "name", "source", "archive_consent", "is_demo", "created_at"]).where((eb) => ofCenter(eb, orgId, this.on)).limit(limit).execute(),
+        this.db.selectFrom("families").select(["id", "name", "source", "archive_consent", "is_demo", "created_at"]).where((eb) => ofCenter(eb, orgId, on)).limit(limit).execute(),
       ),
       step("рассказчики", () => this.db.selectFrom("storytellers").select(["id", "family_id", "name", "birth_year", "consent_at", "created_at"]).where("family_id", "in", own()).limit(limit).execute()),
       step("истории", () => this.db.selectFrom("stories").select(["family_id", "status", "parent_story_id", "duration_sec", "created_at"]).where("family_id", "in", own()).limit(limit).execute()),
@@ -53,10 +55,10 @@ export class SqlCenterSource implements CenterSource {
       .limit(limit)
       .execute()
       .then((r) => r as ConsentRow[], () => [] as ConsentRow[]);
-    const marks = await step("книги центра", () => centerRows(this.db, families.map((f) => f.id), this.on));
+    const marks = await step("книги центра", () => centerRows(this.db, families.map((f) => f.id), on));
     return {
       consents,
-      families: families.map((f) => ({ ...f, ...(this.on ? { row: marks.get(f.id) ?? null } : {}) })) as CenterRows["families"],
+      families: families.map((f) => ({ ...f, ...(on === true ? { row: marks.get(f.id) ?? null } : {}) })) as CenterRows["families"],
       storytellers: storytellers as CenterRows["storytellers"],
       stories: stories.map((s) => ({ ...s, duration_sec: s.duration_sec == null ? null : Number(s.duration_sec) })) as CenterRows["stories"],
       books: books as BookRow[],

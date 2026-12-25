@@ -59,6 +59,8 @@ export const env = {
    * не работают (lib/flags/core). rodShow* — правила показа живых и детей родне, разбирает только lib/rod/rules.ts.
    */
   rodLegalOk: () => read("ROD_LEGAL_OK"),
+  /** Ф3: вне Production — закрытый показ центров и Рода, «как в проде» (lib/show). В Production показ закрыт и без неё. */
+  showClosed: () => read("SHOW_CLOSED") === "1",
   rodShowLiving: () => read("ROD_SHOW_LIVING"),
   rodShowChildren: () => read("ROD_SHOW_CHILDREN"),
   /** Пределы Рода (§8.4): целое больше нуля, иначе значение по умолчанию (lib/rod/limits.ts). */

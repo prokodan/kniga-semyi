@@ -12,7 +12,7 @@ import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { authService, currentAccount } from "@/lib/auth/server";
 import { markOpened, NAME_MAX, openTake, type TakeState } from "@/lib/centers/handover";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { requireHandoverStore } from "@/lib/db/centers/handover";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n/translate";
@@ -29,7 +29,7 @@ const OVER = { busy: "busy", used: "used", refused: "refused", expired: "expired
 const isOver = (s: TakeState): s is keyof typeof OVER => Object.hasOwn(OVER, s);
 
 export default async function TakePage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ r?: string }> }) {
-  if (!centersOn()) notFound();
+  if (!(await centersForMe())) notFound();
   const { token } = await params;
   const { r } = await searchParams;
   const [me, { t }] = await Promise.all([currentAccount(), getT()]);

@@ -19,6 +19,7 @@ import { countryRefusal } from "@/lib/regions/country-gate";
 import { ORG_KINDS, type OrgKind, type OrgRow } from "@/lib/types";
 import { CITY_MAX, NAME_MAX, plainText } from "./brand-write";
 import { newOrgId } from "./ids";
+import { centerMayMail, centersShownTo } from "./shown";
 
 export interface Contact {
   name: string;
@@ -79,6 +80,7 @@ export async function openApplication(accountId: string): Promise<{ id: string; 
 }
 
 export async function applyCenter(fd: Pick<FormData, "get">, who: Applicant, d: { store?: ApplyStore; mail?: Mail; alert?: () => Promise<unknown> } = {}): Promise<ApplyOutcome> {
+  if (!(await centersShownTo(who.accountId))) return { ok: false, error: "err" }; // Ф3 (§20): новый центр — только у тех, кому центры открыты
   const country = parseRegion(String(fd.get("country") ?? ""), true);
   const refusal = countryRefusal(country);
   if (refusal || !country || country === "invalid") return { ok: false, error: refusal === "country_closed" ? "closed" : "country" };
@@ -100,14 +102,18 @@ export async function applyCenter(fd: Pick<FormData, "get">, who: Applicant, d: 
     { kind: "manager", ref: who.accountId },
   );
   if (r !== "ok") return { ok: false, error: r };
-  await mailAccount(who.accountId, { kind: "center_received", center: name, url: centerMailUrl("/center", who.origin), vars: {} }, who.lang, d.mail);
+  await mailAccount(id, who.accountId, { kind: "center_received", center: name, url: centerMailUrl("/center", who.origin), vars: {} }, who.lang, d.mail);
   await (d.alert ?? centerApplyAlert)(); // #991: команда узнаёт сразу; строка без имён, сбой бота заявку не отменяет
   return { ok: true, orgId: id };
 }
 
-/** Письмо на почту аккаунта. Адрес расшифровывается только здесь, перед отправкой. Сбой письма решение не отменяет: оно уже в кабинете. */
-export async function mailAccount(accountId: string, params: CenterMailParams, lang: string, mail: Mail = sendCenterMail): Promise<boolean> {
+/**
+ * Письмо на почту аккаунта. Адрес расшифровывается только здесь, перед отправкой. Сбой письма решение не отменяет: оно уже в кабинете.
+ * Ф3 (§20): центр не работает или человек центров не видит — письма нет.
+ */
+export async function mailAccount(orgId: string, accountId: string, params: CenterMailParams, lang: string, mail: Mail = sendCenterMail): Promise<boolean> {
   try {
+    if (!(await centerMayMail(orgId, accountId))) return false;
     const e = authEnv();
     const a = e.ok ? await authStore()?.accountById(accountId) : null;
     const to = e.ok && a ? decryptField(e.keys.key, a.email_enc, emailAad(a.email_hmac)) : null;
@@ -129,7 +135,7 @@ export interface Decision {
 async function tellManagers({ org, origin }: Decision, kind: "center_confirmed" | "center_declined", path: string, mail?: Mail): Promise<number> {
   const lang = openContact(org)?.lang ?? "ru";
   const managers = (await requireDeskStore().members(org.id)).filter((m) => m.role === "manager" && !m.removed_at);
-  const sent = await Promise.all(managers.map((m) => mailAccount(m.account_id, { kind, center: org.name, url: centerMailUrl(path, origin), vars: {} }, lang, mail)));
+  const sent = await Promise.all(managers.map((m) => mailAccount(org.id, m.account_id, { kind, center: org.name, url: centerMailUrl(path, origin), vars: {} }, lang, mail)));
   return sent.filter(Boolean).length;
 }
 

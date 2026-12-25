@@ -9,7 +9,7 @@ import { LINK_COOKIE } from "./cookies";
 import { parseRegionsSecret } from "@/lib/db/region-index";
 import { openLinkTicket, sealLinkTicket } from "@/lib/regions/link-ticket";
 import { openLink, type LinkKind, type OpenedLink } from "./links";
-import { centersOn } from "./on";
+import { centersForMe } from "./shown";
 
 const TWO_HOURS_S = 2 * 3600;
 export const LINK_KINDS = ["gift", "community"] as const satisfies readonly LinkKind[];
@@ -33,7 +33,7 @@ export interface EntryLink {
  * ticket (#1848) — билет с хоста другого региона: cookie осталась там, а строк центра здесь нет. Только для ссылки общины.
  */
 export async function entryLink(kind: LinkKind, ticket?: string | null): Promise<EntryLink | null> {
-  if (!centersOn()) return null;
+  if (!(await centersForMe())) return null;
   const [k, token] = ((await cookies()).get(LINK_COOKIE)?.value ?? "").split(".");
   const opened = k === kind ? await openLink(kind, token) : null;
   if (opened?.state === "ready") return opened;
