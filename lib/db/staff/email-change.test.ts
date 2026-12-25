@@ -40,7 +40,7 @@ class Mail extends MemoryMailer {
   fail = new Map<string, "rejected" | "temporary">();
   override async send<T extends MailTemplate>(template: T, to: string, params: MailParams[T]) {
     const kind = this.fail.get(to);
-    if (kind) throw new MailError(kind, "test");
+    if (kind) throw new MailError(kind);
     return super.send(template, to, params);
   }
   last<T extends MailTemplate>(template: T): { to: string; params: MailParams[T] } {
