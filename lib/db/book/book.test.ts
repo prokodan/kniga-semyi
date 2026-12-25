@@ -152,6 +152,21 @@ describe("BookRepo: память = Kysely (PGlite)", () => {
     expect(v2.map((x) => x.duration_sec)).toEqual([2.25, 3]); // по времени записи, без skipped, numeric → число
   });
 
+  it("#1959: familyManual — правки семьи всех глав, других полей и чужой семьи нет", async () => {
+    const w = await world();
+    const k = { familyId: w.F, storytellerId: w.ST, block: "roots" as LifeBlock };
+    for (const r of [w.m, w.sql]) {
+      await r.upsertChapter(k, "ru", { source_hash: "h1", status: "ready", text: "Глава" });
+      await r.upsertChapter(k, "ko", { source_hash: "h1", status: "ready", text: "장" });
+      await r.saveChapterManual(k, "ru", [{ paragraph: 0, text: "Глава семьи" }]);
+    }
+    const [a, b] = await both(w, (r) => r.familyManual(w.F));
+    expect(sortJson(b)).toEqual(sortJson(a));
+    expect(b.find((r) => r.lang === "ru")).toEqual({ storyteller_id: w.ST, block: "roots", lang: "ru", manual: [{ paragraph: 0, text: "Глава семьи" }] });
+    expect(b.find((r) => r.lang === "ko")!.manual).toEqual([]);
+    expect(await w.sql.familyManual(w.F2)).toEqual([]);
+  });
+
   it("страница голоса и книги: chapterRows, bookFamily, readyBlockStories, readyStoriesIn, familyCtx", async () => {
     const w = await world();
     const k = { familyId: w.F, storytellerId: w.ST, block: "roots" as LifeBlock };

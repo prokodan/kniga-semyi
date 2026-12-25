@@ -17,6 +17,7 @@ import type {
   BookFamily,
   BookRepo,
   ChapterKey,
+  ChapterManualRow,
   ChapterScoresRow,
   ChapterStateRow,
   DraftPatch,
@@ -259,6 +260,12 @@ export class SupabaseBookRepo implements BookRepo {
     const { data, error } = await this.db.from("book_chapters").select("lang, manual").eq("family_id", key.familyId).eq("storyteller_id", key.storytellerId).eq("block", key.block);
     if (error) return {};
     return Object.fromEntries(((data ?? []) as { lang: string; manual: unknown }[]).map((r) => [r.lang, r.manual ?? []]));
+  }
+
+  async familyManual(familyId: string) {
+    const { data, error } = await this.db.from("book_chapters").select("storyteller_id, block, lang, manual").eq("family_id", familyId);
+    if (error) return [];
+    return ((data ?? []) as ChapterManualRow[]).map((r) => ({ ...r, manual: r.manual ?? [] }));
   }
 
   async saveChapterManual(key: ChapterKey, lang: BookLang, manual: unknown[]) {
