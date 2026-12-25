@@ -1,0 +1,97 @@
+{
+ "scenario": "RU + KR по ссылке АКНЦ: как было — снимки /start, /f, согласие",
+ "file": "n1-bez-start",
+ "role": "гость",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «goto» /start?country=KZ&pack=koryo",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-goto-start-country-kz-pack-k.jpg",
+    "01-ekran-pered-goto-start-country-kz-pack-k-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('start-email-later')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-start-emai.jpg",
+    "02-ekran-pered-click-getbytestid-start-emai-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "03-ekran-pered-click-getbyrole-button-name.jpg",
+    "03-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /f/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "04-ekran-pered-goto-f.jpg",
+    "04-ekran-pered-goto-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /consent/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "05-ekran-pered-goto-consent.jpg",
+    "05-ekran-pered-goto-consent-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /f/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/consent/<ссылка>",
+   "shots": [
+    "06-ekran-pered-goto-f.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "07-konec-gotovogo-testa.jpg",
+    "07-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

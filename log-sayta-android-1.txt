@@ -1,0 +1,198 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.17:3000
+[32m[1m✓[22m[39m Ready in 97ms
+[32m[1m✓[22m[39m Running next.config.ts took 45ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 868 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 684 мс
+[sql] область payments: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[2m[sql] область voice: Kysely (unknown)[22m[2m[22m
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[sql] область move: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[interview] touch: 9 мс, полнота 4 мс, ожидание 2 мс из 700 — успел: записей 0
+[jobs] глава 4eb2fc1d/roots assemble → checking (next)
+[jobs] глава 4eb2fc1d/roots judge → checking (next)
+[jobs] глава 4eb2fc1d/roots polish → checking (next)
+[jobs] глава 4eb2fc1d/roots polish → ready (next)
+[jobs] глава 4eb2fc1d/roots translate:ko → failed (next)
+[jobs] глава 4eb2fc1d/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 4eb2fc1d/roots — → готово (done)
+[tick] расписание: —; выполнено 7/7 (chapter.refresh×7); повтор 0, dead 0
+[sql] область promo: Kysely (unknown)
+[jobs] глава 4eb2fc1d/roots translate:kk → checking (next)
+[jobs] глава 4eb2fc1d/roots back:kk → ready (next)
+[jobs] глава 4eb2fc1d/roots — → готово (done)
+[tick] расписание: —; выполнено 3/3 (chapter.refresh×3); повтор 0, dead 0
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[interview] touch: 10 мс, полнота 10 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава df3249c7/roots assemble → checking (next)
+[jobs] глава df3249c7/roots judge → checking (next)
+[jobs] глава df3249c7/roots polish → checking (next)
+[jobs] глава df3249c7/roots polish → ready (next)
+[jobs] глава df3249c7/roots translate:ko → failed (next)
+[jobs] глава df3249c7/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава df3249c7/roots — → готово (done)
+[tick] расписание: —; выполнено 7/7 (chapter.refresh×7); повтор 0, dead 0
+[sql] область admin: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[interview] touch: 4 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 2d6ee12b/roots assemble → checking (next)
+[jobs] глава 2d6ee12b/roots judge → checking (next)
+[jobs] глава 2d6ee12b/roots polish → checking (next)
+[jobs] глава 2d6ee12b/roots polish → ready (next)
+[jobs] глава 2d6ee12b/roots translate:kk → checking (next)
+[jobs] глава 2d6ee12b/roots back:kk → ready (next)
+[jobs] глава 2d6ee12b/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 2d6ee12b/roots — → готово (done)
+[tick] расписание: —; выполнено 8/8 (chapter.refresh×8); повтор 0, dead 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 1c53f4bc/roots assemble → checking (next)
+[jobs] глава 1c53f4bc/roots judge → checking (next)
+[jobs] глава 1c53f4bc/roots polish → checking (next)
+[jobs] глава 1c53f4bc/roots polish → ready (next)
+[jobs] глава 1c53f4bc/roots translate:ko → failed (next)
+[jobs] глава 1c53f4bc/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 1c53f4bc/roots — → готово (done)
+[tick] расписание: —; выполнено 7/7 (chapter.refresh×7); повтор 0, dead 0
+[jobs] глава 7b5c5e34/roots — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 7b5c5e34/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 3bae7f4e/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[interview] touch: 7 мс, полнота 5 мс, ожидание 1 мс из 700 — успел: записей 0
+[jobs] глава b8e517e2/roots assemble → checking (next)
+[jobs] глава b8e517e2/roots judge → checking (next)
+[jobs] глава b8e517e2/roots polish → checking (next)
+[jobs] глава b8e517e2/roots polish → ready (next)
+[jobs] глава b8e517e2/roots translate:kk → checking (next)
+[jobs] глава b8e517e2/roots back:kk → ready (next)
+[jobs] глава b8e517e2/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава b8e517e2/roots — → готово (done)
+[tick] расписание: —; выполнено 8/8 (chapter.refresh×8); повтор 0, dead 0
+[sql] область entities: Kysely (unknown)
+[book.pdf] b8e517e2: вёрстка, 6 стр., 56 КБ
+[tick] расписание: —; выполнено 3/3 (book.pdf×3); повтор 0, dead 0
+[jobs] глава b8e517e2/roots translate:ko → failed (next)
+[jobs] глава b8e517e2/roots — → готово (done)
+[tick] расписание: —; выполнено 2/2 (chapter.refresh×2); повтор 0, dead 0
+[interview] touch: 4 мс, полнота 3 мс, ожидание 1 мс из 700 — успел: записей 0
+[jobs] глава 92e852ae/roots assemble → checking (next)
+[jobs] глава 92e852ae/roots judge → checking (next)
+[jobs] глава 92e852ae/roots polish → checking (next)
+[jobs] глава 92e852ae/roots polish → ready (next)
+[jobs] глава 92e852ae/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 92e852ae/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[book.pdf] 92e852ae: вёрстка, 5 стр., 53 КБ
+[tick] расписание: —; выполнено 3/3 (book.pdf×3); повтор 0, dead 0
+[interview] touch: 6 мс, полнота 4 мс, ожидание 1 мс из 700 — успел: записей 0
+[interview] touch: 7 мс, полнота 6 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 4 мс, полнота 4 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 5 мс, полнота 4 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 4 мс, полнота 4 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 4 мс, полнота 4 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 13e6694e/roots assemble → checking (next)
+[jobs] глава 13e6694e/roots judge → checking (next)
+[jobs] глава 13e6694e/roots polish → checking (next)
+[jobs] глава 13e6694e/roots polish → ready (next)
+[jobs] глава 13e6694e/roots translate:ko → failed (next)
+[jobs] глава 13e6694e/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 13e6694e/roots — → готово (done)
+[tick] расписание: —; выполнено 7/7 (chapter.refresh×7); повтор 0, dead 0
+[interview] touch: 13 мс, полнота 3 мс, ожидание 9 мс из 700 — успел: записей 0
+[interview] touch: 90 мс, полнота 89 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 13e6694e/childhood — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[interview] touch: 3 мс, полнота 2 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 4 мс, полнота 4 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 12 мс, полнота 11 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 13e6694e/youth — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[interview] touch: 2 мс, полнота 2 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 9 мс, полнота 10 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 13e6694e/work — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 2 мс, полнота 2 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 4 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 13e6694e/love — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[interview] touch: 4 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 3 мс, полнота 2 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 13e6694e/hardship — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[interview] touch: 2 мс, полнота 2 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 4 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 18 мс, полнота 17 мс, ожидание 1 мс из 700 — успел: записей 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 13e6694e/traditions — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 4 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 34 мс, полнота 2 мс, ожидание 31 мс из 700 — успел: записей 0
+[jobs] глава 13e6694e/legacy — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0

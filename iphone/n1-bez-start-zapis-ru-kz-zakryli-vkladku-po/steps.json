@@ -1,0 +1,220 @@
+{
+ "scenario": "запись (RU + KZ): закрыли вкладку посреди записи → запись цела; «Пропустить» не сбрасывает запись",
+ "file": "n1-bez-start",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «uncheck» getByRole('checkbox', { name: 'Корё-сарам' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-uncheck-getbyrole-checkbox-n.jpg",
+    "01-ekran-pered-uncheck-getbyrole-checkbox-n-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «check» getByRole('radio', { name: /^Русский и казахский/ })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-check-getbyrole-radio-name-r.jpg",
+    "02-ekran-pered-check-getbyrole-radio-name-r-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('start-email-later')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-start-emai.jpg",
+    "03-ekran-pered-click-getbytestid-start-emai-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "04-ekran-pered-click-getbyrole-button-name.jpg",
+    "04-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "05-ekran-pered-reload-object-object.jpg",
+    "05-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByRole('button', { name: 'Начать запись' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "06-ekran-pered-click-getbyrole-button-name.jpg",
+    "06-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "07-ekran-pered-reload-object-object.jpg",
+    "07-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByRole('button', { name: 'Отправить рассказ' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "08-ekran-pered-click-getbyrole-button-name.jpg",
+    "08-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "09-ekran-pered-reload-object-object.jpg",
+    "09-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByRole('button', { name: 'Начать запись' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "10-ekran-pered-click-getbyrole-button-name.jpg",
+    "10-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «click» getByRole('button', { name: 'Готово' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "11-ekran-pered-click-getbyrole-button-name.jpg",
+    "11-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «click» getByRole('button', { name: 'Пропустить' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "12-ekran-pered-click-getbyrole-button-name.jpg",
+    "12-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «click» getByRole('alertdialog', { name: 'Запись не отправлена' }).g",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "13-ekran-pered-click-getbyrole-alertdialog.jpg",
+    "13-ekran-pered-click-getbyrole-alertdialog-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «click» getByRole('button', { name: 'Пропустить' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "14-ekran-pered-click-getbyrole-button-name.jpg",
+    "14-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран перед «click» getByRole('alertdialog', { name: 'Запись не отправлена' }).g",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "15-ekran-pered-click-getbyrole-alertdialog.jpg",
+    "15-ekran-pered-click-getbyrole-alertdialog-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "16-ekran-pered-reload-object-object.jpg",
+    "16-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "17-konec-gotovogo-testa.jpg",
+    "17-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "ошибка страницы: ttp://localhost:3000/bd876502… due to access control checks."
+ ]
+}
