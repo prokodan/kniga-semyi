@@ -1,0 +1,80 @@
+{
+ "scenario": "Аккаунты для заходов",
+ "file": "f1-akkaunty",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "staging-live",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Вход: semya",
+   "status": "прошёл",
+   "ms": 5143,
+   "page": "/",
+   "shots": [
+    "01-vhod-semya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Вход: rod-a",
+   "status": "прошёл",
+   "ms": 2457,
+   "page": "/",
+   "shots": [
+    "02-vhod-rod-a.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Вход: rod-b",
+   "status": "прошёл",
+   "ms": 2231,
+   "page": "/",
+   "shots": [
+    "03-vhod-rod-b.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Вход: centr",
+   "status": "прошёл",
+   "ms": 2470,
+   "page": "/",
+   "shots": [
+    "04-vhod-centr.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Вход: sotrudnik",
+   "status": "прошёл",
+   "ms": 2124,
+   "page": "/",
+   "shots": [
+    "05-vhod-sotrudnik.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Вход: chitatel",
+   "status": "прошёл",
+   "ms": 2073,
+   "page": "/",
+   "shots": [
+    "06-vhod-chitatel.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
