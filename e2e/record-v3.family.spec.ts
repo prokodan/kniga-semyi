@@ -177,7 +177,7 @@ test("запись v3: тёмный экран, вопрос крупно, кр�
     expect(moving.ring).not.toBe("none");
     expect(moving.bar).not.toBe("none");
     await page.emulateMedia({ reducedMotion: "reduce" });
-    expect(await anim()).toEqual({ ring: "none", bar: "none" });
+    await expect.poll(anim).toEqual({ ring: "none", bar: "none" }); // WebKit пересчитывает стили не мгновенно
     await page.emulateMedia({ reducedMotion: "no-preference" });
   });
 
