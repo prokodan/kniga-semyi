@@ -98,7 +98,8 @@ describe("шесть языков: рассказ → глава → PDF на я
     const r = await renderBook(input);
     const pdf = pdfText(r.pdf);
     expect(pdf).toContain(glued(TOLD[lang].mark));
-    expect(pdf).toContain(glued(TOLD[lang].roots));
+    // Русская книга печатает разделы заглавными, книги на других языках — обычными буквами.
+    expect(pdf.toLowerCase()).toContain(glued(TOLD[lang].roots).toLowerCase());
     for (const other of LANGS.filter((l) => l !== lang)) expect(pdf, `в книге на ${lang} нет рассказа на ${other}`).not.toContain(glued(TOLD[other].mark));
     expect(r.missingKorean).toEqual([]);
   }, 60_000);
