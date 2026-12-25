@@ -38,6 +38,7 @@ import { dekAad, EnvKms, FamilyKeys } from "@/lib/db/keys";
 import { EnvUnsealer, isSealedId, SealingKms, UnsealingKms } from "@/lib/db/keys/sealed";
 import { SqlKeyStore } from "@/lib/db/keys/sql";
 import { countRows, deleteFamilyRows } from "@/lib/db/move/rows";
+import { crossBorderStates, type CrossBorderState } from "@/lib/db/move/consent";
 import { moveCandidates, movesStartedSince } from "@/lib/db/move/queue";
 import { SqlMoveStore } from "@/lib/db/move/store";
 import { MOVE_TABLES } from "@/lib/db/move/tables";
@@ -52,7 +53,7 @@ import { getBytes, listTree } from "@/lib/db/storage/types";
 import { memoryJobStore } from "@/lib/jobs/memory-store";
 import { enqueueWith, JobRegistry, runTick } from "@/lib/jobs/queue";
 import type { Actor } from "@/lib/authz";
-import { familyMoveStatus, moveJobDef, MOVE_JOB, requestFamilyMove, requestRollback, type MoveStep, type RegionSide, type StartDeps } from "./index";
+import { familyMoveStatus, moveJobDef, MOVE_JOB, planFamilyMove, requestFamilyMove, requestRollback, type MoveStep, type RegionSide, type StartDeps } from "./index";
 import { checkPeerSignature, familyKeyAnswer, familyKeyCheckAnswer, parsePeerOp, PeerClient } from "../peer";
 import { INDEX_SIGNATURE_HEADER, INDEX_TIMESTAMP_HEADER } from "@/lib/db/region-index/signing";
 import { toFamilyRegion } from "../redirect";
@@ -135,6 +136,9 @@ let noAccountKey: string | null = null;
 /** #1127: kz1 глазами воркера, у которого нет KEK kz1 (ключ — запечатанный). null — обычный воркер с ключами обоих регионов. */
 let sealedKz: (() => Pick<RegionSide, "store" | "keys">) | null = null;
 
+/** #1715: что ответила семья о втором согласии. */
+let consent: () => CrossBorderState = () => "given";
+
 function deps(): StartDeps {
   const index = new SqlRegionIndex(eu);
   return {
@@ -146,6 +150,7 @@ function deps(): StartDeps {
       return { db: r.db(), store: r.store, keys: { store: r.ks, kms: r.kms, keys: r.keys }, accountKey: id === noAccountKey ? null : r.accountKey, ...(id === "kz1" ? sealedKz?.() : {}) };
     },
     now: clock,
+    crossBorder: async (_db, ids) => new Map(ids.map((id) => [id, consent()])),
     log: (l) => logs.push(l),
     payers: { hmac: (id) => payerHmac(PEPPER, id), put: (rows) => new SqlPayerIndex(eu).put(rows) },
     alert: async (t) => void alerts.push(t),
@@ -686,21 +691,67 @@ async function euIntact(s: Seeded): Promise<void> {
   for (const f of s.files) expect((await getBytes(regions.eu!.store, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
 }
 
+describe("#1715: без второго согласия книга в Казахстан не едет", () => {
+  /** Порты с настоящим чтением согласий; prod — настоящий сайт, где черновик текста не считается. */
+  const real = (prod = false): StartDeps => ({ ...deps(), crossBorder: (db, ids) => crossBorderStates(db, ids, prod) });
+  const say = (id: string, action: "given" | "withdrawn", at: string, version = "3.0-draft") =>
+    pgEu.query("insert into family_consents (family_id, policy_version, consent_version, method, kind, action, created_at) values ($1, 'p', $2, 'screen', 'cross_border', $3, $4)", [id, version, action, at]);
+  const ask = (id: string, prod = false) => requestFamilyMove(real(prod), id, "kz1", SYSTEM, "test");
+  const NO = { ok: false, reason: "preflight:consent" };
+
+  it("нет согласия, отозвано, черновик на настоящем сайте — отказ и в запросе, и в плане; дано — едет", async () => {
+    const [s, other] = [await seed(), await seed()];
+    await say(other.id, "given", "2026-06-01"); // согласие чужой книги не в счёт
+    expect(await ask(s.id)).toMatchObject(NO);
+    expect((await planFamilyMove(real(), s.id, "kz1")).verdict).toBe("preflight:consent");
+    await pgEu.query("insert into family_consents (family_id, policy_version, consent_version, method) values ($1, 'p', '3.0', 'start')", [s.id]); // первая галочка второй не заменяет
+    expect(await ask(s.id)).toMatchObject(NO);
+    await say(s.id, "given", "2026-06-01");
+    expect((await planFamilyMove(real(), s.id, "kz1")).verdict).toBe("ok");
+    expect(await ask(s.id, true)).toMatchObject(NO);
+    await say(s.id, "withdrawn", "2026-06-02");
+    expect(await ask(s.id)).toMatchObject(NO);
+    expect(await new SqlMoveStore(eu).latest(s.id)).toBeNull();
+    await say(s.id, "given", "2026-06-03");
+    expect(await ask(s.id)).toMatchObject({ ok: true, created: true });
+    expect(await new SqlMoveStore(eu).latest(s.id)).toMatchObject({ state: "planned" });
+    await drive();
+  }, 60_000);
+
+  it("отозвали, пока переезд ждал очереди, — не начинается; откат и книга в ЕС согласия не требуют", async () => {
+    const s = await seed();
+    let given: "given" | "withdrawn" = "given";
+    consent = () => given;
+    await requestFamilyMove(deps(), s.id, "kz1", SYSTEM, "test");
+    given = "withdrawn";
+    await drive();
+    expect(await status(s.id)).toMatchObject({ state: "failed" });
+    expect(await new SqlMoveStore(eu).latest(s.id)).toMatchObject({ reason: "preflight:consent" });
+    expect(await new SqlRegionIndex(eu).family(s.id)).toMatchObject({ region: "eu" });
+    given = "given";
+    await moveToKz(s);
+    given = "withdrawn"; // семья передумала уже в Казахстане: вернуть книгу всё равно можно
+    expect((await requestRollback(deps(), s.id, SYSTEM, "test")).ok).toBe(true);
+    await drive();
+    expect(await new SqlRegionIndex(eu).family(s.id)).toMatchObject({ region: "eu" });
+    consent = () => "given";
+  }, 90_000);
+});
+
 describe("#1717: кому пора переезжать", () => {
   const list = async () => moveCandidates(eu, { country: "KZ", from: "eu", limit: 500 });
   const mine = async (id: string) => (await list()).rows.find((r) => r.id === id) ?? null;
 
-  it("семья Казахстана в eu — в списке: согласие, письмо, прошлый сбой; чужая страна, демо, удаление и переехавшие — нет", async () => {
+  it("семья Казахстана в eu — в списке: письмо, прошлый сбой; чужая страна, демо, удаление и переехавшие — нет", async () => {
     const [s, demo, gone, other] = [await seed(), await seed(), await seed(), await seed()];
     await pgEu.exec(`
       update families set is_demo = true where id = '${demo.id}';
       update families set deletion_scheduled_at = now() where id = '${gone.id}';
       update families set region = 'KR' where id = '${other.id}';
-      insert into family_consents (family_id, policy_version, consent_version, method, created_at) values ('${s.id}', 'p1', 'c1', 'start', '2026-01-01'), ('${s.id}', 'p2', 'c2', 'screen', '2026-06-01');
       insert into access_log (at, actor_kind, actor_id, family_id, action) values ('2026-06-02T10:00:00Z', 'superadmin', 'st', '${s.id}', 'move_notice');
       insert into family_moves (family_id, from_region, to_region, actor_kind, request_code, state, reason, created_at) values ('${s.id}', 'eu', 'kz1', 'system', 'test', 'failed', 'busy', '2026-06-03');
     `);
-    expect(await mine(s.id)).toMatchObject({ consent: "c2", noticeAt: "2026-06-02T10:00:00.000Z", state: "failed", reason: "busy" });
+    expect(await mine(s.id)).toMatchObject({ noticeAt: "2026-06-02T10:00:00.000Z", state: "failed", reason: "busy" });
     for (const x of [demo, gone, other]) expect(await mine(x.id)).toBeNull();
     expect((await list()).total).toBe((await list()).rows.length);
 

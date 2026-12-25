@@ -97,6 +97,9 @@ afterEach(() => {
   Object.assign(process.env, saved);
 });
 
+/** #1715: книги без второго согласия. */
+const noConsent = new Set<string>();
+
 function deps(): CenterMoveDeps {
   const index = new SqlRegionIndex(eu!);
   return {
@@ -104,6 +107,7 @@ function deps(): CenterMoveDeps {
     index: { family: (id) => index.family(id), putFamily: (id, r) => index.putFamily(id, r), move: (m) => index.move(m) },
     region: (id) => sides[id]!,
     now: () => T,
+    crossBorder: async (_db, ids) => new Map(ids.map((id) => [id, noConsent.has(id) ? ("none" as const) : ("given" as const)])),
     beforeStep: (step) => hook?.(step),
     enqueue: (spec) => enqueueWith(queue, registry, spec, T),
     routing: () => true,
@@ -235,6 +239,11 @@ describe("переезд центра: всё его хозяйство — в �
     await pgEu!.query("update org_balance set available = available + 1 where org_id = $1", [A]);
     expect(await startCenterMove(deps(), GO)).toMatchObject({ ok: false, reason: "center:balance" });
     await pgEu!.query("update org_balance set available = available - 1 where org_id = $1", [A]);
+    // #1715: одна книга без второго согласия — центр не закрываем, число таких книг видно в плане
+    noConsent.add(b.id);
+    expect(await planCenterMove(deps(), GO)).toMatchObject({ ok: false, reason: "center:consent", books: { left: 1, refused: { "preflight:consent": 1 } } });
+    expect(await startCenterMove(deps(), GO)).toMatchObject({ ok: false, reason: "center:consent" });
+    noConsent.clear();
     expect(await place(pgEu!)).toMatchObject({ status: "active", data_region: "eu" });
 
     // начали: центр здесь закрыт, планшет и ссылки говорят «переезжает»

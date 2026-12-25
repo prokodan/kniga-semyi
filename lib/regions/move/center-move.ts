@@ -43,7 +43,7 @@ import { accountIdsByHmac, presentIds } from "@/lib/db/move/rows";
 import { moveTable } from "@/lib/db/move/tables";
 import { withTx, type DbOrTx } from "@/lib/db/sql/core";
 import { AccountMoveError, prepareRows } from "./accounts";
-import { MoveFail, RegionUnavailable, type RegionSide } from "./engine";
+import { MoveFail, RegionUnavailable, withoutConsent, type RegionSide } from "./engine";
 import { copyFile, MissingFileError } from "./files";
 import { requestFamilyMove, requestRollback, toStatus, type StartDeps } from "./index";
 import { reasonText } from "./types";
@@ -128,12 +128,17 @@ function stateOf(g: Ground): CenterState {
   return g.there && !g.there.away && g.there.region === g.to ? "copied" : "moving";
 }
 
+/** Все книги центра, которые ещё здесь; у АКНЦ — и старые, без строки центра. */
+const allBooks = async (db: DbOrTx, org: string): Promise<string[]> => [...new Set([...(await booksHere(db, org)), ...(org === AKNC ? await booksWithoutRow(db) : [])])];
+
 /** Можно ли начинать. null — можно. */
 async function startProblem(d: CenterMoveDeps, g: Ground, src: DbOrTx = g.src.db): Promise<string | null> {
   if (g.here.status !== "active") return "center:not_active";
   if (await d.oldCabinet?.(g.org)) return "center:old_cabinet";
   if (await openDays(src, g.org)) return "center:open_day";
   if (await balanceGaps(src, g.org)) return "center:balance";
+  // #1715: одна книга без согласия держала бы центр закрытым, пока её не отпустят, — поэтому проверяем до начала
+  if ((await withoutConsent(d, src, g.to, await allBooks(src, g.org))).length) return "center:consent";
   if (g.there) {
     // АКНЦ заведён миграцией в каждом регионе: пустой он не мешает. Любой другой центр в приёмнике — не наш случай (или прежняя копия)
     const n = await centerCounts(g.dst.db, g.org);
@@ -148,13 +153,15 @@ export async function planCenterMove(d: CenterMoveDeps, r: Route): Promise<Cente
   if (typeof g === "string") return refuse(r, g);
   const state = stateOf(g);
   const problem = state === "here" ? await startProblem(d, g) : null;
+  // #1715: сколько книг ждут второго согласия — число нужно и центру, и команде
+  const noConsent = state === "here" ? (await withoutConsent(d, g.src.db, g.to, await allBooks(g.src.db, r.org))).length : 0;
   const [here, away, old, rows] = await Promise.all([
     booksHere(g.src.db, r.org),
     booksAway(g.src.db, r.org),
     r.org === AKNC ? booksWithoutRow(g.src.db) : [],
     centerCounts(g.src.db, r.org),
   ]);
-  return answer(r, { ok: !problem, state, ...(problem ? { reason: problem, message: reasonText(problem) } : {}), books: { left: here.length + old.length, moving: 0, moved: away.length, refused: {} }, rows });
+  return answer(r, { ok: !problem, state, ...(problem ? { reason: problem, message: reasonText(problem) } : {}), books: { left: here.length + old.length, moving: 0, moved: away.length, refused: noConsent ? { "preflight:consent": noConsent } : {} }, rows });
 }
 
 /** Начать: центр закрывается здесь на время переезда, в новом регионе появляется его закрытая заготовка. */

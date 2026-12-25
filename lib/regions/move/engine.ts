@@ -7,6 +7,8 @@
 // Точка фиксации — switch (moveFamilyIndex: сравнение-и-замена по epoch). До неё любой сбой → failed (запись источника
 // открыта, приёмник очищен); после — только повторы (старая копия, уничтожение).
 // Приватность №1: в журнал, курсор, отчёт и лог — коды, числа и короткий id; ни имён, ни путей наружу, ни содержимого.
+import { needsCrossBorder } from "@/lib/ai/region-policy";
+import type { CrossBorderState } from "@/lib/db/move/consent";
 import type { FamilyIndexRow, IndexMove } from "@/lib/db/region-index/store";
 import {
   accountHmacs,
@@ -82,6 +84,8 @@ export interface MoveDeps {
   /** Порты региона; регион недоступен (planned, не настроен, нет DATABASE_URL) — исключение RegionUnavailable. */
   region(id: string): RegionSide;
   now(): number;
+  /** #1715: решение семей о передаче данных за рубеж (lib/db/move/consent.ts). Обязателен: забыли подключить — не соберётся. */
+  crossBorder(db: DbOrTx, familyIds: readonly string[]): Promise<Map<string, CrossBorderState>>;
   log?(line: string): void;
   /** А6-2 (#1114 п. 4): глобальный индекс плательщиков; нет — связь с книгой другого региона не переносится (отказ preflight). */
   payers?: PayerIndexPort | null;
@@ -164,6 +168,13 @@ function sides(d: MoveDeps, m: MoveRow): { src: RegionSide; dst: RegionSide; src
 
 type StepResult = { row: MoveRow | null; next?: Next };
 
+/** #1715: книги, которым в регион to нельзя: там зарубежный ИИ только со второго согласия, а его нет или его отозвали. */
+export async function withoutConsent(d: Pick<MoveDeps, "crossBorder">, db: DbOrTx, to: string, familyIds: readonly string[]): Promise<string[]> {
+  if (!needsCrossBorder(to) || familyIds.length === 0) return [];
+  const state = await d.crossBorder(db, familyIds);
+  return familyIds.filter((id) => state.get(id) !== "given");
+}
+
 async function preflight(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   let s: ReturnType<typeof sides>;
   try {
@@ -177,6 +188,8 @@ async function preflight(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   if (await centerKeeps(d, s.src.db, F)) throw new MoveFail("preflight:center");
   // #1819: центр переезжает целиком — его книга едет только туда, где его уже ждут
   if (!m.rollback && !(await centerLeaves(d, s.src.db, s.dst.db, F))) throw new MoveFail("preflight:center");
+  // #1715: пока переезд ждал очереди, согласие могли отозвать. Откат согласия не ждёт: книга возвращается туда, где была
+  if (!m.rollback && (await withoutConsent(d, s.src.db, m.to, [F])).length) throw new MoveFail("preflight:consent");
   // А6-2 (#1114 п. 4): связанные книги в другом регионе не блокируют переезд — связь уйдёт в глобальный индекс плательщиков
   const linked = await linkedFamilies(s.src.db, F);
   if ((await presentIds(s.dst.db, "families", linked)).length < linked.length && !d.payers?.hmac(F)) throw new MoveFail("preflight:payer_index");

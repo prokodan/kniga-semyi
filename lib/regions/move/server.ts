@@ -12,8 +12,10 @@ import { newRules } from "@/lib/centers/old-cabinet";
 import { centersOn } from "@/lib/centers/on";
 import { RegionUnavailableError, regionsRouting } from "@/lib/db";
 import { keystoreFor, sealedKeystoreFor } from "@/lib/db/keys/server";
+import { crossBorderStates, type CrossBorderState } from "@/lib/db/move/consent";
 import { moveCandidates, movesStartedSince, type MoveCandidate } from "@/lib/db/move/queue";
 import { familyExists } from "@/lib/db/move/rows";
+import { getVercelEnv } from "@/lib/env";
 import { SqlMoveStore } from "@/lib/db/move/store";
 import { moveFamilyIndex, moveLoginIndex, payerHmac, payerIndex, regionIndexStore } from "@/lib/db/region-index";
 import { runInRegion } from "@/lib/db/region-scope";
@@ -95,6 +97,7 @@ export function moveDeps(): StartDeps | null {
     index: { family: (id) => index.family(id), putFamily: (id, r) => index.putFamily(id, r), move: moveFamilyIndex },
     region: regionSide,
     now: Date.now,
+    crossBorder: (db, ids) => crossBorderStates(db, ids, getVercelEnv() === "production"),
     log: (line) => console.info(line),
     payers: payersPort(),
     // #1114 п. 6 / #1116: тревога сразу (неудачный откат) — обезличенно, мимо bot_v2, как аудит суперадминки
@@ -188,7 +191,7 @@ const QUEUE_LIMIT = 50;
 
 export interface MoveQueue {
   /** Книги страны, которые ещё лежат не там; heldByCenter — у центра, по одной не ездит (docs/v3/CENTERS.md §3.9). */
-  rows: (MoveCandidate & { heldByCenter: boolean })[];
+  rows: (MoveCandidate & { heldByCenter: boolean; crossBorder: CrossBorderState })[];
   total: number;
   /** Сколько ещё можно начать сегодня (за последние 24 часа). */
   left: number;
@@ -202,6 +205,6 @@ export async function moveQueue(to: string, now = Date.now()): Promise<MoveQueue
   const from = dataRegion();
   const db = d.region(from).db;
   const { rows, total } = await moveCandidates(db, { country, from, limit: QUEUE_LIMIT });
-  const held = await Promise.all(rows.map((r) => centerKeeps(d, db, r.id)));
-  return { rows: rows.map((r, i) => ({ ...r, heldByCenter: held[i]! })), total, left: Math.max(0, MOVES_PER_DAY - (await movesStartedSince(db, to, new Date(now - 24 * 3_600_000)))) };
+  const [held, consent] = await Promise.all([Promise.all(rows.map((r) => centerKeeps(d, db, r.id))), d.crossBorder(db, rows.map((r) => r.id))]);
+  return { rows: rows.map((r, i) => ({ ...r, heldByCenter: held[i]!, crossBorder: consent.get(r.id) ?? "none" })), total, left: Math.max(0, MOVES_PER_DAY - (await movesStartedSince(db, to, new Date(now - 24 * 3_600_000)))) };
 }
