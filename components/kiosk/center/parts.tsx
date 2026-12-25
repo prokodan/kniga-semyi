@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { useKiosk } from "@/components/kiosk/KioskContext";
 import { KV3 } from "@/components/kiosk/v3";
-import { kioskLangCookie } from "@/lib/centers/kiosk/lang";
+import { chooseKioskLang } from "@/lib/centers/kiosk/lang";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { LOCALE_NAMES } from "@/lib/i18n/locales";
 import { useLeave } from "./leave";
@@ -48,7 +48,7 @@ export function LangSwitch() {
           lang={l}
           aria-pressed={l === locale}
           onClick={() => {
-            document.cookie = kioskLangCookie(l);
+            chooseKioskLang(l);
             window.location.reload();
           }}
           className={`${KV3.tab} ${l === locale ? KV3.tabOn : KV3.tabOff}`}
