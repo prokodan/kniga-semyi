@@ -1,14 +1,16 @@
 import "server-only";
 // Сохранение правки черновика (I6) и перезапуск только перевода.
 // Конвейер (I2) не меняем: проверка ссылки семьи и текущие поля — pipeline.view(),
-// запись правки — та же строка stories (Supabase или общая память процесса), перевод — runStep(id, "translate").
+// запись правки — та же строка stories (Supabase или общая память процесса), перевод — следующий шаг конвейера (runStep).
 import { bookRepoOrNull } from "@/lib/db/book";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
-import { dropStaleTranslations, pipeline, PipelineError, runStep, STATUS_MESSAGE } from "@/lib/pipeline";
+import { loadChapter } from "@/lib/book/chapter";
+import { storyTextIn } from "@/lib/book/texts";
+import { clearAddition, dropStaleTranslations, pipeline, PipelineError, runStep, STATUS_MESSAGE } from "@/lib/pipeline";
 import { RU_T } from "@/lib/i18n/ru-t";
 import type { T } from "@/lib/i18n/translate";
 import type { BookLang, Story } from "@/lib/types";
-import { draftChanged, quoteMatch, type DraftFields, type DraftSaveResult } from "./draft";
+import { draftChanged, editedElsewhere, quoteMatch, type DraftFields, type DraftSaveResult } from "./draft";
 
 type DraftPatch = Pick<Story, "title" | "quote" | "text_ru" | "title_ko" | "quote_ko" | "text_ko" | "status" | "error">;
 
@@ -35,13 +37,49 @@ export class DraftError extends Error {
   }
 }
 
+/** #1964: пока правили, рассказ изменили на другом устройстве — `current` показываем семье, решает она. */
+export class DraftConflict extends Error {
+  constructor(
+    message: string,
+    readonly current: DraftFields,
+  ) {
+    super(message);
+    this.name = "DraftConflict";
+  }
+}
+
+export interface DraftSaveOpts {
+  /** #1964: draftHash текста, с которого начали править; нет — старая страница, не сверяем */
+  base?: string | null;
+  /** #1996: поздний ответ на уточнение вписан руками — плашка «Есть новое дополнение» больше не нужна */
+  addition?: boolean;
+}
+
+type Shown = { title: string | null; quote: string | null; text_ru: string | null };
+
+function checkBase(current: Shown, fields: DraftFields, base: string | null | undefined, t: T) {
+  if (!editedElsewhere(current, fields, base ?? null)) return;
+  throw new DraftConflict(t("dr.srv.elsewhere"), { title: current.title?.trim() ?? "", quote: current.quote?.trim() ?? "", text_ru: current.text_ru?.trim() ?? "" });
+}
+
+/** #1996: сбой отметки не мешает правке — плашка просто останется. */
+async function additionDone(storyId: string, opts: DraftSaveOpts) {
+  if (!opts.addition) return;
+  try {
+    await clearAddition(storyId);
+  } catch (e) {
+    console.warn("[draft] отметка дополнения", e instanceof Error ? e.message : e);
+  }
+}
+
 /** Л9c (#1177): `t` — язык интерфейса для сообщений семье; без него — русский, как было. */
-export async function saveDraft(storyId: string, token: string, fields: DraftFields, t: T = RU_T): Promise<DraftSaveResult> {
+export async function saveDraft(storyId: string, token: string, fields: DraftFields, t: T = RU_T, opts: DraftSaveOpts = {}): Promise<DraftSaveResult> {
   const story = await pipeline.view(storyId, { token }); // not_found / forbidden → PipelineError
   if (story.isFollowup) throw new DraftError(t("dr.srv.followup"));
   if (!story.text_ru || story.status === "transcribing" || story.status === "editing") {
     throw new DraftError(t("dr.srv.building"));
   }
+  checkBase(story, fields, opts.base, t);
 
   // Цитата расходится с текстом только написанием («У штабе» / «Уштобе») — не предупреждение.
   const match = quoteMatch(fields.quote, fields.text_ru);
@@ -62,6 +100,7 @@ export async function saveDraft(storyId: string, token: string, fields: DraftFie
     status: "translating",
     error: null,
   }, t);
+  await additionDone(storyId, opts);
   // #298: и казахский перевод (story_texts) — заново, даже если поменялись только заголовок или цитата
   try {
     await dropStaleTranslations(storyId);
@@ -70,7 +109,9 @@ export async function saveDraft(storyId: string, token: string, fields: DraftFie
   }
 
   try {
-    const res = await runStep(storyId, "translate");
+    // #1997: шаг не называем: у книги на одном языке переводить нечего — конвейер сразу отметит «готово» (с "translate" он
+    // отвечал «уже выполнен», и семья 45 секунд смотрела на экран перевода)
+    const res = await runStep(storyId);
     return {
       storyId,
       changed: true,
@@ -80,7 +121,7 @@ export async function saveDraft(storyId: string, token: string, fields: DraftFie
       done: res.done,
       queued: res.queued,
       retryInMinutes: res.retryInMinutes,
-      message: res.done ? t("dr.srv.savedTr") : res.message,
+      message: res.done ? t(res.ran === "translate" ? "dr.srv.savedTr" : "dr.srv.saved") : res.message,
     };
   } catch (e) {
     // Правка уже сохранена; перевод догонит экран главы (он сам двигает /process).
@@ -94,10 +135,17 @@ export async function saveDraft(storyId: string, token: string, fields: DraftFie
  * правка семьи не перетирается переводом ИИ; правка оригинала — переводы заново, правки других языков остаются с флажком
  * «ваша правка сохранена — проверьте». Русская история (оригинал — text_ru) сюда не идёт — saveDraft выше.
  */
-export async function saveStoryTextDraft(storyId: string, token: string, lang: BookLang, fields: DraftFields, t: T = RU_T): Promise<DraftSaveResult> {
+export async function saveStoryTextDraft(storyId: string, token: string, lang: BookLang, fields: DraftFields, t: T = RU_T, opts: DraftSaveOpts = {}): Promise<DraftSaveResult> {
+  if (opts.base) {
+    // тот же текст, что показала страница правки (app/(family)/draft): строка этого языка
+    const data = await loadChapter(storyId, { token });
+    const row = data ? storyTextIn(data.story, data.texts ?? [], lang) : null;
+    if (row) checkBase({ title: row.title, quote: row.quote, text_ru: row.text }, fields, opts.base, t);
+  }
   const match = quoteMatch(fields.quote, fields.text_ru);
   const res = await pipeline.editText(storyId, lang, { title: fields.title, text: fields.text_ru, quote: fields.quote || null }, { token });
   const base = { storyId, changed: res.changed, quoteWarning: match === "missing", quoteSpelling: match === "spelling", status: res.status, done: res.done, queued: res.queued };
   if (!res.changed) return { ...base, message: t("dr.srv.noChange") };
+  await additionDone(storyId, opts);
   return { ...base, ...(res.retryInMinutes ? { retryInMinutes: res.retryInMinutes } : {}), message: res.done ? t("dr.srv.saved") : res.message };
 }

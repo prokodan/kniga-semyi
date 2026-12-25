@@ -43,6 +43,7 @@ export const chapter: Record<keyof typeof RU, string> = {
   "ch.sw.editing": "Putting the chapter together",
   "ch.sw.toKo": "Translating into Korean",
   "ch.sw.released": "Putting the chapter together without an answer to the follow-up. If you answer later, the chapter will be updated.",
+  "ch.sw.releaseFailed": "Couldn't start putting the chapter together. Check your internet and tap again.",
   "ch.sw.failedTitle": "The chapter hasn't come together yet",
   "ch.sw.title": "The chapter is being prepared",
   "ch.sw.failedText": "The recording is saved — nothing was lost. Shall we try again?",

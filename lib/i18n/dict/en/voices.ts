@@ -26,6 +26,7 @@ export const voices: Record<keyof typeof RU, string> = {
   "fv.left": "Places left in the chapter: {n} of {max}",
   "fv.full": "All places in the “Family voices” chapter are taken. Thank you for wanting to share!",
   "fv.consent.title": "Before you record",
+  "fv.found": "We found a recording you didn't get to send. Fill in the fields below, and you can listen to it and send it.",
   "fv.consent.name": "Your name",
   "fv.consent.namePh": "For example, Aliya",
   "fv.consent.relation": "How are you related to the person in the book",

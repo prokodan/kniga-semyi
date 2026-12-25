@@ -15,6 +15,7 @@ export const bookAny = {
   "bookAny.edit.empty": "Пустой абзац вернёт текст книги — так тоже можно.",
   "bookAny.edit.error.forbidden": "Править книгу могут рассказчик и соавторы.",
   "bookAny.edit.error.bad": "Слишком длинный абзац — разделите его на два.",
+  "bookAny.edit.tooLong": "Не помещается: до {max} знаков, сейчас {n}. Сократите или разделите на два абзаца.",
   "bookAny.edit.error.missing": "Глава на этом языке обновилась — обновите страницу.",
   "bookAny.edit.error.error": "Не получилось сохранить — попробуйте ещё раз.",
   "bookAny.sheet.title": "Книга для внуков",

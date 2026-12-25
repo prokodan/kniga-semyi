@@ -26,6 +26,7 @@ export const voices: Record<keyof typeof RU, string> = {
   "fv.left": "Bölümde boş yer: {n} / {max}",
   "fv.full": "“Ailenin sesleri” bölümündeki tüm yerler doldu. Anlatmak istediğiniz için teşekkür ederiz!",
   "fv.consent.title": "Kayıttan önce",
+  "fv.found": "Göndermeye vakit bulamadığınız bir kayıt bulduk. Aşağıdaki alanları doldurun, sonra dinleyip gönderebilirsiniz.",
   "fv.consent.name": "Adınız",
   "fv.consent.namePh": "Örneğin, Ayşe",
   "fv.consent.relation": "Kitaptaki kişinin nesi oluyorsunuz",

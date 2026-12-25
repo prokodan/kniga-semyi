@@ -10,6 +10,7 @@ import { pollDelay } from "@/lib/poll/backoff";
 import { onceVisible, tabHidden } from "@/lib/poll/visibility";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { releaseFollowup } from "./release";
 import { STORY_PIPELINE, type BookLang, type StoryStatus } from "@/lib/types";
 
 // Экран ожидания главы: опрашивает GET /api/stories/:id (токен семьи) и обновляет страницу, когда глава готова.
@@ -62,6 +63,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
   const [stalled, setStalled] = useState(false);
   const [wait, setWait] = useState<Wait | null>(null);
   const [releasing, setReleasing] = useState(false);
+  const [releaseFailed, setReleaseFailed] = useState(false);
   const last = useRef({ updatedAt: initial.updatedAt, since: 0, changed: 0, kicking: false });
 
   async function kick(restart = false) {
@@ -97,16 +99,13 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
 
   async function release() {
     setReleasing(true);
-    try {
-      await fetch(`/api/stories/${storyId}/followup`, { method: "POST", headers: { "content-type": "application/json", "x-family-token": token }, body: "{}" });
-      setWait(null);
-      last.current.changed = Date.now();
-      setView((v) => ({ ...v, message: t("ch.sw.released") }));
-    } catch {
-      /* сеть — кнопка останется */
-    } finally {
-      setReleasing(false);
-    }
+    setReleaseFailed(false);
+    const ok = await releaseFollowup(storyId, token);
+    setReleasing(false);
+    if (!ok) return setReleaseFailed(true); // #1967: отказ сервера или нет сети — говорим, кнопка остаётся
+    setWait(null);
+    last.current.changed = Date.now();
+    setView((v) => ({ ...v, message: t("ch.sw.released") }));
   }
 
   useEffect(() => {
@@ -191,6 +190,11 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
               </button>
             )}
           </div>
+          {releaseFailed && (
+            <p role="alert" data-testid="release-failed" className="text-danger">
+              {t("ch.sw.releaseFailed")}
+            </p>
+          )}
         </div>
       )}
       {!failed && (

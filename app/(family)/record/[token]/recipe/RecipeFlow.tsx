@@ -6,7 +6,7 @@
 // Тексты экрана — ключами rcp.* (Л9c, #1177): язык интерфейса; вопросы и приглашение — на языке рассказа (askLang).
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Recorder, UploadError, uploadAudio, usePostJson, type Take } from "@/components/recorder";
+import { clearDraft, Recorder, UploadError, uploadAudio, usePostJson, type Take } from "@/components/recorder";
 import { MicHint } from "@/components/recorder/MicHint";
 import { REC_V3 } from "@/components/recorder/record-v3";
 import { ASK_FIT, useAskFit } from "@/components/recorder/ask-fit";
@@ -90,6 +90,7 @@ export function RecipeFlow({
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [take, setTake] = useState(0);
+  const [pending, setPending] = useState<Take | null>(null); // записано, ещё не отправлено
 
   useEffect(() => {
     getState(token, storyteller.id, t).then(
@@ -114,6 +115,9 @@ export function RecipeFlow({
   }, [askLang]);
 
   const ask = state?.ask ?? null;
+  // #1908: записанное, но не отправленное не пропадает (как у рассказов, #65). Ключ — рассказчик и вопрос: запись вернётся только
+  // к своему вопросу; уточнение к нему — отдельно
+  const draftKey = ask ? `recipe:${storyteller.id}:${ask.questionId}${ask.more ? ":more" : ""}` : undefined;
   // Л5a (#1362): en / uk — строка каталога на языке рассказа (на экране и голосом); ru / kk / ko — как было
   const prompt = ask ? (askLang ? recipeText(ask.text, askLang) : ask.text.ru) : "";
   const bridgeText = state?.bridge ? (askLang ? recipeSay(state.bridge, askLang) : state.bridge) : null;
@@ -135,8 +139,10 @@ export function RecipeFlow({
       setError(null);
       try {
         setState(await postJson<State>("/api/recipe", token, { storytellerId: storyteller.id, ...body }));
+        return true;
       } catch (e) {
         setError(e instanceof Error ? e.message : t("rcp.err.generic"));
+        return false;
       } finally {
         setBusy(false);
       }
@@ -157,6 +163,7 @@ export function RecipeFlow({
       durationSec: tk.durationSec || null,
       sessionId: null,
     });
+    if (draftKey) await clearDraft(draftKey); // отправлено — до следующего вопроса, чтобы не всплыло снова
     setWaiting(true);
     try {
       // расшифровку делает конвейер: ждём её (уточнение решает текст ответа); не дождались — идём дальше без уточнения
@@ -171,6 +178,12 @@ export function RecipeFlow({
     } finally {
       setWaiting(false);
     }
+  }
+
+  async function skip(a: Ask) {
+    if (pending && !window.confirm(t("record.confirm.skip"))) return; // записано, но не отправлено — переспрашиваем, как у рассказов
+    if (!(await act({ action: "skip", n: a.n, item: a.item }))) return; // не пропустился — запись остаётся
+    if (draftKey) await clearDraft(draftKey); // вопрос закрыт без ответа — запись к нему не нужна
   }
 
   const listen = () => prompt && speak([bridge, voiced].filter(Boolean).join(" "), { bridge });
@@ -284,8 +297,8 @@ export function RecipeFlow({
             </div>
           )}
           <div className={v3 ? REC_V3.bottom : "flex flex-col gap-4"} data-ask="dock">
-            <Recorder v3={v3} key={`${ask.questionId}-${take}`} onSend={onSend} sendLabel={t("rcp.send")} />
-            <button type="button" data-testid="recipe-skip" disabled={busy || recording} onClick={() => void act({ action: "skip", n: ask.n, item: ask.item })} className={C.quiet}>
+            <Recorder v3={v3} key={`${ask.questionId}-${take}`} onSend={onSend} sendLabel={t("rcp.send")} draftKey={draftKey} onTakeChange={setPending} />
+            <button type="button" data-testid="recipe-skip" disabled={busy || recording} onClick={() => void skip(ask)} className={C.quiet}>
               {t("rcp.skip")}
             </button>
           </div>

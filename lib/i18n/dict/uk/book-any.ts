@@ -16,6 +16,7 @@ export const bookAny: Record<keyof typeof RU, string> = {
   "bookAny.edit.empty": "Порожній абзац поверне текст книги — так теж можна.",
   "bookAny.edit.error.forbidden": "Виправляти книгу можуть оповідач і співавтори.",
   "bookAny.edit.error.bad": "Абзац задовгий — розділіть його на два.",
+  "bookAny.edit.tooLong": "Не вміщується: до {max} знаків, зараз {n}. Скоротіть або поділіть на два абзаци.",
   "bookAny.edit.error.missing": "Розділ цією мовою оновився — оновіть сторінку.",
   "bookAny.edit.error.error": "Не вдалося зберегти — спробуйте ще раз.",
   "bookAny.sheet.title": "Книга для онуків",

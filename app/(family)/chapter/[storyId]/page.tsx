@@ -8,6 +8,7 @@ import { listenUrl } from "@/lib/book/qr";
 import { familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { statusMessage } from "@/lib/pipeline/engine";
 import { flag } from "@/lib/flags";
+import { canWriteHere } from "@/lib/authz/server";
 import { pullQuote } from "@/lib/book/layout";
 import { AdditionBanner } from "@/components/chapter/AdditionBanner";
 import { QrCode } from "@/components/chapter/QrCode";
@@ -68,12 +69,13 @@ export default async function ChapterPage({
   // Ответ на уточнение — часть основной главы.
   if (story.parent_story_id) redirect(`/chapter/${story.parent_story_id}?token=${encodeURIComponent(token)}`);
 
-  const [photo, origin, kkRaw, langs] = await Promise.all([
+  const [photo, origin, kkRaw, langs, canWrite] = await Promise.all([
     // #454 (флаг family_tree): фото с древа, как на странице семьи и на обложке книги
     storytellerPhotoPath(family, storyteller).then((p) => photoSignedUrl(p)),
     requestOrigin(),
     loadKkChapter(story, token),
     familyBookLangsById(story.family_id),
+    canWriteHere(token, family.id), // #1968: читатель — без «Исправить имена и даты» и «Пересобрать»
   ]);
   const kk = kkRaw?.page && spell.active ? { page: spellStoryText({ lang: "kk", ...kkRaw.page }, spell) } : kkRaw;
   // #306: докупленный язык (третий в книге) — отдельной страницей под разворотом базовой пары; без него — как было
@@ -149,7 +151,7 @@ export default async function ChapterPage({
 
           {namesNote ? <NamesNote text={namesNote} token={token} /> : null}
 
-          <AdditionBanner story={story} token={token} place="chapter" texts={rows} />
+          {canWrite ? <AdditionBanner story={story} token={token} place="chapter" texts={rows} /> : null}
 
           {needsCheck ? (
             <p data-testid="story-needs-check" className={BOOK_V3.hint}>
@@ -175,10 +177,12 @@ export default async function ChapterPage({
                 />
               </div>
 
-              <Link href={`/draft/${story.id}?token=${encodeURIComponent(token)}`} className={BOOK_V3.secondaryAuto}>
-                {t("ch.fixNames")}
-              </Link>
-              <Link href={`/f/${token}/names`} className={`-mt-4 ${BOOK_V3.link}`}>
+              {canWrite ? (
+                <Link href={`/draft/${story.id}?token=${encodeURIComponent(token)}`} className={BOOK_V3.secondaryAuto}>
+                  {t("ch.fixNames")}
+                </Link>
+              ) : null}
+              <Link href={`/f/${token}/names`} className={canWrite ? `-mt-4 ${BOOK_V3.link}` : BOOK_V3.link}>
                 {t("ch.namesAll")}
               </Link>
             </>
@@ -232,7 +236,7 @@ export default async function ChapterPage({
 
       {namesNote ? <NamesNote text={namesNote} token={token} /> : null}
 
-      <AdditionBanner story={story} token={token} place="chapter" texts={rows} />
+      {canWrite ? <AdditionBanner story={story} token={token} place="chapter" texts={rows} /> : null}
 
       {needsCheck ? (
         <p data-testid="story-needs-check" className="rounded-card border border-line bg-paper-deep px-4 py-3 text-sm text-ink-soft">
@@ -268,15 +272,17 @@ export default async function ChapterPage({
             />
           </div>
 
-          <Link
-            href={`/draft/${story.id}?token=${encodeURIComponent(token)}`}
-            className={buttonCls("secondary", "md", "self-start")}
-          >
-            {t("ch.fixNames")}
-          </Link>
+          {canWrite ? (
+            <Link
+              href={`/draft/${story.id}?token=${encodeURIComponent(token)}`}
+              className={buttonCls("secondary", "md", "self-start")}
+            >
+              {t("ch.fixNames")}
+            </Link>
+          ) : null}
           <Link
             href={`/f/${token}/names`}
-            className={buttonCls("quiet", "md", "-mt-4 self-start")}
+            className={buttonCls("quiet", "md", canWrite ? "-mt-4 self-start" : "self-start")}
           >
             {t("ch.namesAll")}
           </Link>
