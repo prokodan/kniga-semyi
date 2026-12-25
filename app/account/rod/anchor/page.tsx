@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { peopleOf, tellersOf } from "@/lib/account/rod-books";
 import { anchorQuestion, KIN_WORDS, tiesOf } from "@/lib/account/rod-view";
 import { designV3 } from "@/lib/flags/preview";
@@ -15,7 +16,7 @@ import { dropKinAction, kinAction, sameAction, unlinkAction } from "../tree-acti
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("rod.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("rod.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // Р5г (флаг rod_v1, docs/v3/ROD.md §6, §8.1, случай 10): «Кто из ваших — Иван?» — первый экран после «Да, это наши», и «Кем вам
@@ -82,17 +83,17 @@ export default async function AnchorPage({ searchParams }: { searchParams: Searc
         </div>
       ))}
       {!links.length && people.length > 0 && (
-        <form action={sameAction} className={c.card} data-testid="rod-same">
+        <ActionForm action={sameAction} className={c.card} data-testid="rod-same">
           <Hidden of={at} />
           <PersonSelect name="own" required label={t("rod.s1.who", { name: book.name })} people={people} t={t} locale={locale} c={c} testId="rod-same-own" />
           {!anchor && owner(it.familyId) !== by.accountId && <p className={c.soft}>{t("rt.kin.same.asks")}</p>}
-          <button type="submit" className={c.primary} data-testid="rod-same-do">
+          <SubmitButton busy="save" className={c.primary} data-testid="rod-same-do">
             {t("rt.kin.same")}
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       )}
       {!links.length && !claims.length && tellers.length > 0 && (
-        <form action={kinAction} className={c.card} data-testid="rod-kin-form">
+        <ActionForm action={kinAction} className={c.card} data-testid="rod-kin-form">
           <h2 className={c.h2}>{t("rt.kin.none")}</h2>
           <Hidden of={at} />
           <p className={c.text}>{t("rt.kin.q")}</p>
@@ -126,10 +127,10 @@ export default async function AnchorPage({ searchParams }: { searchParams: Searc
               ))}
             </select>
           </label>
-          <button type="submit" className={c.primary} data-testid="rod-kin-do">
+          <SubmitButton busy="save" className={c.primary} data-testid="rod-kin-do">
             {t("rt.kin.do")}
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       )}
       <Link href="/account/rod" className={c.secondary} data-testid="rod-kin-later">
         {t("rt.kin.later")}

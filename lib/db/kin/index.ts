@@ -23,6 +23,8 @@ import { deletionScheduledAt } from "../cabinet";
 import { kinAad, openWith, parseSealed, sealPlain, sealWith, type KinField } from "./fields";
 import { MemoryKinStore, SupabaseKinStore, KinTableMissing, type KinQuestionRow, type KinStore } from "./store";
 import { SqlKinStore } from "./sql";
+import type { FamilyKeys } from "../keys";
+import { rekeySealed } from "../keys/texts";
 import { KIN_MAX_ACTIVE, kinCheckInput, kinVerdict, type KinAsk, type KinInputError } from "@/lib/interview/kin";
 
 export { KinTableMissing, MemoryKinStore };
@@ -41,9 +43,9 @@ export function setKinStoreForTests(s: KinStore | null): void {
 }
 
 /** Хранилище региона семьи в этом запросе: supabase-js на service-ключе, без базы — память процесса. */
-export function kinStore(): KinStore {
+export function kinStore(region: string = familyRegion()): KinStore {
   if (g.__kinStoreForTests) return g.__kinStoreForTests;
-  const db = getDbOrNullFor(familyRegion());
+  const db = getDbOrNullFor(region);
   const plain = plainRegion(db); // С2: обычный Postgres без Supabase — Kysely
   if (plain) return new SqlKinStore(sqlForRegion(plain));
   if (db) return new SupabaseKinStore(db);
@@ -134,6 +136,26 @@ async function open(familyId: string, rowId: string, field: KinField, value: str
   } catch {
     return null;
   }
+}
+
+/** #1774: ротация ключа семьи — вопросы и имена переписать действующей версией. Сколько полей осталось под старой. */
+export async function kinRekey(region: string, k: Pick<FamilyKeys, "forWrite" | "forRead">, familyId: string, version: number): Promise<number> {
+  const store = kinStore(region);
+  let rows: KinQuestionRow[];
+  try {
+    rows = await store.questions(familyId);
+  } catch (e) {
+    if (e instanceof KinTableMissing) return 0;
+    throw e;
+  }
+  const sealed = rows.map((r) => ({
+    fields: [
+      { value: r.question_enc, aad: kinAad(familyId, r.id, "question") },
+      { value: r.asker_enc, aad: kinAad(familyId, r.id, "asker") },
+    ],
+    save: async ([question_enc, asker_enc]: readonly string[]) => void (await store.reseal(familyId, r.id, r, { question_enc: question_enc!, asker_enc: asker_enc! })),
+  }));
+  return rekeySealed(sealed, familyId, version, k);
 }
 
 // ---------------- вопросы ----------------

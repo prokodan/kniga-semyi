@@ -4,19 +4,22 @@ import { notFound } from "next/navigation";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { accountsOn, requireAccount } from "@/lib/auth/server";
 import { flag } from "@/lib/flags";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
 import { rodService } from "@/lib/rod/service";
+import { rodForMe } from "@/lib/rod/shown";
 import { enterFamilyRegion } from "@/lib/voices/server";
 import { dayText } from "../../_lib/labels";
 import { confirmTransferAction } from "./actions";
+import { SwitchAccount } from "./SwitchAccount";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("at.trp.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("at.trp.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // А2 (#1667, решение Данила 20.12, флаг account_nav): страница из письма «Вам передают книгу». Открывается только после входа
@@ -37,7 +40,7 @@ const isErr = (s: string | undefined): s is Err => Boolean(s && s in ERR_KEY);
 
 /** Книга в Роде (§8.6 ROD.md, флаг rod_v1): другие семьи видят людей её древа — новый владелец узнаёт об этом до «Принять». */
 async function inRod(familyId: string): Promise<boolean> {
-  const rod = rodService();
+  const rod = (await rodForMe()) ? rodService() : null;
   if (!rod) return false;
   await enterFamilyRegion(familyId);
   return (await rod.forBook(familyId)).length > 0;
@@ -95,17 +98,15 @@ export default async function TransferPage({ params, searchParams }: { params: P
             </p>
           )}
           <p className={c.note}>{t("at.trp.until", { date: dayText(view.expiresAt, locale) })}</p>
-          <form action={confirmTransferAction}>
+          <ActionForm action={confirmTransferAction}>
             <input type="hidden" name="token" value={token} />
-            <button type="submit" className={c.primary} data-testid="transfer-accept">
+            <SubmitButton busy="wait" className={c.primary} data-testid="transfer-accept">
               {t("at.trp.accept")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </>
       ) : err === "other_account" ? (
-        <Link href={`/login?next=${encodeURIComponent(here)}`} className={c.link} data-testid="transfer-switch">
-          {t("at.trp.switch")}
-        </Link>
+        <SwitchAccount next={here} className={c.link} />
       ) : null}
       <Link href="/account" className={c.link}>
         {t("an.back")}

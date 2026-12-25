@@ -219,7 +219,7 @@ export interface Turn {
   reply: string;
 }
 
-const nextOf = (r: AnswerResult) => (r.type === "nextQuestion" ? r.question : r.type === "blockDone" ? r.nextQuestion : null);
+export const nextOf = (r: AnswerResult) => (r.type === "nextQuestion" ? r.question : r.type === "blockDone" ? r.nextQuestion : null);
 const bridgeOf = (r: AnswerResult) => (r.type === "nextQuestion" || r.type === "blockDone" ? r.bridge : undefined);
 
 /**

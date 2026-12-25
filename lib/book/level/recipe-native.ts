@@ -58,6 +58,9 @@ const KK_DISHES = [
 /** Основы глаголов готовки (после fold: ә→а, қ→к, ұ→у, і→и…). «сал-», «қос-», «құй-» — только формы глагола (салт, қосымша — не готовка). */
 const KK_COOKING =
   /^(писир|куыр|кайна|илеп|илед|илейм|илеу|илеги|илеге|илеск|араластыр|турад|турап|турай|тураг|турап|кесип|кести|кесем|кесед|кесетин|салды|салып|салам|салад|салатын|салдык|салгын|косты|косып|косам|косад|косатын|костык|куйды|куйып|куям|куяд|куятын|жайды|жайып|жаям|жаяд|жаятын|ашыт|тузда|кептир|буктыр|жуып|жудык|тазала|сузип|сузди|согып|сокты|суыт|орад|орап|ораг|туйип|туйди)/u;
+/** #2015: только о готовке / дело не у плиты — как HEAT и ERRAND русских правил (recipe.ts) */
+const KK_HEAT = /^(писир|куыр|кайна|илеп|илед|илейм|илеу|илеги|илеге|илеск|турад|турап|турай|тураг|ашыт|тузда|буктыр)/u;
+const KK_ERRAND = /^(акел|апар|екти|егип|еккен|егет|сатып|саты|сатт|келди|келип|кетти|кетип|кошти|кошип)/u;
 const KK_MADE = /^(дайында|писиретин|писирген|писирди|писиретин|жасайтын|жасаган|жасады|истейтин|истеген)/u;
 /** «Кто готовил» — слово родства в начальной форме (с принадлежностью: «апам»), после fold. */
 const KK_KIN = new Set(["апа", "апам", "ана", "анам", "шеше", "шешем", "аже", "ажем", "ата", "атам", "аке", "акем", "апай", "женге", "женгем", "ене", "енем", "коке", "кокем", "нагашы", "апке", "апкем", "омани", "хальмони"]);
@@ -90,6 +93,9 @@ const UK_DISHES = [
 const UK_COOKING =
   /^(?:(?:за|по|вид|з|на|при|ви|пере|роз|до|про|об|пид|из)?(?:вар[июе]|смаж|печ[еу]|пекл|пект|мисил|мисит|мисять|мисимо|мишал|мишат|мишаю|лип[иил]|риза|риж|руба|криш|терл|терт|тер[уе]$|сол[июя]л|солит|солим|квас|марин|суши|чист[ия]л|клал|клад|дода|став[ия]л|ставим|ставл|зали|лил|сип[аел]|розкач|загорт|загорн|начин|туш[ия]|запи?ка|обсмаж|видвар))/u;
 const UK_NOT_COOKING = /^(солом|сонц|солдат|печал|печат|пичк|ставк|ставок|пекло$|лип[аеу]$|липн|липов|рубан|рубл$|кладов|кладк|заклад|чист[аеоий]$|чистот|залиш|зализ|сипл$|квасол|рижий|рижа$|рижого)/u;
+const UK_HEAT =
+  /^(?:за|по|вид|з|на|при|ви|пере|роз|до|про|об|пид|из)?(?:вар[июе]|смаж|печ[еу]|пекл|пект|мисил|мисит|мисять|мисимо|лип[ил][лтиаея]|риза|криш|терл|терт|сол[июя]л|солит|солим|квас|марин|туш[ик]|запика|розкач|обсмаж)/u;
+const UK_ERRAND = /^(?:при|за|вид|по|ви|пере)?(?:нес(?:ла|ли)?|нис|нос(?:ила|или|ив)|вез(?:ла|ли)?|вози(?:ла|ли|в)|сия(?:ла|ли|в)|сади(?:ла|ли|в)|саджа(?:ла|ли|в)|купи(?:ла|ли|в)|купува(?:ла|ли|в)|прода(?:ла|ли|в|вала|вали|вав)|ихал[аи]|ихав|йшл[аио]|йшов|повернул(?:ася|ися)|повернувся|лежить|лежал[аи])$/u;
 const UK_MADE = /^(?:при|на)?(?:готува|готовил|пекла|пекли|робила|робили|варила|варили)/u;
 const UK_KIN = new Set(["мама", "мати", "мамо", "бабуся", "баба", "бабця", "бабуня", "тато", "батько", "дид", "дидусь", "титка", "свекруха", "теща", "сестра", "брат", "дружина", "чоловик", "прабабуся"]);
 /** Именительный падеж слова родства: «баба», «мати», «дідусь», не «бабусі / бабусю / бабусею». */
@@ -114,6 +120,9 @@ const EN_DISHES = [
 ];
 const EN_COOKING =
   /^(boil(s|ed|ing)?|fr(y|ies|ied|ying)|bak(e|es|ed|ing)|knead(s|ed|ing)?|mix(es|ed|ing)?|stir(s|red|ring)?|chop(s|ped|ping)?|cut(s|ting)?|slic(e|es|ed|ing)|add(s|ed|ing)?|pour(s|ed|ing)?|put(s|ting)?|roll(s|ed|ing)?|steam(s|ed|ing)?|simmer(s|ed|ing)?|stew(s|ed|ing)?|grat(e|es|ed|ing)|peel(s|ed|ing)?|wash(es|ed|ing)?|soak(s|ed|ing)?|marinat(e|es|ed|ing)|ferment(s|ed|ing)?|pickl(e|es|ed|ing)|wrap(s|ped|ping)?|shap(e|es|ed|ing)|season(s|ed|ing)?|sprinkl(e|es|ed|ing)|spread(s|ing)?|fold(s|ed|ing)?|pinch(es|ed|ing)?|rins(e|es|ed|ing)|drain(s|ed|ing)?|squeez(e|es|ed|ing)|whisk(s|ed|ing)?|beat(s|ing)?|fill(s|ed|ing)?|stuff(ed|ing)|salted)$/u;
+const EN_HEAT =
+  /^(boil(s|ed|ing)?|fr(y|ies|ied|ying)|bak(e|es|ed|ing)|knead(s|ed|ing)?|stir(s|red|ring)?|chop(s|ped|ping)?|slic(e|es|ed|ing)|simmer(s|ed|ing)?|steam(s|ed|ing)?|stew(ed|ing)|grat(ed|ing)|marinat(e|es|ed|ing)|ferment(s|ed|ing)?|pickl(e|es|ed|ing)|whisk(s|ed|ing)?|season(ed|ing)|sprinkl(e|es|ed|ing)|salted|mix(es|ed|ing)?|rins(e|es|ed|ing)|cook(s|ed|ing)?)$/u;
+const EN_ERRAND = /^(brought|bring(s|ing)?|carr(y|ied|ies|ying)|plant(s|ed|ing)?|sow(s|ed|ing|n)?|grew|bought|buy(s|ing)?|sold|sell(s|ing)?|came|went|gave|returned|left)$/u;
 const EN_MADE = /^(cook(s|ed|ing)?|made|makes?|making|baked)$/u;
 const EN_KIN = new Set(["mom", "mum", "mother", "mama", "grandma", "granny", "grandmother", "nana", "dad", "father", "papa", "grandpa", "grandfather", "aunt", "auntie", "uncle", "sister", "brother", "wife", "husband", "omani", "halmoni"]);
 
@@ -132,6 +141,8 @@ const KO_DISHES = [
 ];
 /** 어간 глаголов готовки (끓이다, 볶다, 굽다, 반죽하다, 섞다, 썰다, 넣다, 붓다, 절이다, 무치다, 빚다…) — начало слова. */
 const KO_COOKING = /^(끓|볶|구워|구웠|굽|반죽|섞|썰|잘라|잘랐|자르|넣|부어|부었|붓|절여|절였|절이|버무|쪄|쪘|찌고|찐|담가|담갔|담그|무쳐|무쳤|무치|씻|빚어|빚었|빚고|빚는|말아|말았|양념|데쳐|데치|튀기|튀겨|부쳐|부치|다져|다지|갈아|빻|으깨|졸여|졸이|삶아|삶았|삶고|삶은|재워|재우)/u;
+const KO_HEAT = /^(끓|볶|구워|구웠|굽|반죽|썰|절여|절였|절이|버무|쪄|쪘|찌고|찐|담가|담갔|담그|무쳐|무쳤|무치|빚어|빚었|빚고|빚는|양념|데쳐|데치|튀기|튀겨|부쳐|부치|다져|다지|졸여|졸이|삶아|삶았|삶고|삶은|재워|재우)/u;
+const KO_ERRAND = /^(가져|갖다|심었|심고|심어|뿌렸|사\s?왔|사왔|팔았|팔아|돌아왔|돌아와|떠났|갔다|왔다)/u;
 const KO_MADE = /^(만들|만드|만든|하셨|해\s?주)/u;
 const KO_KIN = ["외할머니", "할머니", "어머니", "어머님", "엄마", "할아버지", "아버지", "아빠", "이모", "고모", "시어머니", "언니", "누나", "아내", "남편", "오마니", "오마이"];
 /** Частицы подлежащего и темы: «할머니가 만드셨다» — повар; «할머니께» — нет. */
@@ -189,6 +200,8 @@ const TR_COOKING = new RegExp(
 const TR_COOKING_YOR = /^(?:ekli|doğru|haşlı|kaynı|demli|katlı|rendeli|mayalı|tuzlu|buğulu|yuvarlı|ufalı|yıkı)yor/u;
 /** Слова, которые начинаются как глагол готовки, но не про готовку: «koyun» (овца), «kesin» (точно), «serin» (прохладно)… */
 const TR_NOT_COOKING = /^(koyun|kesin$|kesinlik|serin|kat$|katı$|katıl|açık|açıl|açlık|sarı$|sarıya|sarısı|sarıl|soyu$|soyun|soyad|ezan|ezber|ova|kaynak|kaynan|pişman|sıkıntı|sık$|sıkı$|sıkıl|tuzla$|kıyı|kıyafet)/u;
+const TR_HEAT = /^(?:yoğur|yoğr|yoğuru|doğra|doğru(?=yor)|kaynat|kayna[mrt]|kaynı(?=yor)|pişir|kızart|haşla|haşlı(?=yor)|karıştır|kavur|rendele|rendeli(?=yor)|mayala|mayalı(?=yor)|çırp|buğula|buğulı(?=yor))/u;
+const TR_ERRAND = /^(?:getir|götür|ekti|ekerdi|ekmişti|satın|sattı|satardı|geldi|gitti|döndü|taşı(?:dı|rdı))/u;
 const TR_MADE = /^(?:yap(?:ar|tı|ardı|mış|ıyor|ardık|tık|ar[dl]ı)|hazırla(?:r|dı|rdı|mış|ardı)|pişirirdi|pişirdi|pişirir)$/u;
 const TR_KIN = new Set([
   "anne", "annem", "anneciğim", "ana", "anam", "babaanne", "babaannem", "anneanne", "anneannem", "nine", "ninem", "büyükanne", "büyükannem", "baba", "babam", "dede",
@@ -210,6 +223,8 @@ function build(lang: BookLang): RecipeLexicon | null {
       foods: terms(KK_FOODS, kkForms),
       dishes: terms(KK_DISHES, kkForms),
       cooking: (w) => KK_COOKING.test(w),
+      heat: (w) => KK_HEAT.test(w),
+      errand: (w) => KK_ERRAND.test(w),
       made: KK_MADE,
       cased: true,
       kin: (w) => (KK_KIN.has(fold(w)) ? lower1(w) : null),
@@ -220,6 +235,8 @@ function build(lang: BookLang): RecipeLexicon | null {
       foods: terms(UK_FOODS, ukForms),
       dishes: terms(UK_DISHES, ukForms),
       cooking: (w) => UK_COOKING.test(w) && !UK_NOT_COOKING.test(w),
+      heat: (w) => UK_HEAT.test(w) && !UK_NOT_COOKING.test(w),
+      errand: (w) => UK_ERRAND.test(w),
       made: UK_MADE,
       cased: true,
       kin: (w) => (UK_KIN.has(fold(w)) && ukNominative(fold(w)) ? lower1(w) : null),
@@ -230,6 +247,8 @@ function build(lang: BookLang): RecipeLexicon | null {
       foods: terms(EN_FOODS, enForms),
       dishes: terms(EN_DISHES, enForms),
       cooking: (w) => EN_COOKING.test(w),
+      heat: (w) => EN_HEAT.test(w),
+      errand: (w) => EN_ERRAND.test(w),
       made: EN_MADE,
       cased: true,
       kin: (w) => (EN_KIN.has(fold(w)) ? lower1(w) : null),
@@ -241,6 +260,8 @@ function build(lang: BookLang): RecipeLexicon | null {
       foods: terms(TR_FOODS, trForms),
       dishes: terms(TR_DISHES, trForms),
       cooking: (w) => (TR_COOKING.test(w) || TR_COOKING_YOR.test(w)) && !TR_NOT_COOKING.test(w),
+      heat: (w) => TR_HEAT.test(w) && !TR_NOT_COOKING.test(w),
+      errand: (w) => TR_ERRAND.test(w),
       made: TR_MADE,
       cased: true,
       kin: trKin,
@@ -251,6 +272,8 @@ function build(lang: BookLang): RecipeLexicon | null {
       foods: terms(KO_FOODS, koForms),
       dishes: terms(KO_DISHES, koForms),
       cooking: (w) => KO_COOKING.test(w),
+      heat: (w) => KO_HEAT.test(w),
+      errand: (w) => KO_ERRAND.test(w),
       made: KO_MADE,
       cased: false,
       kin: koKin,

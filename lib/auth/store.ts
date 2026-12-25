@@ -236,6 +236,8 @@ export interface AuthStore {
   openInvites(familyId: string, now: string): Promise<InviteRow[]>;
   /** Действующие приглашения на эту почту (во всех книгах). */
   openInvitesFor(emailHmac: string, now: string): Promise<InviteRow[]>;
+  /** Приглашение этой почты, которое уже приняли этим кодом (#1973), или null. */
+  acceptedInvite(emailHmac: string, codeHmac: string): Promise<InviteRow | null>;
   /**
    * Новое приглашение; прежние открытые приглашения той же почты в эту книгу гаснут (revoked_at = at). Т10 (#1099): в той же
    * транзакции — запись «invite» в журнал доступа (кто, роль приглашённого; почты и кода в журнале нет).
@@ -551,6 +553,10 @@ export class MemoryAuthStore implements AuthStore {
   }
   async openInvitesFor(emailHmac: string, now: string) {
     return this.invites.filter((i) => i.email_hmac === emailHmac && this.open(i, now)).map((i) => ({ ...i }));
+  }
+  async acceptedInvite(emailHmac: string, codeHmac: string) {
+    const i = this.invites.find((x) => x.email_hmac === emailHmac && x.code_hmac === codeHmac && x.accepted_at);
+    return i ? { ...i } : null;
   }
   async insertInvite(row: Omit<InviteRow, "attempts" | "accepted_at" | "revoked_at">, at: string) {
     for (const i of this.invites) if (i.family_id === row.family_id && i.email_hmac === row.email_hmac && !i.accepted_at && !i.revoked_at) i.revoked_at = at;

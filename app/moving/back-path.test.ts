@@ -12,4 +12,11 @@ describe("backPath", () => {
     expect(backPath("#%E0%A4%A")).toBe("/");
     expect(backPath("")).toBe("/");
   });
+
+  it("#1942: служебные символы (табуляция, переводы строки, прочие) — на главную: браузер выбрасывает их из адреса", () => {
+    for (const ch of ["\t", "\n", "\r", "\0", "\x1f", "\x7f"]) {
+      expect(backPath(`#${encodeURIComponent(`/record${ch}/abc`)}`)).toBe("/");
+      expect(backPath(`#/record${ch}`)).toBe("/");
+    }
+  });
 });

@@ -5,6 +5,7 @@ import { accountsOn, requireAccount } from "@/lib/auth/server";
 import { acceptInviteAction } from "./actions";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -12,7 +13,7 @@ import { getT } from "@/lib/i18n/server";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("acc.invite.meta"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: t("acc.invite.meta"), robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 const field = "min-h-12 w-full rounded-button border border-line bg-paper px-4 py-3 text-center font-mono text-elder tracking-widest text-ink uppercase";
@@ -53,7 +54,7 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
           {sp.err}
         </p>
       )}
-      <form action={acceptInviteAction} className={c.form}>
+      <ActionForm action={acceptInviteAction} className={c.form}>
         <label className={c.label}>
           {t("acc.invite.code")}
           <input
@@ -68,10 +69,10 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
             data-testid="invite-code"
           />
         </label>
-        <button type="submit" className={c.primary} data-testid="invite-accept">
+        <SubmitButton busy="open" className={c.primary} data-testid="invite-accept">
           {t("acc.invite.accept")}
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
       <p className={c.hint}>{t("acc.invite.otherMail")}</p>
     </>
   );

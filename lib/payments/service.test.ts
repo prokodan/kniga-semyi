@@ -1,6 +1,6 @@
 // S1а: сервис оплаты на памяти — заказ → платёж демо → уведомление → paid + права; идемпотентность уведомления и
 // заказа; переходы статусов; неверная подпись и сумма; возврат снимает права; вторая книга; совместимость с demo_orders.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { defaultPriceBook } from "./catalog";
 import { canTransition } from "./port";
 import { createDemoProvider } from "./providers/demo";
@@ -468,6 +468,97 @@ describe("Т3: сверка зависших заказов (reconcile)", () => 
     expect(await s.p.rightState(FAM, "book")).toBe("active");
     expect(await s.p.reconcile()).toMatchObject({ regranted: 0 });
     expect(s.store.entitlements).toHaveLength(1);
+  });
+
+  /** Оплачен, а прав нет — оборванный шаг у семьи fam. */
+  async function orphan(s: ReturnType<typeof withClock>, fam: string) {
+    const r = await s.p.createOrder({ familyId: fam, items: [{ sku: "book.digital.standard" }], idempotencyKey: key() });
+    await s.store.setStatus(r.order.id, ["created"], { status: "paid", paid_at: s.advance(1).toISOString() });
+    return r.order;
+  }
+
+  it("#1896: семью удалили сразу после оплаты — её заказ пропущен, живая семья рядом получает права", async () => {
+    const s = withClock("instant");
+    const gone = crypto.randomUUID();
+    const dead = await orphan(s, gone);
+    await orphan(s, FAM);
+    s.store.goneFamilies.add(gone);
+    expect(await s.p.reconcile()).toMatchObject({ regranted: 1, errors: 0, grantErrors: 0 });
+    expect(await s.p.rightState(FAM, "book")).toBe("active");
+    expect((await s.p.getStatus(dead.id))?.status).toBe("paid");
+  });
+
+  it("#1896: права по одному заказу не записались — остальные заказы всё равно чинятся, ошибка посчитана", async () => {
+    const s = withClock("instant");
+    const bad = await orphan(s, crypto.randomUUID());
+    await orphan(s, FAM);
+    const grant = s.store.grant.bind(s.store);
+    s.store.grant = async (rows) => {
+      if (rows.some((r) => r.order_id === bad.id)) throw new Error("internal");
+      return grant(rows);
+    };
+    expect(await s.p.reconcile()).toMatchObject({ regranted: 1, errors: 1, grantErrors: 1 });
+    expect(await s.p.rightState(FAM, "book")).toBe("active");
+  });
+
+  describe("#2035: семью удалили, пока заказ ждал оплаты", () => {
+    function goneWorld(flow: "instant" | "redirect" = "instant") {
+      const s = withClock(flow);
+      const alert = vi.fn(async () => undefined);
+      const onPaid = vi.fn(async () => undefined);
+      const p = createPayments({ store: s.store, providers: { demo: s.demo }, defaultProvider: "demo", priceBook: async () => defaultPriceBook(), now: () => new Date(), alert, onPaid });
+      return { ...s, p, alert, onPaid };
+    }
+
+    it("банк сообщил «оплачено» — заказ оплачен без прав, с запросом возврата, сигнал один раз; чек не шлём", async () => {
+      const s = goneWorld();
+      const gone = crypto.randomUUID();
+      const { order } = await s.p.createOrder({ familyId: gone, items: [{ sku: "book.digital.standard" }], idempotencyKey: key() });
+      const ev = (await s.p.createPayment(order, URLS)).confirmation!;
+      s.store.goneFamilies.add(gone);
+      for (let i = 0; i < 3; i++) expect(await s.p.handleWebhook("demo", ev.rawBody, ev.signature)).toMatchObject({ ok: true, status: "paid" });
+      expect(await s.p.getStatus(order.id)).toMatchObject({ status: "paid", refund_request_reason: "family_deleted", refund_requested_at: expect.any(String), refunded_kzt: 0 });
+      expect(s.store.entitlements).toHaveLength(0);
+      expect(s.onPaid).not.toHaveBeenCalled();
+      expect(s.alert).toHaveBeenCalledTimes(1);
+      expect(s.alert).toHaveBeenCalledWith("payments_family_deleted", expect.stringContaining(`№ ${order.number}`));
+      expect(JSON.stringify(s.alert.mock.calls)).not.toContain(gone); // в бот — без id семьи
+    });
+
+    it("уведомление потерялось — то же делает сверка, заказ не уходит в «истёк»", async () => {
+      const s = withClock("instant");
+      const gone = crypto.randomUUID();
+      const r = await s.p.createOrder({ familyId: gone, items: [{ sku: "book.digital.standard" }], idempotencyKey: key() });
+      await s.p.createPayment(r.order, URLS);
+      s.store.goneFamilies.add(gone);
+      s.advance(25 * 60);
+      expect(await s.p.reconcile()).toMatchObject({ checked: 1, paid: 1, errors: 0, expired: 0 });
+      expect(await s.p.getStatus(r.order.id)).toMatchObject({ status: "paid", refund_request_reason: "family_deleted" });
+      expect(await s.p.reconcile()).toMatchObject({ checked: 0, regranted: 0, grantErrors: 0 });
+    });
+
+    it("оператор возвращает по № заказа — вся сумма", async () => {
+      const s = goneWorld();
+      const gone = crypto.randomUUID();
+      const { order } = await s.p.createOrder({ familyId: gone, items: [{ sku: "book.digital.standard" }], idempotencyKey: key() });
+      const ev = (await s.p.createPayment(order, URLS)).confirmation!;
+      s.store.goneFamilies.add(gone);
+      await s.p.handleWebhook("demo", ev.rawBody, ev.signature);
+      expect(await s.p.refund(order.id, "family_request")).toMatchObject({ status: "refunded", refunded_kzt: order.amount_kzt });
+    });
+
+    it("семью удалили после оплаты, банк повторил уведомление — отвечаем «ок», заказ не меняется", async () => {
+      const s = goneWorld();
+      const gone = crypto.randomUUID();
+      const { order } = await s.p.createOrder({ familyId: gone, items: [{ sku: "book.digital.standard" }], idempotencyKey: key() });
+      const ev = (await s.p.createPayment(order, URLS)).confirmation!;
+      await s.p.handleWebhook("demo", ev.rawBody, ev.signature);
+      s.store.goneFamilies.add(gone);
+      s.store.entitlements.length = 0; // права ушли вместе с семьёй
+      expect(await s.p.handleWebhook("demo", ev.rawBody, ev.signature)).toMatchObject({ ok: true, status: "paid" });
+      expect(await s.p.getStatus(order.id)).toMatchObject({ status: "paid", refund_request_reason: null });
+      expect(s.alert).not.toHaveBeenCalled();
+    });
   });
 
   it("провайдер не отвечает — ошибка в счётчике, заказ остаётся ждать", async () => {

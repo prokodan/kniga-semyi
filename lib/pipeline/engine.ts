@@ -8,14 +8,15 @@
 //  - текстовый ответ приходит с готовым transcript → шаг transcribe пропускается;
 //  - голосовой ответ на уточнение (parent_story_id) только расшифровывается и сразу ready, главой не становится.
 //
-// AiUnavailableError → статус остаётся на шаге, ответ { queued: true, retryInMinutes }.
+// AiUnavailableError → статус остаётся на шаге, ответ { queued: true, retryInMinutes }. #1914: хранилище записей не
+// ответило (StepRetry) — так же. #1925: кончился бюджет ИИ — { queued: true, waiting: "budget" }, дальше раз в час (kick.ts).
 // Здесь нет server-only: движок собирается из зависимостей (тесты, симулятор). Боевая сборка — index.ts.
 import { isRecipeAnswer } from "@/content/questions/recipe";
 import { isKinAnswer } from "@/content/questions/kin";
 import { DEFAULT_PROVIDERS } from "@/lib/ai/config";
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
-import { errorText } from "@/lib/ai/error-code";
+import { errorText, isBudgetRefusal } from "@/lib/ai/error-code";
 import { bankForPacks, getQuestionBank, type QuestionBank } from "@/lib/interview/bank";
 import { SETTLED_CHAPTER_MS } from "@/lib/interview/edited";
 import type { BookLang, Story, StoryStatus } from "@/lib/types";
@@ -27,11 +28,12 @@ import { entitiesFromChapter } from "./entities";
 import { pendingTranslations, translatingMessage } from "./langs";
 import { nativeStoryLang, nativeTargets, type NativeStoryCtx } from "./native";
 import { attachChildren, fullSource, represented } from "./sources";
-import { PIPELINE_STEPS, StepError, StepSkip, type PipelineStep, type PlannedStory, type StepFn } from "./steps/context";
+import { PIPELINE_STEPS, StepError, StepRetry, StepSkip, type PipelineStep, type PlannedStory, type StepFn } from "./steps/context";
 import { edit } from "./steps/edit";
 import { transcribe } from "./steps/transcribe";
 import { transcribeBook } from "./steps/transcribe-book";
 import { translate } from "./steps/translate";
+import { BUDGET_MESSAGE, BUDGET_WAIT, isBudgetWait, publicError, STORAGE_WAIT } from "./wait-mark";
 
 export { PIPELINE_STEPS, type PipelineStep } from "./steps/context";
 
@@ -92,8 +94,11 @@ export interface StepResult {
   storyId: string;
   /** Шаг уже выполняет другой вызов (аренда step_started_at) — этот ничего не делал */
   running?: boolean;
-  /** Главу собирать рано: интервью ещё на этом вопросе (уточнения). Продолжит ручка интервью. */
-  waiting?: "interview";
+  /**
+   * interview — главу собирать рано: интервью ещё на этом вопросе (уточнения), продолжит ручка интервью.
+   * budget (#1925) — кончился бюджет ИИ: глава ждёт, продолжит подстраховка раз в час.
+   */
+  waiting?: "interview" | "budget";
   status: StoryStatus;
   /** Шаг, выполненный этим вызовом (null — делать было нечего) */
   ran: PipelineStep | null;
@@ -260,7 +265,7 @@ export function createPipeline(deps: PipelineDeps) {
       next,
       done: story.status === "ready",
       queued: false,
-      error: story.error,
+      error: publicError(story.error),
       message: STATUS_MESSAGE[story.status],
       ...extra,
     };
@@ -352,7 +357,10 @@ export function createPipeline(deps: PipelineDeps) {
         try {
           // #418 (флаг spoken_mixed): у семей с kz / ua — ещё слова пакетов из текста главы (без флага — пусто)
           const mixed = repo.mixedPacks ? await repo.mixedPacks(story).catch(() => null) : null;
-          await repo.saveEntities(story, entitiesFromChapter(story, dictionaryWords(mixed), fullSource(story)));
+          // #800: люди словаря семьи — глава дописывается им, даже если расшифровка записала имя со строчной
+          const family = repo.familyEntities ? await repo.familyEntities(story).catch(() => []) : [];
+          const people = family.filter((e) => e.kind === "person").map((e) => e.name_ru);
+          await repo.saveEntities(story, entitiesFromChapter(story, dictionaryWords(mixed), fullSource(story), people));
         } catch (e) {
           console.warn(`[pipeline] словарь семьи ${story.id.slice(0, 8)}:`, (e as Error).message);
         }
@@ -374,9 +382,16 @@ export function createPipeline(deps: PipelineDeps) {
         story = await save(story, { ...e.patch, status: "skipped", error: e.message, step_started_at: null });
         return result(story, step);
       }
-      if (e instanceof AiUnavailableError) {
+      if (isBudgetRefusal(e)) {
+        // #1925: повторять через минуты бессмысленно — деньги появятся завтра или когда поднимут бюджет. Причина в логе — без текстов
+        console.warn(`[pipeline] бюджет ИИ, шаг ${step} ${story.id.slice(0, 8)}: ${errorText(e)}`);
+        story = await save(story, { step_started_at: null, error: BUDGET_WAIT });
+        return result(story, step, { queued: true, waiting: "budget", next: step, message: BUDGET_MESSAGE });
+      }
+      if (e instanceof AiUnavailableError || e instanceof StepRetry) {
         // Работа не теряется: статус остаётся на шаге, повторный вызов (экран главы или kick-stuck) продолжит с него.
-        story = await save(story, { step_started_at: null });
+        if (e instanceof StepRetry) console.warn(`[pipeline] ${story.id.slice(0, 8)}: ${e.message}`);
+        story = await save(story, { step_started_at: null, ...(e instanceof StepRetry ? { error: STORAGE_WAIT } : {}) });
         return result(story, step, { queued: true, retryInMinutes, next: step, message: `Глава будет готова примерно через ${retryInMinutes} минут` });
       }
       const reason = e instanceof StepError ? e.message : `Техническая ошибка (${errorText(e)})`; // А1в: код и описание, не текст исключения — в нём бывают куски расшифровки
@@ -519,13 +534,15 @@ export function createPipeline(deps: PipelineDeps) {
   async function view(storyId: string, opts: { token?: string } = {}) {
     // экран главы опрашивает часто — без плана языков (#231, лишний запрос); готовой главе шаг не нужен
     const s = await load(storyId, opts.token, false);
+    const budget = isBudgetWait(s.error) && s.status !== "ready" && s.status !== "failed";
     return {
       storyId: s.id,
       status: s.status,
       next: s.status === "failed" || s.status === "skipped" || s.status === "ready" ? null : nextStep(s),
       done: s.status === "ready",
-      message: STATUS_MESSAGE[s.status],
-      error: s.error,
+      message: budget ? BUDGET_MESSAGE : STATUS_MESSAGE[s.status],
+      error: publicError(s.error),
+      ...(budget ? { waiting: "budget" as const } : {}),
       isFollowup: Boolean(s.parent_story_id),
       parentStoryId: s.parent_story_id,
       questionId: s.question_id,

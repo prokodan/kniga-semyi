@@ -4,7 +4,8 @@
 // ничего не движется. Снимки — e2e-screens/site/home-v3-<проект>-<ширина>.jpg (артефакт CI).
 import { expect, test, type Page } from "@playwright/test";
 import { langRows } from "../components/site/v3/home-v3";
-import { openSiteMenu } from "./support";
+import { E2E_FLAGS_ON } from "./env";
+import { headerStart } from "./support";
 
 const WIDTHS = [390, 768, 1440] as const;
 
@@ -61,7 +62,7 @@ test("главная v3: разделы, «Языки и культуры» — 
   for (const id of ["how", "langs"]) await expect(page.locator(`section#${id}`)).toBeVisible();
 
   // языки: строки и чипы — как в реестре (langRows читает lib/i18n/languages.ts)
-  const rows = langRows();
+  const rows = langRows((f) => E2E_FLAGS_ON.split(",").includes(f));
   const list = page.locator("section#langs [data-lang]");
   await expect(list).toHaveCount(rows.length);
   for (const row of rows) {
@@ -80,8 +81,7 @@ test("главная v3: разделы, «Языки и культуры» — 
   // прежние кнопки и ссылки на месте (полная сверка — e2e/ui-inventory)
   await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
   await expect(page.getByRole("link", { name: "Начать книгу" })).toHaveAttribute("href", "/start");
-  await openSiteMenu(page);
-  await expect(page.getByRole("banner").getByRole("link", { name: "Создать книгу" })).toHaveAttribute("href", "/start");
+  await expect(await headerStart(page)).toHaveAttribute("href", "/start");
   await expect(page.getByRole("link", { name: "Книга семьи", exact: true })).toHaveAttribute("href", "/");
 
   // вопросы — как раньше: раскрываются без JS, и JSON-LD для поиска на месте
@@ -92,10 +92,19 @@ test("главная v3: разделы, «Языки и культуры» — 
 
 test("главная v3: при prefers-reduced-motion ничего не движется, без него — волна и цикл идут", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 664 }); // окно iPhone 13: на экране выше оба раздела видны сразу и сцена идёт с начала
   await page.goto("/");
   await expect(page.getByTestId("home-v3")).toBeVisible();
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBeGreaterThan(10);
+
+  // #2010: чего не видно, то стоит; доехали до раздела — сцена пошла, а волна первого экрана остановилась
+  const states = (name: string) => page.evaluate((n) => [...new Set(document.getAnimations().filter((a) => (a as CSSAnimation).animationName?.includes(n)).map((a) => a.playState))], name);
+  await expect.poll(() => states("scene1")).toEqual(["paused"]);
+  await expect.poll(() => states("quote")).toEqual(["running"]);
+  await page.locator("#how").evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY + 80, behavior: "instant" }));
+  await expect.poll(() => states("scene1")).toEqual(["running"]);
+  await expect.poll(() => states("quote")).toEqual(["paused"]);
 });

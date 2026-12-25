@@ -64,7 +64,9 @@ test("голоса семьи: ссылка, согласие, запись, у�
   await test.step("страница ссылки: согласие до записи", async () => {
     await page.goto(path);
     await expect(page.getByTestId("voice-consent")).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId("voice-next")).toBeVisible();
+    // П1 (флаг kin_one_screen): запись на том же экране, но закрыта, пока нет согласия
+    await expect(page.getByTestId("voice-record")).toBeVisible();
+    await expect(page.getByTestId("record-locked")).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, "прокрутка вбок").toBeLessThanOrEqual(0);
   });

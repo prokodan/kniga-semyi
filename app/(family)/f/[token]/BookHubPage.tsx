@@ -6,6 +6,7 @@ import { recordedPacks } from "@/content/packs";
 import { getT } from "@/lib/i18n/server";
 import Link from "next/link";
 import { after } from "next/server";
+import type { ReactNode } from "react";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { NextBook, UnlessNextBook } from "@/components/account-nav/NextBook";
 import { BookHub } from "@/components/book/BookHub";
@@ -27,9 +28,11 @@ import { flagFor } from "@/lib/source-flag";
 import { addLangOffers, baseChoiceOf, langsLocked } from "@/lib/payments/langs";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { newBookOffer } from "@/lib/payments/second-book";
-import { langPriceKzt, ownedBooks, paymentsV2 } from "@/lib/payments/server";
+import { langPriceKzt, ownedBooks, paidCard, paymentsV2 } from "@/lib/payments/server";
 import { familyBookLangs, familyLangFlags, familyShowLangs } from "@/lib/pipeline/book-langs";
 import { choiceOf, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
+import { bookLangRows } from "@/lib/book/lang-rows";
+import { earlierBookLangs } from "@/lib/book/earlier-langs";
 import { entityPhotoPath } from "@/lib/tree";
 import { BlockProgress } from "../../_ui/BlockProgress";
 import { EditionProgress } from "../../_ui/EditionProgress";
@@ -40,8 +43,12 @@ import { WelcomeLink } from "../../_ui/WelcomeLink";
 import { BookLangs } from "./BookLangs";
 import { AddLangSheet } from "@/components/lang/AddLangSheet";
 import { addLangView } from "@/components/lang/add-lang";
-import { familyForAction } from "@/lib/authz/server";
+import { familyForAction, payGate } from "@/lib/authz/server";
+import { kinOn } from "@/lib/db/kin";
+import { kinWithVoices } from "@/lib/voices/flag";
 import { LANG_EXTRA_KZT } from "@/lib/payments";
+import { hubKinRows } from "./kin/hub-row";
+import { PaidCard } from "./PaidCard";
 import { StorytellerPhoto } from "./StorytellerPhoto";
 import { audiobookRows } from "@/components/audiobook/server";
 import { hubState } from "@/components/audiobook/order";
@@ -88,19 +95,25 @@ export async function BookHubPage({
   token,
   family: fv,
   isNew,
+  justPaid = false,
   welcome = false,
   readOnly = false,
   v3 = false,
+  notices = null,
 }: {
   token: string;
   family: FamilyView;
   isNew: boolean;
+  /** 2А: вернулись из оплаты (?paid=1) — «Спасибо» и дополнения или «ждём подтверждения банка» */
+  justPaid?: boolean;
   /** Чат G3 (#840): впереди приветствие рассказчика — ссылка разблокирует звук в жесте */
   welcome?: boolean;
   /** Т10 (#1099, флаг accounts_v1): «читатель» — видит и слушает книгу; записи, правок, покупок и приглашений нет. */
   readOnly?: boolean;
   /** Д3b (флаг design_v3): вид v3 — components/book/v3/BookHubV3.tsx и классы V3 */
   v3?: boolean;
+  /** #1897: баннеры страницы («Тестовый запуск», «Сохраните книгу») — под главной кнопкой */
+  notices?: ReactNode;
 }) {
   const c = v3 ? V3 : LEGACY;
   const { family, storyteller } = fv;
@@ -111,11 +124,17 @@ export async function BookHubPage({
   // Л2d (флаг book_any_lang — общий порт языков книги Л2b-1, вид v3): «Добавить язык» листом с поиском — после первой главы и
   // только при праве «pay» (та же проверка, что requireFamily(token, "pay") у ручки заказа языка)
   const anyLang = flagFor("book_any_lang", ctx);
-  const langSheet = v3 && !readOnly && langChange && anyLang && langsLocked(fv.stories) && Boolean(await familyForAction(token, "pay"));
   const { locale, t } = await getT();
   // А3 (флаг audiobook_v1, #1552): карточка «Аудиокнига» — после покупки допа (без покупки строк нет — карточки нет)
   const audiobookFlag = flagFor("audiobook_v1", ctx);
-  const [view, photo, gift, langPrice, owned, audiobook] = await Promise.all([
+  // П3 (№ 9): всё, что не ждёт друг друга, читаем вместе — страница ждёт самое долгое чтение, а не сумму
+  const [langSheet, canPay, kin, view, photo, gift, langPrice, owned, audiobook] = await Promise.all([
+    v3 && !readOnly && langChange && anyLang && langsLocked(fv.stories) ? familyForAction(token, "pay").then(Boolean) : false,
+    // #1897: книгу с владельцем рассказчик по ссылке не оплачивает — «Сравнить версии», «Хотите полнее?» и цены языков ему не показываем
+    // (то же правило, что на экранах оплаты; сбой проверки — кнопки как раньше)
+    readOnly ? false : payGate(token, family.id).then((g) => g.ok),
+    // #1898: «Внуки спрашивают» — строкой у оглавления, рядом с «Голосами семьи» (условие — как у карточки в «Переплёте»)
+    kinOn(family).then(async (on) => (on && (await familyForAction(token, "kin_manage").catch(() => null)) ? { title: t("kin.manage.card"), note: t("kin.manage.cardNote"), href: `/f/${token}/kin` } : null)),
     loadBookView(family.id, { audience: "family", family: fv, locale }),
     storytellerPhoto(fv),
     storyteller ? loadBookCompletion(family, storyteller.id).catch(() => null) : null,
@@ -125,18 +144,30 @@ export async function BookHubPage({
     paymentsV2() ? ownedBooks(family.id).catch(() => []) : [],
     audiobookFlag ? audiobookRows(family.id).then(hubState) : null,
   ]);
-  const hasPaidBook = owned.length > 0;
-  // И6 (#1709, books_nav): книга готова — «Кого запишем следующим?»; флаг выключен — false без единого запроса
-  const askNext = v3 && !readOnly && !isNew && bookReady(view?.loop?.complete, fv.stories, storyteller?.id) && Boolean(await bookNavFamily(token));
-  // #1680: скидку на вторую книгу обещаем только тому, кому её дадут: связь с плательщиком пишется по праву «pay» (та же проверка,
-  // что у POST /api/families). Рассказчик по ссылке и соавтор могут начать новую книгу, но без обещания; сбой проверки — тоже без него.
-  const secondBookPayer = (hasPaidBook || askNext) && !readOnly && Boolean(await familyForAction(token, "pay").catch(() => null));
-  // И2 (books_nav, #1684): обещание — тем же счётом, что цена; связь с плательщиком остаётся и без скидки. Флаг выключен — null, как раньше
-  const secondBookOffer = (hasPaidBook || askNext) && !readOnly ? ((await newBookOffer(token))?.discount ?? secondBookPayer) : false;
-  // В1d (флаг book_editions): режим версий — «Глава «Корни» бесплатно…» до оплаты, «Глава 2 из 5» и строка апгрейда после;
-  // флаг выключен или книга куплена без версии — null, прежняя «Глав начато: N из 8»
-  const editions = await familyEditionState(family, owned);
   if (!view) return null;
+  const hasPaidBook = owned.length > 0;
+  const next = async () => {
+    // И6 (#1709, books_nav): книга готова — «Кого запишем следующим?»; флаг выключен — false без единого запроса
+    const askNext = v3 && !readOnly && !isNew && bookReady(view.loop?.complete, fv.stories, storyteller?.id) && Boolean(await bookNavFamily(token));
+    if (readOnly || !(hasPaidBook || askNext)) return { askNext, secondBookPayer: false, secondBookOffer: false };
+    // #1680: скидку на вторую книгу обещаем только тому, кому её дадут: связь с плательщиком пишется по праву «pay» (та же проверка,
+    // что у POST /api/families). Рассказчик по ссылке и соавтор могут начать новую книгу, но без обещания; сбой проверки — тоже без него.
+    const [payer, offer] = await Promise.all([familyForAction(token, "pay").catch(() => null), newBookOffer(token)]);
+    // И2 (books_nav, #1684): обещание — тем же счётом, что цена; связь с плательщиком остаётся и без скидки. Флаг выключен — null, как раньше
+    return { askNext, secondBookPayer: Boolean(payer), secondBookOffer: offer?.discount ?? Boolean(payer) };
+  };
+  const [{ askNext, secondBookPayer, secondBookOffer }, editions, paid] = await Promise.all([
+    next(),
+    // В1d (флаг book_editions): режим версий — «Глава «Корни» бесплатно…» до оплаты, «Глава 2 из 5» и строка апгрейда после;
+    // флаг выключен или книга куплена без версии — null, прежняя «Глав начато: N из 8»
+    familyEditionState(family, owned),
+    // 2А (решение Данила: «После оплаты — сразу в книгу. Дополнения предлагать там»): только тому, кто платит, и только в payments_v2
+    justPaid && paymentsV2() && !readOnly ? familyForAction(token, "pay").then((v) => (v ? paidCard(family.id, locale) : null), () => null) : null,
+  ]);
+  // П1 (#2064, флаг kin_one_screen): голоса и вопросы внуков — одной строкой, на одном экране
+  const rows = hubKinRows(view, kin, kinWithVoices(family), t);
+  const showLangs = familyShowLangs(family);
+  const locked = langsLocked(fv.stories);
   // перевод «Рецепта семьи» на второй язык книги — своей функцией после ответа страницы (как прежняя страница)
   if (view.pendingRecipes) {
     const origin = await requestOrigin();
@@ -144,6 +175,8 @@ export async function BookHubPage({
   }
   const st = view.storyteller;
   const { progress } = view;
+  // П1 (#2064, флаг narrator_link): ссылка рассказчику — сразу к вопросам, родным — на книгу
+  const narratorLink = Boolean(storyteller) && flagFor("narrator_link", ctx);
   const secondBookHref = secondBookPayer ? `/start?from=${encodeURIComponent(token)}` : "/start";
 
   const top = (
@@ -153,11 +186,12 @@ export async function BookHubPage({
           {t("book.reader")}
         </p>
       )}
+      {paid ? <PaidCard token={token} view={paid} t={t} cls={{ card: c.created, title: c.createdTitle, soft: c.soft, button: c.skipped }} /> : null}
       {isNew && !readOnly && (
         <section id="invite" className={c.created}>
           <h2 className={c.createdTitle}>{t("book.created")}</h2>
           <p className={c.soft}>{t("book.created.text")}</p>
-          <ShareLink token={token} title={family.name} />
+          <ShareLink token={token} title={family.name} narrator={narratorLink} />
         </section>
       )}
       {askNext && <NextBook familyId={family.id} name={storyteller?.name ?? family.name} href={secondBookHref} discountPct={secondBookOffer ? SECOND_BOOK_PCT : null} />}
@@ -182,6 +216,7 @@ export async function BookHubPage({
             covered={progress.covered}
             state={editions}
             readOnly={readOnly}
+            canPay={canPay}
             v3={v3}
             added={addedLeft(editions.from, editions.current, recordedPacks(family.culture_packs), new Set(fv.stories.flatMap((s) => (s.question_id ? [s.question_id] : []))))}
           />
@@ -210,6 +245,8 @@ export async function BookHubPage({
           {skippedButtonText(view.loop, locale)}
         </Link>
       ) : null}
+      {/* поля баннеров — свои (они стояли над книгой): снимаем поля хаба; пусто — места не занимает */}
+      {notices ? <div className="-mx-5 -mt-6 empty:hidden sm:-mx-8">{notices}</div> : null}
     </>
   );
 
@@ -256,18 +293,24 @@ export async function BookHubPage({
       ) : readOnly ? null : langChange ? (
         <BookLangs
           token={token}
-          current={baseChoiceOf(familyShowLangs(family))}
-          change={{ locked: langsLocked(fv.stories), extras: extraBookLangs(family).map((l) => LANG_UI[l].name), offers: addLangOffers(familyShowLangs(family), langPrice, familyLangFlags(family)) }}
+          current={baseChoiceOf(showLangs)}
+          change={{
+            locked,
+            extras: extraBookLangs(family).map((l) => LANG_UI[l].name),
+            offers: canPay ? addLangOffers(showLangs, langPrice, familyLangFlags(family)) : [],
+            // #1932: пара семьи видна всегда, прежняя — чтобы вернуться
+            rows: bookLangRows(showLangs, locked || !anyLang ? [] : await earlierBookLangs(family.id), familyLangFlags(family)),
+          }}
           compact
         />
       ) : (
-        langKk && <BookLangs token={token} current={choiceOf(familyShowLangs(family))} />
+        langKk && <BookLangs token={token} current={choiceOf(showLangs)} />
       )}
       {secondBook && (askNext ? <UnlessNextBook familyId={family.id}>{secondBook}</UnlessNextBook> : secondBook)}
       {!isNew && !readOnly && (
         <section id="invite" className={c.invite}>
           <p className={c.soft}>{t("book.invite")}</p>
-          <ShareLink token={token} title={family.name} />
+          <ShareLink token={token} title={family.name} narrator={narratorLink} />
         </section>
       )}
       <PolicyFooter from={`/f/${token}`} label={t("policy.link")} />
@@ -276,9 +319,9 @@ export async function BookHubPage({
 
   // #1206 (багфикс, без флага): читатель — без плиток «Пригласить родных» и покупок (components/book/hub-tiles.ts)
   return v3 ? (
-    <BookHubV3 view={view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} />
+    <BookHubV3 view={rows.view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} kin={rows.kin} />
   ) : (
-    <BookHub view={view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} />
+    <BookHub view={rows.view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} kin={rows.kin} />
   );
 }
 

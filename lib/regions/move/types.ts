@@ -108,6 +108,7 @@ export const REASON_TEXT: Record<string, string> = {
   "preflight:target_unknown": "Такого региона нет.",
   "preflight:target_planned": "Регион-приёмник ещё не запущен.",
   "preflight:target_unavailable": "Регион-приёмник сейчас недоступен — попробуем позже.",
+  "preflight:no_media_secret": "На сайте не задан MEDIA_URL_SECRET — файлы семьи легли бы в новый регион открытыми, переезд невозможен.",
   "preflight:no_sql": "У региона нет прямого подключения к базе (DATABASE_URL) — переезд невозможен.",
   "preflight:no_family": "Книга не найдена в исходном регионе.",
   "preflight:target_keys": "У региона-приёмника не настроены ключи шифрования.",

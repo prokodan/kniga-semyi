@@ -29,6 +29,9 @@ interface FakeMe {
   fresh: boolean;
   service: unknown;
 }
+/** Ф3: строка закрытого показа; null — её нет, вне Production открыто всем */
+const show = vi.hoisted(() => ({ raw: null as string | null }));
+vi.mock("@/lib/db/staff", async (orig) => ({ ...(await orig<typeof import("@/lib/db/staff")>()), platformStore: () => ({ getSetting: async () => show.raw }) }));
 const auth = vi.hoisted(() => ({ me: null as null | FakeMe, service: null as unknown }));
 vi.mock("@/lib/auth/server", async (orig) => ({
   ...(await orig<typeof import("@/lib/auth/server")>()),
@@ -150,6 +153,7 @@ beforeEach(() => {
   g.__treeMemory?.splice(0);
   delete g.__rodMemory;
   auth.service = service;
+  show.raw = null;
   host = account("Хозяйкина Мария", "h…a@e2e.test");
   guest = account("Пётр Гостев", "g…t@e2e.test");
   hostBook = seed(ownBook("grandmother"), "Бабушкина книга", host);
@@ -206,6 +210,19 @@ describe("приглашение — три шага", () => {
     expect(has(three, "rod-step-3")).toBe(true);
     expect(three).toContain(`/rod/${token}`);
     expect(three).toContain("24 января");
+  });
+
+  it("#1924: «Получить ссылку» дважды — одна ссылка; для другого предка тот же ключ даёт другую", async () => {
+    as(host);
+    const key = "7d3f2c1a-0b4e-4c5d-8e6f-1a2b3c4d5e6f";
+    const press = (person = anchor) => went(createInviteAction(form({ family: hostBook, person, ok: "1", key })));
+    const [one, two] = [await press(), await press()];
+    expect(one).toMatch(/&made=/);
+    expect(two).toBe(one);
+    expect(await rodService()!.invites(hostActor())).toHaveLength(1);
+    expect(await press(personOf("grandmother", "me"))).not.toBe(one);
+    expect(await rodService()!.invites(hostActor())).toHaveLength(2);
+    expect(await invitePage({ book: hostBook, person: anchor, step: "2" })).toMatch(/<input type="hidden" name="key"/);
   });
 
   it("без «Понимаю» ссылки нет", async () => {
@@ -336,6 +353,19 @@ describe("запрос и «Да, это наши»", () => {
     expect(await rodPage()).not.toMatch(HOST_SECRETS);
   });
 
+  it("#1924: второе нажатие «Отправить запрос» и «Да, это наши» — тот же успех, Род и событие одни", async () => {
+    const token = await requested();
+    expect(await went(requestAction(form({ token, family: guestBook, ok: "1" })))).toBe("/account/rod?r=sent");
+    expect(await rodService()!.requests(hostActor())).toHaveLength(1);
+    as(host);
+    const yes = () => went(confirmAction(form({ family: hostBook, guest: guestBook })));
+    expect(await yes()).toBe("/account/rod?r=confirmed");
+    expect(await yes()).toBe("/account/rod?r=confirmed");
+    expect([await rodsOf(hostBook), await rodsOf(guestBook)]).toEqual([1, 1]);
+    // семья, которой в Роде нет и которая не просилась, — по-прежнему «запроса нет»
+    expect(await went(confirmAction(form({ family: hostBook, guest: "00000000-0000-4000-8000-000000000000" })))).not.toMatch(/r=confirmed/);
+  });
+
   it("подтверждение — со свежим кодом и только владельцем", async () => {
     await requested();
     host.fresh = false;
@@ -371,5 +401,56 @@ describe("запрос и «Да, это наши»", () => {
     as(host);
     for (const r of ["<b>", "constructor", "toString", "zzz"]) expect(has(await rodPage({ r }), "rod-notice")).toBe(false);
     for (const r of Object.keys(NOTICE)) expect(has(await rodPage({ r }), "rod-notice"), r).toBe(true);
+  });
+});
+
+describe("Ф3: закрытый показ — Род только у семей из списка", () => {
+  const list = (...who: FakeMe[]) => void (show.raw = JSON.stringify({ v: 1, centers: false, rod: false, aknc: false, accounts: who.map((m) => ({ id: m.accountId, at: "2026-12-25T00:00:00.000Z", by: "staff" })) }));
+
+  it("чужой по живой ссылке видит «ссылка не работает», без имён; запрос не уходит — и когда убрали пригласившего", async () => {
+    const { token } = await invited();
+    const cases: [FakeMe[], FakeMe | null][] = [[[], guest], [[host], guest], [[host], null], [[guest], guest]];
+    const pages: string[] = [];
+    for (const [who, me] of cases) {
+      list(...who);
+      as(me);
+      const page = await linkPage(token);
+      expect(has(page, "rod-gone")).toBe(true);
+      expect(page).not.toMatch(HOST_SECRETS);
+      if (!who.includes(guest)) pages.push(page);
+      expect(await went(requestAction(form({ token, family: guestBook, ok: "1" })))).not.toBe("/account/rod?r=sent");
+    }
+    expect(new Set(pages).size).toBe(1); // по экрану не понять, вошёл ли человек и чья это ссылка
+    show.raw = null;
+    expect(await rodService()!.requests(hostActor())).toEqual([]);
+  });
+
+  it("не из списка — ни страниц, ни действий; из списка — как обычно", async () => {
+    list(guest);
+    as(host);
+    await expect(rodPage()).rejects.toThrow("NOT_FOUND");
+    await expect(invitePage({ book: hostBook })).rejects.toThrow("NOT_FOUND");
+    expect(await went(createInviteAction(form({ family: hostBook, person: anchor, ok: "1" })))).toBe("/account");
+    list(host);
+    expect((await invited()).token).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("обе семьи в списке — Род есть; убрали одну — у второй её больше нет; вернули — снова вместе", async () => {
+    list(host, guest);
+    await requested();
+    as(host);
+    list(host); // просящего убрали, пока запрос ждал
+    const waiting = await rodPage();
+    expect(has(waiting, "rod-ask")).toBe(false);
+    expect(waiting).not.toMatch(/Платон|Пёт|g…t@/);
+    expect(await went(confirmAction(form({ family: hostBook, guest: guestBook })))).toBe("/account/rod?r=gone");
+    list(host, guest);
+    expect(await went(confirmAction(form({ family: hostBook, guest: guestBook })))).toBe("/account/rod?r=confirmed");
+    const books = async (f: string) => (await rodService()!.forBook(f)).flatMap((r) => r.members.map((m) => m.family_id)).sort();
+    expect(await books(hostBook)).toEqual([hostBook, guestBook].sort());
+    list(host);
+    expect([await books(hostBook), await books(guestBook)]).toEqual([[hostBook], []]);
+    list(host, guest);
+    expect(await books(guestBook)).toEqual([hostBook, guestBook].sort());
   });
 });

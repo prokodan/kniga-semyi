@@ -11,6 +11,7 @@ export const accountNav: Record<keyof typeof RU, string> = {
   "an.menu.orders": "Сатып алулар",
   "an.menu.settings": "Баптаулар",
   "an.menu.logout": "Шығу",
+  "an.logout.fail": "Шығу мүмкін болмады. Интернетті тексеріп, қайталап көріңіз.",
   "an.menu.loggingOut": "Шығып жатырмыз…",
   "an.back": "← Менің кітаптарым",
   "an.orders.meta": "Сатып алулар",

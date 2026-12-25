@@ -8,8 +8,10 @@ import { CENTER_COOKIE, centerPin } from "@/app/api/center/_lib/pin";
 import { KIOSK_COOKIE, KIOSK_VOLUNTEER_COOKIE } from "@/app/api/kiosk/_lib/pin";
 import { authEnv } from "@/lib/auth/config";
 import { currentAccount } from "@/lib/auth/server";
+import { akncMoved } from "@/lib/centers/old-cabinet";
 import { ORG_COOKIE, SUPPORT_COOKIE, TABLET_COOKIE } from "@/lib/centers/cookies";
 import { AKNC } from "@/lib/centers/ids";
+import { centerForMe, centerOpen } from "@/lib/centers/shown";
 import { readSupportPass } from "@/lib/centers/support-token";
 import { centerStore } from "@/lib/db/centers";
 import { deskStore } from "@/lib/db/centers/desk";
@@ -38,20 +40,28 @@ export function supportKey(): string | null {
 
 /**
  * Действует ли общий PIN: он бывает только у АКНЦ и только пока команда его не выключила. Хранилища центров нет (supabase-js без
- * DATABASE_URL) — выключить его было негде, PIN работает, как до Ц1.
+ * DATABASE_URL) — выключить его было негде, PIN работает, как до Ц1. Ф3: АКНЦ ещё не переведён на новый кабинет — PIN действует, как с
+ * выключенным флагом, что бы ни стояло в строке центра.
  */
 export async function pinLoginOpen(): Promise<boolean> {
   const open = await closedOnError("общий PIN", async () => {
+    if (!(await akncMoved())) return true;
     const store = centerStore();
     return store ? (await store.org(AKNC))?.pin_login === true : true;
   });
   return open === true;
 }
 
-/** Центры, где вошедший человек — сотрудник сейчас. */
+/** Центры, где вошедший человек — сотрудник сейчас. Ф3: только те, что ему показаны (закрытый показ). */
 export async function myCenters() {
   const s = await currentAccount();
-  const list = s ? await closedOnError("центры сотрудника", async () => (await deskStore()?.centersOf(s.accountId)) ?? null) : null;
+  const list = s
+    ? await closedOnError("центры сотрудника", async () => {
+        const mine = (await deskStore()?.centersOf(s.accountId)) ?? [];
+        const shown = await Promise.all(mine.map((m) => centerForMe(m.org.id)));
+        return mine.filter((_, i) => shown[i]);
+      })
+    : null;
   return { session: s, list: list ?? [] };
 }
 
@@ -61,7 +71,7 @@ export async function myCenters() {
  */
 export async function centerRealmActor(jar: Jar, staff: () => Promise<Actor | null>): Promise<Actor | null> {
   const pass = readSupportPass(supportKey(), jar.get(SUPPORT_COOKIE)?.value);
-  const support = pass ? supportActor(pass, await staff()) : null;
+  const support = pass && (await closedOnError("админский режим", () => centerOpen(pass.orgId))) ? supportActor(pass, await staff()) : null;
   if (support) return support;
 
   const { session, list } = await myCenters();
@@ -73,13 +83,13 @@ export async function centerRealmActor(jar: Jar, staff: () => Promise<Actor | nu
   return mine && session ? memberCenterActor(mine, session) : null;
 }
 
-/** Планшет: своя cookie → общий PIN киоска, пока он действует. */
+/** Планшет: своя cookie, если его центр работает (Ф3: закрытый показ) → общий PIN киоска, пока он действует. */
 export async function kioskRealmActor(jar: Jar): Promise<Actor | null> {
   const secret = jar.get(TABLET_COOKIE)?.value;
   const pepper = tokenConfig().pepper;
   if (secret && pepper) {
     const found = await closedOnError("планшет", async () => (await deskStore()?.tabletByHash(hashToken(secret, pepper))) ?? null);
-    const tablet = found && tabletActor(found);
+    const tablet = found && (await closedOnError("центр планшета", () => centerOpen(found.org.id))) ? tabletActor(found) : null;
     if (tablet) return tablet;
   }
   const pin = kioskActorFrom({ kioskPin: env.kioskPin(), session: jar.get(KIOSK_COOKIE)?.value, volunteerId: jar.get(KIOSK_VOLUNTEER_COOKIE)?.value });

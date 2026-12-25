@@ -39,6 +39,12 @@ export class SupabaseLangsRepo implements LangsRepo {
     if (error) throw new Error(`согласие на языки: ${error.message}`);
   }
 
+  async earlierLangs(familyId: string) {
+    const { data, error } = await this.db.from("book_lang_consents").select("from_langs").eq("family_id", familyId).eq("reason", "change").order("agreed_at", { ascending: false }).limit(10);
+    if (error) throw new Error(`прежние языки книги: ${error.message}`);
+    return ((data ?? []) as { from_langs: BookLang[] | null }[]).map((r) => r.from_langs ?? []);
+  }
+
   saveOrder: SaveLangOrder = async (row) => {
     const { data, error } = await this.db.from("demo_orders").insert(row).select("id").single();
     if (error) throw new Error(`demo_orders insert: ${error.message}`);

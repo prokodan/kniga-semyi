@@ -22,6 +22,13 @@ export interface Tile {
   accent?: boolean;
 }
 
+/** Строка под оглавлением: «Голоса семьи», «Внуки спрашивают» */
+export interface HubRow {
+  title: string;
+  note: string;
+  href: string;
+}
+
 export interface HubTileOptions {
   /** #1206: открыл читатель (роль viewer) — без «Пригласить родных» и без покупок */
   reader?: boolean;

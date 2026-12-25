@@ -7,9 +7,10 @@ import { CV3 } from "./v3";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
 import { designV3 } from "@/lib/flags/preview";
-import { cabinetOn } from "@/lib/centers/look";
+import { cabinetShown } from "@/lib/centers/look";
 import type { CenterSection } from "@/lib/centers/nav";
 import { CabinetShell } from "./CabinetShell";
+import { NO_TITLE } from "@/lib/centers/name";
 import { centerTitle } from "@/lib/centers/title";
 import { CenterNameLine } from "./CenterName";
 
@@ -50,7 +51,7 @@ export async function CenterShell({
   demoToggle?: boolean;
   children: ReactNode;
 }) {
-  if (cabinetOn()) {
+  if (await cabinetShown()) {
     return (
       <CabinetShell title={title} section={section} signedIn={signedIn} demo={isTab(section) && demoToggle ? hideDemo : null}>
         {children}
@@ -73,7 +74,7 @@ export async function CenterShell({
           <header className={CV3.header}>
             <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
               <p className={CV3.eyebrow}>
-                <CenterNameLine value={org} />
+                {org === NO_TITLE ? "Книга семьи" : <CenterNameLine value={org} />}
               </p>
               <h1 className={CV3.h1}>{title}</h1>
             </div>
@@ -105,7 +106,7 @@ export async function CenterShell({
   }
   return (
     <main className={`mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6 ${TABLET_TAP}`}>
-      <AppHeader eyebrow={org.native ? `${org.name} · ${org.native.text}` : org.name} title={<h1 className="font-serif text-2xl">{title}</h1>} right={signedIn ? <LogoutButton /> : null} />
+      <AppHeader eyebrow={org === NO_TITLE ? "Книга семьи" : org.native ? `${org.name} · ${org.native.text}` : org.name} title={<h1 className="font-serif text-2xl">{title}</h1>} right={signedIn ? <LogoutButton /> : null} />
       {signedIn && tab ? (
         <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Разделы кабинета">
           {TABS.map((t) => (

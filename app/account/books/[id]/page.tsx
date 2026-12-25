@@ -14,9 +14,15 @@ import { exportView } from "@/lib/jobs/cabinet/export-view";
 import { deleteOnFor, EXPORT_KEEP_DAYS, exportLink } from "@/lib/jobs/cabinet/service";
 import { track } from "@/lib/analytics/track";
 import { flag } from "@/lib/flags";
-import { refundPlanOf, refundSecondBookOn } from "@/lib/payments/server";
+import { memberLinkToken } from "@/lib/db/access";
+import { writtenTales } from "@/lib/tale";
+import { paymentsV2, refundPlanOf, refundSecondBookOn } from "@/lib/payments/server";
 import { TEMPLATE_OF } from "@/lib/mail/lifecycle/rules";
 import { formatKzt } from "@/lib/payments/plans";
+import { receiptOf } from "@/lib/payments/receipt";
+import { DeliveryFieldsForm } from "@/components/pay/DeliveryFields";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { hasDelivery } from "@/lib/payments/delivery-server";
 import { printStatusOf } from "@/lib/payments/print";
 import { getT } from "@/lib/i18n/server";
 import { actorText, dateTimeText, dayText, logActionText, orderStatusText, orderTitle, printStatusText, reasonText, refundRequestText, resourceText, ROLE_KEY } from "../../_lib/labels";
@@ -31,6 +37,7 @@ import {
   setMemberRoleAction,
   requestExportAction,
   requestRefundAction,
+  saveDeliveryAction,
   requestTransferAction,
   revokeInviteAction,
   scheduleDeletionAction,
@@ -49,7 +56,7 @@ import { narratorTree } from "@/lib/tree/family-layer";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("acc.book.meta"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: t("acc.book.meta"), robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 type Search = Promise<{ ok?: string; err?: string; reauth?: string; m?: string }>;
@@ -228,6 +235,31 @@ export default async function BookCabinetPage({ params, searchParams }: { params
   );
 }
 
+/**
+ * #1797 (ROD.md, случай 8): книгу удаляют — сказка уходит с ней, а в архив она не входит. Показываем, только если сказка уже
+ * написана (подарок или купленная), и ведём на её страницу: там PDF.
+ */
+async function TaleGoesToo({ id }: { id: string }) {
+  const tales = await writtenTales(id).catch(() => []);
+  if (!tales.length) return null;
+  const me = await currentAccount();
+  const token = me ? await memberLinkToken(id, me.accountId).catch(() => null) : null;
+  const c = await cls();
+  const { t } = await getT();
+  return (
+    <div className="flex flex-col gap-3" data-testid="deletion-tale">
+      <p className={c.inset}>{t("acc.book.del.tale")}</p>
+      {token
+        ? tales.map((kind) => (
+            <Link key={kind} href={`/extras/${encodeURIComponent(token)}/${kind === "tale2" ? "tale2" : "little-story"}`} className={c.secondary} data-testid={`deletion-tale-${kind}`}>
+              {t("acc.book.del.taleOpen", { title: t(kind === "tale2" ? "tale.tale2.title" : "tale.little.title") })}
+            </Link>
+          ))
+        : null}
+    </div>
+  );
+}
+
 /** Р3б (флаг family_tree): владелец решает, видит ли рассказчик по ссылке древо из всех его книг. По умолчанию — нет. */
 async function NarratorTreeSection({ id }: { id: string }) {
   const on = await narratorTree(await currentAccount(), id).catch(() => null);
@@ -244,13 +276,13 @@ async function NarratorTreeSection({ id }: { id: string }) {
       <p className={c.inset} data-testid="narrator-tree-state">
         {t(on ? "acc.book.ntree.on" : "acc.book.ntree.off")}
       </p>
-      <form action={narratorTreeAction}>
+      <ActionForm action={narratorTreeAction}>
         <input type="hidden" name="family" value={id} />
         <input type="hidden" name="on" value={on ? "no" : "yes"} />
-        <button type="submit" className={c.secondary} data-testid="narrator-tree-toggle">
+        <SubmitButton busy="save" className={c.secondary} data-testid="narrator-tree-toggle">
           {t(on ? "acc.book.ntree.turnOff" : "acc.book.ntree.turnOn")}
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
     </section>
   );
 }
@@ -281,23 +313,23 @@ async function Members({ id, people, membersOk, fresh, owner }: { id: string; pe
               <span className={c.muted}>{t(ROLE_KEY[m.role])}</span>
             </p>
             {m.role !== "owner" && !m.me && membersOk && owner ? (
-              <form action={setMemberRoleAction} className="flex flex-wrap items-center gap-2" data-testid="member-role-form">
+              <ActionForm action={setMemberRoleAction} className="flex flex-wrap items-center gap-2" data-testid="member-role-form">
                 <input type="hidden" name="family" value={id} />
                 <input type="hidden" name="member" value={m.accountId} />
                 <input type="hidden" name="role" value={m.role === "viewer" ? "editor" : "viewer"} />
-                <button type="submit" className={c.secondary} data-testid="member-role">
+                <SubmitButton busy="save" className={c.secondary} data-testid="member-role">
                   {m.role === "viewer" ? t("acc.book.makeEditor") : t("acc.book.makeViewer")}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             ) : null}
             {m.role !== "owner" && (m.me || (membersOk && owner)) ? (
-              <form action={removeMemberAction}>
+              <ActionForm action={removeMemberAction}>
                 <input type="hidden" name="family" value={id} />
                 <input type="hidden" name="member" value={m.accountId} />
-                <button type="submit" className={c.secondary} data-testid="member-remove">
+                <SubmitButton busy={m.me ? "wait" : "delete"} className={c.secondary} data-testid="member-remove">
                   {m.me ? t("acc.book.leave") : t("acc.book.remove")}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             ) : null}
           </li>
         ))}
@@ -320,13 +352,13 @@ async function Members({ id, people, membersOk, fresh, owner }: { id: string; pe
                 </span>
               </p>
               {membersOk ? (
-                <form action={revokeInviteAction}>
+                <ActionForm action={revokeInviteAction}>
                   <input type="hidden" name="family" value={id} />
                   <input type="hidden" name="invite" value={v.id} />
-                  <button type="submit" className={c.secondary} data-testid="invite-revoke">
+                  <SubmitButton busy="wait" className={c.secondary} data-testid="invite-revoke">
                     {t("acc.book.invite.revoke")}
-                  </button>
-                </form>
+                  </SubmitButton>
+                </ActionForm>
               ) : null}
             </li>
           ))}
@@ -409,12 +441,12 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
             </p>
           ) : null}
           {reauthHint}
-          <form action={requestExportAction}>
+          <ActionForm action={requestExportAction}>
             <input type="hidden" name="family" value={id} />
-            <button type="submit" className={link ? c.secondary : c.primary} data-testid="export-request">
+            <SubmitButton busy="wait" className={link ? c.secondary : c.primary} data-testid="export-request">
               {link || exp.kind === "failed" ? (link ? t("acc.book.export.again") : t("acc.book.export.retry")) : t("acc.book.export.build")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </section>
       )}
 
@@ -459,12 +491,12 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
               {rich(t, deletion.by === "operator" ? "acc.book.del.scheduledOp" : "acc.book.del.scheduled", {}, { date: <b>{dayText(deleteOnFor(deletion.scheduledAt), locale)}</b> })}
             </p>
             {owner ? (
-              <form action={cancelDeletionAction}>
+              <ActionForm action={cancelDeletionAction}>
                 <input type="hidden" name="family" value={id} />
-                <button type="submit" className={c.primary} data-testid="deletion-cancel">
+                <SubmitButton busy="wait" className={c.primary} data-testid="deletion-cancel">
                   {t("acc.book.del.cancel")}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             ) : (
               <p className={c.soft}>{t("acc.book.del.cancelOwner")}</p>
             )}
@@ -479,17 +511,18 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
           ) : (
             <>
               <p className={c.soft}>{t("acc.book.del.text", { days: DELETION_GRACE_DAYS })}</p>
+              <TaleGoesToo id={id} />
               {reauthHint}
-              <form action={scheduleDeletionAction} className="flex flex-col gap-3">
+              <ActionForm action={scheduleDeletionAction} className="flex flex-col gap-3">
                 <input type="hidden" name="family" value={id} />
                 <label className={c.check}>
                   <input type="checkbox" name="confirm" value="yes" required className={c.checkbox} data-testid="deletion-confirm" />
                   {t("acc.book.del.confirm", { days: DELETION_GRACE_DAYS })}
                 </label>
-                <button type="submit" className={c.danger} data-testid="deletion-request">
+                <SubmitButton busy="wait" className={c.danger} data-testid="deletion-request">
                   {t("acc.book.del.submit")}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             </>
           )
         ) : (
@@ -549,12 +582,12 @@ async function TransferSection({ id, fresh }: { id: string; fresh: boolean }) {
           <p className={c.inset} data-testid="transfer-pending">
             {t("at.tr.pending", { email: open.toMasked ?? "—", date: dayText(open.expiresAt, locale) })}
           </p>
-          <form action={cancelTransferAction}>
+          <ActionForm action={cancelTransferAction}>
             <input type="hidden" name="family" value={id} />
-            <button type="submit" className={c.secondary} data-testid="transfer-cancel">
+            <SubmitButton busy="wait" className={c.secondary} data-testid="transfer-cancel">
               {t("at.tr.cancel")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </>
       ) : candidates.length === 0 ? (
         <p className={c.inset} data-testid="transfer-none">
@@ -576,6 +609,11 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
   const { t, locale } = await getT();
   // П2 (#1055, флаг refund_second_book): первую книгу возвращаем за вычетом скидки второй — сумму видно до заявки
   const plan = owner && !o.refund_requested_at && !printLocked && (o.status === "paid" || o.status === "partially_refunded") ? await refundPlanOf(o.id) : null;
+  // 2А (#1910): кому и куда отправить печатную книгу — владельцу; сам адрес не показываем, только «сохранён»
+  const wantsAddress = owner && paymentsV2() && (print === "paid" || print === "sent_to_print") && (o.status === "paid" || o.status === "partially_refunded");
+  const hasAddress = wantsAddress ? await hasDelivery({ id: o.id, family_id: id }) : false;
+  const v3 = wantsAddress ? await designV3() : false;
+  const receipt = receiptOf(o);
   const netRefund = o.status === "refunded" && o.refunded_kzt > 0 && o.refunded_kzt < o.amount_kzt;
   return (
     <li className={c.order} data-testid="order" data-order={o.number}>
@@ -589,6 +627,24 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
           {t("acc.book.order.print", { status: printStatusText(t, print) })}
         </p>
       ) : null}
+      {wantsAddress ? (
+        <div className={hasAddress ? undefined : c.alertBox} data-testid="print-delivery" data-has={hasAddress ? "1" : "0"}>
+          <p className={hasAddress ? c.small : undefined}>{hasAddress ? t("acc.delivery.have") : t("acc.delivery.missing")}</p>
+          {hasAddress && print !== "paid" ? null : (
+            <details className={c.details} open={!hasAddress}>
+              <summary className={c.summary}>{hasAddress ? t("acc.delivery.change") : t("pay.delivery.title")}</summary>
+              <ActionForm action={saveDeliveryAction} className="flex flex-col gap-3">
+                <input type="hidden" name="family" value={id} />
+                <input type="hidden" name="order" value={o.id} />
+                <DeliveryFieldsForm v3={v3} id={`delivery-${o.number}`} />
+                <SubmitButton busy="save" className={hasAddress ? c.secondary : c.primary} data-testid="delivery-save">
+                  {t("acc.delivery.save")}
+                </SubmitButton>
+              </ActionForm>
+            </details>
+          )}
+        </div>
+      ) : null}
       <p className={c.text}>
         {formatKzt(o.amount_kzt)}
         {o.discount_kzt > 0 ? <span className={c.muted}> {t("acc.book.order.discount", { amount: formatKzt(o.discount_kzt) })}</span> : null}
@@ -600,13 +656,13 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
           <div className={c.receipt}>
             {demo && <p className={c.mutedPlain}>{t("acc.book.receipt.demoNote")}</p>}
             <p>{t("acc.book.receipt.no", { n: o.number })}</p>
-            {o.items.map((it, i) => (
+            {receipt.lines.map((it, i) => (
               <p key={i}>
-                • {it.title ?? t("acc.book.receipt.item")}
-                {typeof it.totalKzt === "number" ? ` — ${formatKzt(it.totalKzt)}` : ""}
+                • {it.title || t("acc.book.receipt.item")}
+                {it.priceKzt !== null ? ` — ${formatKzt(it.priceKzt)}` : ""}
               </p>
             ))}
-            {o.discount_kzt > 0 && <p>{t("acc.book.receipt.discount", { amount: formatKzt(o.discount_kzt) })}</p>}
+            {receipt.discountKzt > 0 && <p>{t("acc.book.receipt.discount", { amount: formatKzt(receipt.discountKzt) })}</p>}
             <p className="font-semibold">{t("acc.book.receipt.total", { amount: formatKzt(o.amount_kzt) })}</p>
             {o.status === "partially_refunded" && o.refunded_kzt > 0 && <p>{t("acc.book.receipt.partRefund", { amount: formatKzt(o.refunded_kzt) })}</p>}
             {netRefund && <p>{t("acc.book.receipt.netRefund", { amount: formatKzt(o.refunded_kzt) })}</p>}
@@ -627,7 +683,7 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
           <summary className={c.summary} data-testid="refund-open">
             {t("acc.book.refund.open")}
           </summary>
-          <form action={requestRefundAction} className={c.refundForm}>
+          <ActionForm action={requestRefundAction} className={c.refundForm}>
             <input type="hidden" name="family" value={id} />
             <input type="hidden" name="order" value={o.id} />
             <label className={c.label}>
@@ -648,11 +704,11 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
                 {t("acc.book.refund.second", { amount: formatKzt(plan.returnKzt), held: formatKzt(plan.withheldKzt) })}
               </p>
             ) : null}
-            <button type="submit" className={c.secondary} data-testid="refund-send">
+            <SubmitButton busy="send" className={c.secondary} data-testid="refund-send">
               {t("acc.book.refund.send")}
-            </button>
+            </SubmitButton>
             <p className={c.mutedPlain}>{t("acc.book.refund.note")}</p>
-          </form>
+          </ActionForm>
         </details>
       ) : null}
     </li>

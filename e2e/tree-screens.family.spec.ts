@@ -213,6 +213,9 @@ test("древо 2.0: синтетическая семья на 40 челове
   await page.getByRole("button", { name: "Всё древо" }).click();
   await page.waitForTimeout(400);
   const more = page.getByTestId("tree-more").first();
+  // #2009: на мелком масштабе сама кнопка — 14 px, а нажать можно по полю в 48
+  const tap = (await more.locator("[data-tap]").boundingBox())!;
+  expect(Math.min(tap.width, tap.height), "поле нажатия «+ ещё N»").toBeGreaterThanOrEqual(47);
   const before = await page.getByTestId("tree-person").count();
   await more.click();
   await expect.poll(() => page.getByTestId("tree-person").count()).toBeGreaterThan(before);

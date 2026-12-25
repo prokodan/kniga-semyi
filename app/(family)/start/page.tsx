@@ -10,6 +10,7 @@ import { accountsOn, authService, currentAccount, googleOn } from "@/lib/auth/se
 import { env } from "@/lib/env";
 import { isFamilyRegion, regionFromCountry, regionOptions } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
+import { rodForMe } from "@/lib/rod/shown";
 import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/invite";
 import { geoCountry } from "@/lib/hosting";
 import { COMMUNITY_PCT, SECOND_BOOK_PCT } from "@/lib/payments/catalog";
@@ -81,7 +82,8 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   } as const;
   // И2 (books_nav): обещаем скидку, только если книга выйдет с ней, — и тому, кто начал с главной; флаг выключен — по ?from=, как раньше
   // Ц7 (centers_v1): пришли по ссылке центра — подарок (платит центр) или скидка общины (платит семья). Ссылка в cookie; её нет или она
-  // уже не действует — так и говорим: обычная платная книга вместо подарка молча не начинается. Флаг выключен — параметр не читаем
+  // уже не действует (или центры этому человеку не открыты, Ф3: решает entryLink) — так и говорим: обычная платная книга вместо подарка
+  // молча не начинается. Флаг выключен — параметр не читаем
   const linkKind = !centersOn() ? null : one("gift") ? "gift" : one("community") ? "community" : null;
   const link = linkKind ? await entryLink(linkKind) : null;
   if (linkKind && !link) redirect(goneHref(linkKind));
@@ -94,7 +96,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const personId = flag("family_tree") ? one("person") : undefined;
   const person = personId && /^[0-9a-f-]{36}$/i.test(personId) ? personId : undefined;
   // Р5в (rod_v1): пришли по ссылке-приглашению в Род — после привязки книги к почте вернёмся на неё отправить запрос
-  const rodToken = flag("rod_v1") ? one("rod") : undefined;
+  const rodToken = (await rodForMe()) ? one("rod") : undefined;
   const rod = rodToken && isTokenShape(rodToken) ? rodToken : undefined;
   const secret = env.teamInviteSecret();
   const invited = isTeamInvite(one("invite"), secret);
@@ -216,6 +218,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
             { kkOn: choices.kkOn, spokenKkOn: choices.spokenKkOn, anyOn: flag("book_any_lang"), trOn: flag("lang_tr") },
           ),
           country: entryCountry,
+          short: flag("start_short"),
           voice: await startVoiceSamples(),
           addLangPrice: formatKzt(LANG_EXTRA_KZT),
           // Л2c (флаг book_any_lang): лист «Книга для внуков» — любые 1–2 языка из реестра (слой book ≥ beta)

@@ -10,6 +10,7 @@
 // Оценка «звучит как носитель» (1–5) — поле check_score, когда в роутере будет шаг, принимающий аудио (описано в PR Г2).
 import type { PhraseLang } from "@/lib/interview/phrases/types";
 import { isCultural } from "./cultural";
+import { dropSpelled } from "./numerals";
 
 export type CheckStatus = "ok" | "fail" | "error";
 
@@ -31,10 +32,11 @@ export const CHECK_WORD_MATCH = 0.7;
 /** Попыток на слот дубля: первая + повторы (новым дублем). [П3]: было 3 — у забракованных слотов ещё две попытки. */
 export const CHECK_ATTEMPTS = 5;
 /**
- * Версия правил проверки ([П3]: 2 — буквы без пробелов, «на слух», высота голоса; 3 — междометия) — в audio.check_v клипа. Проверенный
+ * Версия правил проверки ([П3]: 2 — буквы без пробелов, «на слух», высота голоса; 3 — междометия; 4 — число словами,
+ * распознанное цифрами) — в audio.check_v клипа. Проверенный
  * прежними правилами дубль проверяется ещё раз: распознанный текст берётся из заметки, нового распознавания не нужно.
  */
-export const CHECK_RULES = 3;
+export const CHECK_RULES = 4;
 /** Номер дубля повтора: базовый номер слота + RETAKE_STRIDE × n (n = 1, 2…) — хэш новый, раунд и слот те же. */
 export const RETAKE_STRIDE = 100_000;
 const NOTE_MAX = 400;
@@ -275,7 +277,9 @@ function comparePhrase(expected: string, heard: string, lang: PhraseLang, style 
   const exp = sameWords(expected, lang);
   const hrd = sameWords(heard, lang);
   const nums = tokens(exp, lang).filter(isNum).length;
-  const { same, gaps: found } = align(words(exp, lang), words(hrd, lang));
+  // …и наоборот (#1822): во фразе «doksanlı», распознано «90'lı» — то же число, не потерянное слово
+  const said = nums > 0 ? words(exp, lang) : dropSpelled(words(exp, lang), tokens(hrd, lang), lang);
+  const { same, gaps: found } = align(said, words(hrd, lang));
   // число прозвучало словами («Bölüm 3» — «Bölüm üç»): до двух слов на число, в корейском — до четырёх слогов
   const added = found.filter((g) => !g.want.length).flatMap((g) => g.got);
   const spelled = nums > 0 && (lang === "ko" ? added.join("").length <= nums * 4 : added.length <= nums * 2);
@@ -377,6 +381,33 @@ export const soundCheck = (v: { text: string; listen: boolean }): ClipCheck => (
 export const isListen = (c: { check_status?: string | null; check_note?: string | null } | null | undefined): boolean =>
   c?.check_status === "fail" && Boolean(c.check_note?.startsWith(LISTEN));
 
+const HEARD = "послушано: ";
+const headOf = (note: string | null | undefined) => (note ?? "").split(" · распознано: ")[0] ?? "";
+
+/** #1822: дубль одобрил человек («Звучит верно»). Проверка такой итог не меняет. */
+export const isVouched = (c: { check_status?: string | null; check_note?: string | null } | null | undefined): boolean =>
+  c?.check_status === "ok" && Boolean(c.check_note?.startsWith(HEARD));
+
+/**
+ * #1822: можно ли сказать «Звучит верно»: дубль «на слух» или брак по словам. Брак по звуку (голос съехал в мужской, шёпот) ухом не
+ * отменяется — его надо переозвучить.
+ */
+export const canVouch = (c: { check_status?: string | null; check_note?: string | null } | null | undefined): boolean =>
+  isListen(c) || (c?.check_status === "fail" && !/тембр: |дыхание: /u.test(headOf(c.check_note)));
+
+/** Итог «послушал человек»: кто и когда; что распознала проверка — остаётся рядом. */
+export function vouchedCheck(c: { check_score?: number | null; check_note?: string | null }, who: string, day: string): ClipCheck {
+  const heard = /· распознано: «[\s\S]*$/u.exec(c.check_note ?? "")?.[0];
+  return { check_status: "ok", check_score: c.check_score ?? null, check_note: `${HEARD}${who}, ${day}${heard ? ` ${heard}` : ""}`.slice(0, NOTE_MAX) };
+}
+
+/**
+ * Г2: чистый дубль — прошёл автопроверку. Русская библиотека распознаванием не проверяется: чистый — всё, что не забраковано.
+ * Одно правило на перенос в прод (scripts/voice-promote.plan.ts) и уборку staging (lib/voice/prune.ts).
+ */
+export const passedCheck = (lang: string | null | undefined, c: { check_status?: string | null } | null | undefined): boolean =>
+  !lang || lang === "ru" ? c?.check_status !== "fail" : c?.check_status === "ok";
+
 /** [П3] Итог проверки получен нынешними правилами (audio.check_v). Проверенный прежними — проверяется ещё раз. */
 export const checkedNow = (c: { check_status?: string | null; audio?: Record<string, unknown> | null } | null | undefined): boolean =>
   (c?.check_status === "ok" || c?.check_status === "fail") && Number(c.audio?.check_v ?? 0) >= CHECK_RULES;
@@ -387,7 +418,7 @@ export function checkError(code: string): ClipCheck {
 }
 
 /** Причина без распознанного текста — для значка в /admin/voice. */
-export const checkReason = (note: string | null | undefined) => (note ?? "").split(" · распознано: ")[0] ?? "";
+export const checkReason = (note: string | null | undefined) => headOf(note);
 
 /** Распознанный текст из заметки. */
 export const checkHeard = (note: string | null | undefined) => /· распознано: «([\s\S]*)»$/u.exec(note ?? "")?.[1] ?? null;

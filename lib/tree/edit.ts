@@ -2,6 +2,7 @@
 // Тексты глав здесь не меняются (для написания в главах есть «Словарь имён», #104).
 import type { FamilyRelationKind, TreeGender } from "@/lib/types";
 import { canonical, type TreeEdge, type TreePerson, type TreeSource } from "./build";
+import { isKinOnlyName } from "./kinship";
 import type { TreeRepo } from "./store";
 import { spellingEditOf } from "@/lib/spelling/apply";
 import { sameAny } from "@/lib/i18n/case";
@@ -156,7 +157,8 @@ export function createTreeEditor(deps: {
     async update(familyId: string, id: string, input: PersonInput): Promise<{ id: string; spelled?: boolean }> {
       const { src, person, syncStoryteller } = await ctx(familyId);
       const p = person(id);
-      const nm = name(input.name, false);
+      // #2087: имя стёрли в форме — отказ, а не тихое «Сохранили» с прежним именем. «Мама» без имени («как зовут?») — поле пустое и так
+      const nm = name(input.name, input.name !== undefined && !isKinOnlyName(p.name_ru));
       const patch = {
         name_ko: input.nameKo === undefined ? (p.name_ko ?? null) : (input.nameKo?.trim() || null),
         birth_year: input.birthYear === undefined ? (p.birth_year ?? null) : year(input.birthYear, "Год рождения"),

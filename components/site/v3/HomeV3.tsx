@@ -10,10 +10,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { PauseOffscreen } from "./PauseOffscreen";
 import { Accent, buttonCls, ButtonLink, cardCls, Eyebrow, LangStatusChip, SectionHeading, SiteFooterV3, SiteHeaderV3 } from "@/components/ui/v3";
+import { flag } from "@/lib/flags";
+import type { FlagName } from "@/lib/flags/registry";
 import { formatKzt } from "@/lib/payments/plans";
 import { getT } from "@/lib/i18n/server";
-import type { Key } from "@/lib/i18n/translate";
+import { makeT, type Key } from "@/lib/i18n/translate";
 import { faqJsonLd } from "../Faq";
 import { faqItems } from "../Landing";
 import { HERO_QUOTES, HOW_SAMPLE, langRows, spokenNames } from "./home-v3";
@@ -81,10 +84,11 @@ function DarkCard({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, connect = false }: Props) {
-  const { t } = await getT();
+  const { t, locale } = await getT();
   const faq = faqItems(t);
-  const rows = langRows();
-  const spoken = spokenNames();
+  const on = (name: FlagName) => flag(name);
+  const rows = langRows(on);
+  const spoken = spokenNames(on);
   const privacy: { title: Key; text: Key }[] = [
     ...(encrypted ? [{ title: "v3home.privacy.enc.title", text: "v3home.privacy.enc.text" } as const] : []),
     { title: "v3home.privacy.link.title", text: "v3home.privacy.link.text" },
@@ -93,12 +97,13 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
 
   return (
     <div data-testid="home-v3" className="bg-walnut-deep text-paper">
+      <PauseOffscreen />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faqJsonLd(faq) }} />
       <SiteHeaderV3 loginHref={loginHref} />
 
       <main>
         {/* ── Первый экран ── */}
-        <section aria-labelledby="hero-title" className="relative overflow-hidden">
+        <section data-motion-area="on" aria-labelledby="hero-title" className="relative overflow-hidden">
           <div aria-hidden="true" className={s.glow} />
           <div className={`${WRAP} relative grid items-center gap-10 pt-8 pb-16 sm:pt-12 sm:pb-24 lg:grid-cols-2 lg:gap-16`}>
             <div className="flex min-w-0 flex-col gap-6">
@@ -162,7 +167,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
         </section>
 
         {/* ── Как история становится книгой ── */}
-        <section id="how" aria-labelledby="how-title" className={`scroll-mt-4 border-t border-line-dark ${SECTION_Y}`}>
+        <section id="how" data-motion-area="on" aria-labelledby="how-title" className={`scroll-mt-4 border-t border-line-dark ${SECTION_Y}`}>
           <div className={`${WRAP} flex flex-col gap-10`}>
             <SectionHeading
               tone="dark"
@@ -179,7 +184,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
                   <div className={`${s.wave} ${s.sceneWave}`}>
                     <Bars delays={STAGE_BARS} tone="stage" />
                   </div>
-                  <p className="text-base text-on-dark-muted">{t("v3home.how.question", { q: HOW_SAMPLE.question })}</p>
+                  <p className="text-base text-on-dark-muted">{t("v3home.how.question", { q: HOW_SAMPLE.question[locale] ?? HOW_SAMPLE.question.ru })}</p>
                 </div>
                 <div className={`${s.scene} ${s.scene2}`}>
                   <p lang="ru" className={`${s.words} font-display text-3xl leading-snug font-semibold sm:text-4xl`}>
@@ -196,7 +201,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
                 </div>
                 <div className={s.spreadScene}>
                   <div lang="ru" className={`${s.page} ${s.pageLeft} bg-paper text-walnut`}>
-                    <span className={`${s.pageKicker} text-seal`}>{t("v3home.how.chapter", { n: String(HOW_SAMPLE.chapterNo), block: HOW_SAMPLE.blockRu })}</span>
+                    <span className={`${s.pageKicker} text-seal`}>{makeT("ru")("v3home.how.chapter", { n: String(HOW_SAMPLE.chapterNo), block: HOW_SAMPLE.blockRu })}</span>
                     <span className={`${s.pageTitle} font-display font-bold`}>{HOW_SAMPLE.titleRu}</span>
                     <span className={`${s.pageText} font-display text-ink-soft`}>{HOW_SAMPLE.textRu}</span>
                   </div>

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { bookHrefs, familyTreeBooks } from "@/lib/account/family-tree";
 import { accountsOn, requireAccount } from "@/lib/auth/server";
 import { linkStore } from "@/lib/db/links";
@@ -20,7 +21,7 @@ import { answerAction, separateAction } from "./actions";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("fl.link")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("fl.link")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // Р3в (флаг family_tree, docs/v3/ROD.md §3.2, §6): «Как связаны книги» — свои книги, вопросы «Это один человек?», связанные люди с
@@ -167,7 +168,7 @@ export default async function LinksPage({ searchParams }: { searchParams: Search
       // уже связанных между этими книгами не предлагаем: второй раз связать их нельзя
       const done = new Set(links.linked.filter((g) => g.some((p) => p.familyId === x.familyId) && g.some((p) => p.familyId === y.familyId)).flatMap((g) => g.map((p) => p.personId)));
       body.push(
-        <form key="people" action={answerAction} className={c.card} data-testid="links-pick-people">
+        <ActionForm key="people" action={answerAction} className={c.card} data-testid="links-pick-people">
           <h2 className={c.h2}>{t("fl.pick")}</h2>
           <p className={c.soft}>{t("fl.pick.text")}</p>
           <input type="hidden" name="pick" value="1" />
@@ -193,10 +194,10 @@ export default async function LinksPage({ searchParams }: { searchParams: Search
               </select>
             </label>
           ))}
-          <button type="submit" className={c.primary} data-testid="links-pick-do">
+          <SubmitButton busy="save" className={c.primary} data-testid="links-pick-do">
             {t("fl.pick.do")}
-          </button>
-        </form>,
+          </SubmitButton>
+        </ActionForm>,
       );
     }
     body.push(
@@ -215,17 +216,17 @@ export default async function LinksPage({ searchParams }: { searchParams: Search
             {t("fl.q.title")}
           </h2>
           {links.questions.map((q) => (
-            <form key={`${q.a.personId} ${q.b.personId}`} action={answerAction} className={c.card} data-testid="links-question" data-why={q.why}>
+            <ActionForm key={`${q.a.personId} ${q.b.personId}`} action={answerAction} className={c.card} data-testid="links-question" data-why={q.why}>
               <Pair a={q.a} b={q.b} />
               <Side p={q.a} />
               <Side p={q.b} />
-              <button type="submit" name="answer" value="yes" className={c.primary} data-testid="links-yes">
+              <SubmitButton busy="save" name="answer" value="yes" className={c.primary} data-testid="links-yes">
                 {t("fl.q.yes")}
-              </button>
-              <button type="submit" name="answer" value="no" className={c.secondary} data-testid="links-no">
+              </SubmitButton>
+              <SubmitButton busy="save" name="answer" value="no" className={c.secondary} data-testid="links-no">
                 {t("fl.q.no")}
-              </button>
-            </form>
+              </SubmitButton>
+            </ActionForm>
           ))}
         </section>,
       );
@@ -293,14 +294,14 @@ export default async function LinksPage({ searchParams }: { searchParams: Search
                 {targets.map((p) => (
                   <details key={p.personId} data-testid="links-split">
                     <summary className={`${c.secondary} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}>{targets.length > 1 ? t("fam.split.of", { name: captions[p.familyId] ?? "" }) : t("fam.split")}</summary>
-                    <form action={separateAction} className="mt-3 flex flex-col gap-3">
+                    <ActionForm action={separateAction} className="mt-3 flex flex-col gap-3">
                       <input type="hidden" name="family_a" value={p.familyId} />
                       <input type="hidden" name="person_a" value={p.personId} />
                       <p className={c.text}>{t("fam.split.q")}</p>
-                      <button type="submit" className={c.primary} data-testid="links-split-yes">
+                      <SubmitButton busy="wait" className={c.primary} data-testid="links-split-yes">
                         {t("fam.split.yes")}
-                      </button>
-                    </form>
+                      </SubmitButton>
+                    </ActionForm>
                   </details>
                 ))}
               </div>

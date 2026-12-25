@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { peopleOf } from "@/lib/account/rod-books";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -60,7 +61,7 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Sear
         {asker.masked}
       </p>
       {me.fresh ? (
-        <form action={confirmAction} className={c.card}>
+        <ActionForm action={confirmAction} className={c.card}>
           <Hidden of={{ family: by.familyId, guest, step: "1" }} />
           {choose && (
             <fieldset className="flex flex-col gap-3" data-testid="rod-where">
@@ -87,10 +88,10 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Sear
               <SecondRod rods={rods} lost={lost} titles={titles} t={t} tp={tp} c={c} />
             </>
           )}
-          <button type="submit" className={c.primary} data-testid="rod-yes">
+          <SubmitButton busy="wait" className={c.primary} data-testid="rod-yes">
             {t(barred ? "rt.barred.go" : second ? "rt.second.go" : "rod.ask.yes")}
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       ) : (
         <Reauth next={here} t={t} c={c} />
       )}

@@ -51,6 +51,7 @@ import { ORG_COOKIE, SUPPORT_COOKIE } from "@/lib/centers/cookies";
 import { createBookIn } from "@/lib/centers/create";
 import { AKNC } from "@/lib/centers/ids";
 import { centerNav, settingsNav } from "@/lib/centers/nav";
+import { centerNameIn } from "@/lib/centers/public-names";
 import { makeSupportPass } from "@/lib/centers/support-token";
 import { memoryCenterStore, type MemoryCenterStore } from "@/lib/db/centers";
 import { memoryDeskStore, type MemoryDeskStore } from "@/lib/db/centers/desk";
@@ -325,6 +326,18 @@ describe("А2: общий код АКНЦ — только по отдельно
     vi.stubEnv("FLAGS_ON", "none");
     expect(await open(await home())).toContain("PIN центра");
     expect(await open(await byCode())).toBe("→ /center");
+  });
+
+  it("Ф0: до входа названия центра на экране нет, после кода — есть, как раньше", async () => {
+    vi.stubEnv("FLAGS_ON", "none");
+    const { generateMetadata } = (await import("@/app/center/page")) as { generateMetadata: () => Promise<{ title?: unknown }> };
+    const guest = await open(await home());
+    expect(guest).toContain("PIN центра");
+    expect(centerNameIn(guest)).toBeNull();
+    expect((await generateMetadata()).title).toBe("Кабинет центра · Книга семьи");
+    jar.set(CENTER_COOKIE, makeCenterToken(ENV.CENTER_PIN));
+    expect(await open(await home())).toContain("АКНЦ");
+    expect((await generateMetadata()).title).toBe("Кабинет АКНЦ · Книга семьи");
   });
 });
 

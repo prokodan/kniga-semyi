@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 
 import { aliveNext } from "@/components/kiosk/center/useAlive";
 import { cleanTabletCode, newVolunteerCode, volunteerCodeHmac } from "./codes";
-import { kioskLangCookie, pickKioskLocale } from "./lang";
+import { kioskLangCookies, pickKioskLocale } from "./lang";
 import { passFamily, tabletDraft, tabletPass, viaTablet } from "./pass";
 import { READ_IDLE_MS, readIdle, readStep } from "./read";
 import { relayFor } from "./relay";
@@ -34,7 +34,16 @@ describe("язык", () => {
     expect(pickKioskLocale(["kk", "ru"], ["ru", "kk", "ko"], "ru").locale).toBe("ru");
     expect(pickKioskLocale(["kk", "ru"], ["ru", "kk", "ko"], "ko").locale).toBe("kk");
     expect(pickKioskLocale([], ["ru"], "ko")).toEqual({ langs: ["ru"], locale: "ru" });
-    expect(kioskLangCookie(null)).toContain("max-age=0");
+    for (const c of kioskLangCookies(null)) expect(c).toContain("max-age=0");
+  });
+
+  it("#2096: выбор видят и экраны, и запрос, который заводит книгу (/api/kiosk/families)", () => {
+    const paths = kioskLangCookies("ko").map((c) => /path=([^;]+)/.exec(c)![1]!);
+    // правило браузера: cookie уходит на свой путь и всё, что под ним
+    const sent = (url: string) => paths.filter((p) => url === p || url.startsWith(`${p}/`)).length;
+    for (const url of ["/kiosk", "/kiosk/new", "/kiosk/session/x", "/api/kiosk/families"]) expect(sent(url), url).toBe(1);
+    expect(sent("/f/x") + sent("/api/sessions") + sent("/center")).toBe(0);
+    expect(kioskLangCookies("ko").every((c) => c.startsWith("ks_kiosk_lang=ko;"))).toBe(true);
   });
 });
 

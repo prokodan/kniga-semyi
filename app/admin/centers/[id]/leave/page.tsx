@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Notice, Section, btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { authService, requestOrigin } from "@/lib/auth/server";
 import { claimantOf, isLive, takePath } from "@/lib/centers/handover";
 import { isOrgId } from "@/lib/centers/ids";
@@ -13,9 +14,8 @@ import { CENTER } from "@/lib/centers/settings";
 import { requireCenterStore } from "@/lib/db/centers";
 import { requireHandoverStore } from "@/lib/db/centers/handover";
 import { REASON_CODES, REASON_RU } from "@/lib/privacy/config";
-import { one, type Search } from "../../../_ui/SuperShell";
+import { one, SuperShell, type Search } from "../../../_ui/SuperShell";
 import { centersPage } from "../../_lib/gate";
-import { CentersShell } from "../../_ui/CentersShell";
 import { closedAnswerAction, closedLinkAction, startLeaveAction, undoLeaveAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +58,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { left } = await requireHandoverStore().leaving(id);
   const plan = org.leaving_at ? leavePlan(org.leaving_at) : null;
   return (
-    <CentersShell title={`Закрытие: ${org.name}`} tab="list" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title={`Закрытие: ${org.name}`} ok={one(sp.ok)} err={one(sp.err)}>
       {org.status === "active" ? (
         <Section title="Что произойдёт">
           <ul className="flex list-disc flex-col gap-1 pl-5" data-testid="admin-leave-what">
@@ -69,27 +69,27 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <li>Потом непереданные книги закроются, показ и планшеты выключатся. Книги семей не изменятся.</li>
             <li>Отменить можно {CENTER.leavingUndoDays} дней.</li>
           </ul>
-          <form action={startLeaveAction} className="flex flex-col gap-3" data-testid="admin-leave-form">
+          <ActionForm action={startLeaveAction} className="flex flex-col gap-3" data-testid="admin-leave-form">
             <Why id={id} />
             <label className="flex flex-col gap-1">
               Название центра: {org.name}
               <input name="name" required maxLength={200} autoComplete="off" className={inputCls} />
             </label>
-            <button type="submit" className={btnCls}>
+            <SubmitButton className={btnCls}>
               Начать закрытие
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </Section>
       ) : org.status === "leaving" && plan ? (
         <Section title={`Центр закрывается ${day(plan.endsAt, org.tz)}`} hint={`Осталось передать книг: ${left}.`}>
           {plan.undoUntil ? (
-            <form action={undoLeaveAction} className="flex flex-col gap-3" data-testid="admin-leave-undo">
+            <ActionForm action={undoLeaveAction} className="flex flex-col gap-3" data-testid="admin-leave-undo">
               <p>Отменить можно до {day(plan.undoUntil, org.tz)}. Прежние подарочные ссылки и счета не вернутся.</p>
               <Why id={id} />
-              <button type="submit" className={btnGhostCls}>
+              <SubmitButton className={btnGhostCls}>
                 Отменить закрытие
-              </button>
-            </form>
+              </SubmitButton>
+            </ActionForm>
           ) : (
             <p>Прошло больше {CENTER.leavingUndoDays} дней: отменить нельзя.</p>
           )}
@@ -99,7 +99,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       ) : (
         <Notice tone="info">Центр ещё не работает: закрывать нечего. Заявку отклоняют в разделе «Заявки».</Notice>
       )}
-    </CentersShell>
+    </SuperShell>
   );
 }
 
@@ -125,22 +125,26 @@ async function Closed({ id, n }: { id: string; n?: string }) {
       {!number ? null : !book?.family_id ? (
         <Notice tone="info">Книги № {number} в закрытом хранении нет.</Notice>
       ) : who && live ? (
-        <form action={closedAnswerAction} className="flex flex-col gap-3" data-testid="admin-closed-answer">
+        <ActionForm action={closedAnswerAction} className="flex flex-col gap-3" data-testid="admin-closed-answer">
           <input type="hidden" name="book" value={number} />
           <input type="hidden" name="handover" value={live.id} />
           <p>
             Книгу № {number} хочет забрать: {who.name ?? "имя не указано"}, {who.email ?? "почта не читается"}. «Да» — книга сразу перейдёт этому человеку, вернуть её нельзя.
           </p>
           <Why id={id} ticket />
+          <label className="flex min-h-12 items-center gap-3">
+            <input type="checkbox" name="confirm" value="yes" className="size-6 shrink-0" />
+            Я сверил имя и почту с обращением, это семья. Отметка нужна только для «Да»
+          </label>
           <div className="flex flex-wrap gap-3">
-            <button type="submit" name="yes" value="yes" className={btnCls}>
+            <SubmitButton name="yes" value="yes" className={btnCls}>
               Да, это семья
-            </button>
-            <button type="submit" name="yes" value="no" className={btnGhostCls}>
+            </SubmitButton>
+            <SubmitButton name="yes" value="no" className={btnGhostCls}>
               Нет, это не семья
-            </button>
+            </SubmitButton>
           </div>
-        </form>
+        </ActionForm>
       ) : (
         <>
           {path ? (
@@ -149,14 +153,14 @@ async function Closed({ id, n }: { id: string; n?: string }) {
               <input readOnly value={`${requestOrigin(await headers()) ?? ""}${path}`} className={inputCls} data-testid="admin-closed-url" />
             </label>
           ) : null}
-          <form action={closedLinkAction} className="flex flex-col gap-3" data-testid="admin-closed-link">
+          <ActionForm action={closedLinkAction} className="flex flex-col gap-3" data-testid="admin-closed-link">
             <input type="hidden" name="book" value={number} />
             <p>Ссылка на 14 дней. Когда семья её откроет, вы один раз подтвердите, что это она.{path ? " Новая ссылка отменит прежнюю." : ""}</p>
             <Why id={id} ticket />
-            <button type="submit" className={btnCls}>
+            <SubmitButton busy="create" className={btnCls}>
               Сделать ссылку для книги № {number}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </>
       )}
     </Section>

@@ -16,6 +16,12 @@ const MAX_AGE_MS = 14 * 24 * 3600_000;
 
 export type DraftMeta = Record<string, string | number | boolean | null>;
 
+/** #816: куда уже загружена запись (путь первой части и части) — повтор отправки не грузит её второй раз */
+export interface DraftUpload {
+  path: string;
+  parts?: { path: string; durationSec: number }[];
+}
+
 export interface Draft {
   key: string;
   mime: string;
@@ -26,6 +32,8 @@ export interface Draft {
   blob: Blob;
   /** #677 D: части длинной записи по порядку (две и больше); у обычной записи поля нет */
   parts?: { blob: Blob; durationSec: number }[];
+  /** #816: запись уже в хранилище, но рассказ мог не создаться */
+  uploaded?: DraftUpload;
 }
 
 interface MetaRow {
@@ -36,6 +44,7 @@ interface MetaRow {
   meta: DraftMeta;
   /** #677 D: сколько секунд записи было к концу каждой части (по последнему куску части) */
   partEnds?: number[];
+  uploaded?: DraftUpload;
 }
 
 const round1 = (sec: number) => Math.round(sec * 10) / 10;
@@ -159,8 +168,20 @@ export function loadDraft(key: string): Promise<Draft | null> {
       meta: meta.meta ?? {},
       blob: parts.length > 1 ? parts[0]!.blob : blob,
       ...(parts.length > 1 ? { parts } : {}),
+      ...(meta.uploaded ? { uploaded: meta.uploaded } : {}),
     };
   });
+}
+
+/** #816: запись этого черновика загружена. Длительность сверяем: под тем же ключом уже могла начаться другая запись. */
+export function markDraftUploaded(key: string, durationSec: number, uploaded: DraftUpload): Promise<void> {
+  return enqueue(async (db) => {
+    const row = (await request(db.transaction(META, "readonly").objectStore(META).get(key))) as MetaRow | undefined;
+    if (!row || Math.abs(row.durationSec - durationSec) > 0.05) return;
+    const tx = db.transaction(META, "readwrite");
+    tx.objectStore(META).put({ ...row, uploaded });
+    await done(tx);
+  }).then(() => undefined);
 }
 
 /** Новый черновик для записи: старый с тем же ключом стирается, дальше — куски по мере прихода. */

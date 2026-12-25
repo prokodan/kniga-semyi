@@ -1,8 +1,10 @@
 // Ц7 (docs/v3/CENTERS.md §8): прайс, баланс, счета и ссылки центра. Два адаптера — Kysely (./sql.ts) и память (./memory.ts), контракт один.
 // ПРАВИЛО: первый аргумент — orgId. Исключения — MONEY_BY_KEY: вопрос по ключу ссылки или книги, админка команды и задания.
 // Остаток меняет только lib/centers/balance.ts.
-import type { BalanceUnit, InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgLinkRow, OrgPriceRow, OrgStatus } from "@/lib/types";
+import type { NewFamily } from "@/lib/db/family/types";
+import type { BalanceUnit, Family, InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgLinkRow, OrgPriceRow, OrgStatus, Storyteller } from "@/lib/types";
 import type { BookLedger } from "@/lib/centers/print-add";
+import { CENTER } from "@/lib/centers/settings";
 import type { CenterActor } from "../types";
 
 export interface NewInvoice {
@@ -23,6 +25,8 @@ export interface NewLink {
 /** Ссылка в кабинете: с № книги, если по ней начали. */
 export interface CenterLink extends OrgLinkRow {
   bookNumber: number | null;
+  /** Подарок можно отозвать: ещё не начат, или начат давно, а первой главы нет (РД-10). Окончательно решает revokeGift. */
+  revocable: boolean;
 }
 
 /** Ссылка для того, кто её открыл: чья и действует ли центр. */
@@ -118,8 +122,8 @@ export interface MoneyStore {
   linkByHash(tokenHmac: string): Promise<OpenLink | null>;
   /** Меняет только отметку «открыта». */
   markOpened(linkId: string): Promise<void>;
-  /** Книга начата по ссылке общины: запомнить, чья скидка. */
-  joinCommunity(linkId: string, familyId: string, orgRef: string): Promise<void>;
+  /** Книгу начинают по ссылке общины: обычная книга и запись, чья скидка, — одной транзакцией (#1849). Зовёт lib/centers/create.ts. */
+  startCommunity(linkId: string, orgRef: string, family: NewFamily): Promise<{ family: Family; storyteller: Storyteller }>;
   /** Центр, чья скидка обещана книге; нет — null. */
   communityOf(familyId: string): Promise<{ orgId: string; name: string } | null>;
 
@@ -136,7 +140,7 @@ export interface MoneyStore {
 }
 
 export const MONEY_BY_KEY = [
-  "linkByHash", "markOpened", "joinCommunity", "communityOf", "teamInvoices", "teamInvoice", "payInvoice", "charge", "lowBalances", "mismatches",
+  "linkByHash", "markOpened", "startCommunity", "communityOf", "teamInvoices", "teamInvoice", "payInvoice", "charge", "lowBalances", "mismatches",
 ] as const satisfies readonly (keyof MoneyStore)[];
 
 /** Общий прайс центров в org_prices. */
@@ -145,4 +149,8 @@ export const PRICE_REF = "centers";
 export const LINK_COLS = ["id", "org_id", "kind", "recipient_enc", "status", "org_book_id", "created_by", "created_at", "opened_at", "started_at", "spent_at", "revoked_at"] as const;
 export const INVOICE_COLS = ["id", "org_id", "number", "lines", "total_kzt", "status", "demo", "created_by", "created_at", "paid_by", "paid_at", "cancelled_at"] as const;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Условие кнопки «Отозвать подарок» — то же, что проверяет revokeGift (#1934). settled — глава есть, книга отвязана или уехала. */
+export const giftRevocable = (l: Pick<OrgLinkRow, "kind" | "status" | "started_at">, settled: boolean): boolean =>
+  l.kind === "gift" &&
+  (l.status === "created" || l.status === "opened" || (l.status === "started" && l.started_at !== null && !settled && new Date(l.started_at).toISOString() <= daysAgo(CENTER.releaseGiftDays)));
 export const daysAgo = (days: number): string => new Date(Date.now() - days * 86_400_000).toISOString();

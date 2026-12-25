@@ -11,9 +11,10 @@ import { GoogleButton } from "@/app/(auth)/_ui/GoogleButton";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ApplyForm } from "@/components/site/centers/ApplyForm";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { accountsOn, authService, currentAccount, googleOn } from "@/lib/auth/server";
 import { openApplication } from "@/lib/centers/apply";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { regionFromCountry, regionOptions } from "@/lib/family-region";
 import { geoCountry } from "@/lib/hosting";
 import { phrase } from "@/lib/i18n/phrases";
@@ -24,14 +25,14 @@ import { openMineAction } from "./actions";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("cs.start.title"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: t("cs.start.title"), robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 const PAGE = "/centers/start";
 const TOTAL = 3;
 
 export default async function CenterStartPage({ searchParams }: { searchParams: Promise<{ country?: string; sure?: string }> }) {
-  if (!centersOn() || !accountsOn()) notFound();
+  if (!(await centersForMe()) || !accountsOn()) notFound();
   const { t, locale } = await getT();
   const auth = authService();
   const account = await currentAccount();
@@ -72,12 +73,12 @@ export default async function CenterStartPage({ searchParams }: { searchParams: 
     return shell(
       null,
       t("cs.start.have.title"),
-      <form action={openMineAction} className={ENTRY_V3.block} data-testid="center-start-have">
+      <ActionForm action={openMineAction} className={ENTRY_V3.block} data-testid="center-start-have">
         <p className="text-lg text-walnut">{t("cs.start.have.text", { center: mine.name })}</p>
-        <button type="submit" className={ENTRY_V3.primary}>
+        <SubmitButton busy="open" className={ENTRY_V3.primary}>
           {t("cs.start.have.open")}
-        </button>
-      </form>,
+        </SubmitButton>
+      </ActionForm>,
     );
   }
 

@@ -23,6 +23,11 @@ export function flag(name: FlagName, ctx?: FlagCtx): boolean {
   return isOn(name, currentEnvFlags(), ctx);
 }
 
+/** Ф3: флаг `legal` так, будто ответ юриста уже есть, — только для закрытого показа по списку (lib/rod/shown.ts). Всем он не открывает. */
+export function flagBeforeLegal(name: FlagName): boolean {
+  return isOn(name, { ...currentEnvFlags(), legalOk: true });
+}
+
 /** Все флаги для семьи — пропсом в клиентский компонент. */
 export function flagValues(ctx?: FlagCtx): Record<FlagName, boolean> {
   return valuesFor(currentEnvFlags(), ctx);

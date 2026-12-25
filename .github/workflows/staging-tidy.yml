@@ -1,0 +1,149 @@
+name: staging-tidy
+
+# [Р-Ф1] Прод и staging вместе живут в бесплатном пределе Supabase: 1 ГБ файлов на организацию. Раз в сутки:
+#  1) tidy — уборка staging: семьи с меткой test_family старше 7 дней (scripts/staging-tidy.ts) и лишние дубли озвучки
+#     (scripts/voice-prune.ts: у фразы один лучший дубль). Семью без метки уборка не удаляет никогда. На проде уборки нет:
+#     скрипты сверяют базу до первого запроса, ключа и подключения прода у них нет.
+#  2) size_prod и size_staging — каждый считает сумму байт в своей базе своим секретом; наружу выходит одно число.
+#  3) alert — вместе больше 800 МБ, число не посчиталось или уборка упала → сообщение в бот. Запуск один в сутки — и тревога одна.
+# Вручную: mark — пометить свою тестовую книгу по номеру (не старше 2 дней); dry_run — показать, что ушло бы; test_alert — проверить доставку.
+on:
+  schedule:
+    - cron: "17 4 * * *" # 09:17 по Алматы
+  workflow_dispatch:
+    inputs:
+      mark:
+        description: "Номера своих тестовых книг staging через запятую: пометить, удалятся через 7 дней. Больше ничего не делать"
+        type: string
+        default: ""
+      dry_run:
+        description: "Уборка только показывает, ничего не удаляет"
+        type: boolean
+        default: true
+      test_alert:
+        description: "Послать в бот текущие числа, даже если порог не превышен"
+        type: boolean
+        default: false
+
+concurrency:
+  group: staging-tidy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tidy:
+    runs-on: ubuntu-latest # секреты базы — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
+    timeout-minutes: 40
+    env:
+      TIDY_TARGET: staging
+      PRUNE_TARGET: staging
+      STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      # только адрес прода — убедиться, что это не он
+      PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Пометить тестовые книги
+        if: inputs.mark != ''
+        env:
+          TIDY_MARK: ${{ inputs.mark }}
+        run: npx tsx scripts/staging-tidy.ts
+      - name: Тестовые семьи
+        if: inputs.mark == ''
+        env:
+          TIDY_APPLY: ${{ inputs.dry_run && '0' || '1' }}
+          STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+          STG_KEYSTORE_DB_URL: ${{ secrets.STAGING_KEYSTORE_DB_URL }} # #1137
+        run: npx tsx scripts/staging-tidy.ts
+      - name: Лишние дубли озвучки
+        if: ${{ !cancelled() && inputs.mark == '' }}
+        env:
+          PRUNE_APPLY: ${{ inputs.dry_run && '0' || '1' }}
+          PRUNE_AUTO: "1"
+        run: npx tsx scripts/voice-prune.ts
+
+  size_prod:
+    if: ${{ !cancelled() && inputs.mark == '' }}
+    needs: tidy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      bytes: ${{ steps.size.outputs.bytes }}
+    steps:
+      - name: Сумма байт
+        id: size
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          [ -n "$DB_URL" ] || { echo "::error::нет подключения к базе"; exit 1; }
+          command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          b=$(psql "$DB_URL" -qtA -v ON_ERROR_STOP=1 -c "begin read only; select coalesce(sum((metadata->>'size')::bigint), 0) from storage.objects;" 2> /dev/null | tr -d '[:space:]')
+          [[ "$b" =~ ^[0-9]+$ ]] || { echo "::error::объём не посчитан"; exit 1; }
+          echo "bytes=$b" >> "$GITHUB_OUTPUT"
+
+  size_staging:
+    if: ${{ !cancelled() && inputs.mark == '' }}
+    needs: tidy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      bytes: ${{ steps.size.outputs.bytes }}
+    steps:
+      - name: Сумма байт
+        id: size
+        env:
+          DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+        run: |
+          [ -n "$DB_URL" ] || { echo "::error::нет подключения к базе"; exit 1; }
+          command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          b=$(psql "$DB_URL" -qtA -v ON_ERROR_STOP=1 -c "begin read only; select coalesce(sum((metadata->>'size')::bigint), 0) from storage.objects;" 2> /dev/null | tr -d '[:space:]')
+          [[ "$b" =~ ^[0-9]+$ ]] || { echo "::error::объём не посчитан"; exit 1; }
+          echo "bytes=$b" >> "$GITHUB_OUTPUT"
+
+  alert:
+    if: ${{ !cancelled() && inputs.mark == '' }}
+    needs: [tidy, size_prod, size_staging]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Порог 800 МБ
+        id: check
+        env:
+          PROD_BYTES: ${{ needs.size_prod.outputs.bytes }}
+          STAGING_BYTES: ${{ needs.size_staging.outputs.bytes }}
+          TIDY_RESULT: ${{ needs.tidy.result }}
+          TEST_ALERT: ${{ inputs.test_alert && '1' || '0' }}
+        run: node scripts/storage-alert.mjs
+      # вручную бот не беспокоим: тревога раз в сутки — по расписанию; проверка доставки — test_alert
+      - name: Бот
+        id: bot
+        if: ${{ (github.event_name == 'schedule' && steps.check.outputs.alert == 'true') || inputs.test_alert }}
+        env:
+          NOTIFY_URL: ${{ secrets.PROD_URL }}
+          NOTIFY_SECRET: ${{ secrets.BOT_NOTIFY_SECRET }}
+          TEXT: ${{ steps.check.outputs.text }}
+        run: |
+          sent=false
+          if [ -n "$NOTIFY_URL" ] && [ -n "$NOTIFY_SECRET" ]; then
+            payload=$(jq -n --arg t "$TEXT" '{event:"smoke", status:"failed", text:$t}')
+            code=$(curl -sS --retry 2 --retry-all-errors --max-time 15 -o bot.json -w '%{http_code}' -X POST "${NOTIFY_URL%/}/api/telegram/notify" \
+              -H "content-type: application/json" -H "x-bot-notify-secret: $NOTIFY_SECRET" --data "$payload" || true)
+            echo "бот: HTTP $code $(jq -c '{delivered, reason}' bot.json 2>/dev/null || true)"
+            if [ "$code" = "200" ] && jq -e '.delivered == true' bot.json > /dev/null 2>&1; then sent=true; fi
+          fi
+          echo "sent=$sent" >> "$GITHUB_OUTPUT"
+      - name: Telegram напрямую (фолбэк)
+        if: ${{ steps.bot.outcome == 'success' && steps.bot.outputs.sent != 'true' }}
+        uses: ./.github/actions/telegram
+        with:
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
+          text: ${{ steps.check.outputs.text }}

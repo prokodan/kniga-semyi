@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { ownBooks, peopleOf } from "@/lib/account/rod-books";
 import { idOf, narrowing, soft, titlesOf } from "@/app/account/rod/_lib/desk";
 import { SecondRod } from "@/app/account/rod/_ui/parts";
 import { cardOf, rodScreens } from "@/app/account/rod/_lib/server";
 import { rodCls, RodNotice, RodShell, RodWarning } from "@/app/account/rod/_ui/shell";
-import { currentAccount } from "@/lib/auth/server";
+import { accountsOn, currentAccount } from "@/lib/auth/server";
 import { enterInviteRegion } from "@/lib/db/rod";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
+import { rodBuilt } from "@/lib/rod/shown";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { requestAction } from "./actions";
 
@@ -27,23 +29,23 @@ type Params = Promise<{ token: string }>;
 type Search = Promise<{ r?: string; step?: string; family?: string }>;
 
 export default async function RodInvitePage({ params, searchParams }: { params: Params; searchParams: Search }) {
-  if (!rodScreens()) notFound();
+  if (!accountsOn() || !rodBuilt()) notFound();
   const { token } = await params;
   const sp = await searchParams;
   // книга пригласившего на хосте другого региона — туда: и своя книга, и запрос должны быть там же
   await toFamilyRegion(token, `/rod/${token}`);
   await enterInviteRegion(token);
-  const s = rodScreens()!;
   const { t, tp } = await getT();
   const v3 = await designV3();
   const c = rodCls(v3);
-  const [active, me] = await Promise.all([s.inviteActive(token), currentAccount()]);
+  const [s, me] = await Promise.all([rodScreens(), currentAccount()]);
 
-  if (!active) {
+  // Ф3: Род этому человеку не открыт (или не открыт пригласившему — решает inviteActive) — «ссылка не работает», без имён
+  if (!s || !(await s.inviteActive(token))) {
     return (
       <RodShell v3={v3} brand={t("brand")} title={t("rod.gone.title")} lead={t("rod.gone.text")} testId="rod-gone">
-        <Link href={me ? "/account/rod" : "/"} className={c.secondary}>
-          {t(me ? "rod.title" : "rod.gone.home")}
+        <Link href={me && s ? "/account/rod" : "/"} className={c.secondary}>
+          {t(me && s ? "rod.title" : "rod.gone.home")}
         </Link>
       </RodShell>
     );
@@ -87,7 +89,7 @@ export default async function RodInvitePage({ params, searchParams }: { params: 
     return (
       <RodShell v3={v3} brand={t("brand")} title={t("rod.guest.title")} testId="rod-second-step">
         <RodNotice r={sp.r} t={t} c={c} />
-        <form action={requestAction} className={c.card}>
+        <ActionForm action={requestAction} className={c.card}>
           <input type="hidden" name="token" value={token} />
           <input type="hidden" name="family" value={joining.family_id} />
           <input type="hidden" name="second" value="1" />
@@ -96,13 +98,13 @@ export default async function RodInvitePage({ params, searchParams }: { params: 
           </p>
           <SecondRod rods={second.rods} lost={second.lost} titles={titles} t={t} tp={tp} c={c} />
           <RodWarning who="guest" t={t} c={c} />
-          <button type="submit" className={c.primary} data-testid="rod-send">
+          <SubmitButton busy="send" className={c.primary} data-testid="rod-send">
             {t("rt.second.join")}
-          </button>
+          </SubmitButton>
           <Link href="/account/rod" className={c.secondary} data-testid="rod-skip">
             {t("rt.second.skip")}
           </Link>
-        </form>
+        </ActionForm>
       </RodShell>
     );
   }
@@ -111,7 +113,7 @@ export default async function RodInvitePage({ params, searchParams }: { params: 
   return (
     <RodShell v3={v3} brand={t("brand")} title={t("rod.guest.title")} lead={t("rod.req.lead")} testId="rod-request">
       <RodNotice r={sp.r} t={t} c={c} />
-      <form action={requestAction} className={c.card}>
+      <ActionForm action={requestAction} className={c.card}>
         <input type="hidden" name="token" value={token} />
         {books.length > 1 ? (
           <fieldset className="flex flex-col gap-3">
@@ -141,10 +143,10 @@ export default async function RodInvitePage({ params, searchParams }: { params: 
           </p>
         </div>
         <RodWarning who="guest" t={t} c={c} />
-        <button type="submit" className={c.primary} data-testid="rod-send">
+        <SubmitButton busy="send" className={c.primary} data-testid="rod-send">
           {t("rod.req.do")}
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
     </RodShell>
   );
 }

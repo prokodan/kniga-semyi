@@ -9,8 +9,9 @@ const TALE_BLOCK_ORDER = ["childhood", "traditions", "roots", "youth", "love", "
 /** Длинную главу обрезаем: сказке нужны детали, а не весь текст (и токены дешевле). */
 const MAX_CHARS = 1800;
 
+/** #1944: купили язык книги — главы переводятся, но рассказаны: русский текст готов, порог сказки они держат. */
 export function isTaleStory(s: TaleStory): boolean {
-  return s.status === "ready" && !s.parent_story_id && Boolean(s.text_ru?.trim());
+  return (s.status === "ready" || s.status === "translating") && !s.parent_story_id && Boolean(s.text_ru?.trim());
 }
 
 function rank(block: Story["block"]): number {

@@ -1,10 +1,12 @@
 // Ц5 (флаг centers_v1, docs/v3/CENTERS.md §12.2, угроза У9): «Старейшины» — кого ждут на запись. Раздел только для руководителя и
 // сотрудников: ни общему PIN, ни команде, ни планшету телефонов не видно.
+import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import { getKioskStore } from "@/app/api/kiosk/_lib/store";
 import { CenterShell } from "@/components/center/Shell";
 import { StatusChip } from "@/components/center/StatusChip";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, RepeatKey, SubmitButton } from "@/components/ui/form";
 import { addDays, centerDay, eldersReady, listElders, type ElderItem } from "@/lib/centers/elders";
 import { centerPage } from "@/lib/centers/gate";
 import { STATUS } from "@/lib/centers/status";
@@ -59,7 +61,8 @@ export default async function CenterEldersPage({ searchParams }: { searchParams:
           <h2 id="elder-add" className={CV3.h2}>
             {t("cb.elders.add")}
           </h2>
-          <form action={addElderAction} className="flex flex-col gap-4 sm:max-w-md" data-testid="elder-form">
+          <ActionForm action={addElderAction} className="flex flex-col gap-4 sm:max-w-md" data-testid="elder-form">
+            <RepeatKey name="key" value={randomUUID()} />
             <label className={LABEL}>
               {t("cb.elders.name")}
               <input name="name" required maxLength={120} autoComplete="off" className={CV3.input} />
@@ -88,11 +91,11 @@ export default async function CenterEldersPage({ searchParams }: { searchParams:
               <input type="checkbox" name="agreed" required className="mt-1 size-6 shrink-0 accent-copper" />
               {t("cb.elders.agree")}
             </label>
-            <button type="submit" className={`${CV3.btn} self-start`}>
+            <SubmitButton busy="add" className={`${CV3.btn} self-start`}>
               {t("cb.elders.add")}
-            </button>
+            </SubmitButton>
             <p className={SOFT}>{t("cb.elders.keep")}</p>
-          </form>
+          </ActionForm>
         </section>
       ) : null}
 
@@ -127,27 +130,27 @@ export default async function CenterEldersPage({ searchParams }: { searchParams:
                 {active && e.status !== "recorded" ? (
                   <details>
                     <summary className="flex min-h-12 cursor-pointer items-center text-body-v3 text-ink-soft underline underline-offset-4">{t("cb.elders.move")}</summary>
-                    <form action={moveElderAction} className="flex flex-wrap items-end gap-3 pt-2">
+                    <ActionForm action={moveElderAction} className="flex flex-wrap items-end gap-3 pt-2">
                       <input type="hidden" name="id" value={e.id} />
                       <label className={LABEL}>
                         {t("cb.elders.day")}
                         <input name="day" type="date" required min={today} max={last} defaultValue={e.visitOn && e.visitOn >= today ? e.visitOn : today} className={CV3.input} />
                       </label>
-                      <button type="submit" className={CV3.ghost}>
+                      <SubmitButton busy="save" className={CV3.ghost}>
                         {t("cb.elders.move")}
-                      </button>
-                    </form>
+                      </SubmitButton>
+                    </ActionForm>
                   </details>
                 ) : null}
                 <details>
                   <summary className="flex min-h-12 cursor-pointer items-center text-body-v3 text-danger underline underline-offset-4">{t("cb.elders.remove")}</summary>
-                  <form action={removeElderAction} className="flex max-w-md flex-col gap-3 pt-2">
+                  <ActionForm action={removeElderAction} className="flex max-w-md flex-col gap-3 pt-2">
                     <input type="hidden" name="id" value={e.id} />
                     <p className="text-body-v3 text-walnut">{t("cb.elders.remove.text")}</p>
-                    <button type="submit" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
+                    <SubmitButton busy="delete" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
                       {t("cb.elders.remove.yes")}
-                    </button>
-                  </form>
+                    </SubmitButton>
+                  </ActionForm>
                 </details>
               </div>
             </li>

@@ -2,12 +2,19 @@
 // Л1f (флаг promo_v1): код подарка → «Проверить» (что дарят) → «Активировать» → POST /api/checkout/gift. Без оплаты.
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { answerIn } from "@/lib/net-error";
+import { SlowNote } from "@/components/ui/form";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
+import { DeliveryFields, EMPTY_DELIVERY, focusDelivery } from "@/components/pay/DeliveryFields";
+import { checkDelivery, type DeliveryField } from "@/lib/payments/delivery";
+import { payErrorText, payFailText } from "@/lib/payments/screen";
 import { useT } from "@/lib/i18n/client";
 
-type Gift = { sku: string; title: string; code: string };
+/** print — подарили печатную книгу: спросим, куда её отправить (#1910) */
+type Gift = { sku: string; title: string; code: string; print?: boolean };
 
 /** #1293: книга аккаунта, для которой можно активировать подарок (token — ссылка этой книги, name — её название). */
 export type GiftBook = { token: string; name: string };
@@ -21,6 +28,9 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ title: string } | null>(null);
+  const [delivery, setDelivery] = useState(EMPTY_DELIVERY);
+  const [badDelivery, setBadDelivery] = useState<DeliveryField[]>([]);
+  const earlyCode = useEarlyFields<HTMLInputElement>((_, value) => setCode(value)); // код, набранный до загрузки скриптов
   const enc = encodeURIComponent(token);
 
   async function call(body: Record<string, unknown>) {
@@ -28,6 +38,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
       method: "POST",
       headers: { "content-type": "application/json", "x-family-token": token },
       body: JSON.stringify(body),
+      signal: answerIn(),
     });
     const data = (await res.json().catch(() => ({}))) as { gift?: Gift; title?: string; status?: string; message?: string };
     return { res, data };
@@ -43,7 +54,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
         if (res.ok && data.gift) setGift(data.gift);
         else setError(data.message ?? t("api.promo.notValid"));
       })
-      .catch(() => alive && setError(t("pay.err.netShort")));
+      .catch((e: unknown) => alive && setError(payErrorText(e, t, "pay.err.server", "pay.err.netShort")));
     return () => {
       alive = false;
     };
@@ -60,7 +71,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
       setGift(data.gift);
     } catch (e) {
       setGift(null);
-      setError(e instanceof Error ? e.message : t("pay.err.netShort"));
+      setError(payErrorText(e, t, "pay.err.server", "pay.err.netShort")); // #1909: слова браузера («Failed to fetch») не показываем
     } finally {
       setBusy(false);
     }
@@ -68,14 +79,21 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
 
   async function activate() {
     if (busy || !gift) return;
+    const to = gift.print ? checkDelivery(delivery) : null;
+    setBadDelivery(to?.bad ?? []);
+    if (to?.bad.length) {
+      setError(t("api.pay.needDelivery"));
+      focusDelivery(to.bad);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const { res, data } = await call({ code: gift.code });
+      const { res, data } = await call({ code: gift.code, ...(to ? { delivery: to.value } : {}) });
       if (!res.ok || data.status !== "paid") throw new Error(data.message ?? t("pay.gift.failed"));
       setDone({ title: data.title ?? gift.title });
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("pay.err.netShort"));
+      setError(payFailText(e, t, "pay.gift.failed", "pay.err.netShort"));
     } finally {
       setBusy(false);
     }
@@ -129,6 +147,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
       </label>
       <div className="flex gap-2">
         <input
+          ref={earlyCode}
           id="gift-code"
           type="text"
           autoComplete="off"
@@ -155,11 +174,13 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
           <span className="text-sm text-ink-soft">{t("pay.gift.noPay")}</span>
         </section>
       )}
+      {gift?.print && <DeliveryFields value={delivery} onChange={setDelivery} bad={badDelivery} v3={v3} />}
       {error && (
         <p role="alert" className="text-danger">
           {error}
         </p>
       )}
+      <SlowNote busy={busy} />
       <button type="button" onClick={() => void activate()} disabled={busy || !gift} className={primary} data-testid="gift-activate">
         {busy && gift ? t("pay.gift.activating") : t("pay.gift.title")}
       </button>

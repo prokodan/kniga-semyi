@@ -13,7 +13,7 @@ import "server-only";
 // всех языков книги. #532: две страницы (/extras/<токен>/little-story и /tale2); «История» — подарок, когда книга записана
 // целиком (lib/book/complete.ts); «Сказка 2.0» — пишется только после демо-покупки (до неё ни одного вызова ИИ); у обеих
 // одна перегенерация «Написать заново» (текст + картинки, счётчик — tale_access), отдельного «Перерисовать» нет.
-import { familySpeller, grandchildrenChanged, spellTaleText, spellTaleView, type Speller } from "@/lib/spelling";
+import { familySpeller, grandchildrenChanged, NO_SPELLING, spellStory, spellStoryText, spellTaleText, spellTaleView, type Speller } from "@/lib/spelling";
 import { FIXTURE_STORAGE_PREFIX } from "@/fixtures/sample/family";
 import { FIXTURE_TALE_ART } from "@/fixtures/sample/tale-art";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
@@ -65,6 +65,7 @@ import {
 import { buyTale2, getTaleAccess, grantTaleAccess, isStageFamily, refundTaleRewrite, TALE_REWRITES, tale2Paid, taleExtraPaid, spendTaleRewrite } from "./access";
 import { loadPriceBook, paymentsV2, serverPayments } from "@/lib/payments/server";
 import { fixMixedScript, latinPrompt } from "./clean";
+import { moralOf } from "./didactic";
 import { pdfFriendly } from "./image";
 import { cleanChildName, isTaleStory, pickTale2Stories, pickTaleStories, taleInputStories } from "./pick";
 import {
@@ -98,6 +99,7 @@ import {
   type TaleText,
   type TaleLang,
   type TaleThreshold,
+  thresholdVars,
   type TaleView,
 } from "./types";
 
@@ -247,7 +249,7 @@ interface TaleSource {
   stories: Story[];
 }
 
-async function loadSource(familyId: string): Promise<TaleSource> {
+async function loadSource(familyId: string, spell: Speller = NO_SPELLING): Promise<TaleSource> {
   const db = taleDb();
   if (!db) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
@@ -256,21 +258,37 @@ async function loadSource(familyId: string): Promise<TaleSource> {
       .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
     const stories = [...(store.stories?.values() ?? [])].filter((s) => s.family_id === familyId);
     const family = store.families?.get(familyId) ?? null;
-    return structuredClone({ family, storyteller: st ?? null, stories });
+    return spellSource(structuredClone({ family, storyteller: st ?? null, stories }), spell);
   }
-  return nativeSource(await db.loadSource(familyId));
+  return nativeSource(spellSource(await db.loadSource(familyId), spell), spell);
+}
+
+/**
+ * #2046: источник для текста НОВОЙ сказки — имена уже с правками семьи («было → стало», lib/spelling), как в книге. Только для
+ * шагов, которые зовут ИИ: готовая сказка сюда не доходит, показ применяет правки сам (getTaleView). Правок нет — тот же
+ * объект: вход шага и ключ ai_cache прежние.
+ */
+const loadSourceForWriting = async (familyId: string): Promise<TaleSource> => loadSource(familyId, await familySpeller({ familyId }));
+
+function spellSource(src: TaleSource, spell: Speller): TaleSource {
+  if (!spell.active) return src;
+  return {
+    ...src,
+    storyteller: src.storyteller ? { ...src.storyteller, name: spell.text(src.storyteller.name, "ru") } : null,
+    stories: src.stories.map((s) => spellStory(s, spell)),
+  };
 }
 
 /**
  * Л6a (#1382, флаг book_any_lang): истории на языке рассказа (колонки text_ru пусты) — с текстом из story_texts: русский
  * перевод или оригинал (./native.ts). Без флага, без историй без текста или сбой чтения — источник как был.
  */
-async function nativeSource(src: TaleSource): Promise<TaleSource> {
+async function nativeSource(src: TaleSource, spell: Speller): Promise<TaleSource> {
   const empty = src.stories.filter((s) => !s.text_ru?.trim()).map((s) => s.id);
   const repo = bookRepoOrNull();
   if (!empty.length || !repo || !src.family || !flagFor("book_any_lang", flagCtx(src))) return src;
   try {
-    return { ...src, stories: withNativeTexts(src.stories, await repo.storyTexts(empty)) };
+    return { ...src, stories: withNativeTexts(src.stories, (await repo.storyTexts(empty)).map((r) => spellStoryText(r, spell))) };
   } catch (e) {
     console.warn(`[tale] ${src.family.id.slice(0, 8)}: тексты на языке рассказа — ${e instanceof Error ? e.message : e}`);
     return src;
@@ -459,6 +477,11 @@ async function accessOf(familyId: string, src: TaleSource, kind: TaleKind, curre
     // S1а (флаг payments_v2): открыта, если право tale2 действует (возврат закрывает); цена — из prices
     const open = await tale2Paid(familyId, Boolean(row));
     const priceKzt = paymentsV2() ? ((await loadPriceBook(serverPayments().store)).amounts["extra.tale2"] ?? TALE2_EXTRA_KZT) : TALE2_EXTRA_KZT;
+    // #1901 (старый путь оплаты): доп «Сказка для внуков», оплаченный с книгой, — это она и есть: порог набран — открыта, нет — «оплачена, откроется, когда…»
+    if (!open && !paymentsV2() && (await taleExtraPaid(familyId))) {
+      const ready = thresholdOf(src).open;
+      return { view: { open: ready, source: ready ? "order" : null, rewritesLeft, book: bookView, priceKzt, ...(ready ? {} : { paid: true as const }) }, grantAs: ready ? "order" : null };
+    }
     return { view: { open, source: open && row ? row.source : null, rewritesLeft, book: bookView, priceKzt }, grantAs: null };
   }
   if (row) return { view: { open: true, source: row.source, rewritesLeft, book: bookView }, grantAs: null };
@@ -732,6 +755,17 @@ function writtenFor(base: TaleBaseData | undefined, view: TaleBaseView, spell: S
 
 const isStale = (extra: Extra) => Date.now() - Date.parse(extra.updated_at) > WRITING_STALE_MS;
 
+/**
+ * #1797: какие сказки у книги уже написаны — кабинет предупреждает о них перед удалением книги (в архив сказка не входит).
+ * Выключенный продукт не называем: его страница и PDF закрыты.
+ */
+export async function writtenTales(familyId: string): Promise<TaleKind[]> {
+  const [little, tale2] = await Promise.all([latestTale(familyId, "little"), latestTale(familyId, "tale2")]);
+  const out: TaleKind[] = little?.status === "ready" ? ["little"] : [];
+  if (tale2?.status === "ready" && taleBaseOn(flagCtx(await loadSource(familyId)), "tale2")) out.push("tale2");
+  return out;
+}
+
 export async function getTaleView(familyId: string, kind: TaleKind = "little", { token }: TaleViewer = {}): Promise<TaleView> {
   const [extra, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
   const ctx = flagCtx(src);
@@ -827,25 +861,24 @@ export interface WriteTaleOptions extends TaleViewer {
  * #532: купить «Сказку 2.0» (демо-оплата, lib/payments). Только с флагом tales_v2 и после порога материала.
  * Ни одного вызова ИИ: сказку пишет следующий запрос (action write) — страница шлёт его сразу после покупки.
  */
-export async function buyTale(familyId: string, viewer: TaleViewer = {}, expectKzt?: number): Promise<TaleView> {
+export async function buyTale(familyId: string, viewer: TaleViewer = {}, expectKzt?: number, origin?: string): Promise<TaleView & { redirectUrl?: string }> {
   const src = await loadSource(familyId);
   if (!taleBaseOn(flagCtx(src), "tale2")) throw taleErr("off", "api.tale.off");
   const t = thresholdOf(src);
   if (!t.open) throw taleErr("not_enough", "api.tale.threshold", thresholdVars(t));
-  await buyTale2(familyId, expectKzt);
-  return getTaleView(familyId, "tale2", viewer);
+  const { redirectUrl } = await buyTale2(familyId, expectKzt, origin && viewer.token ? { origin, token: viewer.token } : null);
+  const view = await getTaleView(familyId, "tale2", viewer);
+  return redirectUrl ? { ...view, redirectUrl } : view;
 }
 
 /** «Сказка откроется, когда…» — что сказать семье, пока порог «Сказки 2.0» не набран. */
 export function thresholdMessage(t: TaleThreshold): string {
   return translate("ru", "api.tale.threshold", thresholdVars(t));
 }
-const thresholdVars = (t: TaleThreshold): Vars => ({ needStories: t.needStories, needSections: t.needSections, stories: t.stories, sections: t.sections });
-
 /** Написать текст сказки (шаг tale / tale_v2). again — новая версия мимо кэша, старые картинки удаляются. */
 export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): Promise<TaleView> {
   const kind = opts.kind ?? "little";
-  const [current, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
+  const [current, src] = await Promise.all([latestTale(familyId, kind), loadSourceForWriting(familyId)]);
   if (!taleBaseOn(flagCtx(src), kind)) throw taleErr("off", "api.tale.off");
   // #614: «Сказка 2.0» пишется по шагам — этот запрос продолжает начатое задание (план готов → текст)
   const job = kind === "tale2" && current?.status === "writing" ? (dataOf(current)?.job ?? null) : null;
@@ -1117,7 +1150,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
       ...base,
       title: best.title,
       pages: best.pages,
-      moral: fixMixedScript(namesOnly((best.moral || plan.plan.moral).trim(), job.fullNames, job.people.fixedNames)) || null,
+      moral: fixMixedScript(namesOnly((lang === "ru" ? moralOf(best.moral || plan.plan.moral, best.pages.map((p) => p.text)) : best.moral || plan.plan.moral).trim(), job.fullNames, job.people.fixedNames)) || null,
       heroes,
       cover: { illustrationPrompt: latinPrompt(best.coverPrompt || `${heroLook} in a wide landscape; portrait cover: the top third is calm open sky for the title`, heroes) },
       // карточка героев — в начало каждой картинки (один герой одинаков на всех страницах)
@@ -1182,7 +1215,7 @@ export async function dueTales2(limit = 20): Promise<string[]> {
  */
 export async function continueTale2(familyId: string, opts: { first?: boolean } = {}): Promise<Tale2Continue> {
   const kind: TaleKind = "tale2";
-  const [row, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
+  const [row, src] = await Promise.all([latestTale(familyId, kind), loadSourceForWriting(familyId)]);
   if (!taleBaseOn(flagCtx(src), kind)) return { step: null, status: "off", more: false };
   const job = row?.status === "writing" ? (dataOf(row)?.job ?? null) : null;
   if (!row || !job) return { step: null, status: row?.status === "ready" || row?.status === "failed" ? row.status : "none", more: false };

@@ -625,11 +625,11 @@
     "testid:center-volunteer-toggle"
   ],
   "checkout-done@390": [
-    "link «К дополнениям →» → /extras/:token?paid=1",
+    "link «К книге» → /f/:token?paid=1",
     "link «Продолжить запись» → /record/:token"
   ],
   "checkout-done@1280": [
-    "link «К дополнениям →» → /extras/:token?paid=1",
+    "link «К книге» → /f/:token?paid=1",
     "link «Продолжить запись» → /record/:token"
   ],
   "extras-paid@390": [
@@ -644,13 +644,13 @@
   ],
   "checkout-paid@390": [
     "button «Применить»",
-    "link «К дополнениям →» → /extras/:token",
+    "link «К книге» → /f/:token",
     "link «← Тариф и покупки» → /checkout/:token/plan",
     "testid:checkout-pay"
   ],
   "checkout-paid@1280": [
     "button «Применить»",
-    "link «К дополнениям →» → /extras/:token",
+    "link «К книге» → /f/:token",
     "link «← Тариф и покупки» → /checkout/:token/plan",
     "testid:checkout-pay"
   ],
@@ -664,89 +664,80 @@
   ],
   "admin@390": [
     "button «Выйти»",
-    "button «Загрузить голос»",
-    "button «Сбросить фикстуру»",
-    "link «Главы сборщика: проверки и пробелы →» → /admin/chapters",
-    "link «Голос вопросов: голос, дубли, произношение →» → /admin/voice",
-    "link «Доступ к семье (break-glass) →» → /admin/access",
-    "link «Журнал доступа: данные семьи с причиной →» → /admin/families#access",
-    "link «Заявки из кабинета: возвраты и удаление →» → /admin/families#requests",
-    "link «ИИ: расход и провайдеры →» → /admin/ai",
-    "link «Качество: банк проверок, прогоны →» → /admin/quality",
-    "link «Носители: ссылки на проверку перевода →» → /admin/reviews",
-    "link «Оплаты: заказы и суммы →» → /admin/families#orders",
-    "link «Печать: заказы и статусы →» → /admin/families#print",
-    "link «Письма: как они выглядят →» → /admin/mail-preview",
-    "link «Провайдеры: ИИ, оплата, почта →» → /admin/providers",
-    "link «Регион по умолчанию по стране →» → /admin/regions#defaults",
-    "link «Регионы данных: семьи по регионам, регион по стране →» → /admin/regions",
-    "link «Семьи: главы, книги, цена →» → /admin/families",
-    "link «Сказки N.N: план и проверка →» → /admin/tales",
-    "link «Сообщения о проблемах: от семей →» → /admin/feedback",
-    "link «Сотрудники и роли →» → /admin/staff",
-    "link «Удаление книги по обращению →» → /admin/families#requests"
+    "link «Все семьи» → /admin/families",
+    "link «Все центры» → /admin/centers",
+    "link «Где хранятся данные» → /admin/regions",
+    "link «Голос вопросов» → /admin/voice",
+    "link «Готовность» → /admin/languages",
+    "link «Задания носителям» → /admin/reviews",
+    "link «Заявки» → /admin/centers/requests",
+    "link «ИИ: расход и модели» → /admin/ai",
+    "link «Как выглядят письма» → /admin/mail-preview",
+    "link «Обращения» → /admin/centers/help",
+    "link «Оплата и почта» → /admin/providers",
+    "link «Оплаты и возвраты» → /admin/families?view=money",
+    "link «Открыть данные семьи» → /admin/access",
+    "link «Печать» → /admin/centers/print",
+    "link «Правки перед выпуском» → /admin/quality/changes",
+    "link «Примеры для проверки» → /admin/quality/bank",
+    "link «Проверка глав и сказок» → /admin/chapters",
+    "link «Промокоды» → /admin/promo",
+    "link «Просьбы «уберите меня»» → /admin/rod-requests",
+    "link «Решить» → /admin/languages/decisions",
+    "link «Сегодня» → /admin",
+    "link «Сообщения о проблемах» → /admin/feedback",
+    "link «Сотрудники» → /admin/staff",
+    "link «Счета» → /admin/centers/invoices",
+    "link «Тестовые инструменты» → /admin?view=tools"
   ],
   "admin@1280": [
     "button «Выйти»",
-    "button «Загрузить голос»",
-    "button «Сбросить фикстуру»",
-    "link «Главы сборщика: проверки и пробелы →» → /admin/chapters",
-    "link «Голос вопросов: голос, дубли, произношение →» → /admin/voice",
-    "link «Доступ к семье (break-glass) →» → /admin/access",
-    "link «Журнал доступа: данные семьи с причиной →» → /admin/families#access",
-    "link «Заявки из кабинета: возвраты и удаление →» → /admin/families#requests",
-    "link «ИИ: расход и провайдеры →» → /admin/ai",
-    "link «Качество: банк проверок, прогоны →» → /admin/quality",
-    "link «Носители: ссылки на проверку перевода →» → /admin/reviews",
-    "link «Оплаты: заказы и суммы →» → /admin/families#orders",
-    "link «Печать: заказы и статусы →» → /admin/families#print",
-    "link «Письма: как они выглядят →» → /admin/mail-preview",
-    "link «Провайдеры: ИИ, оплата, почта →» → /admin/providers",
-    "link «Регион по умолчанию по стране →» → /admin/regions#defaults",
-    "link «Регионы данных: семьи по регионам, регион по стране →» → /admin/regions",
-    "link «Семьи: главы, книги, цена →» → /admin/families",
-    "link «Сказки N.N: план и проверка →» → /admin/tales",
-    "link «Сообщения о проблемах: от семей →» → /admin/feedback",
-    "link «Сотрудники и роли →» → /admin/staff",
-    "link «Удаление книги по обращению →» → /admin/families#requests"
+    "link «Деньги» → /admin/families?view=money",
+    "link «Книги» → /admin/chapters",
+    "link «Настройки» → /admin/staff",
+    "link «Печать» → /admin/centers/print",
+    "link «Сегодня» → /admin",
+    "link «Семьи» → /admin/families",
+    "link «Центры» → /admin/centers",
+    "link «Языки» → /admin/languages"
+  ],
+  "admin-tools@390": [
+    "button «Да, собрать заново»",
+    "button «Загрузить голос»"
+  ],
+  "admin-tools@1280": [
+    "button «Да, собрать заново»",
+    "button «Загрузить голос»"
   ],
   "admin-families@390": [
     "link «Все» → /admin/families",
-    "link «ИИ» → /admin/ai",
     "link «Центры» → /admin/families?source=kiosk",
-    "link «Пульт» → /admin",
     "link «Сами (/start)» → /admin/families?source=family",
     "link «☐ скрыть демо» → /admin/families?demo=hide"
   ],
   "admin-families@1280": [
     "link «Все» → /admin/families",
-    "link «ИИ» → /admin/ai",
     "link «Центры» → /admin/families?source=kiosk",
-    "link «Пульт» → /admin",
     "link «Сами (/start)» → /admin/families?source=family",
     "link «☐ скрыть демо» → /admin/families?demo=hide"
   ],
   "admin-staff@390": [
-    "button «Сохранить»",
-    "link «← Пульт» → /admin"
+    "button «Сохранить»"
   ],
   "admin-staff@1280": [
-    "button «Сохранить»",
-    "link «← Пульт» → /admin"
+    "button «Сохранить»"
   ],
   "admin-mail-preview@390": [
     "link «English» → /admin/mail-preview?lang=en&theme=light",
     "link «Русский» → /admin/mail-preview?lang=ru&theme=light",
     "link «Светлая» → /admin/mail-preview?lang=ru&theme=light",
-    "link «Тёмная» → /admin/mail-preview?lang=ru&theme=dark",
-    "link «← Админка» → /admin"
+    "link «Тёмная» → /admin/mail-preview?lang=ru&theme=dark"
   ],
   "admin-mail-preview@1280": [
     "link «English» → /admin/mail-preview?lang=en&theme=light",
     "link «Русский» → /admin/mail-preview?lang=ru&theme=light",
     "link «Светлая» → /admin/mail-preview?lang=ru&theme=light",
-    "link «Тёмная» → /admin/mail-preview?lang=ru&theme=dark",
-    "link «← Админка» → /admin"
+    "link «Тёмная» → /admin/mail-preview?lang=ru&theme=dark"
   ],
   "recipe-start@390": [
     "link «Не сейчас» → /f/:token",

@@ -1,7 +1,7 @@
 // В2b (#1485, флаг book_editions): ручка родного по ссылке «Расскажите о…» (/voices/<токен>). Права — только voice_add
 // (requireVoiceLink): ни книги, ни историй семьи отсюда не видно. GET — кому рассказываем (имя рассказчика) и сколько мест
 // в главе; POST (multipart) — согласие записывающего (галочка, имя, кто он рассказчику) + голос 5 с – 2 мин. Без согласия запись
-// не принимается (parseConsent). Ответ — id и ключ удаления (только этому браузеру). Расшифровка — сразу в after().
+// не принимается (parseConsent). key — ключ дубля с телефона: повтор отправки не создаёт второй голос (#816). Ответ — id и ключ удаления (только этому браузеру). Расшифровка — сразу в after().
 import { after } from "next/server";
 import { AccessError } from "@/lib/db/access";
 import { requireVoiceLink } from "@/lib/authz/server";
@@ -56,6 +56,7 @@ export async function POST(req: Request, { params }: Ctx) {
       mime,
       durationSec: Number(form.get("durationSec")),
       hint,
+      key: typeof form.get("key") === "string" ? String(form.get("key")) : null,
     });
     const name = view.storyteller?.name ?? "";
     after(() => processVoice(view.family.id, saved.id, { storytellerName: name }).then(() => undefined).catch(() => undefined));

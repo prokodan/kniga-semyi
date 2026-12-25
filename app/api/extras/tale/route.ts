@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "@/app/api/_family/http";
+import { BOOK_LANGS } from "@/lib/ai/types";
 import { familySpeller, spellTaleText } from "@/lib/spelling";
 import { taleNeed } from "./_lib/need";
 import { taleMessage } from "./_lib/message";
@@ -47,7 +48,7 @@ const Body = z.discriminatedUnion("action", [
     expectKzt: z.number().int().min(0).optional(),
   }),
   // #466: та же сказка на языке книги (перевод через роутер; картинки общие)
-  z.object({ action: z.literal("translate"), kind, lang: z.enum(["ru", "ko", "kk", "en", "uk"]) }), // Л9b: перевод с языка оригинала сказки
+  z.object({ action: z.literal("translate"), kind, lang: z.enum(BOOK_LANGS) }), // Л9b: перевод с языка оригинала сказки; #1931: языки — из реестра
   z.object({
     action: z.literal("illustrate"),
     kind,
@@ -80,7 +81,7 @@ export async function POST(req: Request) {
     }
     if (body.action === "buy") {
       try {
-        return ok(await buyTale(view.family.id, { token }, body.expectKzt));
+        return ok(await buyTale(view.family.id, { token }, body.expectKzt, new URL(req.url).origin));
       } catch (e) {
         // Р6б: сумма на экране устарела — сказать это словами; без суммы с экрана ошибки идут прежним путём
         if (body.expectKzt !== undefined && e instanceof PaymentError) return paymentErrorResponse(await apiT(), e);

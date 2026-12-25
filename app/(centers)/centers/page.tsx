@@ -8,7 +8,7 @@ import { CentersV3 } from "@/components/site/centers/CentersV3";
 import { loginOn, requireSite } from "@/components/site/gate";
 import { pageMeta } from "@/components/site/seo";
 import { SiteShell } from "@/components/site/SiteShell";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { orgDiscountPct } from "@/lib/community/server";
 import { flag } from "@/lib/flags";
 import { paymentsV2 } from "@/lib/payments/server";
@@ -17,9 +17,9 @@ import { getT } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
+export async function generateMetadata(): Promise<Metadata> {
   return pageMeta({
-    title: centersOn() ? "Центрам, общинам и музеям" : "Центрам и организациям",
+    title: (await centersForMe()) ? "Центрам, общинам и музеям" : "Центрам и организациям",
     description: "«Книга семьи» для культурных центров, общин и музеев: киоск на планшете, кабинет и архив историй.",
     path: "/centers",
   });
@@ -39,7 +39,7 @@ export default async function CentersPage() {
       </SiteShell>
     );
   }
-  const centers = centersOn();
+  const centers = await centersForMe();
   return (
     <CentersV3
       showLogin={loginOn()}

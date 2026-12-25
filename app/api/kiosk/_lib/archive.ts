@@ -21,6 +21,7 @@ import { loadViews, onBookModule } from "@/lib/book/view/audience";
 import type { BookView } from "@/lib/book/view/types";
 import { centerOf, inCenter, type CenterRow } from "@/lib/centers/books";
 import { memoryRowsOf } from "@/lib/centers/memory-rows";
+import { ALL_BOOK_LANGS } from "@/lib/pipeline/langs";
 import type { BookChapter, BookLang, Family, Story, Storyteller } from "@/lib/types";
 
 export interface ShowChapter {
@@ -153,10 +154,9 @@ function piecesText(pieces: readonly ChapterPiece[]): string {
 // без модели — оригинал), второй — второй язык книги, если витрина его умеет (ko / kk).
 
 // Л9a (#1390): второй язык показа — любой язык книги (en / uk / ru тоже), а не только ko / kk: «Показ 2.0» подписывает
-// разворот на любом из пяти (components/kiosk/books/Book.tsx, SECOND_LANG). Путь без модели книги (display.any) — как был.
-const SHOW_SECOND = ["ko", "kk", "en", "uk", "ru"] as const;
-type ShowSecond = (typeof SHOW_SECOND)[number];
-const showSecond = (l: BookLang | null | undefined): ShowSecond | null => ((SHOW_SECOND as readonly string[]).includes(l ?? "") ? (l as ShowSecond) : null);
+// разворот на любом из них (components/kiosk/books/Book.tsx, SECOND_LANG). Путь без модели книги (display.any) — как был.
+// #1931: языки — из реестра (турецкий второй язык показ терял).
+const showSecond = (l: BookLang | null | undefined): BookLang | null => (l && ALL_BOOK_LANGS.includes(l) ? l : null);
 type BlockMeta = (typeof BLOCKS)[number];
 /** Имя раздела на языке книги (BLOCKS знает все пять). */
 const blockName = (b: BlockMeta | undefined, lang: BookLang): string | undefined => (b ? (b as Record<string, string>)[lang] : undefined);

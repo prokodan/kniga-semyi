@@ -50,6 +50,14 @@ export function derivedLinkToken(pepper: string, rowId: string): string {
   return createHmac("sha256", pepper).update(`kiosk-link:${rowId}`, "utf8").digest("hex");
 }
 
+/**
+ * #2076: ссылка новой книги, у которой есть ключ повтора (uuid из браузера, один на заполнение формы): тот же ключ — та же ссылка, поэтому
+ * повтор «Создать книгу» отдаёт её снова, хотя в базе только хэш. Без перца (старый режим) — только из ключа: он случайный, 122 бита.
+ */
+export function startLinkToken(pepper: string | null, key: string): string {
+  return createHmac("sha256", pepper ?? "").update(`family-start-link:${key}`, "utf8").digest("hex");
+}
+
 /** Т9: личная ссылка участника — выводится из id строки family_tokens вида member (показать снова можно, хранить не нужно). */
 export function memberLinkToken(pepper: string, rowId: string): string {
   return createHmac("sha256", pepper).update(`member-link:${rowId}`, "utf8").digest("hex");

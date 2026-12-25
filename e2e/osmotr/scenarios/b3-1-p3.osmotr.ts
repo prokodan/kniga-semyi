@@ -64,8 +64,9 @@ async function roots(f: Family, langs: string[], storyIds: string[]) {
 
 osmotr("2-17 Третий язык куплен: что стало с готовой главой и PDF", { role: "владелец", timeoutMin: 8 }, async ({ page, osm }) => {
   const f = await newBook(osm, page, { what: "третий язык в главе", packs: "koryo", book: "ru,ko" });
-  const [story] = await readyStories(f, 1, { block: "roots" });
-  await roots(f, ["ru", "ko"], [story!.id]);
+  // Четыре разных рассказа: после покупки главу собирают заново, а из одного короткого её не связывают (#530).
+  const list = await readyStories(f, 4, { own: true, extra: { block: "roots" } });
+  await roots(f, ["ru", "ko"], list.map((x) => x.id));
   const url = `/f/${f.token}/chapter/roots`;
   const tabs = page.getByTestId("chapter-langs").first().getByRole("tab");
   await osm.check("До покупки: в главе две вкладки", async () => {
@@ -80,11 +81,13 @@ osmotr("2-17 Третий язык куплен: что стало с готов
     await page.getByTestId("lang-pay").click();
     await expect(page.getByText("Оплачено (демо) ✓")).toBeVisible({ timeout: 30_000 });
   });
-  await osm.check("Сразу после покупки: русская и корейская глава на месте", async () => {
+  // Глава заведена руками, отпечаток рассказов у неё не настоящий: после покупки её честно собирают заново. Пока идёт сборка, семья видит
+  // рассказы и слова о сборке, пустого экрана нет. Остаётся ли на месте глава, собранная самим продуктом, — в досмотре (#2093).
+  await osm.check("Сразу после покупки: глава на месте или собирается, рассказы читаются", async () => {
     await page.goto(url);
     await page.waitForTimeout(2_000);
     osm.note(`вкладки: ${(await tabs.allInnerTexts()).join(" | ")}; на экране: ${(await seen(page)).slice(0, 400)}`);
-    await expect(page.locator("main").first()).toContainText("Утром пахло хлебом.", { timeout: 5_000 });
+    await expect(page.getByTestId("chapter-text-ru").or(page.getByText("Пока можно читать рассказы ниже")).first()).toBeVisible({ timeout: 5_000 });
   });
   await osm.check("Через две минуты в главе есть казахский", async () => {
     const until = Date.now() + 120_000;
@@ -94,12 +97,15 @@ osmotr("2-17 Третий язык куплен: что стало с готов
       await page.goto(url);
       await page.waitForTimeout(1_500);
       names = await tabs.allInnerTexts();
-      if (names.length > 2) break;
+      if (names.includes("Қазақша")) break;
       await page.waitForTimeout(6_000);
     }
     const rows = await must<{ lang: string; status: string }[]>("главы", db().from("book_chapters").select("lang, status").eq("family_id", f.familyId));
     osm.note(`вкладки: ${names.join(" | ") || "нет"}; в базе: ${rows.map((r) => `${r.lang} ${r.status}`).join(", ")}; на экране: ${(await seen(page)).slice(0, 300)}`);
-    expect(names.length).toBe(3);
+    expect(names).toEqual(expect.arrayContaining(["Русский", "Қазақша"]));
+    // Корейский переводит заглушка, и её ответ проверку перевода не проходит (в базе «ko failed»): тогда вкладки нет, книга показывает
+    // переводы рассказов (lib/book/assemble/job.ts). Живой корейский — в досмотре. Любая другая пропажа вкладки — ошибка.
+    if (!names.includes("한국어")) expect(rows.find((r) => r.lang === "ko")?.status, "корейская вкладка пропала").toBe("failed");
   });
 });
 
@@ -123,7 +129,7 @@ osmotr("2-18 Рассказчик по ссылке не может докупи
   }, { page: p, shot: false });
 });
 
-osmotr("2-25 Абзац главы: пустой возвращает прежний, длинный обрезан", { role: "соавтор", timeoutMin: 5 }, async ({ page, osm }) => {
+osmotr("2-25 Абзац главы: пустой возвращает прежний, длинный не теряется", { role: "соавтор", timeoutMin: 5 }, async ({ page, osm }) => {
   const f = await newBook(osm, page, { what: "абзац два" });
   const [story] = await readyStories(f, 1, { block: "roots" });
   await roots(f, ["ru"], [story!.id]);
@@ -146,9 +152,25 @@ osmotr("2-25 Абзац главы: пустой возвращает прежн
     await page.reload();
     await expect(page.getByTestId("section-page")).toContainText("Утром пахло хлебом.");
   });
-  await osm.check("4 200 знаков обычными словами: сказано, что лишнее не поместилось", async () => {
-    await edit("Долгая история. ".repeat(263).slice(0, 4_200), true);
-    await expect(page.getByTestId("chapter-edit-result")).toContainText(/длинн|4000|4 000/i, { timeout: 2_000 });
+  await osm.check("4 200 знаков: текст остаётся в поле целиком, сказано сократить, «Сохранить» ждёт", async () => {
+    await page.goto(`/f/${f.token}/chapter/roots`);
+    await box.locator("summary").click({ timeout: 15_000 });
+    await page.getByTestId("chapter-para-edit-1").click({ timeout: 15_000 });
+    const area = page.getByTestId("chapter-edit-text");
+    await area.fill("");
+    await area.focus();
+    await page.keyboard.insertText("Долгая история. ".repeat(263).slice(0, 4_199) + "!");
+    expect((await area.inputValue()).length, "лишнее не обрезано молча").toBe(4_200);
+    const long = page.getByTestId("chapter-edit-long");
+    await expect(long).toBeVisible();
+    osm.note(`сообщение: «${(await long.innerText()).trim()}»`);
+    await expect(long).toContainText(/4\s?000/);
+    await expect(page.getByTestId("chapter-edit-save")).toBeDisabled();
+    await area.fill("Коротко и сохранилось.");
+    await page.getByTestId("chapter-edit-save").click();
+    await expect(page.getByTestId("chapter-edit-result")).toBeVisible({ timeout: 15_000 });
+    await page.reload();
+    await expect(page.getByTestId("section-page")).toContainText("Коротко и сохранилось.");
   });
 });
 

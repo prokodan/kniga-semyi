@@ -3,8 +3,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { FlagName } from "@/lib/flags/registry";
 import { canBook, canTell, LANG_CODES, LANGUAGES, languagesFor, layerStatus, uiLocales, type LangCode } from "@/lib/i18n/languages";
+import { bookLangAllowed } from "@/lib/pipeline/langs";
 import { DEFAULT_PRICES, defaultPriceBook, SKUS } from "@/lib/payments/catalog";
+import { LOCALES } from "@/lib/i18n/locales";
 import { chipStatus, HERO_QUOTES, HOW_SAMPLE, langRows, minBookKzt, PART_LAYER, spokenNames } from "./home-v3";
 
 const ROOT = join(__dirname, "../../..");
@@ -17,15 +20,39 @@ const HEADER = strip(read("../../ui/v3/SiteHeaderV3.tsx"));
 const FOOTER = strip(read("../../ui/v3/SiteFooterV3.tsx"));
 const GLOBALS = readFileSync(join(ROOT, "app/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
-const STATUS = { on: "ready", beta: "soon", off: "preparing" } as const;
+const all = () => true;
+const none = () => false;
+const only =
+  (...names: FlagName[]) =>
+  (f: FlagName) =>
+    names.includes(f);
+const chip = (code: LangCode, part: "story" | "book" | "ui", on: (f: FlagName) => boolean) => langRows(on).find((r) => r.code === code)?.chips.find((c) => c.part === part)?.status;
 
 describe("«Языки и культуры» — только реестр языков (#1197)", () => {
-  const rows = langRows();
+  const rows = langRows(all);
 
-  it("статус чипа = статус слоя реестра: on → есть, beta → скоро, off → готовим", () => {
-    for (const r of rows)
-      for (const c of r.chips) expect(c.status, `${r.code} ${c.part}`).toBe(STATUS[layerStatus(r.code, PART_LAYER[c.part])]);
-    for (const code of LANG_CODES) expect(chipStatus(code, "book")).toBe(STATUS[layerStatus(code, "book")]);
+  it("#1969: слой открыт и продаётся (on или beta с включённым флагом) → есть; флаг выключен → скоро; off → готовим", () => {
+    for (const code of LANG_CODES)
+      for (const layer of Object.values(PART_LAYER)) {
+        const status = layerStatus(code, layer);
+        expect(chipStatus(code, layer, all), `${code} ${layer}, флаги есть`).toBe(status === "off" ? "preparing" : "ready");
+        expect(chipStatus(code, layer, none), `${code} ${layer}, флагов нет`).toBe({ on: "ready", beta: "soon", off: "preparing" }[status]);
+      }
+  });
+
+  it("#1969: «есть» у книги — ровно тогда, когда этот язык можно купить", () => {
+    const sets: FlagName[][] = [[], ["lang_kk"], ["book_any_lang"], ["lang_tr"], ["book_any_lang", "lang_tr"], ["lang_kk", "book_any_lang", "lang_tr"]];
+    for (const names of sets) {
+      const on = only(...names);
+      const flags = { kk: on("lang_kk"), any: on("book_any_lang"), tr: on("lang_tr") };
+      for (const code of LANG_CODES) if (canBook(code)) expect(chip(code, "book", on) === "ready", `${code}: ${names.join(" ")}`).toBe(bookLangAllowed(code, flags));
+    }
+  });
+
+  it("#1969: язык самой страницы не «скоро»; турецкому интерфейсу нужны оба флага", () => {
+    expect(chip("en", "ui", only("i18n_v1"))).toBe("ready");
+    expect(chip("tr", "ui", only("i18n_v1"))).toBe("soon");
+    expect(chip("tr", "ui", only("i18n_v1", "lang_tr"))).toBe("ready");
   });
 
   it("чип есть, если слой открыт (canTell / canBook / переключатель) или по нему заведена работа; иначе чипа нет", () => {
@@ -53,12 +80,21 @@ describe("«Языки и культуры» — только реестр яз�
   });
 
   it("строка «Рассказ: …» первого экрана — языки рассказа из реестра", () => {
-    expect(spokenNames().map((l) => l.code)).toEqual(languagesFor("spoken"));
+    expect(spokenNames(all).map((l) => l.code)).toEqual(languagesFor("spoken"));
+  });
+
+  it("#1969: первый экран и таблица не спорят: названы те языки, у которых «Рассказ» — есть", () => {
+    for (const on of [all, none, only("spoken_kk"), only("spoken_en", "spoken_tr")])
+      expect(spokenNames(on).map((l) => l.code)).toEqual(
+        langRows(on)
+          .filter((r) => r.chips.some((c) => c.part === "story" && c.status === "ready"))
+          .map((r) => r.code),
+      );
   });
 
   it("на экране статусы руками не пишутся — только данные langRows()", () => {
     expect(TSX).not.toMatch(/status=["{]\s*["']?(ready|soon|preparing)/);
-    expect(TSX).toMatch(/langRows\(\)/);
+    expect(TSX).toMatch(/langRows\(\w+\)/);
     expect(TSX).toMatch(/<LangStatusChip[^>]*status=\{c\.status\}/);
   });
 });
@@ -79,7 +115,7 @@ describe("цена на главной — из каталога", () => {
 
 describe("образцы и прежние действия главной", () => {
   it("вопрос — настоящий из банка, номер и название главы — из блоков карты жизни", () => {
-    expect(HOW_SAMPLE.question.length).toBeGreaterThan(5);
+    for (const l of LOCALES) expect(HOW_SAMPLE.question[l]?.length, l).toBeGreaterThan(5); // Ф2: на языке страницы
     expect(HOW_SAMPLE.chapterNo).toBe(2);
     expect(HOW_SAMPLE.blockRu).toBe("Детство");
     expect(HERO_QUOTES.map((q) => q.lang)).toEqual(["ru", "kk", "ko"]);

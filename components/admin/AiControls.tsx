@@ -11,9 +11,11 @@ import {
 } from "@/app/admin/ai/actions";
 import type { ProviderView, RouteView } from "@/app/admin/ai/_lib/routes";
 import { DEFAULT_THRESHOLD } from "@/lib/ai/config";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { Confirm } from "./Confirm";
 import { Badge, btnCls, btnGhostCls, Card, inputCls, Section } from "./ui";
 
-export function ProvidersSection({ providers }: { providers: ProviderView[] }) {
+export function ProvidersSection({ providers, canSwitch }: { providers: ProviderView[]; canSwitch: boolean }) {
   return (
     <Section
       id="providers"
@@ -31,40 +33,58 @@ export function ProvidersSection({ providers }: { providers: ProviderView[] }) {
             </span>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <form action={toggleProvider}>
-              <input type="hidden" name="provider" value={p.provider} />
-              <input type="hidden" name="enabled" value={String(!p.enabled)} />
-              <button className={p.enabled ? btnGhostCls : btnCls} type="submit">
-                {p.enabled ? "Выключить" : "Включить"}
-              </button>
-            </form>
+            <Switch
+              canSwitch={canSwitch}
+              enabled={p.enabled}
+              action={toggleProvider}
+              fields={{ provider: p.provider }}
+              on="Включить"
+              off="Выключить"
+              question={`Выключить ${p.provider}? Со следующего вызова его пропускают у всех семей. Если у шага нет другого провайдера, главы, вопросы или голос перестанут готовиться.`}
+            />
             {p.provider !== "mock" ? (
-              <form action={toggleProviderPaid}>
+              <ActionForm action={toggleProviderPaid}>
                 <input type="hidden" name="provider" value={p.provider} />
                 <input type="hidden" name="paid" value={String(!p.paid)} />
-                <button className={btnGhostCls} type="submit">
+                <SubmitButton className={btnGhostCls}>
                   {p.paid ? "Сделать бесплатным" : "Сделать платным"}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             ) : null}
           </div>
-          <form action={saveProviderLimits} className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <ActionForm action={saveProviderLimits} className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
             <input type="hidden" name="provider" value={p.provider} />
             <Field label="Бюджет дня, $" name="daily_budget_usd" value={p.daily_budget_usd} step="0.01" />
             <Field label="Бюджет месяца, $" name="monthly_budget_usd" value={p.monthly_budget_usd} step="0.01" />
-            <Field label="Остывание, мин" name="cooldown_minutes" value={p.cooldown_minutes} step="1" />
+            <Field label="Пауза после сбоя, мин" name="cooldown_minutes" value={p.cooldown_minutes} step="1" />
             <div className="sm:col-span-3">
-              <button className={btnCls} type="submit">
+              <SubmitButton className={btnCls}>
                 Сохранить лимиты
-              </button>
+              </SubmitButton>
             </div>
             {!p.paid ? (
               <p className="text-xs text-muted sm:col-span-3">Бюджеты действуют только для платных провайдеров (paid). Бесплатные квоты моделей — в «Маршрутах».</p>
             ) : null}
-          </form>
+          </ActionForm>
         </Card>
       ))}
     </Section>
+  );
+}
+
+/** Включить — сразу, выключить — после вопроса; без права — только подсказка, кто может. */
+function Switch(p: { canSwitch: boolean; enabled: boolean; action: (fd: FormData) => Promise<void>; fields: Record<string, string>; on: string; off: string; question: string }) {
+  if (!p.canSwitch) return <p className="flex min-h-12 items-center text-sm text-muted">Включает и выключает только суперадмин.</p>;
+  if (p.enabled) return <Confirm action={p.action} fields={{ ...p.fields, enabled: "false" }} label={p.off} question={p.question} yes="Да, выключить" busy="save" />;
+  return (
+    <ActionForm action={p.action}>
+      {Object.entries({ ...p.fields, enabled: "true" }).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      <SubmitButton busy="save" className={btnCls}>
+        {p.on}
+      </SubmitButton>
+    </ActionForm>
   );
 }
 
@@ -86,7 +106,7 @@ function Field(props: { label: string; name: string; value: number | null | unde
   );
 }
 
-export function RoutesSection({ routes, openStep }: { routes: RouteView[]; openStep?: string }) {
+export function RoutesSection({ routes, openStep, canSwitch }: { routes: RouteView[]; openStep?: string; canSwitch: boolean }) {
   return (
     <Section
       id="routes"
@@ -94,13 +114,13 @@ export function RoutesSection({ routes, openStep }: { routes: RouteView[]; openS
       hint="Роутер идёт по списку сверху вниз и берёт первую подходящую модель. Модели — из ai_routes, их обновляет workflow ai-models."
     >
       {routes.map((r) => (
-        <RouteCard key={r.step} route={r} open={r.step === openStep} />
+        <RouteCard key={r.step} route={r} open={r.step === openStep} canSwitch={canSwitch} />
       ))}
     </Section>
   );
 }
 
-function RouteCard({ route: r, open }: { route: RouteView; open: boolean }) {
+function RouteCard({ route: r, open, canSwitch }: { route: RouteView; open: boolean; canSwitch: boolean }) {
   const providerNames = [...new Set(r.providers.map((e) => e.provider))];
   return (
     <details id={`step-${r.step}`} open={open} className="scroll-mt-4 rounded-card border border-line bg-paper p-3 sm:p-4">
@@ -116,16 +136,18 @@ function RouteCard({ route: r, open }: { route: RouteView; open: boolean }) {
 
       <div className="mt-3 flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
-          <form action={toggleRoute}>
-            <input type="hidden" name="step" value={r.step} />
-            <input type="hidden" name="enabled" value={String(!r.enabled)} />
-            <button className={r.enabled ? btnGhostCls : btnCls} type="submit">
-              {r.enabled ? "Выключить шаг" : "Включить шаг"}
-            </button>
-          </form>
+          <Switch
+            canSwitch={canSwitch}
+            enabled={r.enabled}
+            action={toggleRoute}
+            fields={{ step: r.step }}
+            on="Включить шаг"
+            off="Выключить шаг"
+            question={`Выключить шаг ${r.step}? У всех семей он перестанет работать, пока его не включат снова.`}
+          />
         </div>
 
-        <form action={pinProvider} className="flex flex-wrap items-end gap-2">
+        <ActionForm action={pinProvider} className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="step" value={r.step} />
           <label className="flex grow flex-col gap-1 text-sm">
             <span className="text-ink-soft">Закрепить провайдера</span>
@@ -138,10 +160,10 @@ function RouteCard({ route: r, open }: { route: RouteView; open: boolean }) {
               ))}
             </select>
           </label>
-          <button className={btnCls} type="submit">
+          <SubmitButton className={btnCls}>
             Применить
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
 
         <ol className="flex flex-col gap-2">
           {r.providers.map((e, i) => (
@@ -153,39 +175,38 @@ function RouteCard({ route: r, open }: { route: RouteView; open: boolean }) {
                   </div>
                   <div className="break-all font-medium">{e.model}</div>
                 </div>
-                <form action={moveRouteEntry} className="flex shrink-0 gap-1">
+                <ActionForm action={moveRouteEntry} className="flex shrink-0 gap-1">
                   <EntryHidden step={r.step} index={i} provider={e.provider} model={e.model} />
-                  <button className={btnGhostCls} type="submit" name="dir" value="up" disabled={i === 0} aria-label="Выше">
+                  <SubmitButton className={btnGhostCls} name="dir" value="up" disabled={i === 0} aria-label="Выше">
                     ↑
-                  </button>
-                  <button
+                  </SubmitButton>
+                  <SubmitButton
                     className={btnGhostCls}
-                    type="submit"
                     name="dir"
                     value="down"
                     disabled={i === r.providers.length - 1}
                     aria-label="Ниже"
                   >
                     ↓
-                  </button>
-                </form>
+                  </SubmitButton>
+                </ActionForm>
               </div>
-              <form action={saveRouteEntry} className="mt-2 grid grid-cols-2 gap-2">
+              <ActionForm action={saveRouteEntry} className="mt-2 grid grid-cols-2 gap-2">
                 <EntryHidden step={r.step} index={i} provider={e.provider} model={e.model} />
                 <Field label="Квота в сутки" name="daily_limit" value={e.daily_limit} step="1" placeholder="нет" />
                 <Field
-                  label="Порог, %"
+                  label="Переходим к следующей модели при, %"
                   name="threshold_pct"
                   value={e.threshold !== undefined ? Math.round(e.threshold * 100) : undefined}
                   step="1"
                   placeholder={`${Math.round(DEFAULT_THRESHOLD * 100)}`}
                 />
                 <div className="col-span-2">
-                  <button className={btnGhostCls} type="submit">
+                  <SubmitButton className={btnGhostCls}>
                     Сохранить квоту
-                  </button>
+                  </SubmitButton>
                 </div>
-              </form>
+              </ActionForm>
             </li>
           ))}
         </ol>

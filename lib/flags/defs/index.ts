@@ -9,6 +9,7 @@ import book_editions from "./book_editions";
 import book_native_lang from "./book_native_lang";
 import books_nav from "./books_nav";
 import bot_v2 from "./bot_v2";
+import careful_talk from "./careful_talk";
 import centers_v1 from "./centers_v1";
 import country_gate_v1 from "./country_gate_v1";
 import design_v3 from "./design_v3";
@@ -23,6 +24,7 @@ import interview_kin from "./interview_kin";
 import interview_lang_full from "./interview_lang_full";
 import jobs_heavy from "./jobs_heavy";
 import jobs_v2 from "./jobs_v2";
+import kin_one_screen from "./kin_one_screen";
 import kin_phrases from "./kin_phrases";
 import kiosk_archive_v2 from "./kiosk_archive_v2";
 import kiosk_show_v2 from "./kiosk_show_v2";
@@ -32,6 +34,8 @@ import lang_kk from "./lang_kk";
 import lang_live from "./lang_live";
 import lang_tr from "./lang_tr";
 import mail_lifecycle from "./mail_lifecycle";
+import narrator_link from "./narrator_link";
+import pay_one_screen from "./pay_one_screen";
 import payments_v2 from "./payments_v2";
 import poll_backoff from "./poll_backoff";
 import price_recheck from "./price_recheck";
@@ -43,6 +47,7 @@ import repo_sql from "./repo_sql";
 import review_v2 from "./review_v2";
 import rod_discount from "./rod_discount";
 import rod_v1 from "./rod_v1";
+import send_on_done from "./send_on_done";
 import spoken_en from "./spoken_en";
 import spoken_kk from "./spoken_kk";
 import spoken_ko from "./spoken_ko";
@@ -50,7 +55,9 @@ import spoken_mixed from "./spoken_mixed";
 import spoken_tr from "./spoken_tr";
 import spoken_uk from "./spoken_uk";
 import staff_v1 from "./staff_v1";
+import start_short from "./start_short";
 import start_v3 from "./start_v3";
+import steps_forward from "./steps_forward";
 import tale_names from "./tale_names";
 import tales_v2 from "./tales_v2";
 import test_banner from "./test_banner";
@@ -67,6 +74,7 @@ export const DEFS = {
   book_native_lang,
   books_nav,
   bot_v2,
+  careful_talk,
   centers_v1,
   country_gate_v1,
   design_v3,
@@ -81,6 +89,7 @@ export const DEFS = {
   interview_lang_full,
   jobs_heavy,
   jobs_v2,
+  kin_one_screen,
   kin_phrases,
   kiosk_archive_v2,
   kiosk_show_v2,
@@ -90,6 +99,8 @@ export const DEFS = {
   lang_live,
   lang_tr,
   mail_lifecycle,
+  narrator_link,
+  pay_one_screen,
   payments_v2,
   poll_backoff,
   price_recheck,
@@ -101,6 +112,7 @@ export const DEFS = {
   review_v2,
   rod_discount,
   rod_v1,
+  send_on_done,
   spoken_en,
   spoken_kk,
   spoken_ko,
@@ -108,7 +120,9 @@ export const DEFS = {
   spoken_tr,
   spoken_uk,
   staff_v1,
+  start_short,
   start_v3,
+  steps_forward,
   tale_names,
   tales_v2,
   test_banner,

@@ -7,7 +7,7 @@ import type { BookLang } from "@/lib/types";
 export function RecipeCard({ recipe, lang = "ru" }: { recipe: Pick<FamilyRecipe, "dish" | "cook" | "ingredients" | "steps"> | RecipeTr; lang?: BookLang }) {
   const L = RECIPE_LABELS[lang];
   return (
-    <div data-testid="recipe-card" lang={lang} className="flex flex-col gap-2 rounded-card border-l-2 border-gold bg-paper-deep px-4 py-4">
+    <div data-testid="recipe-card" lang={lang} className="flex flex-col gap-2 rounded-card border-l-2 border-gold bg-paper-deep px-4 py-4 text-ink">
       <p className="text-sm tracking-widest text-seal uppercase">{RECIPE_TITLE[lang]}</p>
       {recipe.dish ? <h3 className="font-serif text-2xl leading-tight">{recipe.dish}</h3> : null}
       {recipe.cook ? (

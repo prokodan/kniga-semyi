@@ -36,7 +36,7 @@ describe("клетка матрицы", () => {
     expect(cellOf({ ...base, stage: "pilot", gateOk: true }).label).toBe("Включить");
     expect(cellOf({ ...base, stage: "eval", gateOk: true }).label).toBe("можно: носители");
     expect(cellOf({ ...base, stage: "on" }).label).toBe("готово ✓");
-    expect(cellOf({ ...base, stage: "eval" }).label).toBe("ступень: eval");
+    expect(cellOf({ ...base, stage: "eval" }).label).toBe("этап: проверки");
     expect(cellOf({ ...base, reviewed: 5 }).label).toBe("готово ✓");
     expect(cellOf(base).label).toBe("не начато");
     expect(cellOf({ ...base, applies: false, findings: 2 }).kind).toBe("na");

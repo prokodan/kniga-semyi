@@ -12,6 +12,7 @@ export const accountNav = {
   "an.menu.orders": "Покупки",
   "an.menu.settings": "Настройки",
   "an.menu.logout": "Выйти",
+  "an.logout.fail": "Выйти не получилось. Проверьте интернет и попробуйте ещё раз.",
   "an.menu.loggingOut": "Выходим…",
   "an.back": "← Мои книги",
 

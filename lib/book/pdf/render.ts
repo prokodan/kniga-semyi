@@ -9,6 +9,7 @@ import { primeV3Fonts, registerV3Fonts } from "./fonts-v3";
 import { composeBook, isBookChapter, piecesText, type BookInput, type BookModel } from "./model";
 import { composeAnyBook, type AnyBookModel } from "./any";
 import { BookDocumentAny } from "./document-any";
+import { printable } from "./print-text";
 
 export interface RenderedBook {
   pdf: Buffer;
@@ -32,8 +33,9 @@ function doc(props: Parameters<typeof BookDocument>[0], design?: BookInput["desi
   return createElement(design === "v3" ? BookDocumentV3 : BookDocument, props) as unknown as ReactElement<DocumentProps>;
 }
 
-export async function renderBook(input: BookInput, opts: { fontsDir?: string; /** #452: формат листа; не задан — A5, как всегда */ size?: BookSize } = {}): Promise<RenderedBook> {
+export async function renderBook(raw: BookInput, opts: { fontsDir?: string; /** #452: формат листа; не задан — A5, как всегда */ size?: BookSize } = {}): Promise<RenderedBook> {
   const started = Date.now();
+  const input = printable(raw); // Ф2 (#2113): знаки, которых нет в шрифтах, — печатаемыми
   registerBookFonts(opts.fontsDir);
   await primeBookFonts(); // #641: «І» не теряет юникод после книги с «Ы»
   if (input.design === "v3") {

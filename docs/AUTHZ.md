@@ -208,7 +208,7 @@ HMAC почты аккаунта в `staff` (миграция `20261212140000`; 
 активный суперадмин, PIN семьи не раскрывает (`pinActorUnderStaff`). Гранты суперадмина — из `break_glass_grants`
 (`lib/staff/breakglass.ts`: запрос → подтверждение другим суперадмином, один — сам через 10 мин → 60 мин; журнал — до открытия).
 `actorFor("center")` — PIN центра или сотрудник с ролью `center`. «Лаборатория» — только по праву `lab` (`isLab()`). Экраны:
-`/admin/staff`, `/admin/access`, `/admin/providers`, правка в `/admin/regions`, «Перевезти семью» в карточке семьи.
+`/admin/staff`, `/admin/access`, `/admin/providers`, `/admin/show` (Ф3, закрытый показ), правка в `/admin/regions`, «Перевезти семью» в карточке семьи.
 
 ## 6. Расхождения и что дальше
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendExtraA, appendExtraB, extraChapters, kinSay, type ExtraSource } from "./extra";
+import { appendExtraA, appendExtraB, extraChapters, kinReadable, kinSay, type ExtraSource } from "./extra";
 import type { TrackBPlan } from "./plan";
 import type { TrackAPlan } from "./text";
 
@@ -51,5 +51,39 @@ describe("Х1 #1574: новые главы Полной в аудиокниге"
     expect(out.chapters[2]!.items[0]!.say).toBe("Аня, внучка.");
     expect(out.answers).toBe(1 + 2 + 1);
     expect(appendExtraB(planB, "standard", src, "ru")).toEqual(planB);
+  });
+});
+
+describe("#1592: диктор читает вопрос родного только на языке дорожки", () => {
+  it("другое письмо или явно другой язык — пары нет", () => {
+    for (const [q, lang] of [
+      ["Где вы встретили бабушку?", "ko"],
+      ["Где вы встретили бабушку?", "en"],
+      ["Где вы встретили бабушку?", "uk"],
+      ["Где вы встретили бабушку?", "kk"],
+      ["Әжеңізді қайда кездестірдіңіз?", "ru"],
+      ["Де ви зустріли бабусю?", "ko"],
+      ["Скільки вам було років?", "ru"],
+      ["할머니를 어디서 만나셨어요?", "ru"],
+      ["Where did you meet grandma?", "ru"],
+      ["Where did you meet grandma?", "tr"],
+      ["Büyükannemle nasıl tanıştınız?", "en"],
+    ] as const)
+      expect(`${lang}: ${kinReadable(q, lang)}`).toBe(`${lang}: false`);
+  });
+  it("тот же язык или по буквам не решить — вопрос остаётся", () => {
+    for (const [q, lang] of [
+      ["Где вы встретили бабушку?", "ru"],
+      ["Скільки вам було років?", "uk"],
+      ["Де ви зустрілись?", "uk"],
+      ["Хто вас навчав?", "uk"],
+      ["Әжеңізді қайда кездестірдіңіз?", "kk"],
+      ["Кім сізді мектепке апарды?", "kk"],
+      ["할머니를 어디서 만나셨어요?", "ko"],
+      ["Where did you meet grandma?", "en"],
+      ["Dede, nerede oturuyordunuz?", "tr"],
+      ["1957?", "ko"],
+    ] as const)
+      expect(`${lang}: ${kinReadable(q, lang)}`).toBe(`${lang}: true`);
   });
 });

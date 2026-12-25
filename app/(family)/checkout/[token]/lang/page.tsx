@@ -10,6 +10,7 @@ import { rodScreen } from "@/lib/payments/rod/server";
 import { expects, extraPrice } from "@/lib/payments/rod/view";
 import { RodCreditLine, RodNote } from "../RodNote";
 import { addableLangs, langsLocked, withAddedLang } from "@/lib/payments/langs";
+import { payFailed } from "@/lib/payments/paths";
 import { formatKzt } from "@/lib/payments/plans";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
@@ -34,10 +35,11 @@ export async function generateMetadata(): Promise<Metadata> {
 // #306 (флаги lang_kk + lang_change): «Добавить язык» после первой готовой (бесплатной) главы — демо-оплата
 // (денег нет, lib/payments) → язык в book_langs → готовые главы переводятся. Цена — 4 900 ₸ (#236); с payments_v2 — из прайса (#983).
 // Л8e (A-04, #1397, флаг promo_v1): строка «Есть промокод?»; код из ?promo= или ссылки /checkout/promo/<код> подставлен (проверяет сервер).
-export default async function AddLangPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ add?: string; promo?: string | string[] }> }) {
+export default async function AddLangPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ add?: string; promo?: string | string[]; pay?: string | string[] }> }) {
   const { token } = await params;
   await toFamilyRegion(token, `/checkout/${token}/lang`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
-  const { add, promo: promoParam } = await searchParams;
+  const { add, promo: promoParam, pay } = await searchParams;
+  const failed = payFailed(pay);
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const { family, storyteller } = view;
@@ -66,6 +68,11 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
   const v3 = await designV3For(family);
   const body = (
     <>
+      {failed ? (
+        <p role="alert" data-testid="pay-failed" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-ink", "border-gold/50")}>
+          {t("pay.failed")}
+        </p>
+      ) : null}
       <p className="text-ink-soft">
         {t("pay.lang.intro", { name })}
       </p>

@@ -18,12 +18,20 @@ function read(src: Source, name: string): string | undefined {
   return v && v.trim() !== "" ? v.trim() : undefined;
 }
 
-/** Окружение как задано (`APP_ENV`, иначе `VERCEL_ENV`), без нормализации; нет — undefined (локально). */
+const APP_ENVS: readonly string[] = ["production", "preview", "development"];
+
+/**
+ * Окружение как задано (`APP_ENV`, иначе `VERCEL_ENV`), без нормализации; нет — undefined (локально).
+ *
+ * #1796: собранный контейнер (`APP_CONTAINER=1` стоит в Dockerfile) с пустым или непонятным `APP_ENV` («prod», «staging») —
+ * это production, самое закрытое окружение: иначе опечатка в настройке включила бы все флаги и открыла замки, которые ждут юриста.
+ */
 export function appEnvRaw(src: Source = process.env): string | undefined {
-  return read(src, "APP_ENV") ?? read(src, "VERCEL_ENV");
+  const v = read(src, "APP_ENV") ?? read(src, "VERCEL_ENV");
+  return read(src, "APP_CONTAINER") === "1" && !APP_ENVS.includes(v?.toLowerCase() ?? "") ? "production" : v;
 }
 
-/** production | preview | development (локально, в CI и когда ничего не задано — development). */
+/** production | preview | development (локально, в CI и когда ничего не задано — development; в контейнере — production). */
 export function appEnv(src: Source = process.env): AppEnv {
   const v = appEnvRaw(src)?.toLowerCase();
   return v === "production" || v === "preview" ? v : "development";

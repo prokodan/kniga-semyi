@@ -7,7 +7,7 @@ import { cleanupParts, partsCleanupSpec, PARTS_MAX_AGE_MS } from "@/lib/jobs/fil
 import { EnvKms, FamilyKeys, MemoryKeyStore } from "../keys";
 import { isEncryptedHead, streamBytes } from "./crypto";
 import { EncryptedObjectStore, isFamilyObject, MEDIA_LINK_MAX_TTL_SEC, uploadPartPath } from "./encrypted";
-import { filesEncState } from "./files-enc";
+import { filesEncState, withRegionKeys } from "./files-enc";
 import { MEDIA_PREFIX, verifyMedia } from "./media";
 import { MemoryObjectStore } from "./memory";
 import { reencryptFamilies, reencryptFamily } from "./reencrypt";
@@ -239,4 +239,10 @@ describe("#1022 уборка брошенных частей загрузки", 
     expect(a.key).not.toContain(FAM);
     expect(a.runAt! - now).toBeGreaterThan(PARTS_MAX_AGE_MS);
   });
+});
+
+it("#1749: регион с ключами, а MEDIA_URL_SECRET нет — отказ, а не хранилище без шифрования", () => {
+  const { inner, keys } = setup();
+  expect(() => withRegionKeys(inner, "kz1", keys, { APP_ENV: "production" })).toThrow(/MEDIA_URL_SECRET/);
+  expect(withRegionKeys(inner, "kz1", keys, { APP_ENV: "production", MEDIA_URL_SECRET: SECRET })).toBeInstanceOf(EncryptedObjectStore);
 });

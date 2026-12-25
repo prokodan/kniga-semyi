@@ -11,12 +11,12 @@ type Row = { block: string; status: string; lang?: string; check?: string; text?
 /** Глава сборщика прямо в базе: живой ИИ на заглушке, поэтому нужные виды заводим строкой. */
 async function chapter(family: string, r: Row): Promise<string> {
   const id = randomUUID();
-  await must("глава", db().from("book_chapters").insert({
+  await must("глава", db().from("book_chapters").upsert({
     id, family_id: family, storyteller_id: await tellerOf(family), block: r.block, lang: r.lang ?? "ru", title: r.text ?? "Дом у реки", text: [PARA, PARA, r.text ?? ""].join("\n\n"),
     source_hash: `b33-${id.slice(0, 8)}`, status: r.status,
     checks: r.check ? [{ check: r.check, severity: "fail", detail: "выдуманная причина для осмотра" }] : [],
     scores: r.back ? { back: { backRu: PARA, major: [], disputed: [{ issue: "Спорное место", ru: "Мама пекла хлеб", back: "Мама пекла хлеб" }], review: true } } : {},
-  }));
+  }, { onConflict: "family_id,storyteller_id,block,lang" }));
   return id;
 }
 const show = async (page: Page, token: string, block: string) => {
@@ -51,17 +51,20 @@ osmotr("10-44 Собрать главы семьи и пересобрать з�
     await p.locator("select[name=family]").selectOption(a.id);
     osm.note(await press(p, p.getByRole("button", { name: "Собрать главы семьи сейчас" })));
   }, { page: p });
-  await osm.check("«Пересобрать заново…»: спрашивает ли подтверждение", async () => {
+  await osm.check("«Пересобрать заново…»: только с галочкой, рядом сказано, чего это стоит", async () => {
     await p.goto("/admin/chapters");
     await p.locator("select[name=family]").selectOption(a.id);
-    await p.locator("[name=force]").check();
-    let asked = false;
-    p.once("dialog", (d) => { asked = true; void d.accept(); });
-    osm.note(`ответ сразу после нажатия: ${await press(p, p.getByRole("button", { name: "Собрать главы семьи сейчас" }))}; вопрос был: ${asked ? "да" : "нет"}`);
+    // первый прогон (Б3-3): отдельного вопроса нет, согласие — сама галочка: по умолчанию снята, словами сказано, что пересоберётся
+    const force = p.locator("[name=force]");
+    await expect(force).not.toBeChecked();
+    await expect(p.locator("label").filter({ has: force })).toContainText("Пересобрать заново и готовые, и отклонённые главы");
+    const before = (await rows()).split(", ").length;
+    await force.check();
+    osm.note(`ответ сразу после нажатия: ${await press(p, p.getByRole("button", { name: "Собрать главы семьи сейчас" }))}`);
     osm.note(`пока идёт: ${await rows()}; ${await show(page, a.token, "roots")}`);
     await page.waitForTimeout(8000);
     osm.note(`после: ${await rows()}`);
-    expect(asked, "пересборка просит подтверждения").toBe(true);
+    expect((await rows()).split(", ").length, "старые главы не потерялись").toBeGreaterThanOrEqual(before);
   }, { page: p });
 });
 

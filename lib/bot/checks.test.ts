@@ -108,6 +108,19 @@ const NOW = new Date("2026-12-10T12:00:00Z");
 const hAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
 const input = (over: Partial<Parameters<typeof evaluateAlerts>[0]> = {}) => ({ now: NOW, limitCfg: { dbBytes: 1, storageBytes: 1 }, ...over });
 
+describe("#1925: кончился бюджет ИИ", () => {
+  const q = { stuck: { count: 0, oldestMin: null }, failed: 0, refresh: null };
+  it("главы ждут бюджета — срочная тревога с числом; никто не ждёт или нет данных — молчим", () => {
+    const a = evaluateAlerts(input({ queue: { ...q, budget: 3 } }));
+    expect(a).toHaveLength(1);
+    expect(a[0]).toMatchObject({ key: "ai_budget", critical: true });
+    expect(a[0]!.text).toContain("Бюджет ИИ кончился: рассказов ждут <b>3</b>");
+    expect(evaluateAlerts(input({ queue: { ...q, budget: 0 } }))).toEqual([]);
+    expect(evaluateAlerts(input({ queue: { ...q, budget: null } }))).toEqual([]);
+    expect(evaluateAlerts(input({ queue: q }))).toEqual([]);
+  });
+});
+
 describe("#1033: рост chapter_refresh_closed за сутки", () => {
   it("рост считается от последней точки не позже «сутки назад»", () => {
     const samples = [
@@ -185,6 +198,12 @@ describe("#1048: dead у book.pdf и family.export", () => {
     expect(a!.text.replace(/<\/?b>/g, "")).toBe("☠️ Задания «PDF книги» (book.pdf) ушли в dead за сутки: 3 — человеку показано «не получилось»");
   });
 
+  it("#1896: сверка оплат упала — тревога, что оплаченное может быть не выдано; про «не получилось» не говорим", () => {
+    const [a] = evaluateAlerts(input({ jobs: { deadKinds: { "payments.reconcile": 80 } } }));
+    expect(a?.key).toBe("jobs_dead:payments.reconcile");
+    expect(a?.text.replace(/<\/?b>/g, "")).toBe("☠️ Задания «сверка оплат» (payments.reconcile) ушли в dead за сутки: 80 — оплаченное могло не выдаться, смотреть логи «[payments] сверка»");
+  });
+
   it("один вид пропал из dead — «прошло» только по нему", () => {
     const both = evaluateAlerts(input({ jobs: { deadKinds: { "book.pdf": 1, "family.export": 1 } } }));
     const p = planAlerts(both, {}, NOW);
@@ -234,5 +253,30 @@ describe("#1128: недосланные записи глобального ин
     expect(p.fire.map((x) => x.key)).toEqual(["index_retry"]);
     const off = evaluateAlerts(input({ health: health({ pending: 0, oldest_min: null, dead_day: 0 }) }));
     expect(planAlerts(off, p.next, new Date(NOW.getTime() + 60_000)).resolved.map((x) => x.key)).toEqual(["index_retry"]);
+  });
+});
+
+describe("#1719: копия базы и тик региона Казахстан", () => {
+  const kz = (upkeep: unknown, o: { ok?: boolean; http?: number | null } = {}) => ({ region: "kz1", health: { ok: o.ok ?? true, http: o.http === undefined ? 200 : o.http, json: { status: "ok", regions: { upkeep } } } });
+  const alerts = (...rows: Parameters<typeof kz>[]) => evaluateAlerts(input({ regions: rows.map((r) => kz(...r)) }));
+  const keys = (...rows: Parameters<typeof kz>[]) => alerts(...rows).map((x) => [x.key, x.critical]);
+
+  it("регионов нет, всё свежо или прежняя версия без поля — молчим", () => {
+    expect(evaluateAlerts(input({}))).toEqual([]);
+    expect(evaluateAlerts(input({ regions: [] }))).toEqual([]);
+    expect(keys([{ backup: "ok", backup_h: 25.9, tick_min: 1 }])).toEqual([]);
+    expect(keys([{ backup: "ok", backup_h: 26, tick_min: 0 }])).toEqual([]);
+    expect(keys([undefined])).toEqual([]);
+  });
+  it("копия старше 26 часов или её нет вовсе — тревога", () => {
+    expect(keys([{ backup: "ok", backup_h: 26.1, tick_min: 1 }])).toEqual([["region_backup:kz1", true]]);
+    expect(keys([{ backup: "none", backup_h: null, tick_min: 1 }])).toEqual([["region_backup:kz1", true]]);
+    expect(alerts([{ backup: "ok", backup_h: 50.7, tick_min: 1 }])[0]!.text).toContain("<b>50 ч</b>");
+    expect(keys([{ backup: "error", backup_h: null, tick_min: 1 }])).toEqual([["region_backup_unknown:kz1", false]]);
+  });
+  it("фон стоит, сайт не отвечает — тоже тревога: тишина не значит «всё хорошо»", () => {
+    expect(keys([{ backup: "ok", backup_h: 2, tick_min: ALERTS.regionTickMin }])).toEqual([["region_tick:kz1", false]]);
+    expect(keys([null, { ok: false, http: 503 }])).toEqual([["region_health:kz1", true]]);
+    expect(evaluateAlerts(input({ regions: [{ region: "kz1", health: null }] })).map((x) => x.key)).toEqual(["region_health:kz1"]);
   });
 });

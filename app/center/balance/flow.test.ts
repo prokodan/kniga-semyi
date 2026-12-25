@@ -268,6 +268,7 @@ describe("подарок и списание в кабинете", () => {
     expect(await give()).toBe("→ /center/links?r=gift"); // второе нажатие — та же ссылка
     expect(await rest()).toEqual([0, 1]);
     const [row] = await money.links(A);
+    const gift = row!.id;
     expect(JSON.stringify(row)).not.toContain("Получатель");
     const page = await html(PAGES.links);
     expect(page).toContain("Пример Получатель");
@@ -277,13 +278,50 @@ describe("подарок и списание в кабинете", () => {
 
     login(B);
     expect(await html(PAGES.links)).not.toContain("Пример Получатель");
-    expect(await went(revokeAction(form({ id })))).toBe("→ /center/links?r=gone");
+    expect(await went(revokeAction(form({ id: gift })))).toBe("→ /center/links?r=gone");
     login(A, "staff");
-    expect(await went(revokeAction(form({ id })))).toBe("→ /center");
+    expect(await went(revokeAction(form({ id: gift })))).toBe("→ /center");
     login(A);
-    expect(await went(revokeAction(form({ id })))).toBe("→ /center/links?r=revoked");
+    expect(await went(revokeAction(form({ id: gift })))).toBe("→ /center/links?r=revoked");
     expect(await rest()).toEqual([1, 0]);
     expect(await html(PAGES.links)).toContain('data-gift="revoked"');
+  });
+
+  it("#1923: «Назад» к форме подарка и другое имя — второй подарок, а не тихий успех; повтор того же нажатия — один", async () => {
+    login(A);
+    await fill(A, 3);
+    const id = randomUUID();
+    const give = (name: string, contact = "") => went(giftAction(form({ id, name, contact })));
+    expect(await give("Пример Первый")).toBe("→ /center/links?r=gift");
+    expect(await give("Пример Первый")).toBe("→ /center/links?r=gift");
+    expect(await rest()).toEqual([2, 1]);
+    expect(await give("Пример Второй")).toBe("→ /center/links?r=gift");
+    expect(await rest()).toEqual([1, 2]);
+    const page = await html(PAGES.links);
+    for (const name of ["Пример Первый", "Пример Второй"]) expect(page).toContain(name);
+    expect(await give("Пример Второй", "+7 700 000 00 00")).toBe("→ /center/links?r=gift"); // другой контакт — другой человек
+    expect(await rest()).toEqual([0, 3]);
+    expect(await give("Пример Третий")).toBe("→ /center/links?r=empty");
+  });
+
+  it("#1934: начатый подарок без первой главы отзывается с 91-го дня: кнопка появляется, книга возвращается", async () => {
+    login(A);
+    await fill(A, 1);
+    await went(giftAction(form({ id: randomUUID(), name: "Пример Получатель" })));
+    const [link] = await money.links(A);
+    const made = await createBookIn(center, A, { family: elder, origin: "gift", pay: "gift", linkId: link!.id, actor: { kind: "tablet" } });
+    if (made.repeated) throw new Error("повтор");
+    const row = center.links.get(link!.id)!;
+    expect(row.status).toBe("started");
+    const has = async () => (await html(PAGES.links)).includes('data-testid="gift-revoke"');
+    expect(await has()).toBe(false);
+    row.started_at = new Date(Date.now() - 91 * 86_400_000).toISOString();
+    expect(await has()).toBe(true);
+    center.rows.get(made.book.id)!.first_chapter_at = new Date().toISOString();
+    expect(await has()).toBe(false); // рассказали — книга семьи
+    center.rows.get(made.book.id)!.first_chapter_at = null;
+    expect(await went(revokeAction(form({ id: link!.id })))).toBe("→ /center/links?r=revoked");
+    expect(await rest()).toEqual([1, 0]);
   });
 
   it("задание: первая глава — списание; осталось мало — одно письмо; на пустом балансе начатая книга дописывается", async () => {

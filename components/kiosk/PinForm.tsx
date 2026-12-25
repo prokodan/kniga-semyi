@@ -5,12 +5,15 @@ import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { kField, kioskPost, kPrimary } from "./ui";
 import { KV3 } from "./v3";
 import { cardCls } from "@/components/ui/Card";
+import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
 
 // Вход волонтёра по PIN. Проверка — на сервере (/api/kiosk/login), неверный PIN — без подсказок.
 // Д4a (флаг design_v3): v3 — те же поле, ошибка и кнопка, вид тёмного киоска (поле на орехе, медная кнопка).
 // Ц4: to — куда после входа (из «Показа» — на главный экран).
 export function PinForm({ v3 = false, to = "/kiosk/queue" }: { v3?: boolean; to?: string }) {
   const router = useRouter();
+  const { t } = useT();
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +31,7 @@ export function PinForm({ v3 = false, to = "/kiosk/queue" }: { v3?: boolean; to?
       router.replace("/kiosk/queue");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "PIN не подошёл");
+      setError(errorText(err, t("ki.err.net"), "PIN не подошёл", t("act.err.late")));
       setPin("");
       setBusy(false);
     }

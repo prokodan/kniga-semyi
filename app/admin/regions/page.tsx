@@ -4,9 +4,9 @@
 // platform_manage); «перевезти семью» — кнопка в карточке семьи в /admin/families (А6). Подробно — docs/REGIONS.md.
 // Вход — /admin (PIN или сотрудник кодом на почту).
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, Notice, Section, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { allowed } from "@/lib/authz/server";
 import { staffOn } from "@/lib/staff/server";
 import { activeRegions } from "@/lib/regions";
@@ -20,7 +20,7 @@ import { regionsHealth } from "@/lib/regions/server";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Регионы · админка · Книга семьи", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Где хранятся данные · админка · Книга семьи", robots: { index: false, follow: false } };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -47,11 +47,8 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
       <header className="flex min-h-14 items-center justify-between gap-3 border-b border-line pb-3">
         <div>
           <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
-          <h1 className="font-serif text-2xl">Регионы данных</h1>
+          <h1 className="font-serif text-2xl">Где хранятся данные</h1>
         </div>
-        <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4">
-          ← Пульт
-        </Link>
       </header>
 
       {one(sp.ok) ? <Notice tone="ok">{one(sp.ok)}</Notice> : null}
@@ -97,7 +94,7 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
                   {!set && rows ? <span className="text-sm text-muted"> · строки нет</span> : null}
                 </span>
                 {canEdit ? (
-                  <form action={setRegionDefaultAction} className="flex gap-2" data-region-form={o.id}>
+                  <ActionForm action={setRegionDefaultAction} className="flex gap-2" data-region-form={o.id}>
                     <input type="hidden" name="country" value={o.id} />
                     <select name="region" defaultValue={effective} className={inputCls} aria-label={`Регион для ${o.label}`}>
                       {active.map((r) => (
@@ -106,10 +103,10 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
                         </option>
                       ))}
                     </select>
-                    <button type="submit" className={btnGhostCls}>
+                    <SubmitButton busy="save" className={btnGhostCls}>
                       Сохранить
-                    </button>
-                  </form>
+                    </SubmitButton>
+                  </ActionForm>
                 ) : null}
               </li>
             );

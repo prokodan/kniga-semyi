@@ -119,6 +119,11 @@ export async function dropStaleTranslations(storyId: string): Promise<void> {
   if (story) await repo.dropTranslations(story);
 }
 
+/** #1996: поздний ответ на уточнение семья вписала в главу руками — плашка «Есть новое дополнение» больше не нужна. */
+export async function clearAddition(storyId: string): Promise<void> {
+  await getRepo().updateStory(storyId, { addition_pending: false });
+}
+
 /**
  * Л5b (#1375, флаг book_any_lang): словарь имён поменял имя в оригинале истории на языке рассказа — новая строка-оригинал
  * (правка семьи), переводы ИИ заново (правки семьи остаются), следующий шаг по данным — translate. Шаг не запускаем: его

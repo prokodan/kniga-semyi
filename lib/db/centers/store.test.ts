@@ -47,6 +47,7 @@ interface Made {
   /** Ц7: ссылка «в подарок» — без неё книгу за счёт подарка не начать */
   gift(orgId: string): Promise<string>;
   /** А5: традиции, отмеченные в оформлении центра */
+  brandLangs(orgId: string, langs: string[]): Promise<void>;
   brandPacks(orgId: string, packs: string[]): Promise<void>;
   /** Книга начата по ссылке-приглашению центра (org_families) */
   invite(familyId: string, ref: string): Promise<void>;
@@ -92,6 +93,7 @@ function memory(): Made {
       return id;
     },
     brandPacks: async (org_id, packs) => void store.brands.set(org_id, { org_id, logo_path: null, color: "walnut", greeting: {}, langs: [], packs, idle: "covers", updated_at: "" }),
+    brandLangs: async (org_id, langs) => void store.brands.set(org_id, { org_id, logo_path: null, color: "walnut", greeting: {}, langs, packs: [], idle: "covers", updated_at: "" }),
     invite: async (f, ref) => void invited.set(f, ref),
   };
 }
@@ -116,6 +118,7 @@ function kysely(): Made {
       (await pg.query<{ staff: boolean; screen: boolean; by: string }>("select c.staff, c.screen, c.by from org_show_consents c join org_books b on b.id = c.org_book_id where b.family_id = $1 order by c.at", [f])).rows,
     gift: async (orgId) => (await pg.query<{ id: string }>("insert into org_links (org_id, kind, token_hmac) values ($1, 'gift', $2) returning id", [orgId, crypto.randomUUID()])).rows[0]!.id,
     brandPacks: async (org_id, packs) => void (await pg.query("insert into org_brand (org_id, packs) values ($1, $2) on conflict (org_id) do update set packs = excluded.packs", [org_id, packs])),
+    brandLangs: async (org_id, langs) => void (await pg.query("insert into org_brand (org_id, langs) values ($1, $2) on conflict (org_id) do update set langs = excluded.langs", [org_id, langs])),
     invite: async (f, ref) => void (await pg.query("insert into org_families (family_id, org_ref) values ($1, $2)", [f, ref])),
   };
 }
@@ -139,6 +142,30 @@ describe.each([
     expect(await packs(AKNC)).toEqual(["general", "koryo"]);
     const langs = { culture_packs: ["general"], spoken_langs: ["ru" as const], book_langs: ["ru" as const] };
     expect(await packs(A, { family: { ...elder, langs } })).toEqual(["general"]);
+  });
+
+  it("#1892: язык книги без анкеты — первый язык центра и без второго; закрыт флагом или не выбран — русский; у АКНЦ всё прежнее", async () => {
+    const langs = async (orgId: string, over: Partial<NewCenterBook> = {}) => {
+      const made = await m.store.createBook(orgId, book(over));
+      if (made.repeated) throw new Error("повтор");
+      const v = (await m.families.getFamilyById(made.family.id))!;
+      return { book: v.family.book_langs ?? ["ru", "ko"], spoken: v.storytellers[0]!.spoken_langs ?? ["ru", "koryo"] }; // память: колонки нет — умолчание базы
+    };
+    await m.brandLangs(A, []);
+    expect(await langs(A)).toEqual({ book: ["ru"], spoken: ["ru"] });
+    await m.brandLangs(A, ["uk", "en"]);
+    vi.stubEnv("FLAGS_ON", "book_any_lang");
+    expect(await langs(A)).toEqual({ book: ["uk"], spoken: ["ru"] });
+    expect(await langs(A, { family: { ...elder, spokenLangs: ["uk"] } })).toEqual({ book: ["uk"], spoken: ["uk"] });
+    await m.brandLangs(A, ["tr"]); // язык книги закрыт флагом lang_tr
+    expect(await langs(A)).toEqual({ book: ["ru"], spoken: ["ru"] });
+    vi.stubEnv("FLAGS_ON", "none");
+    await m.brandLangs(A, ["uk"]);
+    expect(await langs(A)).toEqual({ book: ["ru"], spoken: ["ru"] });
+    vi.unstubAllEnvs();
+    expect(await langs(AKNC)).toEqual({ book: ["ru", "ko"], spoken: ["ru", "koryo"] });
+    const own = { culture_packs: ["general"], spoken_langs: ["ru" as const], book_langs: ["ru" as const, "kk" as const] };
+    expect(await langs(A, { family: { ...elder, langs: own } })).toEqual({ book: ["ru", "kk"], spoken: ["ru"] }); // анкета главнее
   });
 
   it("новая книга: у центра, без владельца, с правом на книгу, номера по порядку внутри центра", async () => {

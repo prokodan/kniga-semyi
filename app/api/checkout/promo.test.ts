@@ -99,6 +99,27 @@ describe("POST /api/checkout — промокод (promo_v1)", () => {
     expect((await blocked.json()).message).toMatch(/Слишком много попыток/);
   });
 
+  it("#1990: бюджета кампании не хватает на эту скидку — «Бюджет акции закончился» сразу при вводе и при оплате", async () => {
+    const code = await campaignCode({ budgetKzt: 100 });
+    const { token } = await newFamily();
+    for (const extra of [{ preview: true }, { idempotencyKey: crypto.randomUUID() }]) {
+      const r = await pay(token, { plan: "digital-2", promo: code, ...extra });
+      expect(r.status).toBe(400);
+      expect((await r.json()).message).toBe("Бюджет акции закончился");
+    }
+  });
+
+  it("#1990: бюджет держит бронь этой же семьи — код по-прежнему показан со скидкой", async () => {
+    const code = await campaignCode({ budgetKzt: 3_000 });
+    vi.stubEnv("PAY_DEMO_FLOW", "redirect");
+    const { token } = await newFamily();
+    const first = await (await pay(token, { plan: "digital-2", promo: code, idempotencyKey: crypto.randomUUID() })).json();
+    expect(first).toMatchObject({ status: expect.stringMatching(/created|pending/), amountKzt: 11_920 });
+    expect((await (await pay(token, { plan: "digital-2", promo: code, preview: true })).json()).preview).toMatchObject({ amountKzt: 11_920, promo: { applied: true } });
+    const other = await pay((await newFamily()).token, { plan: "digital-2", promo: code, preview: true });
+    expect((await other.json()).message).toBe("Бюджет акции закончился");
+  });
+
   it("флаг выключен (FLAGS_ON=payments_v2) — промокод не принимается", async () => {
     const code = await campaignCode();
     const { token } = await newFamily();

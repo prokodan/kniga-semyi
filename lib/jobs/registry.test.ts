@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/payments/server", () => ({ reconcilePayments: vi.fn() }));
 
 import { heavyStepBudgetMs, tickBudgetMs } from "@/lib/hosting";
 import { memoryJobStore } from "./memory-store";
@@ -50,6 +51,17 @@ describe("реестр заданий", () => {
       expect(d!.timeoutMs, name).toBeLessThanOrEqual(budget);
     }
     expect(typeof defs.get("book.pdf")!.enabled).toBe("function"); // без флага jobs_heavy задание не планируется и не берётся
+  });
+
+  it("#1896: сверка оплат — права по заказу не записались: заход падает (тревога в бот), без ошибок — итог числами", async () => {
+    const { reconcilePayments } = await import("@/lib/payments/server");
+    const def = jobRegistry(() => memoryJobStore()).get("payments.reconcile")!;
+    const ctx = { origin: "", deadline: Date.now() + 20_000, attempt: 1, now: Date.now, enqueue: async () => undefined } as unknown as Parameters<typeof def.run>[1];
+    const zero = { checked: 0, paid: 0, failed: 0, expired: 0, regranted: 1, errors: 0, grantErrors: 0, stillPending: 0 };
+    vi.mocked(reconcilePayments).mockResolvedValueOnce(zero);
+    expect(await def.run({}, ctx)).toMatchObject({ note: { regranted: 1 } });
+    vi.mocked(reconcilePayments).mockResolvedValueOnce({ ...zero, errors: 1, grantErrors: 1 });
+    await expect(def.run({}, ctx)).rejects.toThrow(/права не записаны, заказов: 1/);
   });
 
   it("S1в: есть чистка входа по расписанию и повтор писем по событию, оба в бюджете", () => {

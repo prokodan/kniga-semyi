@@ -9,6 +9,7 @@ export const PHRASES_TR: Readonly<Record<string, string>> = {
   "Полная": "Tam",
   "Подарочная": "Hediye",
   "PDF на двух языках книги, QR с голосом к каждой главе": "Kitabın iki dilinde PDF, her bölüme sesli QR kod",
+  "PDF на языке книги, QR с голосом к каждой главе": "Kitabın dilinde PDF, her bölüme sesli QR kod",
   "Вся жизнь по карте: детство, юность, семья, традиции": "Hayat haritasına göre bütün bir ömür: çocukluk, gençlik, aile, gelenekler",
   "Самая полная книга: больше глав, рассказчиков и фото": "En dolu kitap: daha çok bölüm, anlatıcı ve fotoğraf",
   "5 глав: только главное — корни, детство, работа и семья, что пережили, слова внукам": "5 bölüm, yalnızca en önemlisi: kökler, çocukluk, iş ve aile, yaşanan zorluklar, torunlara sözler",
@@ -76,7 +77,7 @@ export const PHRASES_TR: Readonly<Record<string, string>> = {
   "Русский и корейский": "Rusça ve Korece",
   "Русский и казахский": "Rusça ve Kazakça",
   "Только русский": "Yalnızca Rusça",
-  "как сейчас: глава по-русски, рядом перевод на корейский": "bölüm Rusça, yanında Korece çevirisi",
+  "глава по-русски, рядом перевод на корейский": "bölüm Rusça, yanında Korece çevirisi",
   "глава по-русски, рядом перевод на казахский": "bölüm Rusça, yanında Kazakça çevirisi",
   "без перевода": "çevirisiz",
   "После бесплатной главы сменить язык книги нельзя — можно только докупить ещё один язык.":
@@ -102,8 +103,10 @@ export const PHRASES_TR: Readonly<Record<string, string>> = {
   "Добавить русский": "Rusça ekle",
   "английский": "İngilizce",
   "украинский": "Ukraynaca",
+  "турецкий": "Türkçe",
   "Добавить английский": "İngilizce ekle",
   "Добавить украинский": "Ukraynaca ekle",
+  "Добавить турецкий": "Türkçe ekle",
   // А4: допы «Аудиокнига» в каталоге
   "Аудиокнига": "Sesli kitap",
   "Две дорожки на основном языке книги: живой голос рассказчика и книга вслух — диктор читает текст по главам": "Kitabın ana dilinde iki kayıt: anlatıcının kendi sesi ve bir seslendirmenin bölüm bölüm okuduğu kitap",

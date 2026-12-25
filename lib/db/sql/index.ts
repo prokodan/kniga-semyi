@@ -17,6 +17,7 @@ import { chooseSqlPath, type SqlArea, type SqlChoice } from "./areas";
 import { poolConfig, poolerMode, type PoolerMode } from "./config";
 import { createDb, type Db } from "./core";
 import { pgTypes } from "./parsers";
+import { shareReads } from "./shared-reads";
 
 export { withTx, asRole, json, now, xactLock, requestHeaders, type Db, type Tx, type DbOrTx, type JsonParam, type JsonValue, type TxOptions } from "./core";
 export { SQL_AREAS, type SqlArea, type SqlChoice } from "./areas";
@@ -38,24 +39,40 @@ export function sqlPoolerMode(): PoolerMode | null {
   return url ? poolerMode(url) : null;
 }
 
-const g = globalThis as { __ksSql?: { db: Db; url: string }; __ksSqlAt?: Map<string, Db> };
+interface Opened {
+  db: Db;
+  /** Нет — Db подставлен тестом */
+  pool?: Pool;
+}
+const g = globalThis as { __ksSql?: Opened & { url: string }; __ksSqlAt?: Map<string, Opened> };
 
-function makeDb(url: string, poolMax?: string, caCert?: string): Db {
+function open(url: string, poolMax?: string, caCert?: string): Opened {
   const cfg = poolConfig({ url, poolMax, caCert });
   const pool = new Pool({ ...cfg, types: pgTypes });
   // Ошибка простаивающего соединения (пулер закрыл сокет) не должна ронять процесс; адрес в лог не попадает.
   pool.on("error", (e) => console.error("[sql] пул:", (e as { code?: string }).code ?? e.name));
-  return createDb(pool);
+  return { db: createDb(pool), pool };
+}
+
+const paged = new WeakMap<Pool, Db>();
+
+/**
+ * П3 (№ 9): Kysely с общим чтением внутри показа страницы (./shared-reads.ts). Пул соединений — один на процесс, а Kysely —
+ * свой у каждой копии этого модуля: у страниц и у ручек API разные копии React, и память показа видит только «своя».
+ */
+function pageDb(o: Opened): Db {
+  if (!o.pool) return o.db;
+  let db = paged.get(o.pool);
+  if (!db) paged.set(o.pool, (db = shareReads(createDb(o.pool))));
+  return db;
 }
 
 /** Kysely на пуле pg — один на экземпляр функции (переживает горячую перезагрузку в dev). null — нет DATABASE_URL. */
 export function getSql(): Db | null {
   const url = read("DATABASE_URL");
   if (!url) return null;
-  if (g.__ksSql?.url === url) return g.__ksSql.db;
-  const db = makeDb(url, read("DATABASE_POOL_MAX"), read("DATABASE_CA_CERT"));
-  g.__ksSql = { db, url };
-  return db;
+  if (g.__ksSql?.url !== url) g.__ksSql = { ...open(url, read("DATABASE_POOL_MAX"), read("DATABASE_CA_CERT")), url };
+  return pageDb(g.__ksSql);
 }
 
 /**
@@ -64,9 +81,9 @@ export function getSql(): Db | null {
  */
 export function sqlAt(url: string, o: { poolMax?: string; caCert?: string } = {}): Db {
   const map = (g.__ksSqlAt ??= new Map());
-  let db = map.get(url);
-  if (!db) map.set(url, (db = makeDb(url, o.poolMax ?? "2", o.caCert)));
-  return db;
+  let at = map.get(url);
+  if (!at) map.set(url, (at = open(url, o.poolMax ?? "2", o.caCert)));
+  return pageDb(at);
 }
 
 /**

@@ -209,8 +209,10 @@ osmotr("Микрофон запрещён, свернули, медленная 
     await naZapis(page, b.token);
     await page.getByRole("button", { name: "Начать запись" }).click();
     await page.waitForTimeout(2_500);
-    const s = await vidno(page, /микрофон/i);
-    osm.note(s.join(" / ").slice(0, 300));
+    // В движке iPhone на стенде записи звука нет вовсе: там честный ответ — «браузер не умеет, загрузите запись».
+    const can = await page.evaluate(() => typeof MediaRecorder !== "undefined");
+    const s = await vidno(page, can ? /микрофон/i : /не умеет записывать звук.*загрузите/i);
+    osm.note(`${can ? "" : "браузер без записи звука: окно разрешения проверяет только настоящий iPhone; "}${s.join(" / ").slice(0, 300)}`);
     expect(s.length).toBeGreaterThan(0);
     await expect(page.locator('input[type="file"]').first()).toBeAttached();
   });
@@ -397,11 +399,14 @@ osmotr("Правка главы: пустое, длинное, эмодзи", { 
     }, dlinno);
     const n = (await f.inputValue()).length;
     osm.note(`вставили ${dlinno.length}, в поле ${n}`);
-    await go(page).click();
-    await page.waitForTimeout(2_000);
-    const r = await page.getByTestId("chapter-edit-result").allInnerTexts();
-    osm.note(`ответ: ${r.join(" ")}`);
-    expect(n === dlinno.length || /длинн/i.test(r.join(" ")), "человеку сказали, что текст обрезан").toBe(true);
+    // 1Б: текст цел, рядом сказано, сколько лишнего, «Сохранить» ждёт
+    expect(n, "вставленное не обрезано").toBe(dlinno.length);
+    osm.note(`сказано: ${await page.getByTestId("chapter-edit-long").innerText()}`);
+    await expect(page.getByTestId("chapter-edit-long")).toContainText(/до 4\s?000 знаков, сейчас/);
+    await expect(go(page)).toBeDisabled();
+    page.once("dialog", (d) => void d.accept()); // «Уйти без сохранения?»
+    await page.getByTestId("chapter-edit").getByRole("button", { name: "Отмена" }).click();
+    await expect(page.getByTestId("chapter-edit-text")).toHaveCount(0);
   });
   await osm.check("11-45 Эмодзи и переносы сохраняются как введено", async () => {
     await otkryt(page);
@@ -440,10 +445,17 @@ osmotr("Двое правят одно и то же", { role: "владелец"
     await expect(page.getByTestId("chapter-edit-result")).toBeVisible();
     await p2.getByTestId("chapter-edit-text").fill("Правка второго человека.");
     await go(p2).click();
-    await expect(p2.getByTestId("chapter-edit-result")).toBeVisible();
-    const r = await p2.getByTestId("chapter-edit-result").innerText();
-    osm.note(`второму: ${r}`);
-    expect(r).toMatch(/обновите/i);
+    // 1Б: второй видит текст первого и выбирает сам; до выбора чужая правка цела
+    const choice = p2.getByTestId("chapter-edit-elsewhere");
+    await expect(choice).toContainText("Правка первого человека.");
+    await expect(choice.getByRole("button", { name: "Сохранить мой текст" })).toBeVisible();
+    await expect(p2.getByTestId("chapter-edit-text")).toHaveValue("Правка второго человека.");
+    osm.note(`второму: ${(await choice.innerText()).replace(/\s+/g, " ").slice(0, 200)}`);
+    await page.reload();
+    await expect(page.locator("main")).toContainText("Правка первого человека.");
+    await choice.getByRole("button", { name: "Оставить тот, что в книге" }).click();
+    await expect(p2.getByTestId("chapter-edit-text")).toHaveCount(0);
+    await expect(p2.locator("main")).toContainText("Правка первого человека.");
   }, { page: p2 });
   await osm.check("11-55 Рассказ: двое правят — второму говорят обновить", async () => {
     await page.goto(draft);

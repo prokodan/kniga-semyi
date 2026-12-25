@@ -26,11 +26,16 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     const box = p.locator("[data-narrator]");
     osm.note(`сейчас: ${await box.getAttribute("data-narrator")}; стиль: ${flat(await p.locator("label[for=style]").innerText())}`);
     await box.locator('input[value="f"]').check();
+    // 3А: без отметки «Да, этим голосом зазвучат все новые аудиокниги» браузер не отправляет форму
+    await box.getByRole("button", { name: "Сохранить диктора" }).click();
+    expect(await box.locator("[name=confirm]").evaluate((e) => (e as HTMLInputElement).validity.valueMissing)).toBe(true);
+    await box.locator("[name=confirm]").check();
     osm.note(await press(p, box.getByRole("button", { name: "Сохранить диктора" })));
     await p.goto("/admin/voice");
     osm.note(`после: ${await box.getAttribute("data-narrator")}`);
     expect(await box.getAttribute("data-narrator")).toBe("f");
     await box.locator('input[value="auto"]').check();
+    await box.locator("[name=confirm]").check();
     osm.note(`обратно: ${await press(p, box.getByRole("button", { name: "Сохранить диктора" }))}`);
   }, { page: p });
   await osm.check("Весь список без отбора: как быстро отвечает", async () => {
@@ -64,7 +69,7 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     await expect(stop).toBeVisible({ timeout: 30_000 });
     await p.waitForTimeout(6_000);
     osm.note(`идёт: ${await progress(p)}`);
-    await osm.step("Сервер генерирует", async () => undefined, { page: p });
+    await osm.step("Сервер озвучивает", async () => undefined, { page: p });
     const heavy = await p.evaluate(async () => {
       const t = performance.now();
       for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r));
@@ -140,7 +145,7 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     await one.scrollIntoViewIfNeeded();
     osm.note(`до: ${flat(await one.innerText()).slice(-160)}`);
     await one.getByRole("radio").nth(1).click();
-    await expect(one).toContainText(/Сохранено: играет дубль 2/);
+    await expect(one).toContainText(/Сохранено: играет вариант 2/);
     osm.note(`после: ${flat(await one.innerText()).slice(-160)}`);
     await osm.step("Дубль выбран", async () => undefined, { page: p });
     const off = one.getByRole("button", { name: /Снять|выбор/i });
@@ -160,21 +165,31 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
       osm.note(`причины: ${flat((await f.locator("option").allInnerTexts()).join(", "))}`);
       await f.locator("select[name=mark]").selectOption({ index: 1 });
       const text = await press(p, f.getByRole("button", { name: /Плохо/ }));
+      // iPhone: ответ пришёл, а страница ещё в «Сохраняем…» — ждём новую; галочку берём из отбора: такое же скрытое поле есть и в формах фраз
+      await p.waitForURL(/[?&](ok|err)=/, { timeout: 30_000 });
+      await idle(p);
       const q = [...new URL(p.url()).searchParams.keys()].join(",");
       osm.note(`${text}; было «${was}», стало «${flat(await p.locator("[data-listen-shown]").innerText()).slice(0, 120)}»; в адресе: ${q}`);
-      osm.note(`галочка «проверить на слух»: ${await p.locator("input[name=ear]").isChecked()}, «худшие сверху»: ${await p.locator("input[name=sort]").isChecked()}`);
+      osm.note(`галочка «проверить на слух»: ${await p.locator("input[type=checkbox][name=ear]").isChecked()}, «худшие сверху»: ${await p.locator("input[type=checkbox][name=sort]").isChecked()}`);
       const n = await db().from("quality_findings").select("id", { count: "exact", head: true }).eq("component", "voice");
       osm.note(`находок «голос»: ${n.count}`);
     }, { page: p });
   }
   await osm.check("10-102 / 10-99: «Синтезировать заново»", async () => {
     await p.goto("/admin/voice?lang=ko#listen");
-    osm.note(await press(p, p.getByRole("button", { name: "Синтезировать заново" }).first()));
+    osm.note(await press(p, p.getByRole("button", { name: "Озвучить заново" }).first()));
     await p.goto("/admin/voice?lang=ko");
     osm.note(await progress(p));
   }, { page: p });
   await osm.check("10-99: старые файлы, повтор ошибок", async () => {
-    osm.note(`старые: ${await press(p, p.getByRole("button", { name: /Обработать старые файлы/ }))}`);
+    // #2065 (PR #2088): кнопка есть, только пока есть записи до студийной обработки
+    const old = p.getByRole("button", { name: /Обработать старые файлы/ });
+    osm.note(`старых записей нет, кнопок «Обработать»: ${await old.count()}`);
+    if (clips[1]) await must("старая запись", db().from("voice_clips").update({ audio_version: 0 }).eq("hash", clips[1]!.hash));
+    await p.goto("/admin/voice?lang=ko");
+    await expect(old).toBeVisible();
+    osm.note(`старые: ${await press(p, old)}`);
+    osm.note(`после обработки кнопок: ${await old.count()}`);
     osm.note(`кнопки: ${flat((await p.locator("header button, #library button").filter({ visible: true }).allInnerTexts()).slice(0, 8).join(" | "))}`);
   }, { page: p });
   await osm.check("10-104: «Какие фразы надо пересинтезировать»", async () => {
@@ -200,7 +215,8 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     const all = async () => new Map((await must<{ hash: string; updated_at: string; used_model: string | null }[]>("дубли", db().from("voice_clips").select("hash, take, updated_at, used_model").eq("kind", "library").eq("status", "ready").order("hash").limit(1000))).map((c) => [c.hash, c]));
     const was = await all();
     osm.note(`с чужой моделью до: ${(await db().from("voice_clips").select("hash", { count: "exact", head: true }).eq("used_model", "drugaya-model")).count}`);
-    await p.getByRole("button", { name: "Пересинтезировать только их" }).click();
+    await p.locator("[data-resynth] summary").click();
+    await p.getByRole("button", { name: "Да, озвучить" }).click();
     await p.waitForTimeout(2_000);
     osm.note(`сразу: ${flat(await p.locator("#unity").innerText()).slice(0, 300)}`);
     await osm.step("Пересинтез идёт", async () => undefined, { page: p });
@@ -228,6 +244,7 @@ osmotr("10-103 Слова семьи в «Голосе»", { role: "лабора
     await must("слово", db().from("family_entities").insert({ family_id: id, kind: "person", name_ru: "Ёжанна", source: "auto" }));
     await p.goto(`/admin/voice?family=${id}#words`);
     osm.note(`заполнить: ${await press(p, p.getByRole("button", { name: /Заполнить произношение/ }))}`);
+    await p.waitForURL(/[?&](ok|err)=/, { timeout: 90_000 }); // страница «Голос» тяжёлая: ответ приходит переходом, набранное до него пропадёт вместе со старой страницей
     const say = p.getByLabel("Как произносить: Ёжанна");
     await expect(say).toBeVisible();
     osm.note(`форма: ${await say.inputValue()}`);
@@ -242,6 +259,7 @@ osmotr("10-103 Слова семьи в «Голосе»", { role: "лабора
     osm.note(flat(await p.locator("#words").innerText()).slice(-300));
     const w = await must<{ say: string; source: string }[]>("слова", db().from("family_word_voice").select("say, source").eq("family_id", id));
     osm.note(`в базе: ${w.map((x) => `${x.say}/${x.source}`).join(", ")}`);
-    await say.scrollIntoViewIfNeeded();
+    await expect(say).toBeVisible(); // список перерисовывается после «Сохранить»
+    await p.locator("#words").scrollIntoViewIfNeeded();
   }, { page: p });
 });

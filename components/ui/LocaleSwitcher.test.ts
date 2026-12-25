@@ -8,7 +8,7 @@ import { LOCALES, READY_LOCALES, type Locale } from "@/lib/i18n/locales";
 import { LocaleSwitcher } from "./LocaleSwitcher";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
-vi.mock("@/lib/i18n/actions", () => ({ setLocaleAction: async () => {} }));
+vi.mock("@/lib/i18n/actions", () => ({ setLocaleAction: async () => ({ ok: true }) }));
 
 const render = (locale: Locale, choices?: readonly Locale[], live = false) =>
   renderToStaticMarkup(h(I18nProvider, { locale, enabled: true, choices, live, children: h(LocaleSwitcher) }));

@@ -4,7 +4,7 @@
 //   (доплата 2 000) → печать «Стандарт» с зачётом всего уплаченного за цифру (39 900 − 16 900 = 23 000) → «Сказка» 6 900
 //   там же (купленное — в «Дополнениях») → «Записать книгу для ещё одного родственника» —
 //   вторая книга −20 % (14 900 → 11 920) → /account: демо-чек, заявка на возврат «Сказки», архив собран (ZIP), удаление →
-//   ссылка семьи — «Книга удаляется» → отмена → книга открывается → /admin/families: заявка видна → «Вернуть и снять права» →
+//   ссылка семьи — «Книга удаляется» → отмена → книга открывается → «Деньги → Оплаты и возвраты»: заявка видна → «Вернуть и снять права» →
 //   S3d: печать «Передано в типографию» → в кабинете статус печати, возврат печати и удаление закрыты тёплым текстом →
 //   «Отправлено семье» → удалить снова можно.
 //   Т9: в кабинете книги владелец приглашает соавтора по почте → соавтор входит по своей почте и вводит код приглашения →
@@ -23,6 +23,9 @@ import { createClient } from "@supabase/supabase-js";
 import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { adminLogin, audioFile, continueAfterChapter, E2E_ENV, familyIdByToken, reloadUntil, SAVED_ANY, SAVED_WAIT, skipOwnerEmail, startFirstStory } from "./support";
 import { pgInsertStories, pgQuery, plainDb } from "./plain-db";
+import { DELIVERY, fillDelivery } from "./delivery";
+import { planOffer } from "./plan-shop";
+import { enterCode } from "./auth-code";
 
 const DIR = "e2e-screens/saas";
 /** Сумма как на экране (formatKzt: неразрывные пробелы), не часть большей: 6 900 ₸ не находится в «16 900 ₸». */
@@ -37,8 +40,7 @@ async function enterDevCode(page: Page) {
   await expect(hint).toBeVisible();
   const code = ((await hint.locator("strong").textContent()) ?? "").trim();
   expect(code).toMatch(/^\d{6}$/);
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
 }
 
 /** Ключевой экран: нет горизонтальной прокрутки, главные кнопки ≥ 48 px; на iPhone — снимок в e2e-screens/saas/. */
@@ -75,8 +77,7 @@ async function payFromPlan(
 ) {
   await page.goto(`/checkout/${token}/plan`);
   await expect(page.getByRole("heading", { level: 1, name: "Тариф и покупки" })).toBeVisible();
-  const row = page.locator(`[data-testid="shop-row"][data-row="${plan}"]`);
-  const cta = row.getByTestId("shop-cta");
+  const { row, cta } = planOffer(page, plan);
   await expect(cta).toHaveText(want.cta);
   if (want.note) await expect(row).toContainText(want.note);
   if (screen) await keyScreen(page, `${screen}-plan`, [cta]);
@@ -89,11 +90,12 @@ async function payFromPlan(
     const line = bar.getByText(want.line.label, { exact: true }).locator("..");
     await expect(line).toContainText(KZT(want.line.kzt));
   }
+  await fillDelivery(page);
   const pay = page.getByRole("button", { name: "Оплатить (демо)" });
   if (screen) await keyScreen(page, screen, [pay]);
   await pay.click();
-  await page.waitForURL(new RegExp(`/extras/${token}\\?paid=1`));
-  await expect(page.getByRole("heading", { level: 1, name: "Дополнения" })).toBeVisible();
+  await page.waitForURL(new RegExp(`/f/${token}\\?paid=1`));
+  await expect(page.getByTestId("hub-paid")).toHaveAttribute("data-state", "paid");
 }
 
 const S = "[\\s\\u00a0]"; // пробел между разрядами (formatKzt — неразрывный)
@@ -187,8 +189,14 @@ test("путь платящей семьи: книга → интервью → 
     const tile = page.getByTestId("tile-extras");
     await expect(tile).toContainText("Тариф и покупки");
     await tile.click();
+    // П1 (pay_one_screen): ничего не куплено — сразу версии и оплата; прежний экран — ссылкой на дополнения
+    await expect(page).toHaveURL(new RegExp(`/checkout/${token}\\?from=book$`));
+    await expect(page.getByTestId("checkout-pay")).toBeVisible();
+    await page.getByTestId("checkout-extras").click();
     await expect(page).toHaveURL(new RegExp(`/checkout/${token}/plan$`));
-    await expect(page.getByTestId("shop-tariff").getByTestId("shop-row")).toHaveCount(3);
+    // #1918: версии — один раз, карточками; строк тех же тарифов под ними нет
+    await expect(page.getByTestId("shop-editions").getByRole("listitem").filter({ has: page.getByTestId(/^edition-choose-/) })).toHaveCount(3);
+    await expect(page.getByTestId("shop-tariff")).toHaveCount(0);
     await expect(page.locator('[data-row="tale2"]')).toHaveAttribute("data-state", "closed");
     await expect(page.locator('[data-row="tale2"]')).toContainText(/Откроется после 12 историй, осталось \d+/);
     // «Дополнения» — только купленное: пока пусто
@@ -203,7 +211,7 @@ test("путь платящей семьи: книга → интервью → 
 
   await test.step("повышение до «Полной» 16 900 ₸: доплата 2 000 ₸", async () => {
     await payFromPlan(page, token, "digital-3", {
-      cta: new RegExp(`^Перейти на тариф «Полная» · доплата 2${S}000${S}₸$`),
+      cta: new RegExp(`^Перейти на «Полная» · \\+2${S}000${S}₸$`),
       total: 2_000,
       line: { label: "Зачтён уже оплаченный тариф", kzt: 14_900 },
     });
@@ -285,7 +293,7 @@ test("путь платящей семьи: книга → интервью → 
     token2 = new URL(page.url()).pathname.split("/").pop()!;
     expect(token2).not.toBe(token);
     await payFromPlan(page, token2, "digital-2", {
-      cta: new RegExp(`^Выбрать «Стандарт» · 11${S}920${S}₸ · со скидкой на вторую книгу$`),
+      cta: new RegExp(`^Выбрать «Стандарт» · 11${S}920${S}₸$`),
       total: 11_920,
       line: { label: "Вторая книга", kzt: 2_980 },
     });
@@ -668,17 +676,19 @@ test("путь платящей семьи: книга → интервью → 
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   });
 
-  await test.step("/admin/families: заявка видна → «Вернуть и снять права» → «Сказка» снова не оформлена", async () => {
+  await test.step("«Деньги → Оплаты и возвраты»: заявка видна → «Вернуть и снять права» → «Сказка» снова не оформлена", async () => {
     const staff = await browser.newContext();
     const a = await staff.newPage();
     await adminLogin(a, "/admin"); // как admin.spec: PIN на /admin, потом раздел
-    await a.goto("/admin/families");
-    const req = a.getByTestId("admin-cabinet-queue").locator(`[data-refund-request="${taleOrder}"]`);
+    await a.goto("/admin/families?view=money"); // 3А: очередь возвратов — в «Деньгах»
+    const req = a.getByTestId("admin-refund-queue").locator(`[data-refund-request="${taleOrder}"]`);
     await expect(req).toContainText(KZT(6_900));
     await expect(req).toContainText("(демо)");
-    await req.getByRole("button", { name: "Вернуть и снять права" }).click();
+    await req.locator("summary").click(); // 3А: сначала вопрос с суммой
+    await expect(req).toContainText(/Вернём семье 6\s900\s₸/);
+    await req.getByRole("button", { name: "Да, вернуть деньги" }).click();
     await expect(a.getByText(`Заказ № ${taleOrder}: возврат проведён, права сняты`)).toBeVisible();
-    await expect(a.getByTestId("admin-cabinet-queue").locator(`[data-refund-request="${taleOrder}"]`)).toHaveCount(0);
+    await expect(a.getByTestId("admin-refund-queue").locator(`[data-refund-request="${taleOrder}"]`)).toHaveCount(0);
     await staff.close();
 
     // права сняты: «Сказка» снова продаётся на экране «Тариф и покупки», в «Дополнениях» её нет
@@ -695,15 +705,16 @@ test("путь платящей семьи: книга → интервью → 
     const staff = await browser.newContext();
     const a = await staff.newPage();
     await adminLogin(a, "/admin");
-    const mark = async (label: string, want: string, statusRu: string) => {
-      await a.goto("/admin/families");
+    // 3А: заказы семей — на странице «Печать»; необратимый шаг сначала спрашивает (yes — «Да, …»)
+    const mark = async (label: string, want: string, statusRu: string, yes?: string) => {
+      await a.goto("/admin/centers/print");
       const row = a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`);
-      const btn = row.getByRole("button", { name: label });
+      const btn = yes ? row.locator("summary", { hasText: label }) : row.getByRole("button", { name: label });
       expect((await btn.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
       await btn.click();
+      if (yes) await row.getByRole("button", { name: yes }).click();
       await expect(a.getByText(`Заказ № ${printOrder}: печать — ${statusRu}`)).toBeVisible();
-      if (want === "shipped") await expect(a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`)).toHaveCount(0);
-      else await expect(a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`)).toHaveAttribute("data-print-status", want);
+      await expect(a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`)).toHaveAttribute("data-print-status", want);
     };
     const cabinet = async () => {
       await page.goto("/account");
@@ -712,7 +723,7 @@ test("путь платящей семьи: книга → интервью → 
       return page.locator(`[data-order="${printOrder}"]`);
     };
 
-    await mark("Передано в типографию", "sent_to_print", "передана в типографию");
+    await mark("Передано в типографию", "sent_to_print", "передана в типографию", "Да, книга в типографии");
     let print = await cabinet();
     await expect(print.getByTestId("print-status")).toHaveAttribute("data-print-status", "sent_to_print");
     await expect(print.getByTestId("print-status")).toContainText("передана в типографию");
@@ -722,7 +733,16 @@ test("путь платящей семьи: книга → интервью → 
     await expect(page.getByTestId("deletion-request")).toHaveCount(0);
     await keyScreen(page, "07-in-print");
 
+    // 2А (#1910): адрес — по кнопке и с записью в журнал; «Вручена» стирает его, и заказ уходит из очереди
+    const inQueue = a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`);
+    await expect(inQueue).not.toContainText(DELIVERY.phone);
+    await inQueue.getByTestId("print-address-show").click();
+    await expect(inQueue.getByTestId("print-address")).toContainText(DELIVERY.address);
     await mark("Отправлено семье", "shipped", "отправлена вам");
+    await inQueue.locator("summary", { hasText: "Вручена" }).click();
+    await inQueue.getByRole("button", { name: "Да, вручена" }).click();
+    await expect(a.getByText(`Заказ № ${printOrder}: вручена, адрес доставки стёрт`)).toBeVisible();
+    await expect(inQueue).toHaveCount(0);
     await staff.close();
     print = await cabinet();
     await expect(print.getByTestId("print-status")).toHaveAttribute("data-print-status", "shipped");

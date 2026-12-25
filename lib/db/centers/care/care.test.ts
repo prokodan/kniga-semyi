@@ -67,7 +67,7 @@ function memory(): Made {
   return {
     center,
     care,
-    money: new MemoryMoneyStore(center, { firstChapter: async () => null, grant: async () => undefined, revoke: async () => undefined, linkOrg: async () => undefined, has: async () => false }),
+    money: new MemoryMoneyStore(center, { firstChapter: async () => null, grant: async () => undefined, revoke: async () => undefined, linkOrg: async () => undefined, has: async () => false, families: () => families }),
     async org(billing = "balance", status = "active") {
       const id = nextOrg();
       center.addOrg({ id, name: `Центр ${id}`, billing, status: status as never });

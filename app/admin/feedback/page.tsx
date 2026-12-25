@@ -1,13 +1,13 @@
 // /admin/feedback — Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» со страниц книги, записи и кабинета. Новые сверху:
 // когда, 8 знаков id книги, страница, вид, устройство и текст семьи (текст — только здесь, в бот не уходит). Вход — /admin.
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Notice } from "@/components/admin/ui";
 import { KIND_RU, PAGE_RU } from "@/lib/community/feedback";
 import { communityOn, listFeedback } from "@/lib/community/server";
 import type { FeedbackKind, FeedbackPage } from "@/lib/community/store";
-import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
+import { allowed } from "@/lib/authz/server";
+import { isAdminConfigured } from "../ai/_lib/session";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Сообщения о проблемах · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -17,7 +17,8 @@ const when = (iso: string) =>
 
 export default async function FeedbackPage() {
   if (!communityOn()) notFound();
-  if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
+  // #1948 (решение Данила 25.12): читают оператор и суперадмин; лаборатория сообщения семей не видит
+  if (!isAdminConfigured() || !(await allowed("staff", { action: "service_manage" }))) redirect("/admin");
   const rows = await listFeedback(200);
 
   return (
@@ -27,9 +28,6 @@ export default async function FeedbackPage() {
           <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
           <h1 className="font-serif text-2xl">Сообщения о проблемах</h1>
         </div>
-        <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4">
-          ← Пульт
-        </Link>
       </header>
       <Notice tone="info">Время — Алматы. Книга — первые 8 знаков id (найти — «Семьи» в админке). В бот уходит всё, кроме текста.</Notice>
       {rows === null ? <Notice tone="err">База не настроена или таблицы feedback ещё нет (миграция не применена).</Notice> : null}

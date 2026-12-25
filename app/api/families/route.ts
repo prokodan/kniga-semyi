@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { giveConsent, isAgreed } from "@/lib/consent";
+import { familyConsents, giveConsent, isAgreed } from "@/lib/consent";
 import { getFamilyStore } from "@/lib/db/access";
+import { createOnce, repeatOf, RepeatGoneError } from "@/lib/db/family/repeat";
 import type { NewFamily } from "@/lib/db/family/types";
-import type { Family, Storyteller } from "@/lib/types";
 import { env } from "@/lib/env";
 import { parseRegion } from "@/lib/family-region";
 import { countryRefusal, refusalStatus } from "@/lib/regions/country-gate";
@@ -20,12 +20,11 @@ import { currentAccount } from "@/lib/auth/server";
 import { reportServerError } from "@/lib/observability/server";
 import { apiT } from "@/app/api/_lib/t";
 import { linkNewBook } from "@/lib/tree/family-layer";
-import { createBookIn } from "@/lib/centers/create";
+import { createBookIn, createCommunityBook } from "@/lib/centers/create";
 import { entryLink, forgetLink, isLinkKind } from "@/lib/centers/entry";
 import { AKNC, AKNC_LEGACY_REF } from "@/lib/centers/ids";
 import { centersOn } from "@/lib/centers/on";
 import { CenterBookError, requireCenterStore } from "@/lib/db/centers";
-import { requireMoneyStore } from "@/lib/db/centers/money";
 
 export const dynamic = "force-dynamic";
 
@@ -84,6 +83,8 @@ const Fields = z.object({
 // рассказчик новой книги» — только если у обеих книг один владелец: сверяет сервер (linkNewBook), полю и from не верим.
 // Ц7 (centers_v1): link — gift | community: пришли по ссылке центра (сама ссылка — в cookie, полю верим только как виду). Подарок: книгу
 // платит центр, владелец — вошедший аккаунт, без входа 401. Община: обычная книга, скидка записана у книги. Ссылка не действует — 409.
+// #2076: Idempotency-Key (uuid, один на заполнение формы) — повтор после потерянного ответа отдаёт ту же книгу и доделывает то, что первый
+// запрос не успел (владелец, согласие). Книга этого ключа уже не открывается — 409 key_used, форма возьмёт новый ключ. Без ключа — как раньше.
 // Ответ 201: { familyId, storytellerId, token, url: "/f/<token>", consent?, owner? }.
 export async function POST(req: Request) {
   try {
@@ -112,10 +113,19 @@ export async function POST(req: Request) {
       storytellerGender: get("storytellerGender"),
     });
 
-    // Ц7: ссылка центра — до создания книги. Не действует — 409, обычную платную книгу вместо подарка не создаём
+    // #2076: книга этого ключа уже есть — ни ссылку центра, ни саму книгу второй раз не трогаем
+    const repeat = repeatOf(req.headers.get("idempotency-key"));
+    const started = async () => {
+      const view = repeat ? await getFamilyStore().getFamilyByToken(repeat.token) : null;
+      return view?.storyteller && view.family.id === repeat?.id ? { family: view.family, storyteller: view.storyteller } : null;
+    };
+    const before = await started();
+
+    // Ц7: ссылка центра — до создания книги. Не действует — 409, обычную платную книгу вместо подарка не создаём. Ф3: кому центры не
+    // открыты, тому entryLink отвечает «нет» — тот же 409
     const linkKind = centersOn() && isLinkKind(get("link")) ? (get("link") as "gift" | "community") : null;
-    const link = linkKind ? await entryLink(linkKind) : null;
-    if (linkKind && !link) return ok({ error: "link_gone", message: (await apiT())("cm.api.gone") }, 409);
+    const link = linkKind && !before ? await entryLink(linkKind) : null;
+    if (linkKind && !before && !link) return ok({ error: "link_gone", message: (await apiT())("cm.api.gone") }, 409);
     const giftTo = linkKind === "gift" ? await currentAccount() : null;
     if (linkKind === "gift" && !giftTo) return ok({ error: "unauthorized", message: (await apiT())("cm.api.login") }, 401);
 
@@ -175,30 +185,31 @@ export async function POST(req: Request) {
         ...(f.storytellerGender ? { gender: f.storytellerGender } : {}),
       },
       photo,
+      ...(repeat ? { repeat } : {}),
       ...(langs ? { langs } : {}),
       ...(region ? { region } : {}),
     };
     // Ц7: подарок — книга, право на неё и отметка у ссылки одной транзакцией; второй раз ту же ссылку не начать
-    let created: { family: Family; storyteller: Storyteller };
-    if (link && giftTo) {
-      const made = await createBookIn(requireCenterStore(), link.link.org_id, {
-        family: card,
-        origin: "gift",
-        plan: "now",
-        pay: "gift",
-        linkId: link.link.id,
-        ownerId: giftTo.accountId,
-        actor: { kind: "family" },
-      });
-      if (made.repeated) throw new Error("gift: book not created");
-      created = made;
-    } else created = await getFamilyStore().createFamily(card);
+    const create = async () => {
+      if (link && giftTo) {
+        const made = await createBookIn(requireCenterStore(), link.link.org_id, {
+          family: card,
+          origin: "gift",
+          plan: "now",
+          pay: "gift",
+          linkId: link.link.id,
+          ownerId: giftTo.accountId,
+          actor: { kind: "family" },
+        });
+        if (made.repeated) throw new Error("gift: book not created");
+        return made;
+      }
+      // Ц7: скидка общины записана у книги — в оплате она подставится сама, даже если ссылку потом выключат
+      if (link) return createCommunityBook({ id: link.link.id, ref: link.link.org_id === AKNC ? AKNC_LEGACY_REF : link.link.org_id }, card);
+      return getFamilyStore().createFamily(card);
+    };
+    const { made: created, raced } = before ? { made: before, raced: false } : await createOnce(repeat, started, create);
     const { family, storyteller } = created;
-    // Ц7: скидка общины записана у книги — в оплате она подставится сама, даже если ссылку потом выключат
-    if (link && linkKind === "community") {
-      const ref = link.link.org_id === AKNC ? AKNC_LEGACY_REF : link.link.org_id;
-      await requireMoneyStore().joinCommunity(link.link.id, family.id, ref);
-    }
     // #997 (payments_v2): книга «для ещё одного родственника» — привязать к плательщику по его ссылке (/start?from=<ссылка>);
     // чужая / неверная ссылка и сбой книгу не мешают создать — просто без связи
     const payer = get("payer")?.trim();
@@ -221,7 +232,10 @@ export async function POST(req: Request) {
     }
     // согласие не записалось (база не ответила) — книга уже создана, согласие спросит запасной экран перед записью
     let consent = false;
-    if (isAgreed(get("consent"))) {
+    // #2076: повтор — согласие уже записано или его сейчас пишет первый запрос: второй строки не заводим
+    const agreed = isAgreed(get("consent"));
+    if (agreed && (raced || (before && (await familyConsents(family.id)).some((c) => c.storyteller_id === storyteller.id)))) consent = true;
+    else if (agreed) {
       consent = await giveConsent(family.id, storyteller.id, "start").then(
         () => true,
         (e: unknown) => (console.error("[families] согласие:", e instanceof Error ? e.message : e), reportServerError(e, "families-consent", { route: "/api/families" }), false),
@@ -233,6 +247,7 @@ export async function POST(req: Request) {
       201,
     );
   } catch (e) {
+    if (e instanceof RepeatGoneError) return ok({ error: "key_used", message: (await apiT())("start.err.create") }, 409);
     if (e instanceof CenterBookError) {
       const used = e.code === "link_used";
       return ok({ error: used ? "link_used" : "link_gone", message: (await apiT())(used ? "cm.api.used" : "cm.api.gone") }, 409);

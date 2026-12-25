@@ -96,6 +96,40 @@ describe("запись голоса", () => {
     await expect(saveVoice({ ...base, audio: new Uint8Array(10), durationSec: 30 })).rejects.toMatchObject({ code: "bad_audio" });
   });
 
+  it("#816: повтор с тем же ключом записи — тот же голос, лимит не тратится; ключ нового дубля — новый голос", async () => {
+    const { linkId } = await linkOf();
+    const base = { familyId: FAM, linkId, limit: 2, consent, audio, mime: "audio/webm", durationSec: 30, hint: null };
+    const key = "a".repeat(64);
+    const first = await saveVoice({ ...base, key });
+    expect(first.ownerKey).toBe(key);
+    expect(await saveVoice({ ...base, key })).toEqual(first);
+    const both = await Promise.all([saveVoice({ ...base, key: "b".repeat(64) }), saveVoice({ ...base, key: "b".repeat(64) })]);
+    expect(both[0]).toEqual(both[1]);
+    expect(await saveVoice({ ...base, key })).toEqual(first); // мест уже нет, но этот голос принят
+    await expect(saveVoice({ ...base, key: "c".repeat(64) })).rejects.toMatchObject({ code: "limit" });
+    expect(await listVoices(FAM)).toHaveLength(2);
+    // тот же ключ в другой семье — своя запись, чужую не возвращает
+    const alien = await linkOf(OTHER);
+    expect((await saveVoice({ ...base, familyId: OTHER, linkId: alien.linkId, key })).id).not.toBe(first.id);
+  });
+
+  it("#816: повтор не стирает уже расшифрованный текст", async () => {
+    const { linkId } = await linkOf();
+    const v = { familyId: FAM, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: "ru", key: "d".repeat(64) };
+    const first = await saveVoice(v);
+    await processVoice(FAM, first.id, { storytellerName: "Мария" });
+    const [before] = await listVoices(FAM);
+    await saveVoice(v);
+    expect(await listVoices(FAM)).toEqual([before]);
+  });
+
+  it("#816: ключ не из 64 шестнадцатеричных знаков не принимаем — свой, случайный", async () => {
+    const { linkId } = await linkOf();
+    const v = { familyId: FAM, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: null };
+    for (const key of ["", "1", "A".repeat(64), "z".repeat(64)]) expect((await saveVoice({ ...v, limit: 9, key })).ownerKey).not.toBe(key);
+    expect(await listVoices(FAM)).toHaveLength(4);
+  });
+
   it("свою запись убирает только своим ключом", async () => {
     const { linkId } = await linkOf();
     const base = { familyId: FAM, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: null };
@@ -148,5 +182,36 @@ describe("QR голоса", () => {
     expect(voiceSigOk(OTHER, id, sig)).toBe(false);
     expect(voiceSigOk(FAM, "44444444-4444-4444-8444-444444444444", sig)).toBe(false);
     expect(voiceSigOk(FAM, id, null)).toBe(false);
+  });
+});
+
+describe("#1912: книга назначена к удалению — QR голоса закрыт", () => {
+  it("файл голоса — 404, пока удаление назначено; отменили — снова звучит", async () => {
+    const { linkId } = await linkOf();
+    const { id } = await saveVoice({ familyId: FAM, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: null });
+    const { GET } = await import("@/app/api/voices/audio/[familyId]/[id]/route");
+    const get = () => GET(new Request(`https://x${voiceAudioPath(FAM, id)}`), { params: Promise.resolve({ familyId: FAM, id }) });
+    vi.stubEnv("FLAGS_ON", "accounts_v1");
+    expect((await get()).status).toBe(200);
+    deletion.at = "2026-12-30T00:00:00.000Z";
+    expect((await get()).status).toBe(404);
+    deletion.at = null;
+    expect((await get()).status).toBe(200);
+  });
+
+  it("страница голоса — тоже", async () => {
+    const { getFamilyStore } = await import("@/lib/db/access");
+    const { family } = await getFamilyStore().createFamily({ name: "Семья 3В", gift_date: null, contact: null, storyteller: { name: "Рассказчик 3В" }, photo: null } as never);
+    const { linkId } = await linkOf(family.id);
+    const { id } = await saveVoice({ familyId: family.id, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: null });
+    // голоса есть только у «Полной»: право на заказ здесь не заводим
+    vi.doMock("@/lib/voices/flag", async (orig) => ({ ...(await orig<typeof import("./flag")>()), voicesOn: async () => true }));
+    const Page = (await import("@/app/listen/voice/[familyId]/[id]/page")).default;
+    const s = new URL(`https://x${voiceAudioPath(family.id, id)}`).searchParams.get("s")!;
+    const open = () => Page({ params: Promise.resolve({ familyId: family.id, id }), searchParams: Promise.resolve({ s }) });
+    vi.stubEnv("FLAGS_ON", "accounts_v1,book_editions,design_v3");
+    await expect(open()).resolves.toBeTruthy();
+    deletion.at = "2026-12-30T00:00:00.000Z";
+    await expect(open()).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND/);
   });
 });

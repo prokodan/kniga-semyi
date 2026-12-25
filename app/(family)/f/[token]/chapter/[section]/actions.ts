@@ -10,17 +10,22 @@ import { requestOrigin } from "@/lib/book/chapter";
 import { markAndFire } from "@/lib/book/assemble/refresh";
 import { ManualEditError, saveManualEdit } from "@/lib/book/assemble/manual";
 import { BLOCKS } from "@/content/questions/blocks";
+import { sectionEdit } from "@/lib/book/view/load-pure";
 import { bookRepoOrNull } from "@/lib/db/book";
 import { flagFor } from "@/lib/source-flag";
 import { ALL_BOOK_LANGS } from "@/lib/pipeline/langs";
 import type { BookLang, LifeBlock } from "@/lib/types";
+import { PARAGRAPH_MAX, sameText } from "./paragraph";
 
-/** Ответ правки: ok — сохранено (с флажком «проверьте»), иначе — код причины для словаря на экране. */
-export type ParagraphEditResult = { ok: true } | { ok: false; reason: "forbidden" | "bad" | "missing" | "error" };
+/**
+ * Ответ правки: ok — сохранено (с флажком «проверьте»), иначе — код причины для словаря на экране. elsewhere (#1964) — на этом
+ * месте уже другой текст (правка с другого устройства, пересборка): `current` показываем семье, решает она.
+ */
+export type ParagraphEditResult = { ok: true } | { ok: false; reason: "forbidden" | "bad" | "missing" | "error" } | { ok: false; reason: "elsewhere"; current: string };
 
-const MAX = 4_000;
+const MAX = PARAGRAPH_MAX;
 
-export async function editParagraph(input: { token: string; block: string; lang: string; paragraph: number; text: string }): Promise<ParagraphEditResult> {
+export async function editParagraph(input: { token: string; block: string; lang: string; paragraph: number; text: string; base?: string }): Promise<ParagraphEditResult> {
   const view = input.token ? await familyForAction(input.token, "edit") : null; // право правки — через lib/authz
   if (!view?.storyteller) return { ok: false, reason: "forbidden" };
   const { family, storyteller } = view;
@@ -33,6 +38,12 @@ export async function editParagraph(input: { token: string; block: string; lang:
   if (!repo) return { ok: false, reason: "error" };
   const key = { familyId: family.id, storytellerId: storyteller.id, block };
   try {
+    // #1964: абзац, который семья видела, когда открыла поле. Нет base (старая страница) — не сверяем
+    if (typeof input.base === "string") {
+      const [rows, manual] = await Promise.all([repo.blockChapters(key), repo.chapterManual(key)]);
+      const now = sectionEdit(manual, rows, [lang])[0]?.paras[input.paragraph]?.text;
+      if (now !== undefined && !sameText(now, input.base) && !sameText(now, text)) return { ok: false, reason: "elsewhere", current: now };
+    }
     const saved = await saveManualEdit(repo, key, { lang, paragraph: input.paragraph, text });
     // правка оригинала → переводы главы заново (manualKey во входе перевода) — отметка с окном тишины, как у «Решений»
     if (saved.origin) markAndFire(await requestOrigin(), key, "edit");
@@ -50,7 +61,7 @@ export async function editParagraph(input: { token: string; block: string; lang:
 export async function editParagraphForm(fd: FormData): Promise<void> {
   const token = String(fd.get("token") ?? "").trim();
   const block = String(fd.get("block") ?? "");
-  const res = await editParagraph({ token, block, lang: String(fd.get("lang") ?? ""), paragraph: Number(fd.get("paragraph")), text: String(fd.get("text") ?? "") });
+  const res = await editParagraph({ token, block, lang: String(fd.get("lang") ?? ""), paragraph: Number(fd.get("paragraph")), text: String(fd.get("text") ?? ""), ...(fd.has("base") ? { base: String(fd.get("base")) } : {}) });
   if (!token) redirect("/");
   redirect(`/f/${encodeURIComponent(token)}/chapter/${encodeURIComponent(block)}?${new URLSearchParams({ edited: res.ok ? "1" : res.reason }).toString()}#chapter-edit`);
 }

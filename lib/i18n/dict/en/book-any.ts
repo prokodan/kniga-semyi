@@ -16,6 +16,7 @@ export const bookAny: Record<keyof typeof RU, string> = {
   "bookAny.edit.empty": "An empty paragraph brings back the book's text — that's fine too.",
   "bookAny.edit.error.forbidden": "The storyteller and co-authors can edit the book.",
   "bookAny.edit.error.bad": "The paragraph is too long — please split it in two.",
+  "bookAny.edit.tooLong": "Too long: up to {max} characters, now {n}. Shorten it or split it into two paragraphs.",
   "bookAny.edit.error.missing": "The chapter in this language has changed — please refresh the page.",
   "bookAny.edit.error.error": "We couldn't save it — please try again.",
   "bookAny.sheet.title": "A book for the grandchildren",

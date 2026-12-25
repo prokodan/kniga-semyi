@@ -1,7 +1,8 @@
 // Д2a (#1196, флаг design_v3): данные главной v3 — чистые функции без сервера (их проверяет home-v3.test.ts).
 //
 // «Языки и культуры» (#1197): строки и статусы — только из реестра языков lib/i18n/languages.ts, руками не пишем.
-//   статус слоя → чип: on → «есть», beta → «скоро», off → «готовим» (#1197);
+//   статус слоя → чип: открыт людям → «есть», beta за выключенным флагом → «скоро», off → «готовим» (#1197). #1969: beta значит
+//   «ещё шлифуем», а не «закрыто»: такой язык уже предлагают /start и «Добавить язык», и главная говорит о нём то же самое;
 //   слой → часть чипа: spoken → «Рассказ», book → «Книга», ui → «Интерфейс».
 //   Чип есть, если слой открыт (canTell / canBook / язык в переключателе uiLocales) или по нему заведена работа (issues в реестре —
 //   тогда «готовим»). Слой off без issues — чипа нет: корё мар не язык книги, и «готовим» там было бы неправдой.
@@ -11,6 +12,7 @@
 import type { LangPart, LangStatus } from "@/components/ui/v3";
 import { BLOCKS } from "@/content/questions/blocks";
 import { GENERAL_QUESTIONS } from "@/content/packs/general/questions";
+import type { FlagName } from "@/lib/flags/registry";
 import { canBook, canTell, language, LANG_CODES, languagesFor, layerOf, uiLocales, type LangCode, type Layer } from "@/lib/i18n/languages";
 import { SKUS, sellable, type PriceBook } from "@/lib/payments/catalog";
 
@@ -31,11 +33,18 @@ export interface LangRow {
   chips: LangChip[];
 }
 
-/** Статус слоя для чипа — по спискам реестра languagesFor(layer, status). */
-export function chipStatus(code: LangCode, layer: Layer): LangStatus {
+export type FlagOn = (name: FlagName) => boolean;
+
+/** Флаг, без которого не открыт сам слой: турецкому мало своего lang_tr (bookLangAllowed, переключатель языка сайта). */
+const LAYER_FLAG: Partial<Record<Layer, FlagName>> = { book: "book_any_lang", ui: "i18n_v1" };
+
+/** Статус слоя для чипа: ступень реестра и флаг, за которым слой открыт. */
+export function chipStatus(code: LangCode, layer: Layer, on: FlagOn): LangStatus {
   if (languagesFor(layer, "on").includes(code)) return "ready";
-  if (languagesFor(layer, "beta").includes(code)) return "soon";
-  return "preparing";
+  if (!languagesFor(layer, "beta").includes(code)) return "preparing";
+  const flag = layerOf(code, layer).flag;
+  const base = flag === "lang_tr" ? LAYER_FLAG[layer] : undefined;
+  return (!flag || on(flag)) && (!base || on(base)) ? "ready" : "soon";
 }
 
 const planned = (code: LangCode, layer: Layer): boolean => (layerOf(code, layer).issues?.length ?? 0) > 0;
@@ -44,24 +53,24 @@ const planned = (code: LangCode, layer: Layer): boolean => (layerOf(code, layer)
 function open(code: LangCode, part: LangPart): boolean {
   if (part === "story") return canTell(code);
   if (part === "book") return canBook(code);
-  return (uiLocales() as readonly string[]).includes(code) || chipStatus(code, "ui") !== "preparing";
+  return (uiLocales() as readonly string[]).includes(code) || languagesFor("ui").includes(code);
 }
 
 /** Таблица «язык × рассказ / книга / интерфейс» для главной, в порядке реестра. */
-export function langRows(): LangRow[] {
+export function langRows(on: FlagOn): LangRow[] {
   const parts: readonly LangPart[] = ["story", "book", "ui"];
   return LANG_CODES.map((code) => {
     // закрытый слой — всегда off, значит chipStatus сам даёт «готовим»
     const chips = parts
       .filter((part) => open(code, part) || planned(code, PART_LAYER[part]))
-      .map((part) => ({ part, status: chipStatus(code, PART_LAYER[part]) }));
+      .map((part) => ({ part, status: chipStatus(code, PART_LAYER[part], on) }));
     return { code, name: language(code).native, lang: code === "koryo" ? "ru" : code, chips };
   }).filter((r) => r.chips.length > 0);
 }
 
-/** Языки рассказа (spoken не off) — строка под кнопками первого экрана: «Рассказ: Русский · Қазақша · Корё мар». */
-export function spokenNames(): { code: LangCode; name: string; lang: string }[] {
-  return languagesFor("spoken").map((code) => ({ code, name: language(code).native, lang: code === "koryo" ? "ru" : code }));
+/** Языки, на которых уже можно рассказывать («Рассказ — есть» в таблице), — строка под кнопками первого экрана: «Рассказ: Русский · Қазақша · Корё мар». */
+export function spokenNames(on: FlagOn): { code: LangCode; name: string; lang: string }[] {
+  return languagesFor("spoken").filter((code) => chipStatus(code, "spoken", on) === "ready").map((code) => ({ code, name: language(code).native, lang: code === "koryo" ? "ru" : code }));
 }
 
 /** Самая низкая цена книги (SKU вида book, который продаётся по прайсу), ₸; нет — null. */
@@ -88,7 +97,7 @@ const CHILDHOOD = BLOCKS.findIndex((b) => b.id === "childhood");
 
 /** Сцены «Как это работает»: настоящий вопрос банка о детстве, ответ-образец, разворот RU | 한국어 с номером и названием раздела. */
 export const HOW_SAMPLE = {
-  question: GENERAL_QUESTIONS.find((q) => q.id === "childhood-01")?.text.ru ?? "",
+  question: GENERAL_QUESTIONS.find((q) => q.id === "childhood-01")?.text ?? { ru: "" },
   words: "Осенью мы приехали в Уштобе. Мама первым делом посадила во дворе перец.".split(" "), // i18n-ok: образец
   chapterNo: CHILDHOOD + 1,
   blockRu: BLOCKS[CHILDHOOD]?.ru ?? "",

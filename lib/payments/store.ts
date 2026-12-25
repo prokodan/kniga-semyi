@@ -159,6 +159,12 @@ export interface PaidTotals {
   demo: { orders: number; kzt: number };
 }
 
+/** #2035: orders.refund_request_reason — оплата пришла, когда семьи уже нет: прав нет, деньги вернуть (заявка в админке). */
+export const FAMILY_DELETED = "family_deleted";
+/** #2052: оплачен, но книгу по нему не печатаем — только вернуть деньги: семьи нет (#2035) или заказ оплачен вторым разом (S3d). */
+export const NO_PRINT_REASONS = ["duplicate", FAMILY_DELETED] as const;
+export const refundOnly = (o: { refund_request_reason?: string | null }): boolean => (NO_PRINT_REASONS as readonly string[]).includes(o.refund_request_reason ?? "");
+
 export interface PaymentsStore {
   /** Действующие строки прайса региона «*» на момент at (по SKU — последняя valid_from ≤ at). */
   prices(at: string): Promise<PriceRow[]>;
@@ -176,7 +182,7 @@ export interface PaymentsStore {
    * null — заказ не оплачен или отметка уже другая.
    */
   setPrintStage(id: string, from: readonly (PrintStage | null)[], to: PrintStage, at: string): Promise<OrderRow | null>;
-  /** S3d (#1015): оплаченные заказы печати, где оператору есть что отметить (не отправленные), старые первыми — админка. */
+  /** S3d (#1015): оплаченные заказы печати, где оператору есть что отметить (не отправленные), старые первыми — админка. #2052: без NO_PRINT_REASONS. */
   printQueue(limit: number): Promise<OrderRow[]>;
   getOrder(id: string): Promise<OrderRow | null>;
   orderByProviderRef(provider: string, ref: string): Promise<OrderRow | null>;
@@ -230,8 +236,13 @@ export interface PaymentsStore {
   legacyAll(): Promise<(LegacyOrder & { is_demo: boolean })[]>;
   /** Т3: заказы в одном из статусов, созданные раньше before (ISO), старые первыми — сверка зависших и тревога бота. */
   staleOrders(statuses: readonly OrderStatus[], before: string, limit: number): Promise<OrderRow[]>;
-  /** Т3: оплаченные с момента since заказы без единой строки права (оборванный шаг «оплачено → права»), старые первыми. */
+  /**
+   * Т3: оплаченные с момента since заказы без единой строки права (оборванный шаг «оплачено → права»), старые первыми.
+   * #1896: только заказы живых семей — заказ удалённой остаётся (Р16), но права ей записать уже некуда.
+   */
   paidWithoutRights(since: string, limit: number): Promise<OrderRow[]>;
+  /** #2035: семья ещё есть. Заказ удаление переживает (Р16), права без семьи записать нельзя. */
+  familyExists(familyId: string): Promise<boolean>;
   /**
    * Т3, метрики бота: сколько семей (не демо), созданных в [from, to), владеют оплаченной книгой — действующее право
    * book.* из заказа или переноса demo_orders (источники order и migration; подарок, центр и демо-семьи — нет).
@@ -287,6 +298,8 @@ export class MemoryPaymentsStore implements PaymentsStore {
   payerLinks = new Map<string, string>();
   /** Семьи для метрик бота (в базе — таблица families): без них paidBookFamilies считает 0. */
   families: { id: string; created_at: string; is_demo: boolean }[] = [];
+  /** #1896: удалённые семьи — права им не записать (в базе — внешний ключ entitlements → families). */
+  readonly goneFamilies = new Set<string>();
   private seq = 0;
 
   async prices(at: string) {
@@ -368,7 +381,7 @@ export class MemoryPaymentsStore implements PaymentsStore {
   async printQueue(limit: number) {
     return structuredClone(
       this.orders
-        .filter((o) => isPaidStatus(o.status) && o.print_stage !== "shipped" && o.items.some((l) => l.sku.startsWith("book.print.")))
+        .filter((o) => isPaidStatus(o.status) && o.print_stage !== "shipped" && !refundOnly(o) && o.items.some((l) => l.sku.startsWith("book.print.")))
         .sort((a, b) => ((a.paid_at ?? a.created_at) < (b.paid_at ?? b.created_at) ? -1 : 1))
         .slice(0, limit),
     );
@@ -458,6 +471,7 @@ export class MemoryPaymentsStore implements PaymentsStore {
   }
 
   async grant(rows: readonly NewEntitlement[]) {
+    if (rows.some((r) => this.goneFamilies.has(r.family_id))) throw new Error("entitlements_family_id_fkey");
     for (const r of rows) {
       if (r.order_id && this.entitlements.some((x) => x.order_id === r.order_id && x.sku === r.sku)) continue;
       this.entitlements.push({ id: randomUUID(), granted_at: now(), ends_at: null, revoked_at: null, revoke_reason: null, ...r });
@@ -505,10 +519,14 @@ export class MemoryPaymentsStore implements PaymentsStore {
     );
   }
 
+  async familyExists(familyId: string) {
+    return !this.goneFamilies.has(familyId);
+  }
+
   async paidWithoutRights(since: string, limit: number) {
     return structuredClone(
       this.orders
-        .filter((o) => isPaidStatus(o.status) && o.refund_request_reason !== "duplicate" && (o.paid_at ?? o.created_at) >= since && !this.entitlements.some((e) => e.order_id === o.id))
+        .filter((o) => isPaidStatus(o.status) && o.refund_request_reason !== "duplicate" && (o.paid_at ?? o.created_at) >= since && !this.goneFamilies.has(o.family_id) && !this.entitlements.some((e) => e.order_id === o.id))
         .sort((a, b) => ((a.paid_at ?? a.created_at) < (b.paid_at ?? b.created_at) ? -1 : 1))
         .slice(0, limit),
     );

@@ -8,15 +8,16 @@ import { randomUUID } from "node:crypto";
 import { regionAuthKeys } from "@/lib/auth/config";
 import { decryptField, encryptField } from "@/lib/auth/crypto";
 import type { AuthService } from "@/lib/auth/service";
+import { closedCenterAlert } from "@/lib/bot/centers";
 import { getFamilyStore } from "@/lib/db/access";
 import { deletionScheduledAt } from "@/lib/db/cabinet";
 import { requireCenterStore, type CenterActor } from "@/lib/db/centers";
+import { requireCenterBooksStore } from "@/lib/db/centers/books";
 import { handoverStore, requireHandoverStore, type Handed, type HandoverView, type StaleHandover } from "@/lib/db/centers/handover";
 import { indexTokenHash, tokenHmac } from "@/lib/db/region-index";
 import { familyRegion } from "@/lib/db/region-scope";
 import { centerLinkToken, hashToken } from "@/lib/db/token-core";
 import { tokenConfig } from "@/lib/db/token-service";
-import { flag } from "@/lib/flags";
 import { dataRegion } from "@/lib/hosting";
 import { centerMailUrl, sendCenterMail } from "@/lib/mail/centers/send";
 import { familyMailLang } from "@/lib/mail/lang";
@@ -25,8 +26,8 @@ import { regionInfo } from "@/lib/regions/registry";
 import type { HandoverKind, OrgHandoverRow } from "@/lib/types";
 import { mailManagers, mailTo, type Mail } from "./mail-account";
 import { plainText } from "./brand-write";
-import { centersOn } from "./on";
 import { CENTER } from "./settings";
+import { centerOpen, centersForMe, centersShownTo } from "./shown";
 
 const DAY = 86_400_000;
 export const TAKE_RE = /^[0-9a-f]{64}$/;
@@ -99,7 +100,23 @@ export async function createHandover(i: NewTake, now: Date = new Date()): Promis
     actor: i.actor,
     team: i.team,
   });
-  return r.r === "ok" ? { ok: true, view: r.view, path: `/take/${token}` } : no(r.r);
+  if (r.r !== "ok") return no(r.r);
+  await toFamily(i.orgId, [main, ...rest], i.actor);
+  return { ok: true, view: r.view, path: `/take/${token}` };
+}
+
+/**
+ * «Кому книга» планшет не спрашивает: решение видно по передаче. Книгу, которая была «пока в центре», начали отдавать — помечаем
+ * «семье позже», и она стоит в «Ждут передачи семье», даже если код не открыли. Пометка прав не даёт: не записалась — передача идёт.
+ */
+async function toFamily(orgId: string, familyIds: readonly string[], actor: CenterActor): Promise<void> {
+  try {
+    const rows = await requireCenterStore().rowsOf(familyIds);
+    const books = requireCenterBooksStore();
+    for (const f of familyIds) if ((rows.get(f)?.plan ?? "center") === "center") await books.setPlan(orgId, f, "later", actor);
+  } catch (e) {
+    said("пометка «семье позже»")(e);
+  }
 }
 
 /**
@@ -163,7 +180,7 @@ export async function confirmHandover(
   await afterHanded(r.handed);
   const path = takePath(i.id); // та же страница: она и расскажет, что книга у него, и спросит о показе
   const lang = await familyMailLang(r.handed.books[0]!.familyId).catch(() => null);
-  await mailTo(r.handed.accountId, { kind: "take_yes", center: i.center, url: centerMailUrl(path ?? "/account", i.origin), vars: {} }, lang, mail);
+  await mailTo(i.orgId, r.handed.accountId, { kind: "take_yes", center: i.center, url: centerMailUrl(path ?? "/account", i.origin), vars: {} }, lang, mail);
   return "handed";
 }
 
@@ -174,7 +191,7 @@ export async function refuseHandover(
 ): Promise<"refused" | "gone"> {
   const r = await requireHandoverStore().refuse(i.orgId, i.id, i.by, i.actor);
   if (!r) return "gone";
-  await mailTo(r.claimedAccount, { kind: "take_no", center: i.center, url: centerMailUrl("/", i.origin), vars: {} }, null, mail);
+  await mailTo(i.orgId, r.claimedAccount, { kind: "take_no", center: i.center, url: centerMailUrl("/", i.origin), vars: {} }, null, mail);
   return "refused";
 }
 
@@ -187,7 +204,7 @@ export async function afterHanded(h: Handed): Promise<void> {
     try {
       const hash = tokenHmac(b.token);
       if (hash) await indexTokenHash(hash, b.familyId, familyRegion());
-      if (flag("rod_v1")) await (await import("@/lib/rod/service")).rodService()?.ownerChanged(b.familyId);
+      await (await import("@/lib/rod/service")).rodService()?.ownerChanged(b.familyId);
     } catch (e) {
       said("после передачи")(e);
     }
@@ -212,7 +229,8 @@ export async function openTake(token: string, accountId: string | null, now = Da
   const hash = hashOf(token);
   const store = handoverStore();
   const view = hash && store ? await store.byHash(hash) : null;
-  if (!view) return { state: "gone", view: null };
+  // Ф3 (§20): центр не показан или человек не из списка — тот же ответ, что на несуществующий код
+  if (!view || !(await centersShownTo(accountId)) || !(await centerOpen(view.org.id))) return { state: "gone", view: null };
   const { row } = view;
   const mine = Boolean(accountId && row.claimed_account === accountId);
   const show = (state: TakeState): TakeView => ({ state, view: state === "gone" ? null : view });
@@ -234,7 +252,7 @@ export async function openTake(token: string, accountId: string | null, now = Da
 
 /** Старая ссылка семьи, которая погасла при передаче: «книга теперь в кабинете семьи». Флаг выключен — как раньше. */
 export async function linkHandedOver(token: string): Promise<boolean> {
-  if (!centersOn()) return false;
+  if (!(await centersForMe())) return false;
   const pepper = tokenConfig().pepper;
   return Boolean(pepper) && ((await handoverStore()?.oldLink(hashToken(token, pepper!)).catch(said("старая ссылка"))) ?? false);
 }
@@ -277,15 +295,17 @@ export async function claimTake(
   return { r: r.r === "mine" ? (await openTake(i.token, i.accountId)).state : r.r };
 }
 
-/** Руководителям: семья ждёт ответа. Имени и книги в письме нет — они в кабинете. */
+/** Руководителям: семья ждёт ответа. Имени и книги в письме нет — они в кабинете. Возвращает, скольким людям ушло. */
 export async function tellCenter(orgId: string, kind: "take_ask" | "take_wait", origin: string, mail?: Mail): Promise<number> {
   const org = await requireCenterStore().org(orgId);
-  if (!org || org.status === "closed") return 0; // книгу закрытого центра передаёт команда: руководителю открыть уже нечего
+  if (!org) return 0;
+  // #1871: книгу закрытого центра передаёт команда — руководителю открыть уже нечего, поэтому строка в бот команды
+  if (org.status === "closed") return (await closedCenterAlert(orgId, origin)) ? 1 : 0;
   return mailManagers(org, { kind, center: org.name, url: centerMailUrl("/center/books", origin), vars: { days: String(CENTER.handover.endDays - CENTER.handover.remindDays) } }, mail);
 }
 
 /** Центр молчал весь срок: тому, кто ждал. */
 export async function tellOver(h: StaleHandover, origin: string, mail?: Mail): Promise<boolean> {
   const org = await requireCenterStore().org(h.orgId);
-  return org ? mailTo(h.claimedAccount, { kind: "take_over", center: org.name, url: centerMailUrl("/", origin), vars: {} }, null, mail) : false;
+  return org ? mailTo(org.id, h.claimedAccount, { kind: "take_over", center: org.name, url: centerMailUrl("/", origin), vars: {} }, null, mail) : false;
 }

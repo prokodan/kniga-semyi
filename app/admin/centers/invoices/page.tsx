@@ -3,6 +3,7 @@
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import { btnCls, btnGhostCls, inputCls, Notice, Section } from "@/components/admin/ui";
+import { ActionForm, RepeatKey, SubmitButton } from "@/components/ui/form";
 import { StatusChip } from "@/components/center/StatusChip";
 import { STATUS } from "@/lib/centers/status";
 import { unitsOf } from "@/lib/centers/units";
@@ -11,9 +12,8 @@ import { requireDeskStore } from "@/lib/db/centers/desk";
 import { requireMoneyStore, type TeamInvoice } from "@/lib/db/centers/money";
 import { makeT } from "@/lib/i18n/translate";
 import { formatKzt } from "@/lib/payments/plans";
-import { one, type Search } from "../../_ui/SuperShell";
+import { one, SuperShell, type Search } from "../../_ui/SuperShell";
 import { centersPage } from "../_lib/gate";
-import { CentersShell } from "../_ui/CentersShell";
 import { adjustAction, paidAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -39,15 +39,15 @@ function Invoice({ i, canPay }: { i: TeamInvoice; canPay: boolean }) {
       {i.status === "issued" && canPay ? (
         <details data-testid="invoice-pay">
           <summary className="flex min-h-12 cursor-pointer items-center underline underline-offset-4">Отметить оплату</summary>
-          <form action={paidAction} className="flex flex-col gap-3 pt-2">
+          <ActionForm action={paidAction} className="flex flex-col gap-3 pt-2">
             <input type="hidden" name="id" value={i.id} />
             <p>
               {unitsRu(unitsOf(i.lines))} появятся на балансе центра «{i.orgName}». Руководителю уйдёт письмо. Кнопкой это не отменить: только исправлением баланса ниже.
             </p>
-            <button type="submit" className={btnCls}>
+            <SubmitButton busy="save" className={btnCls}>
               Оплачено
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </details>
       ) : null}
     </li>
@@ -63,7 +63,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
   const canPay = staff.kind === "superadmin";
   const payers = orgs.filter((o) => o.billing === "balance" && (o.status === "active" || o.status === "leaving"));
   return (
-    <CentersShell title="Счета центров" tab="invoices" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title="Счета центров" ok={one(sp.ok)} err={one(sp.err)}>
       <Section title="Ждут оплаты" hint="Отмечайте, когда деньги пришли на счёт. Понадобится свежий вход кодом.">
         {waiting.length ? (
           <ul className="flex flex-col gap-3" data-testid="invoices-waiting">
@@ -91,8 +91,8 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
         <Section title="Изменить баланс" hint="Подарить книги или исправить ошибку. Центр увидит это в истории баланса.">
           <details>
             <summary className="flex min-h-12 cursor-pointer items-center underline underline-offset-4">Открыть форму</summary>
-            <form action={adjustAction} className="flex flex-col gap-3 pt-2" data-testid="balance-adjust">
-              <input type="hidden" name="id" value={randomUUID()} />
+            <ActionForm action={adjustAction} className="flex flex-col gap-3 pt-2" data-testid="balance-adjust">
+              <RepeatKey value={randomUUID()} />
               <label className="flex flex-col gap-1">
                 Центр
                 <select name="org" required defaultValue="" className={inputCls}>
@@ -132,13 +132,13 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
                 <input name="reason" required maxLength={200} autoComplete="off" className={inputCls} />
               </label>
               <p className="text-ink-soft">Баланс изменится сразу. Ниже нуля он не опустится.</p>
-              <button type="submit" className={btnGhostCls}>
+              <SubmitButton busy="save" className={btnGhostCls}>
                 Изменить баланс
-              </button>
-            </form>
+              </SubmitButton>
+            </ActionForm>
           </details>
         </Section>
       )}
-    </CentersShell>
+    </SuperShell>
   );
 }

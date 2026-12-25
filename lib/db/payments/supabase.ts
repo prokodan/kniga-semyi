@@ -3,7 +3,7 @@
 // сравнением-и-заменой, затем upsert прав с ignoreDuplicates; повтор вызова доводит оборванный шаг.
 // Ошибки — «<таблица>: <текст>», без данных семьи.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { linesOf, NET_REFUND, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
+import { linesOf, NET_REFUND, NO_PRINT_REASONS, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
 import type {
   EntitlementRow,
   LegacyOrder,
@@ -135,6 +135,7 @@ export class SupabasePaymentsStore implements PaymentsStore {
       .select(ORDER_COLS)
       .in("status", [...PAID_STATUSES])
       .or("print_stage.is.null,print_stage.neq.shipped")
+      .or(`refund_request_reason.is.null,refund_request_reason.not.in.(${NO_PRINT_REASONS.join(",")})`)
       .order("paid_at", { ascending: true })
       .limit(1000);
     if (error) fail("orders", error);
@@ -360,6 +361,12 @@ export class SupabasePaymentsStore implements PaymentsStore {
     return (data ?? []).map(asOrder);
   }
 
+  async familyExists(familyId: string) {
+    const { data, error } = await this.db.from("families").select("id").eq("id", familyId).maybeSingle();
+    if (error) fail("families", error);
+    return Boolean(data);
+  }
+
   async paidWithoutRights(since: string, limit: number) {
     const { data, error } = await this.db
       .from("orders")
@@ -381,7 +388,13 @@ export class SupabasePaymentsStore implements PaymentsStore {
       );
     if (e2) fail("entitlements", e2);
     const has = new Set(((ents ?? []) as { order_id: string | null }[]).map((e) => e.order_id));
-    return paid.filter((o) => !has.has(o.id));
+    const orphans = paid.filter((o) => !has.has(o.id));
+    if (orphans.length === 0) return [];
+    // #1896: семью удалили — заказ остался, права выдать некому
+    const { data: fams, error: e3 } = await this.db.from("families").select("id").in("id", [...new Set(orphans.map((o) => o.family_id))]);
+    if (e3) fail("families", e3);
+    const alive = new Set(((fams ?? []) as { id: string }[]).map((f) => f.id));
+    return orphans.filter((o) => alive.has(o.family_id));
   }
 
   async paidBookFamilies(from: string, to: string, mode?: OrderMode) {

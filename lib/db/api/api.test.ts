@@ -87,6 +87,33 @@ kioskContract("Kysely (PGlite)", async () => {
   return { store: new SqlKioskStore(db, new SqlFamilyStore(db)) };
 });
 
+// #2076: вход по общему PIN с выключенным centers_v1 — строки центра с ключом нет, повтор узнаётся по id книги
+describe("#2076: повтор карточки с тем же ключом — та же книга, другой ключ и карточка без ключа — новые", () => {
+  for (const [name, make] of [
+    ["память", async (): Promise<KioskStore> => new MemoryKioskStore(new MemoryFamilyStore())],
+    [
+      "Kysely (PGlite)",
+      async (): Promise<KioskStore> => {
+        await db.deleteFrom("families").execute();
+        return new SqlKioskStore(db, new SqlFamilyStore(db), false);
+      },
+    ],
+  ] as const)
+    it(name, async () => {
+      const store = await make();
+      const idem = randomUUID();
+      const [a, b] = [await store.createElder(AKNC, { ...elder(), idem }), await store.createElder(AKNC, { ...elder(), idem })];
+      expect([b.family.id, b.storyteller.id]).toEqual([a.family.id, a.storyteller.id]);
+      const other = [await store.createElder(AKNC, { ...elder(), idem: randomUUID() }), await store.createElder(AKNC, elder())];
+      expect(new Set([a, ...other].map((x) => x.family.id)).size).toBe(3);
+      expect(await store.queue(AKNC, new Date(Date.now() - 3_600_000))).toHaveLength(3);
+      // нажали два раза подряд, пока первый ещё пишет
+      const twice = randomUUID();
+      const race = await Promise.all([store.createElder(AKNC, { ...elder(), idem: twice }), store.createElder(AKNC, { ...elder(), idem: twice })]);
+      expect(race[1].family.id).toBe(race[0].family.id);
+    });
+});
+
 // ---------------------------------------------------------------- checkout
 
 function ordersContract(name: string, make: () => Promise<{ store: DemoOrderStore; family: () => Promise<string> }>) {
@@ -209,6 +236,12 @@ describe("SqlLangsRepo", () => {
     await repo.markTranslating([]);
     await repo.saveConsent({ family_id: family.id, storyteller_id: storyteller.id, reason: "add", from_langs: ["ru"], langs: ["ru", "kk"], text: "согласен" });
     expect((await db.selectFrom("book_lang_consents").select("langs").where("family_id", "=", family.id).executeTakeFirstOrThrow()).langs).toEqual(["ru", "kk"]);
+    // #1932: прежние пары — только из смен семьи, последняя первой; докупка («add») и чужая семья не в счёт
+    await repo.saveConsent({ family_id: family.id, storyteller_id: storyteller.id, reason: "change", from_langs: ["kk", "en"], langs: ["ru"], text: "согласен" });
+    await db.updateTable("book_lang_consents").set({ agreed_at: "2026-01-01T00:00:00Z" }).where("family_id", "=", family.id).where("reason", "=", "change").execute();
+    await repo.saveConsent({ family_id: family.id, storyteller_id: storyteller.id, reason: "change", from_langs: ["ru"], langs: ["ru", "kk"], text: "согласен" });
+    expect(await repo.earlierLangs(family.id)).toEqual([["ru"], ["kk", "en"]]);
+    expect(await repo.earlierLangs("00000000-0000-4000-8000-000000000000")).toEqual([]);
     const oid = await repo.saveOrder({ family_id: family.id, product: "lang", amount_kzt: 1000, extras: ["lang:kk"], status: "paid_demo", provider: "demo", paid_at: new Date().toISOString() });
     expect(oid).toBeTruthy();
   });

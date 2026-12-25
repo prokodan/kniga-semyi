@@ -27,18 +27,20 @@ import { behestView, readBehest } from "@/lib/book/level/behest";
 import { NO_LINK, linkHash } from "@/lib/book/level/link";
 import { LINK_FORMAT_NOTE } from "@/lib/book/level/link-run";
 import { canShowAnyway, canShowAsStories, isMainRow } from "@/lib/book/level/review";
+import { SupabaseBookRepo } from "@/lib/db/book";
 import type { BookChapter } from "@/lib/types";
 import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
 import { BLOCKS } from "@/content/questions/blocks";
 import { JudgeUnratedError, SECOND_JUDGE_BAND, judgeChapter, nearThreshold, runAssemble } from "./chapter";
 import { isPolished } from "./polish";
 import { COHERENCE_MIN } from "./checks";
-import { assembleInput } from "./source";
+import { assembleInput, sourceHash } from "./source";
 import { KIM_LOVE, KIM_TALKER, KIM_WORK, KIM_YOUTH, type TalkerStory } from "./multi-topic.fixture";
+import { VERA } from "./standalone.fixture";
 import { V1084_FATHER_WORK, V1084_OWN_WORK } from "./q1.fixture";
 import { SPINE, resolveBankV2 } from "@/content/questions/spine";
 
-import { ASSEMBLE_DELAY_MS, ASSEMBLE_STALE_MS, UNRATED_STATUS, chapterLangs, dueChapters, loadChapterSource, runChapterUnit, unpolishPatch, unratedLabel, unratedPause, type ChapterKey } from "./job";
+import { ASSEMBLE_DELAY_MS, ASSEMBLE_STALE_MS, UNRATED_STATUS, chapterLangs, dueChapters, loadChapterSource, loadSource, runChapterUnit, unpolishPatch, unratedLabel, unratedPause, type ChapterKey } from "./job";
 import { needsTranslationReview, readBack } from "./back";
 
 const FAM = "d2b1c47f-e5af-40de-97ca-1fa3db27ccb2";
@@ -1016,8 +1018,8 @@ describe("#677 M2: куски ответа по своим главам", () => 
 
 
   it("#715: отметка экскурсии в уточнении (excursion_item) доходит до раскладки; у уточнений без отметки вид источника прежний", async () => {
-    const answer = "Пришёл я в совхоз «Ленинский путь» агрономом, дали мне третье отделение. Бригадир Цой меня в первый день за шиворот из чека вытащил.";
-    const text_ru = `${KIM_YOUTH.text_ru.split("\n\n").slice(0, 2).join("\n\n")}\n\nВ совхоз «Ленинский путь» я пришёл агрономом, мне дали третье отделение. В первый день бригадир Цой вытащил меня из чека за шиворот.`;
+    const answer = "В шестьдесят втором пришёл я в совхоз «Ленинский путь» агрономом, дали мне третье отделение. Бригадир Цой меня в первый день за шиворот из чека вытащил.";
+    const text_ru = `${KIM_YOUTH.text_ru.split("\n\n").slice(0, 2).join("\n\n")}\n\nВ шестьдесят втором я пришёл в совхоз «Ленинский путь» агрономом, мне дали третье отделение. В первый день бригадир Цой вытащил меня из чека за шиворот.`;
     const rows = (mark: boolean) =>
       KIM_TALKER.map((s) => (s.id === KIM_YOUTH.id ? row(s, { touched: null, text_ru, followups: [{ question: "А чем вы там занимались?", answer, ...(mark ? { excursion_item: "W1" } : {}) }] }) : row(s, { touched: null })));
     const marked = (await loadChapterSource(setup({ stories: rows(true) }).db, KEY("work")))!;
@@ -1025,6 +1027,24 @@ describe("#677 M2: куски ответа по своим главам", () => 
     // без отметки и без разметки переносить нечего — как до #715
     const bare = (await loadChapterSource(setup({ stories: rows(false) }).db, KEY("work")))!;
     expect(bare.fragments).toBeUndefined();
+  });
+
+  it("#2012: шаг сборки помнит правило раскладки; глава из одних чужих кусков после возврата кусков домой снимается с показа", async () => {
+    const t = setup({ stories: VERA.stories.map((s) => story(s.id, s.block, s.questionId!, s.text, { touched: s.touched, created_at: s.createdAt })) });
+    // до правила: «Юность» собрана из одного чужого куска
+    const old = (await loadSource(new SupabaseBookRepo(t.db), KEY("youth"), { placed: "all" }))!;
+    expect(old.src.stories.map((s) => s.id)).toEqual(["v-childhood-2"]);
+    const legacy = { in: old.fragments!.in, out: old.fragments!.out, kept: old.fragments!.kept };
+    t.tables.book_chapters!.push({ id: "y", family_id: FAM, storyteller_id: ST, block: "youth", lang: "ru", status: "ready", text: "Глава", source_hash: sourceHash(old.src), scores: { fragments: legacy }, checks: [], captions: [], gaps: [], attempts: 1, story_order: [] });
+    // сама не меняется: тот же хэш — шаг её не трогает
+    await t.drive("youth");
+    expect(t.chapter("youth")).toMatchObject({ text: "Глава" });
+    // запустили пересборку по списку: пометка снята, хэш пуст
+    Object.assign(t.tables.book_chapters!.find((r) => r.block === "youth")!, { source_hash: "", status: "assembling", attempts: 0, scores: { fragments: { ...legacy, rule: 2 } } });
+    await t.drive("youth");
+    expect(t.chapter("youth")).toMatchObject({ status: "rejected", text: null });
+    await t.drive("childhood");
+    expect((t.chapter("childhood")!.scores as { fragments: { rule: number; out: unknown[]; kept: unknown[] } }).fragments).toMatchObject({ rule: 2, out: [] });
   });
 
   it("кусок «Юности» о работе агрономом уходит в главу «Работа», в «Юности» его нет; полный рассказ в stories не тронут", async () => {

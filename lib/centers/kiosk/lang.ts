@@ -10,5 +10,14 @@ export function pickKioskLocale(center: readonly string[], on: readonly Locale[]
   return { langs, locale: langs.find((l) => l === chosen) ?? langs[0]! };
 }
 
-/** Строка для document.cookie. null — забыть выбор: следующий старейшина начнёт с языка центра. Больше суток не живёт. */
-export const kioskLangCookie = (l: Locale | null): string => `${KIOSK_LANG_COOKIE}=${l ?? ""}; path=/kiosk; max-age=${l ? 86_400 : 0}; samesite=lax`;
+/** Кто читает язык: экраны планшета и его запросы — книгу заводит POST /api/kiosk/families, язык вопросов берётся там (#2096). */
+export const KIOSK_LANG_PATHS = ["/kiosk", "/api/kiosk"] as const;
+
+/** Строки для document.cookie, по одной на путь. null — забыть выбор: следующий старейшина начнёт с языка центра. Больше суток не живёт. */
+export const kioskLangCookies = (l: Locale | null): string[] =>
+  KIOSK_LANG_PATHS.map((path) => `${KIOSK_LANG_COOKIE}=${l ?? ""}; path=${path}; max-age=${l ? 86_400 : 0}; samesite=lax`);
+
+/** Запомнить выбор старейшины на этом планшете (только в браузере). */
+export function chooseKioskLang(l: Locale | null): void {
+  for (const c of kioskLangCookies(l)) document.cookie = c;
+}

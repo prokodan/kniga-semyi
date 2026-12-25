@@ -29,6 +29,7 @@ import type {
   TouchedStoryRow,
   VoiceChild,
 } from "./types";
+import { RECENT_MAX } from "./types";
 
 type Row = Record<string, unknown>;
 
@@ -330,6 +331,12 @@ export class MemoryBookRepo implements BookRepo {
     return Object.fromEntries(this.chaptersOf(key).map((r) => [r.lang as string, clone(r.manual ?? [])]));
   }
 
+  async familyManual(familyId: string) {
+    return this.t.book_chapters
+      .filter((r) => r.family_id === familyId)
+      .map((r) => ({ storyteller_id: r.storyteller_id as string, block: r.block as string, lang: r.lang as string, manual: clone(r.manual ?? []) }));
+  }
+
   async saveChapterManual(key: ChapterKey, lang: BookLang, manual: unknown[]) {
     const have = this.chaptersOf(key).find((r) => r.lang === lang);
     if (!have) throw new Error("book_chapters: строки главы нет");
@@ -376,7 +383,7 @@ export class MemoryBookRepo implements BookRepo {
     return this.t.stories
       .filter((s) => s.status === "ready" && s.parent_story_id == null && s.block != null && Date.parse(s.updated_at as string) > Date.parse(since))
       .sort(byAt("updated_at", -1))
-      .slice(0, 300)
+      .slice(0, RECENT_MAX)
       .map((s) => pick<RecentStoryRow>(s, ["family_id", "storyteller_id", "block", "updated_at"]));
   }
 

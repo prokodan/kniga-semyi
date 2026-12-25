@@ -43,12 +43,13 @@ const order = (familyId: string, key: string, amount = 14_900): NewOrder => ({
   idempotency_key: key,
 });
 
-function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () => Promise<string> }>) {
+function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () => Promise<string>; drop: (id: string) => Promise<void> }>) {
   describe(`PaymentsStore: ${name}`, () => {
     let s: PaymentsStore;
     let fam: () => Promise<string>;
+    let drop: (id: string) => Promise<void>;
     beforeEach(async () => {
-      ({ s, fam } = await make());
+      ({ s, fam, drop } = await make());
     });
 
     it("заказ: тот же ключ идемпотентности — тот же заказ; № растёт; поиск по id, provider_ref и семье", async () => {
@@ -113,6 +114,37 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       await s.grant([{ family_id: f, sku: "book.digital.standard", source: "order", order_id: a.order.id }]);
       expect(await orphan()).toEqual([]);
       expect(await s.paidWithoutRights(future, 1000)).toEqual([]); // слишком давно — не трогаем
+    });
+
+    it("#1896: paidWithoutRights не берёт заказ удалённой семьи — права ей выдать некому; заказ живой семьи рядом остаётся", async () => {
+      const [gone, alive] = [await fam(), await fam()];
+      const t = new Date().toISOString();
+      const past = new Date(Date.now() - 3_600_000).toISOString();
+      const a = await s.insertOrder(order(gone, `k-${crypto.randomUUID()}`));
+      const b = await s.insertOrder(order(alive, `k-${crypto.randomUUID()}`));
+      for (const o of [a, b]) await s.markPaid(o.order.id, ["created"], { status: "paid", paid_at: t }, []);
+      await drop(gone);
+      const ids = (await s.paidWithoutRights(past, 1000)).map((o) => o.id);
+      expect(ids).toContain(b.order.id);
+      expect(ids).not.toContain(a.order.id);
+      expect((await s.getOrder(a.order.id))?.status).toBe("paid"); // сам заказ остаётся (Р16)
+      await expect(s.grant([{ family_id: gone, sku: "book.digital.standard", source: "order", order_id: a.order.id }])).rejects.toThrow();
+    });
+
+    it("#2035: семью удалили, пока заказ ждал оплаты: «оплачено» — без прав, с запросом возврата; деньги возвращаются", async () => {
+      const f = await fam();
+      const [demo, alert] = [createDemoProvider({ secret: "s", flow: "instant", payPageUrl: () => "/pay" }), vi.fn(async () => undefined)];
+      const p = createPayments({ store: s, providers: { demo }, defaultProvider: "demo", priceBook: async () => defaultPriceBook(), alert });
+      const { order: o } = await p.createOrder({ familyId: f, items: [{ sku: "book.digital.standard" }], idempotencyKey: `k-${crypto.randomUUID()}` });
+      const ev = (await p.createPayment(o, { returnUrl: "/r", failUrl: "/f", resultUrl: "/w" })).confirmation!;
+      expect(await s.familyExists(f)).toBe(true);
+      await drop(f);
+      expect(await s.familyExists(f)).toBe(false);
+      for (let i = 0; i < 2; i++) expect(await p.handleWebhook("demo", ev.rawBody, ev.signature)).toMatchObject({ ok: true, status: "paid" });
+      expect(await s.getOrder(o.id)).toMatchObject({ status: "paid", refund_request_reason: "family_deleted" });
+      expect((await s.getOrder(o.id))?.refund_requested_at).toBeTruthy();
+      expect(alert).toHaveBeenCalledTimes(1);
+      expect(await p.refund(o.id, "family_request")).toMatchObject({ status: "refunded", refunded_kzt: o.amount_kzt });
     });
 
     it("Т3 метрики: paidBookLines — только позиции книг оплаченных заказов окна, с зачётом, без id семей", async () => {
@@ -282,6 +314,29 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       expect((await s.printQueue(500)).some((x) => x.id === o.id)).toBe(true);
     });
 
+    it("#2052: заказ удалённой семьи и двойная оплата печатью не становятся: в очереди их нет, отметку «в типографии» не поставить", async () => {
+      const t = new Date().toISOString();
+      const put = async (reason: string | null) => {
+        const f = await fam();
+        const { order: o } = await s.insertOrder({ ...order(f, `k-${crypto.randomUUID()}`, 39_900), items: [{ sku: "book.print.standard", title: "Печатная · Стандарт", unitKzt: 39_900, discountKzt: 0, totalKzt: 39_900, rule: null }] });
+        await s.markPaid(o.id, ["created"], { status: "paid", paid_at: t, ...(reason ? { refund_requested_at: t, refund_request_reason: reason } : {}) }, []);
+        if (reason === "family_deleted") await drop(f);
+        return o.id;
+      };
+      const [gone, twice, asked, live] = [await put("family_deleted"), await put("duplicate"), await put("changed_mind"), await put(null)];
+      const queue = (await s.printQueue(1000)).map((o) => o.id);
+      expect(queue).toContain(live);
+      expect(queue).toContain(asked); // семья попросила вернуть — решает оператор, заказ на месте
+      expect(queue).not.toContain(gone);
+      expect(queue).not.toContain(twice);
+      const p = createPayments({ store: s, providers: {}, defaultProvider: "demo", priceBook: async () => defaultPriceBook() });
+      for (const id of [gone, twice]) {
+        await expect(p.setPrintStage(id, "sent_to_print")).rejects.toMatchObject({ code: "not_print" });
+        expect((await s.getOrder(id))?.print_stage ?? null).toBeNull();
+      }
+      expect((await p.setPrintStage(live, "sent_to_print")).print_stage).toBe("sent_to_print");
+    });
+
     it("уведомление провайдера — один раз (provider, event_id)", async () => {
       const e = { provider: "demo", event_id: `evt-${crypto.randomUUID()}`, order_id: null, kind: "paid" as const, amount_kzt: 100, body_hash: "a".repeat(64) };
       expect(await s.recordEvent(e)).toBe(true);
@@ -293,9 +348,13 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
 
 contract("память", async () => {
   const s = new MemoryPaymentsStore();
-  return { s, fam: async () => crypto.randomUUID() };
+  return { s, fam: async () => crypto.randomUUID(), drop: async (id) => void s.goneFamilies.add(id) };
 });
-contract("Kysely (PGlite)", async () => ({ s: new SqlPaymentsStore(db), fam: () => family() }));
+contract("Kysely (PGlite)", async () => ({
+  s: new SqlPaymentsStore(db),
+  fam: () => family(),
+  drop: async (id) => void (await db.deleteFrom("families").where("id", "=", id).execute()),
+}));
 
 describe("только база", () => {
   it("#997: family_payers — права service_role и RLS; удаление семьи удаляет связь", async () => {

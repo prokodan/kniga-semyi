@@ -270,7 +270,7 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       // (расшифровка-заглушка e2e); иначе — пустая карточка с низкой уверенностью (карточки не будет).
       const i = input as ProviderCall<"recipe_extract">["input"];
       const text = i.answers.map((a) => a.text).join("\n\n");
-      const r = recipeOf({ id: "mock", block: "traditions", title: null, text });
+      const r = recipeOf({ id: "mock", block: "traditions", questionId: "traditions-02", title: null, text });
       if (r) return { dish: r.dish, cook: r.cook, ingredients: r.ingredients, steps: r.steps, confidence: 0.9 };
       if (!recipeOutsideWords(recipeFixture, text).length) return recipeFixture;
       return { dish: null, cook: null, ingredients: [], steps: [], confidence: 0.2 };

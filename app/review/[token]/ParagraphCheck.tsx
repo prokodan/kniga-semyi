@@ -13,7 +13,7 @@ import type { CheckClientFeedback } from "./CheckApp";
 
 const btn = "flex min-h-12 items-center justify-center rounded-button px-4 text-base";
 const ghost = `${btn} border border-line bg-paper active:bg-paper-deep`;
-const primary = `${btn} bg-seal text-paper active:bg-seal-dark disabled:opacity-50`;
+const primary = `${btn} bg-seal text-paper active:bg-seal-dark [&_[lang=ru]]:text-paper disabled:opacity-50`;
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 
 export function Diff({ before, after }: { before: string; after: string }) {

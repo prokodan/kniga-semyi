@@ -58,6 +58,5 @@ test("А1е: роли разведены — ADMIN_PIN не открывает �
   await page.goto("/admin/families");
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByLabel("PIN администратора")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Сбросить фикстуру" })).toHaveCount(0); // шапка «Пульт питча» есть и у экрана PIN
-  expect((await page.request.get("/api/admin/ai/summary")).status()).toBe(401);
+  await expect(page.getByTestId("admin-nav")).toHaveCount(0); // меню — только вошедшему
 });

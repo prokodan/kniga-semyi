@@ -1,15 +1,16 @@
 "use client";
 // А1б: «Перевыпустить ссылку» — причина обязательна (журнал доступа + тревога в бот). Новая ссылка приходит в ответе
 // server action и показывается здесь один раз: обновили страницу — её больше нет (в базе только хэш).
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { inputCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton, useAnswer } from "@/components/ui/form";
 import { REASON_CODES, REASON_RU } from "@/lib/privacy/config";
 
 export type ReissueState = { ok: boolean; message: string; link?: string } | null;
 type ReissueAction = (prev: ReissueState, fd: FormData) => Promise<ReissueState>;
 
 export function ReissueForm({ familyId, action }: { familyId: string; action: ReissueAction }) {
-  const [state, run, pending] = useActionState(action, null);
+  const [state, form] = useAnswer(action, null);
   const [copied, setCopied] = useState(false);
   return (
     <details className="disclosure text-sm" data-reissue={familyId}>
@@ -30,7 +31,7 @@ export function ReissueForm({ familyId, action }: { familyId: string; action: Re
           </button>
         </div>
       ) : (
-        <form action={run} className="disclosure-body flex flex-col gap-2 rounded-card bg-paper-deep p-3">
+        <ActionForm {...form} className="disclosure-body flex flex-col gap-2 rounded-card bg-paper-deep p-3">
           <input type="hidden" name="family" value={familyId} />
           <p className="text-ink-soft">
             Семья получит новую ссылку, все старые (и QR с ними) перестанут открываться — книга и записи остаются. Запись — в журнал
@@ -54,14 +55,12 @@ export function ReissueForm({ familyId, action }: { familyId: string; action: Re
             <input name="ticket" maxLength={40} placeholder="#123" className={inputCls} />
           </label>
           {state && !state.ok ? <p className="text-danger">{state.message}</p> : null}
-          <button
-            type="submit"
-            disabled={pending}
+          <SubmitButton
             className="flex min-h-12 items-center justify-center rounded-button border border-danger bg-paper px-4 text-danger disabled:opacity-60"
           >
-            {pending ? "Перевыпускаем…" : "Перевыпустить ссылку"}
-          </button>
-        </form>
+            Перевыпустить ссылку
+          </SubmitButton>
+        </ActionForm>
       )}
     </details>
   );

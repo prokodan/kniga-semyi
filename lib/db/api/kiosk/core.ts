@@ -1,8 +1,9 @@
 // Контракты и чистая логика киоска центра (I4) — вынесены из app/api/kiosk/_lib/store.ts (А3б), чтобы адаптеры
 // lib/db/api/kiosk/{supabase,sql}.ts не импортировали app/**. store.ts реэкспортирует всё отсюда.
-import type { BookPlan, Family, KioskVolunteer, OrgBookRow, StoryStatus, Storyteller } from "@/lib/types";
+import type { BookPlan, Family, KioskVolunteer, OrgBookRow, SpokenLang, StoryStatus, Storyteller } from "@/lib/types";
 import { AKNC } from "@/lib/centers/ids";
 import type { CenterActor, CenterStore, NewCenterBook, ShowChoice } from "@/lib/db/centers/types";
+import { createOnce, repeatOf } from "@/lib/db/family/repeat";
 import type { FamilyView, NewFamily } from "@/lib/db/family/types";
 import { hasRecordingConsent, type FamilyConsent } from "@/lib/consent/rules";
 
@@ -16,11 +17,13 @@ export interface NewElder {
   region?: string;
   /** #728: пол рассказчика с карточки; нет — колонку не пишем, как раньше */
   gender?: "f" | "m";
+  /** #1840: язык экрана, который выбрал старейшина, — на нём и вопросы. Нет — языки по умолчанию */
+  spokenLangs?: readonly SpokenLang[];
   /** Ц1 (centers_v1): кто из волонтёров завёл карточку — в строку книги центра */
   volunteerId?: string | null;
   /** Ц5: ответы рассказчика на планшете центра. Нет — вход по общему PIN АКНЦ: согласие спросит экран записи, как раньше */
   answers?: ElderAnswers;
-  /** Ц5: Idempotency-Key — второе нажатие отдаёт ту же книгу */
+  /** Ц5: Idempotency-Key — второе нажатие отдаёт ту же книгу. #2076: и по общему PIN, где строки центра нет (elderOnce) */
   idem?: string | null;
 }
 
@@ -163,13 +166,16 @@ export function buildQueue(input: {
     .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 }
 
-/** А5: традиции АКНЦ — корейские, как и были; у остальных центров — из оформления центра (lib/db/centers/book-packs.ts). */
+/** А5: традиции АКНЦ — корейские, как и были; у остальных центров — из оформления центра (lib/db/centers/book-defaults.ts). */
 export const AKNC_PACKS: readonly string[] = ["general", "koryo"];
 
 /** `packs` — традиции книги; старый путь киоска (один АКНЦ) передаёт AKNC_PACKS, книга центра узнаёт их при создании. */
 export function toNewFamily(input: NewElder, packs?: readonly string[]): NewFamily {
+  const repeat = packs ? repeatOf(input.idem) : null; // строка центра (org_books) помнит ключ сама
   return {
     ...(packs ? { packs } : {}),
+    ...(repeat ? { repeat } : {}),
+    ...(input.spokenLangs ? { spokenLangs: input.spokenLangs } : {}),
     name: familyNameFor(input.name),
     gift_date: null,
     contact: null,
@@ -183,6 +189,18 @@ export function toNewFamily(input: NewElder, packs?: readonly string[]): NewFami
     photo: input.photo,
     ...(input.region ? { region: input.region } : {}),
   };
+}
+
+type Elder = { family: Family; storyteller: Storyteller };
+
+/** #2076: старый путь АКНЦ (centers_v1 выключен) — повтор с тем же ключом отдаёт карточку, которая уже есть. book — её строка, только из киоска. */
+export async function elderOnce(input: NewElder, book: (id: string) => Promise<FamilyView | null>, make: () => Promise<Elder>): Promise<Elder> {
+  const repeat = repeatOf(input.idem);
+  const read = async () => {
+    const view = repeat ? await book(repeat.id) : null;
+    return view?.storyteller ? { family: view.family, storyteller: view.storyteller } : null;
+  };
+  return (await read()) ?? (await createOnce(repeat, read, make)).made;
 }
 
 type QueueStoryteller = Pick<Storyteller, "id" | "family_id" | "name" | "birth_year" | "photo_url" | "consent_at" | "created_at">;

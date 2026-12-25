@@ -101,8 +101,9 @@ export function LocaleSwitcher({
         onChange={(e) => {
           const next = e.target.value;
           start(async () => {
-            await setLocaleAction(next);
-            router.refresh();
+            const r = await setLocaleAction(next).catch(() => ({ ok: false })); // #1929: без связи — слова рядом, а не экран ошибки
+            setFailed(!r.ok);
+            if (r.ok) router.refresh();
           });
         }}
         className={TONE[tone].select}
@@ -113,6 +114,11 @@ export function LocaleSwitcher({
           </option>
         ))}
       </select>
+      {failed && (
+        <span role="alert" className={tone === "dark" ? "text-on-dark" : "text-danger"} data-testid="locale-switcher-fail">
+          {t("lang.site.error")}
+        </span>
+      )}
       {tone === "dark" && (
         <span aria-hidden className="pointer-events-none -ml-8 w-4 text-on-dark">
           ▾

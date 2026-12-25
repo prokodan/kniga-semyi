@@ -9,13 +9,14 @@ import type { Family, KioskVolunteer, Session, Storyteller } from "@/lib/types";
 import { centerOf, inCenter, recordedIn } from "@/lib/centers/books";
 import { createBookIn } from "@/lib/centers/create";
 import { AKNC } from "@/lib/centers/ids";
+import { centerRules } from "@/lib/centers/old-cabinet";
 import { centersOn } from "@/lib/centers/on";
 import { memoryCenterStore, type CenterActor, type MemoryCenterStore } from "@/lib/db/centers";
 import { kioskDbStore } from "@/lib/db/api";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { familyConsents } from "@/lib/consent";
-import { AKNC_PACKS, againAnswers, buildQueue, KioskError, oldKioskOf, toCenterBook, toNewFamily, type KioskStore, type NewElder } from "@/lib/db/api/kiosk/core";
+import { AKNC_PACKS, againAnswers, buildQueue, elderOnce, KioskError, oldKioskOf, toCenterBook, toNewFamily, type KioskStore, type NewElder } from "@/lib/db/api/kiosk/core";
 
 export * from "@/lib/db/api/kiosk/core";
 
@@ -33,6 +34,12 @@ export class MemoryKioskStore implements KioskStore {
     /** Ц1 (centers_v1): центры в памяти; null — флаг выключен, центр один — АКНЦ */
     private centers: () => MemoryCenterStore | null = () => null,
   ) {}
+
+  /** Хранилище центров, если центр живёт по новым правилам; Ф3: АКНЦ не переведён — null, как с выключенным флагом (centerRules). */
+  private async byRows(orgId: string): Promise<MemoryCenterStore | null> {
+    const centers = this.centers();
+    return centers && (await centerRules(true, orgId)) === true ? centers : null;
+  }
 
   volunteersOf(orgId: string): KioskVolunteer[] {
     return [...this.volunteers.values()].filter((v) => (this.volunteerOrg.get(v.id) ?? AKNC) === orgId);
@@ -57,7 +64,7 @@ export class MemoryKioskStore implements KioskStore {
   }
 
   async createElder(orgId: string, input: NewElder) {
-    const centers = this.centers();
+    const centers = await this.byRows(orgId);
     let res: { family: Family; storyteller: Storyteller };
     if (centers) {
       const made = await createBookIn(centers, orgId, toCenterBook(orgId, input));
@@ -71,8 +78,11 @@ export class MemoryKioskStore implements KioskStore {
     } else {
       // centers_v1: off — прежний путь АКНЦ
       if (!oldKioskOf(orgId)) throw new KioskError("not_found", "Центр не найден");
-      res = await this.families.createFamily(toNewFamily(input, AKNC_PACKS));
-      this.families.families.get(res.family.id)!.source = "kiosk";
+      res = await elderOnce(input, (id) => this.getElder(orgId, id), async () => {
+        const made = await this.families.createFamily(toNewFamily(input, AKNC_PACKS));
+        this.families.families.get(made.family.id)!.source = "kiosk";
+        return made;
+      });
     }
     const f = this.families.families.get(res.family.id)!;
     this.interview?.addFamily(f.id, f.access_token, [res.storyteller.id]);
@@ -82,14 +92,16 @@ export class MemoryKioskStore implements KioskStore {
   /** Книги этого центра среди ids: то же условие, что в базе (centerOf + inCenter). */
   private async own(orgId: string, ids: Iterable<string>): Promise<Family[]> {
     const list = [...ids].flatMap((id) => this.families.families.get(id) ?? []);
-    const rows = await this.centers()?.rowsOf(list.map((f) => f.id));
+    const all = this.centers();
+    const rows = await all?.rowsOf(list.map((f) => f.id));
+    if (all && !(await this.byRows(orgId))) return list.filter((f) => inCenter(orgId, centerOf(f, undefined)) && (rows?.get(f.id)?.org_id ?? AKNC) === AKNC);
     return list.filter((f) => inCenter(orgId, centerOf(f, rows?.get(f.id))));
   }
 
   /** Из них — те, что записывают здесь: книга, которую забрала семья, планшету уже не открывается (recordedIn). */
   private async recorded(orgId: string, ids: Iterable<string>): Promise<Family[]> {
     const list = await this.own(orgId, ids);
-    const rows = await this.centers()?.rowsOf(list.map((f) => f.id));
+    const rows = await (await this.byRows(orgId))?.rowsOf(list.map((f) => f.id));
     return list.filter((f) => recordedIn(orgId, centerOf(f, rows?.get(f.id))));
   }
 
@@ -102,7 +114,7 @@ export class MemoryKioskStore implements KioskStore {
   }
 
   async setArchiveConsent(orgId: string, familyId: string, consent: boolean, actor: CenterActor = { kind: "pin" }) {
-    const centers = this.centers();
+    const centers = await this.byRows(orgId);
     if (centers) return (await centers.setShow(orgId, familyId, { staff: consent, screen: consent, by: "narrator", actor })) !== null;
     const [f] = await this.own(orgId, [familyId]);
     if (!f) return false;

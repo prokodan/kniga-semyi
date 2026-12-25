@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, Notice, Section, btnGhostCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { requireActor, STAFF_VIEW } from "@/lib/authz/server";
 import { promoStore } from "@/lib/db/promo";
 import { SKUS } from "@/lib/payments/catalog";
@@ -84,9 +85,6 @@ export default async function PromoAdminPage({ searchParams }: { searchParams: S
         <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
         <h1 className="font-serif text-2xl">Промокоды</h1>
       </div>
-      <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4">
-        ← Пульт
-      </Link>
     </header>
   );
 
@@ -174,13 +172,14 @@ export default async function PromoAdminPage({ searchParams }: { searchParams: S
                       <CopyLink href={promoLink(pub.code_text)} />
                     </>
                   ) : null}
-                  <form action={toggleCampaignAction}>
+                  <ActionForm action={toggleCampaignAction}>
                     <input type="hidden" name="id" value={c.id} />
                     <input type="hidden" name="on" value={c.active ? "0" : "1"} />
-                    <button type="submit" className={btnGhostCls}>
+                    {detail?.id === c.id ? <input type="hidden" name="return" value="detail" /> : null}
+                    <SubmitButton busy="save" className={btnGhostCls}>
                       {c.active ? "Выключить" : "Включить"}
-                    </button>
-                  </form>
+                    </SubmitButton>
+                  </ActionForm>
                 </div>
               </li>
             );
@@ -202,14 +201,14 @@ export default async function PromoAdminPage({ searchParams }: { searchParams: S
                   {k.holder_hash ? " · выдан носителю (Н2)" : ""}
                   {k.active ? "" : " · выключен"}
                 </span>
-                <form action={toggleCodeAction}>
+                <ActionForm action={toggleCodeAction}>
                   <input type="hidden" name="id" value={k.id} />
                   <input type="hidden" name="campaign" value={detail.id} />
                   <input type="hidden" name="on" value={k.active ? "0" : "1"} />
-                  <button type="submit" className={btnGhostCls}>
+                  <SubmitButton busy="save" className={btnGhostCls}>
                     {k.active ? "Выключить код" : "Включить код"}
-                  </button>
-                </form>
+                  </SubmitButton>
+                </ActionForm>
               </li>
             ))}
           </ul>

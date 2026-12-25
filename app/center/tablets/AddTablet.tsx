@@ -1,15 +1,19 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton, useAnswer } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { addTabletAction, type TabletCodeState } from "./actions";
 
-/** «Добавить планшет»: код крупно, адрес, куда его ввести, и сколько он ещё живёт. Планшет подключился — список обновится сам. */
-export function AddTablet({ address }: { address: string }) {
+/**
+ * «Добавить планшет»: код крупно, адрес, куда его ввести, и сколько он ещё живёт. Планшет подключился — список обновится сам.
+ * direct — центры ещё не открыты всем (Ф3): в адресе сразу код, без него страницы подключения для планшета нет.
+ */
+export function AddTablet({ address, direct = false }: { address: string; direct?: boolean }) {
   const { t } = useT();
   const router = useRouter();
-  const [state, act, busy] = useActionState<TabletCodeState, FormData>(addTabletAction, {});
+  const [state, form] = useAnswer<TabletCodeState>(addTabletAction, {});
   const [now, setNow] = useState(0);
   const live = state.until !== undefined && now < state.until;
 
@@ -33,7 +37,7 @@ export function AddTablet({ address }: { address: string }) {
       </h2>
       {state.code && live ? (
         <div role="status" className="flex flex-col gap-2">
-          <p className="text-lg text-walnut">{t("ki.tab.code.where", { address })}</p>
+          <p className="text-lg text-walnut">{t("ki.tab.code.where", { address: direct ? `${address}/connect?c=${state.code.replace(/\s/g, "")}` : address })}</p>
           <p className="font-display text-5xl font-bold tracking-widest text-walnut" data-testid="tablet-code">
             {state.code}
           </p>
@@ -42,16 +46,16 @@ export function AddTablet({ address }: { address: string }) {
       ) : (
         <>
           {state.code && now > 0 && <p className="text-walnut">{t("ki.tab.code.gone")}</p>}
-          <form action={act} className="flex flex-col gap-4 sm:max-w-md">
+          <ActionForm {...form} className="flex flex-col gap-4 sm:max-w-md">
             <label className="flex flex-col gap-2 text-walnut">
               {t("ki.tab.name")}
               <input name="name" maxLength={60} autoComplete="off" placeholder={t("ki.tab.name.ph")} className={CV3.input} />
             </label>
-            <button type="submit" disabled={busy} className={`${CV3.btn} self-start`}>
+            <SubmitButton busy="create" className={`${CV3.btn} self-start`}>
               {t("ki.tab.add")}
-            </button>
+            </SubmitButton>
             <p className="text-body-v3 text-ink-soft">{t("ki.tab.add.text")}</p>
-          </form>
+          </ActionForm>
         </>
       )}
       {state.error && (

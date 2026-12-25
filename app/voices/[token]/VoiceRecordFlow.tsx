@@ -2,16 +2,22 @@
 // В2b (#1485): шаги родного — согласие (галочка, имя, кто он человеку из книги) → запись тем же рекордером (до 2 мин) →
 // «спасибо». Свои записи с этого телефона (id + ключ удаления) — в localStorage, их можно удалить здесь же.
 import { useEffect, useState } from "react";
-import { Recorder, type Take } from "@/components/recorder";
+import { clearDraft, Recorder, type Take } from "@/components/recorder";
+import { loadDraft } from "@/components/recorder/draft";
+import { takeKey } from "@/components/recorder/uploaded";
 import { Button, buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { useT } from "@/lib/i18n/client";
+import { ANSWER_LONG_MS, answerIn } from "@/lib/net-error";
 import type { Key } from "@/lib/i18n/dict/ru";
 
 type Mine = { id: string; key: string; name: string };
 type Step = "consent" | "record" | "done";
 
 const storeKey = (token: string) => `kniga:voices:${token.slice(0, 16)}`;
+/** #1908: запись, которую не успели отправить, — на этом телефоне и только для этой ссылки. */
+const draftKeyOf = (token: string) => `voice:${token.slice(0, 16)}`;
 const MAX_SEC = 120;
 
 function readMine(token: string): Mine[] {
@@ -31,7 +37,19 @@ function writeMine(token: string, list: Mine[]) {
   }
 }
 
-export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [] }: { token: string; max: number; left: number; relations: string[]; needAb?: string[] }) {
+export interface VoiceRecordFlowProps {
+  token: string;
+  max: number;
+  left: number;
+  relations: string[];
+  needAb?: string[];
+  /** П1 (флаг kin_one_screen): согласие и запись — на одном экране; false — шаг за шагом, как раньше */
+  oneScreen?: boolean;
+  /** #816 (флаг send_on_done): «Готово» само отправляет голос через 10 секунд; false — как раньше */
+  autoSend?: boolean;
+}
+
+export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [], oneScreen = false, autoSend = false }: VoiceRecordFlowProps) {
   const { t } = useT();
   const [step, setStep] = useState<Step>("consent");
   const [left, setLeft] = useState(left0);
@@ -43,6 +61,39 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
   const [note, setNote] = useState<string | null>(null);
   const [mine, setMine] = useState<Mine[]>([]);
   const [take, setTake] = useState(0);
+  // П1: последняя отправленная запись («Записать заново») и та, которую новая запись заменит
+  const [sent, setSent] = useState<Mine | null>(null);
+  const [replace, setReplace] = useState<Mine | null>(null);
+  // #1908: закрыли вкладку до отправки — запись ждёт за согласием (галочку ставят заново: её на телефоне не храним)
+  const [found, setFound] = useState(false);
+  // П1, один экран: найденная запись закрыта целиком (ни прослушать, ни отправить), пока согласие не отмечено заново
+  const [checked, setChecked] = useState(false);
+  const [opened, setOpened] = useState(false);
+  // #2092: имя, «кем приходитесь» и согласие, заполненные до загрузки скриптов, — в состояние
+  const early = useEarlyFields<HTMLElement>((field, value) => {
+    if (field === "name") setName(value);
+    else if (field === "relation") setRelation(value);
+    else if (field === "agree") setAgree(value === "true");
+  });
+  const draftKey = draftKeyOf(token);
+  useEffect(() => {
+    let alive = true;
+    void loadDraft(draftKey).then((d) => {
+      if (!alive) return;
+      setChecked(true);
+      if (!d) return;
+      const str = (v: unknown) => (typeof v === "string" ? v : "");
+      const rel = str(d.meta.relation);
+      setFound(true);
+      setName((v) => v || str(d.meta.name));
+      setRelation((v) => v || (relations.includes(rel) ? rel : ""));
+      setRelationText((v) => v || str(d.meta.relationText));
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- один раз при открытии ссылки
+  }, [draftKey]);
   // П1 (#1591): свои записи со старым согласием — кнопка «разрешить в аудиокниге»; разрешённые убираем из списка
   const [abLeft, setAbLeft] = useState<string[]>(needAb);
 
@@ -59,6 +110,10 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
     return null;
   };
 
+  // П1: пока не всё заполнено, запись на том же экране закрыта; сервер проверяет согласие сам, как и раньше
+  const locked = oneScreen && consentError() ? t("fv.one.need") : null;
+  if (oneScreen && !locked && !opened) setOpened(true);
+
   const toRecord = () => {
     const e = consentError();
     setError(e ? t(e) : null);
@@ -66,24 +121,39 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
   };
 
   const onSend = async (tk: Take) => {
+    setError(null);
     const form = new FormData();
     form.set("agree", agree ? "1" : "");
     form.set("name", name.trim());
     form.set("relation", relation);
     if (relation === "other") form.set("relationText", relationText.trim());
     form.set("durationSec", String(Math.round(tk.durationSec)));
+    form.set("key", await takeKey(tk, draftKey)); // #816: ответ потерялся — повтор не создаст второй голос
     form.set("audio", tk.blob, `voice.${tk.mime.includes("mp4") ? "m4a" : "webm"}`);
-    const res = await fetch(`/api/voices/r/${encodeURIComponent(token)}`, { method: "POST", body: form }).catch(() => null);
-    const data = (await res?.json().catch(() => null)) as { id?: string; ownerKey?: string; left?: number; message?: string } | null;
-    if (!res?.ok || !data?.id || !data.ownerKey) {
-      const msg = data?.message ?? t("fv.err.generic");
-      setError(msg);
-      throw new Error(msg);
-    }
-    const list = [...readMine(token), { id: data.id, key: data.ownerKey, name: name.trim() }];
+    const res = await fetch(`/api/voices/r/${encodeURIComponent(token)}`, { method: "POST", body: form, signal: answerIn(ANSWER_LONG_MS) });
+    const data = (await res.json().catch(() => null)) as { id?: string; ownerKey?: string; left?: number; message?: string } | null;
+    // причину показывает рекордер — над «Отправить», один раз; запись остаётся у человека
+    if (!res.ok || !data?.id || !data.ownerKey) throw new Error(data?.message ?? t("fv.err.generic"));
+    await clearDraft(draftKey);
+    setFound(false);
+    setOpened(false);
+    const fresh: Mine = { id: data.id, key: data.ownerKey, name: name.trim() };
+    let list = [...readMine(token), fresh];
+    let free = typeof data.left === "number" ? data.left : Math.max(0, left - 1);
     writeMine(token, list);
+    // П1: «Записать заново» — прежнюю запись убираем только теперь, когда новая уже на сервере; не убралась — обе в списке ниже
+    if (replace) {
+      const old = await fetch(`/api/voices/r/${encodeURIComponent(token)}/${replace.id}`, { method: "DELETE", headers: { "x-voice-key": replace.key } }).catch(() => null);
+      if (old && (old.ok || old.status === 404)) {
+        list = list.filter((x) => x.id !== replace.id);
+        writeMine(token, list);
+        if (old.ok) free = Math.min(max, free + 1);
+      }
+      setReplace(null);
+    }
     setMine(list);
-    setLeft(typeof data.left === "number" ? data.left : Math.max(0, left - 1));
+    setSent(fresh);
+    setLeft(free);
     setError(null);
     setStep("done");
   };
@@ -108,7 +178,16 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
     } else setNote(t("fv.err.generic"));
   };
 
+  /** П1: та же запись ещё раз — имя и «кем приходится» остаются, согласие отмечают заново */
+  const redo = () => {
+    setReplace(sent);
+    setAgree(false);
+    setTake((n) => n + 1);
+    setStep("consent");
+  };
+
   const again = () => {
+    setReplace(null);
     setAgree(false);
     setName("");
     setRelation("");
@@ -119,6 +198,54 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
 
   const full = left <= 0;
 
+  const fields = (
+    <>
+      <h2 className="font-serif text-xl font-semibold">{t("fv.consent.title")}</h2>
+      <label className="flex flex-col gap-1">
+        <span>{t("fv.consent.name")}</span>
+        <input
+          name="name"
+          className="min-h-12 rounded-button border border-line bg-paper px-3 text-ink"
+          value={name}
+          maxLength={60}
+          autoComplete="given-name"
+          placeholder={t("fv.consent.namePh")}
+          onChange={(e) => setName(e.target.value)}
+          data-testid="voice-name"
+        />
+      </label>
+      <label className="flex flex-col gap-1">
+        <span>{t("fv.consent.relation")}</span>
+        <select name="relation" className="min-h-12 rounded-button border border-line bg-paper px-3 text-ink" value={relation} onChange={(e) => setRelation(e.target.value)} data-testid="voice-relation">
+          <option value="">{t("fv.consent.relationPick")}</option>
+          {relations.map((r) => (
+            <option key={r} value={r}>
+              {t(`fv.rel.${r}` as Key)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {relation === "other" && (
+        <label className="flex flex-col gap-1">
+          <span>{t("fv.consent.relationText")}</span>
+          <input
+            className="min-h-12 rounded-button border border-line bg-paper px-3 text-ink"
+            value={relationText}
+            maxLength={40}
+            placeholder={t("fv.consent.relationTextPh")}
+            onChange={(e) => setRelationText(e.target.value)}
+            data-testid="voice-relation-text"
+          />
+        </label>
+      )}
+      <label className="flex min-h-12 items-start gap-3">
+        <input name="agree" type="checkbox" className="mt-1 size-6 shrink-0 accent-seal" checked={agree} onChange={(e) => setAgree(e.target.checked)} data-testid="voice-agree" />
+        <span>{t("fv.consent.agree")}</span>
+      </label>
+    </>
+  );
+  const recorder = <Recorder key={take} maxSec={MAX_SEC} onSend={onSend} sendLabel={t("fv.rec.send")} locked={locked} autoSend={autoSend} draftKey={draftKey} draftMeta={{ name: name.trim(), relation, relationText: relationText.trim() }} />;
+
   return (
     <div className="flex flex-col gap-6">
       <p className="text-ink-soft" data-testid="voice-left">
@@ -126,56 +253,28 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
       </p>
 
       {step === "consent" && !full && (
-        <section className={cardCls("paper", "md", "flex flex-col gap-4")} data-testid="voice-consent">
-          <h2 className="font-serif text-xl font-semibold">{t("fv.consent.title")}</h2>
-          <label className="flex flex-col gap-1">
-            <span>{t("fv.consent.name")}</span>
-            <input
-              className="min-h-12 rounded-button border border-line bg-paper px-3 text-ink"
-              value={name}
-              maxLength={60}
-              autoComplete="given-name"
-              placeholder={t("fv.consent.namePh")}
-              onChange={(e) => setName(e.target.value)}
-              data-testid="voice-name"
-            />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span>{t("fv.consent.relation")}</span>
-            <select className="min-h-12 rounded-button border border-line bg-paper px-3 text-ink" value={relation} onChange={(e) => setRelation(e.target.value)} data-testid="voice-relation">
-              <option value="">{t("fv.consent.relationPick")}</option>
-              {relations.map((r) => (
-                <option key={r} value={r}>
-                  {t(`fv.rel.${r}` as Key)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {relation === "other" && (
-            <label className="flex flex-col gap-1">
-              <span>{t("fv.consent.relationText")}</span>
-              <input
-                className="min-h-12 rounded-button border border-line bg-paper px-3 text-ink"
-                value={relationText}
-                maxLength={40}
-                placeholder={t("fv.consent.relationTextPh")}
-                onChange={(e) => setRelationText(e.target.value)}
-                data-testid="voice-relation-text"
-              />
-            </label>
+        <section ref={early} className={cardCls("paper", "md", "flex flex-col gap-4")} data-testid="voice-consent">
+          {found && !(oneScreen && opened) && (
+            <p role="status" data-testid="voice-found" className={cardCls("deep", "none", "px-4 py-3 text-ink")}>
+              {t("fv.found")}
+            </p>
           )}
-          <label className="flex min-h-12 items-start gap-3">
-            <input type="checkbox" className="mt-1 size-6 shrink-0 accent-seal" checked={agree} onChange={(e) => setAgree(e.target.checked)} data-testid="voice-agree" />
-            <span>{t("fv.consent.agree")}</span>
-          </label>
+          {fields}
           {error && (
             <p className="text-danger" role="alert">
               {error}
             </p>
           )}
-          <Button variant="primary" size="lg" className={MAIN} onClick={toRecord} data-testid="voice-next">
-            {t("fv.consent.next")}
-          </Button>
+          {oneScreen ? (
+            <div className="flex flex-col gap-3 border-t border-line pt-4" data-testid="voice-record">
+              <p className="text-ink-soft">{t("fv.rec.hint")}</p>
+              {!checked ? null : found && !opened ? <p data-testid="record-locked">{locked}</p> : recorder}
+            </div>
+          ) : (
+            <Button variant="primary" size="lg" className={MAIN} onClick={toRecord} data-testid="voice-next">
+              {t("fv.consent.next")}
+            </Button>
+          )}
         </section>
       )}
 
@@ -183,7 +282,7 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
         <section className={cardCls("paper", "md", "flex flex-col gap-4")} data-testid="voice-record">
           <h2 className="font-serif text-xl font-semibold">{t("fv.rec.title")}</h2>
           <p className="text-ink-soft">{t("fv.rec.hint")}</p>
-          <Recorder key={take} maxSec={MAX_SEC} onSend={onSend} sendLabel={t("fv.rec.send")} />
+          {recorder}
           {error && (
             <p className="text-danger" role="alert">
               {error}
@@ -198,8 +297,13 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
             <>
               <h2 className="font-serif text-xl font-semibold">{t("fv.done.title")}</h2>
               <p className="text-elder text-ink-soft">{t("fv.done.text")}</p>
+              {oneScreen && !full && sent && mine.some((m) => m.id === sent.id) && (
+                <button type="button" className={buttonCls("secondary", "md")} onClick={redo} data-testid="voice-redo">
+                  {t("fv.done.redo")}
+                </button>
+              )}
               {!full && (
-                <button type="button" className={buttonCls("secondary", "md")} onClick={again} data-testid="voice-again">
+                <button type="button" className={buttonCls(oneScreen ? "quiet" : "secondary", "md")} onClick={again} data-testid="voice-again">
                   {t("fv.done.again")}
                 </button>
               )}

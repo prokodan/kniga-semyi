@@ -1,4 +1,5 @@
 // Р5в (флаг rod_v1): действующая ссылка — срок, «Скопировать ссылку», «Отозвать ссылку» (§6, шаг 3).
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import type { Locale } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 import { revokeInviteAction } from "../actions";
@@ -15,13 +16,13 @@ export function InviteCard({ family, id, link, through, expiresAt, locale, t, c 
         {t("rod.inv.until", { date })} {t("rod.inv.hint")}
       </p>
       <CopyLink link={link} field={c.field} button={c.primary} />
-      <form action={revokeInviteAction}>
+      <ActionForm action={revokeInviteAction}>
         <input type="hidden" name="family" value={family} />
         <input type="hidden" name="invite" value={id} />
-        <button type="submit" className={c.secondary} data-testid="rod-revoke">
+        <SubmitButton busy="wait" className={c.secondary} data-testid="rod-revoke">
           {t("rod.inv.revoke")}
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
     </div>
   );
 }

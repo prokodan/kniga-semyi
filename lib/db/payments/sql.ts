@@ -1,7 +1,7 @@
 // S1а: хранилище заказов и прав на Kysely + pg (каркас А3в, docs/REPOSITORY.md). Тот же контракт PaymentsStore, что у
 // памяти и supabase-js — один контрактный тест (lib/db/payments/store.test.ts, PGlite). Отличие: «оплачено → права» и
 // «возврат → снять права» — одной транзакцией (withTx), а не двумя шагами.
-import { linesOf, NET_REFUND, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
+import { linesOf, NET_REFUND, NO_PRINT_REASONS, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
 import type {
   EntitlementRow,
   LegacyOrder,
@@ -176,6 +176,7 @@ export class SqlPaymentsStore implements PaymentsStore {
         .select(this.cols)
         .where("status", "in", [...PAID_STATUSES])
         .where((eb) => eb.or([eb("print_stage", "is", null), eb("print_stage", "<>", "shipped")]))
+        .where((eb) => eb.or([eb("refund_request_reason", "is", null), eb("refund_request_reason", "not in", [...NO_PRINT_REASONS])]))
         .where(jsonArrayHasPrefix("items", "sku", "book.print."))
         .orderBy("paid_at", "asc")
         .limit(limit)
@@ -425,6 +426,10 @@ export class SqlPaymentsStore implements PaymentsStore {
     return rows.map(asOrder);
   }
 
+  async familyExists(familyId: string) {
+    return Boolean(await this.db.selectFrom("families").select("id").where("id", "=", familyId).executeTakeFirst());
+  }
+
   async paidWithoutRights(since: string, limit: number) {
     const rows = await tagged("orders", () =>
       this.db
@@ -434,6 +439,7 @@ export class SqlPaymentsStore implements PaymentsStore {
         .where("paid_at", ">=", since)
         .where((eb) => eb.or([eb("refund_request_reason", "is", null), eb("refund_request_reason", "<>", "duplicate")]))
         .where((eb) => eb.not(eb.exists(eb.selectFrom("entitlements").select("entitlements.id").whereRef("entitlements.order_id", "=", "orders.id"))))
+        .where((eb) => eb.exists(eb.selectFrom("families").select("families.id").whereRef("families.id", "=", "orders.family_id"))) // #1896: семью удалили — заказ остался, права выдать некому
         .orderBy("paid_at", "asc")
         .limit(limit)
         .execute(),

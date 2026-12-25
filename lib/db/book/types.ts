@@ -74,6 +74,17 @@ export interface ChapterState {
   busy: boolean;
 }
 
+/** #1959: ручные правки строки главы (сырые — разбирает readManual). */
+export interface ChapterManualRow {
+  storyteller_id: string;
+  block: string;
+  lang: string;
+  manual: unknown;
+}
+
+/** Таймер глав (П3 № 10): столько готовых рассказов за 48 часов он видит — с запасом впятеро для 600 книг в месяц (≈ 1 000). */
+export const RECENT_MAX = 5000;
+
 /**
  * Запросы области book. Ошибки — исключение с текстом «<что>: <текст базы>» там, где прежний код бросал; там, где прежний
  * код считал сбой пустым ответом, — тот же пустой ответ (описано у метода). Тексты ошибок без данных семьи.
@@ -153,6 +164,8 @@ export interface BookRepo {
    * lib/book/assemble/manual.ts readManual). Ошибка (колонки ещё нет — миграция не применена) — пусто.
    */
   chapterManual(key: ChapterKey): Promise<Partial<Record<string, unknown>>>;
+  /** #1959: ручные правки всех глав семьи одним чтением (PDF, пометка «главы обновились»). Ошибка / нет колонки — пусто. */
+  familyManual(familyId: string): Promise<ChapterManualRow[]>;
   /** Л2b-1: записать ручные правки строки главы на языке lang (только колонку manual). Строки нет — ошибка «book_chapters: …». */
   saveChapterManual(key: ChapterKey, lang: BookLang, manual: unknown[]): Promise<void>;
   /** Рассказ (0 или 1 строка) и его уточнения — целиком. Ошибка — пусто. */
@@ -163,9 +176,9 @@ export interface BookRepo {
   touchedStories(storytellerIds: readonly string[]): Promise<TouchedStoryRow[]>;
   /** Главы рассказчиков: раздел и оценки. Ошибка — пусто. */
   tellerChapterScores(storytellerIds: readonly string[]): Promise<ChapterScoresRow[]>;
-  /** Главы, изменённые позже since. Ошибка — «book_chapters: …». */
+  /** Главы, изменённые позже since, новые первыми. Ошибка — «book_chapters: …». */
   recentChapters(since: string): Promise<RecentChapterRow[]>;
-  /** Готовые основные рассказы с разделом, изменённые позже since, новые первыми, до 300. Ошибка — «stories: …». */
+  /** Готовые основные рассказы с разделом, изменённые позже since, новые первыми, до RECENT_MAX. Ошибка — «stories: …». */
   recentReadyStories(since: string): Promise<RecentStoryRow[]>;
   /** Языки семей. Ошибка — пусто. */
   familiesLangs(ids: readonly string[]): Promise<FamilyLangsRow[]>;

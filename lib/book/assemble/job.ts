@@ -60,8 +60,9 @@ import { bookRepoFor, type BookRepo } from "@/lib/db/book";
 import { getBytes, getObjectStore } from "@/lib/db/storage";
 import { audioMimeOf, partSeconds, pieceSeconds, spanParts, type PieceSeconds, type TimedWord } from "./align";
 import { readTouched } from "./fragments";
-import { chapterPieces, type ChapterPieces, type MovedPiece, type TellerStory } from "./multi-topic";
-import { chapterGaps, chapterTitle, familyVocabulary, orderStories, sourceHash, thinChapter, type SourceStory } from "./source";
+import { placedStories, storedFragments, type StoredFragments } from "./layout";
+import { chapterPieces, type MovedPiece, type TellerStory } from "./multi-topic";
+import { chapterGaps, chapterTitle, familyVocabulary, orderStories, sourceHash, thinChapter, type ChapterSource, type SourceStory } from "./source";
 import { POLISH_ATTEMPTS, checkPolish, cleanModel, factIssues, judgePolishFacts, parseBody, polishDraft, polishInput, polishReasons, polishRetryNote, readPolish, restoredReport, storyTexts, type PolishIssue, type StoredPolish } from "./polish";
 import { translateChapter } from "./translate";
 
@@ -69,8 +70,16 @@ import { translateChapter } from "./translate";
 export const ASSEMBLE_DELAY_MS = 10 * 60_000;
 /** Смотрим разделы, где история стала готовой за это время (дальше — глава уже собрана или отклонена). */
 export const ASSEMBLE_WINDOW_MS = 48 * 60 * 60_000;
-/** Не больше разделов за один заход таймера. */
-export const ASSEMBLE_MAX_PER_RUN = 4;
+/**
+ * Не больше разделов за один заход таймера (П3 № 10: было 4 = 48 глав в час, при 400–600 книгах в месяц в пик нужно 80–120).
+ * Главы, которые прямо сейчас в работе, занимают места: сборка не успевает — таймер подкидывает меньше.
+ */
+export const ASSEMBLE_MAX_PER_RUN = 12;
+/** Но не меньше стольких, сколько бы глав ни было в работе: зависшая сборка чужих глав никого не останавливает. */
+export const ASSEMBLE_MIN_PER_RUN = 4;
+/** Рассказчиков в одном запросе таймера: куски — до 500 рассказов за запрос, остальное — длина адреса запроса. */
+const TELLERS_PER_TOUCHED = 15;
+const IDS_PER_QUERY = 100;
 /** Шаг завис (функцию убили) — через столько таймер повторит его. */
 export const ASSEMBLE_STALE_MS = 4 * 60_000;
 const MAX_TRANSLATE_ATTEMPTS = 2;
@@ -103,6 +112,14 @@ export interface UnitResult {
 }
 
 const ORDER = BLOCKS.map((b) => b.id);
+const BUSY: readonly string[] = ["assembling", "checking", "translating"];
+
+/** Запрос по списку id частями: список семей за 48 часов растёт вместе с числом книг. */
+async function byParts<T>(ids: readonly string[], size: number, load: (part: string[]) => Promise<T[]>): Promise<T[]> {
+  const parts: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) parts.push(ids.slice(i, i + size));
+  return (await Promise.all(parts.map(load))).flat();
+}
 
 /** #527: «не оценено, повторить» — оценщик не дал оценку в верном формате; это не отказ главе (status остаётся checking). */
 export const UNRATED_STATUS = "не оценено — повторит таймер";
@@ -175,7 +192,7 @@ interface Loaded {
   /** Последнее изменение готовых историй раздела */
   newest: string;
   /** #677: куски, пришедшие в главу, унесённые из неё и оставшиеся на месте (с причиной) — в scores.fragments */
-  fragments?: { in: MovedPiece[]; out: MovedPiece[]; kept: ChapterPieces["kept"] };
+  fragments?: StoredFragments;
   /** #894: вопросы, пропущенные рассказчиком во всех сессиях, — не пробелы главы */
   skipped: string[];
   /**
@@ -201,7 +218,11 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
   return loadSource(bookRepoFor(db), key);
 }
 
-async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | null> {
+/**
+ * placed (#2012) — рассказы, чья раскладка остаётся прежней; не передано — как записано в строках глав рассказчика
+ * (layout.ts). Передаёт только пересборка по списку (relayout.ts), чтобы показать «было — стало».
+ */
+export async function loadSource(repo: BookRepo, key: ChapterKey, o: { placed?: ReadonlySet<string> | "all" } = {}): Promise<Loaded | null> {
   const family = await repo.assembleFamily(key.familyId);
   if (!family) return null;
   const fam = family as { id: string; source: FamilySource; labs?: string[]; book_langs?: BookLang[]; culture_packs?: string[] };
@@ -296,13 +317,18 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   const q1 = flag("assembler_q1", { familyId: fam.id, labs: fam.labs });
   // В1b: у версии с главами из нескольких разделов куски и переносы — между главами версии (раздел → «голова»)
   const fold = hasMerged(profile) ? { fold: (b: LifeBlock) => headOf(profile, b) } : {};
-  const pieces = chapterPieces(head, tellerStories, { question: (q) => bank.get(q) ?? "", originOf, ...(q1 ? { q1 } : {}), ...fold });
+  // #2012: рассказы, уже разложенные по собранным главам, стоят как стояли; остальные — по новому правилу
+  const marked = tellerStories.filter((s) => s.touched.length || s.followups.some((f) => f.excursion_item)).map((s) => s.id);
+  const placed = o.placed === "all" ? new Set(marked) : (o.placed ?? (marked.length ? placedStories((await repo.chapterRows(key.familyId)).filter((r) => r.storyteller_id === key.storytellerId)) : new Set<string>()));
+  const pieces = chapterPieces(head, tellerStories, { question: (q) => bank.get(q) ?? "", originOf, ...(q1 ? { q1 } : {}), ...fold, birthYear: teller.birth_year ?? null, placed });
   const stories: SourceStory[] = pieces.stories;
-  const fragments: Loaded["fragments"] = pieces.in.length || pieces.out.length || pieces.kept.length ? { in: pieces.in, out: pieces.out, kept: pieces.kept.slice(0, 20) } : undefined;
+  const fragments = storedFragments(pieces, placed);
   const self = teller.entity_id ? entities.find((e) => e.id === teller.entity_id) : undefined;
-  const gender = narratorGender({ storyteller: teller.gender ?? null, entity: self?.gender ?? null, answers: stories.map((s) => s.text), name: teller.name });
+  const gender = narratorGender({ storyteller: teller.gender ?? null, entity: self?.gender ?? null, answers: textsAll.map((s) => s.text_ru), name: teller.name });
+  const src: ChapterSource = { block: head, ...(group.blocks.length > 1 ? { blocks: group.blocks, title: group.title?.ru } : {}), ...(profile ? { edition: profile.edition } : {}), storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin !== "ru" ? { lang: origin } : {}), ...(q1 ? { q1 } : {}), ...(anyLang && origin !== "ru" ? { langRules: true } : {}) };
+  if (!teller.gender) src.gender = await builtGender(repo, { ...key, block: head }, src);
   return {
-    src: { block: head, ...(group.blocks.length > 1 ? { blocks: group.blocks, title: group.title?.ru } : {}), ...(profile ? { edition: profile.edition } : {}), storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin !== "ru" ? { lang: origin } : {}), ...(q1 ? { q1 } : {}), ...(anyLang && origin !== "ru" ? { langRules: true } : {}) },
+    src,
     origin,
     ...(anyLang ? { anyLang: true } : {}),
     langs: chapterLangs(fam),
@@ -314,6 +340,18 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
     group,
     storyBlock: new Map(tellerStories.filter((s) => inGroup(s.block)).map((s) => [s.id, s.block])),
   };
+}
+
+/**
+ * #2014: пол теперь считаем по всем рассказам, а он входит в хэш главы. Готовая глава сама не пересобирается: если рассказы в ней те
+ * же и отличается только пол, выведенный кодом, — оставляем тот, с которым она собрана. Пришёл новый рассказ или семья выбрала пол
+ * сама (storytellers.gender) — глава собирается с верным.
+ */
+async function builtGender(repo: BookRepo, key: ChapterKey, src: ChapterSource): Promise<ChapterSource["gender"]> {
+  const mains = (await rowsOf(repo, key)).filter((r) => isMainRow(r) && r.source_hash);
+  if (!mains.length) return src.gender;
+  const built = ([src.gender, "f", "m", null] as const).find((gender) => mains.some((r) => r.source_hash === sourceHash({ ...src, gender })));
+  return built === undefined ? src.gender : built;
 }
 
 /** #894: пропущенное рассказчиком во всех сессиях (как lib/book/complete-db.ts); сбой — пусто (пробелы как раньше). */
@@ -415,9 +453,10 @@ export const EMPTIED_NOTE = "в разделе не осталось расск�
  */
 async function hideEmptied(repo: BookRepo, key: ChapterKey, loaded: Loaded): Promise<UnitResult | null> {
   const { src } = loaded;
-  if (!src.q1) return null;
   const rows = await rowsOf(repo, key);
   const mains = rows.filter((r) => isMainRow(r));
+  // #2012: глава была из одних чужих кусков, и они вернулись в свои рассказы — она тоже больше не показывается
+  if (!src.q1 && !mains.some((r) => ((r.scores as { fragments?: StoredFragments } | null)?.fragments?.in ?? []).length)) return null;
   if (!mains.length) return null;
   const hash = sourceHash(src);
   if (mains.every((r) => r.status === "rejected" && r.source_hash === hash && !r.text?.trim())) return null;
@@ -1275,13 +1314,13 @@ async function addFragmentNeighbours(repo: BookRepo, newest: Map<string, { key: 
   const tellers = [...new Set([...newest.values()].map((v) => v.key.storytellerId))];
   if (!tellers.length) return;
   try {
-    const rows = await repo.touchedStories(tellers);
+    const rows = await byParts(tellers, TELLERS_PER_TOUCHED, (p) => repo.touchedStories(p));
     const keyOf = (k: ChapterKey) => `${k.familyId}|${k.storytellerId}|${k.block}`;
     // Раздел будим, если у него есть глава или свежие рассказы — либо (#735) раскладка уже унесла в него кусок: у
     // главы-источника он записан в scores.fragments.out. Раздел без своих рассказов кусок принимает (глава из одних
     // кусков), но будить его по одной разметке нельзя: кусок мог остаться на месте, и раздел занимал бы место в заходе
-    // таймера впустую (их всего ASSEMBLE_MAX_PER_RUN).
-    const chapters = await repo.tellerChapterScores(tellers);
+    // таймера впустую (их не больше ASSEMBLE_MAX_PER_RUN).
+    const chapters = await byParts(tellers, IDS_PER_QUERY, (p) => repo.tellerChapterScores(p));
     const hasChapter = new Set(chapters.map((c) => keyOf({ familyId: c.family_id, storytellerId: c.storyteller_id, block: c.block })));
     const expects = new Set(
       chapters.flatMap((c) => {
@@ -1351,9 +1390,34 @@ export async function dueChapters(db: SupabaseClient, now = Date.now()): Promise
 
 /** То же, что dueChapters, но с since у каждого раздела (А2б: ключ идемпотентности таймера в очереди jobs). */
 export async function dueChapterStamps(db: SupabaseClient, now = Date.now()): Promise<DueChapter[]> {
+  const { due, room } = await dueChapterPlan(db, now);
+  return due.slice(0, room);
+}
+
+const bySince = (a: DueChapter, b: DueChapter) => (a.since ?? "").localeCompare(b.since ?? "");
+
+/**
+ * Очерёдность разделов (П3 № 10). Каждые четыре места: два — шагам, которые зависли (дольше всех ждущие первыми), одно — самой
+ * старой истории, одно — самой свежей; группа кончилась — место у остальных. Поэтому при любом числе мест движутся все:
+ * старые главы не выпадают из окна 48 часов, новая семья не ждёт весь хвост, застрявшие разделы не держат очередь.
+ */
+export function dueOrder(stuck: readonly DueChapter[], fresh: readonly DueChapter[]): DueChapter[] {
+  const a = [...stuck].sort(bySince);
+  const b = [...fresh].sort(bySince);
+  const out: DueChapter[] = [];
+  while (a.length || b.length) {
+    out.push(...a.splice(0, 2), ...b.splice(0, 1), ...b.splice(-1, 1));
+  }
+  return out;
+}
+
+/** Все разделы, которым пора, в порядке очереди, и сколько из них запустить за этот заход таймера (П3 № 10). */
+export async function dueChapterPlan(db: SupabaseClient, now = Date.now()): Promise<{ due: DueChapter[]; room: number }> {
   const repo = bookRepoFor(db); // А3-5: область book
   const keyOf = (k: ChapterKey) => `${k.familyId}|${k.storytellerId}|${k.block}`;
   const out = new Map<string, DueChapter>();
+  const fresh = new Map<string, DueChapter>();
+  const working = new Set<string>(); // главы, чья цепочка шагов идёт прямо сейчас
   const chapters = await repo.recentChapters(new Date(now - ASSEMBLE_WINDOW_MS).toISOString());
   const stale = new Date(now - ASSEMBLE_STALE_MS).toISOString();
   // #527: «не оценено» ждёт своей паузы — не занимает место в заходе таймера
@@ -1362,8 +1426,12 @@ export async function dueChapterStamps(db: SupabaseClient, now = Date.now()): Pr
     return Boolean(unrated && now - Date.parse(unrated.at) < unratedPause(unrated.tries));
   };
   for (const c of chapters) {
-    if (!["assembling", "checking", "translating"].includes(c.status) || c.updated_at > stale) continue;
+    if (!BUSY.includes(c.status)) continue;
     if (paused(c)) continue;
+    if (c.updated_at > stale) {
+      working.add(keyOf({ familyId: c.family_id, storytellerId: c.storyteller_id, block: c.block }));
+      continue;
+    }
     const k = { familyId: c.family_id, storytellerId: c.storyteller_id, block: c.block };
     out.set(keyOf(k), { ...k, since: c.updated_at });
   }
@@ -1379,7 +1447,7 @@ export async function dueChapterStamps(db: SupabaseClient, now = Date.now()): Pr
   const profiles = new Map<string, EditionProfile>();
   if (families.length) {
     // labs и источник — для chapterLangs (подфлаг third_lang, языки kk / смена языков — правило по источнику 2C-5)
-    for (const f of await repo.familiesLangs(families)) {
+    for (const f of await byParts(families, IDS_PER_QUERY, (p) => repo.familiesLangs(p))) {
       langs.set(f.id, chapterLangs(f));
       labs.set(f.id, f.labs ?? []);
       // В1b (флаг book_editions): версия с главами из нескольких разделов — раздел ведёт к главе своей «головы»
@@ -1393,39 +1461,50 @@ export async function dueChapterStamps(db: SupabaseClient, now = Date.now()): Pr
   // В1b: у раздела, вошедшего в главу другого раздела, своей главы нет — «пора» его главе («голове»), с последним изменением
   if (profiles.size) foldDue(newest, profiles, keyOf);
   const delay = new Date(now - ASSEMBLE_DELAY_MS).toISOString();
+  const chaptersOf = new Map<string, typeof chapters>();
+  for (const c of chapters) {
+    const id = keyOf({ familyId: c.family_id, storytellerId: c.storyteller_id, block: c.block });
+    const same = chaptersOf.get(id);
+    if (same) same.push(c);
+    else chaptersOf.set(id, [c]);
+  }
   for (const [id, v] of newest) {
     if (out.has(id) || v.at > delay) continue; // история только что готова — ждём, вдруг сессия продолжается
-    const mine = chapters.filter((c) => c.family_id === v.key.familyId && c.storyteller_id === v.key.storytellerId && c.block === v.key.block);
+    const mine = chaptersOf.get(id) ?? [];
     // #495: главная строка главы из казахского оригинала — казахская; отклонить или собирать можно только её (у перевода
     // таких статусов нет). Собрана и переведена — смотрим русскую строку, как у всех.
     const ru = mine.find((c) => c.lang !== "ru" && ["assembling", "rejected"].includes(c.status)) ?? mine.find((c) => c.lang === "ru");
     if (ru && ru.updated_at >= v.at && paused(ru)) continue;
+    // эту историю уже собирают: цепочка шагов идёт сама, а встанет — через ASSEMBLE_STALE_MS раздел вернётся как зависший
+    if (working.has(id) && mine.some((c) => c.updated_at >= v.at)) continue;
     // глава собрана (или отклонена) уже после последнего изменения историй — делать нечего
     if (ru && ru.updated_at >= v.at && ["ready", "rejected", "failed"].includes(ru.status)) {
       const done = mine.filter((c) => c.lang !== "ru").map((c) => c.lang);
       const need = (langs.get(v.key.familyId) ?? []).filter((l) => l !== "ru" && !done.includes(l));
       if (ru.status !== "ready" || need.length === 0) continue;
     }
-    out.set(id, { ...v.key, since: v.at });
+    fresh.set(id, { ...v.key, since: v.at });
   }
+  const room = Math.max(ASSEMBLE_MIN_PER_RUN, ASSEMBLE_MAX_PER_RUN - working.size);
+  const due = dueOrder([...out.values()], [...fresh.values()]);
 
   // #548 «таймер связок»: глава готова, а шаг связки потерялся или упал — повторяем сами, как шаги главы. Главам даём
   // ASSEMBLE_STALE_MS закончить свою цепочку; смотрим все главы рассказчика (предыдущая могла быть собрана давно).
   const settled = chapters.filter((c) => c.lang === "ru" && (c.status === "ready" || c.status === "rejected") && c.updated_at <= stale);
   const tellers = [...new Set(settled.map((c) => c.storyteller_id))];
-  if (tellers.length && out.size < ASSEMBLE_MAX_PER_RUN) {
-    const light = await repo.linkChapters(tellers);
+  if (tellers.length && due.length < room) {
+    const light = await byParts(tellers, IDS_PER_QUERY, (p) => repo.linkChapters(p));
     const byTeller = new Map<string, (LinkRow & { family_id: string; storyteller_id: string })[]>();
     for (const r of light) byTeller.set(r.storyteller_id, [...(byTeller.get(r.storyteller_id) ?? []), r]);
     for (const [storytellerId, rs] of byTeller) {
       const familyId = rs[0]!.family_id;
       // глава этого рассказчика ещё в работе — её цепочка сама дойдёт до связок
-      if (rs.some((r) => ["assembling", "checking", "translating"].includes(r.status))) continue;
+      if (rs.some((r) => BUSY.includes(r.status))) continue;
       for (const block of linkDueBlocks(rs, ORDER)) {
         const k = { familyId, storytellerId, block };
-        if (!out.has(keyOf(k))) out.set(keyOf(k), k);
+        if (!out.has(keyOf(k)) && !fresh.has(keyOf(k))) due.push(k);
       }
     }
   }
-  return [...out.values()].slice(0, ASSEMBLE_MAX_PER_RUN);
+  return { due, room };
 }

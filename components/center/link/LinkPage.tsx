@@ -6,9 +6,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { currentAccount } from "@/lib/auth/server";
 import { openLink, type LinkKind } from "@/lib/centers/links";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { getT } from "@/lib/i18n/server";
 import { COMMUNITY_PCT } from "@/lib/payments/catalog";
 import { formatKzt } from "@/lib/payments/plans";
@@ -20,7 +21,7 @@ import { Opened } from "./Opened";
 /** Одинаково для любой ссылки: превью в мессенджере не выдаёт ни центра, ни имени, ни того, действует ли она. */
 export async function linkMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("cm.p.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("cm.p.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 /** Цена «Стандарта» для семьи — тем же расчётом, что в оплате. Не посчиталась — null: числа не обещаем. */
@@ -36,7 +37,7 @@ async function communityPrice(): Promise<{ now: string; was: string } | null> {
 }
 
 export async function LinkPage({ kind, token }: { kind: LinkKind; token: string }) {
-  if (!centersOn()) notFound();
+  if (!(await centersForMe())) notFound();
   const [opened, { t }] = await Promise.all([openLink(kind, token), getT()]);
   if (!opened || opened.state === "started") {
     const used = Boolean(opened);
@@ -68,14 +69,14 @@ export async function LinkPage({ kind, token }: { kind: LinkKind; token: string 
         <p>{t("cm.p.what")}</p>
         <p className={ENTRY_V3.soft}>{t("cm.p.own")}</p>
       </section>
-      <form action={startAction} className="flex flex-col gap-3">
+      <ActionForm action={startAction} className="flex flex-col gap-3">
         <input type="hidden" name="kind" value={kind} />
         <input type="hidden" name="token" value={token} />
-        <button type="submit" className={ENTRY_V3.primary} data-testid="link-start">
+        <SubmitButton busy="open" className={ENTRY_V3.primary} data-testid="link-start">
           {t("cm.p.go")}
-        </button>
+        </SubmitButton>
         <p className={ENTRY_V3.hint}>{t(gift && !me ? "cm.p.go.login" : "cm.p.go.next")}</p>
-      </form>
+      </ActionForm>
     </EntryShellV3>
   );
 }

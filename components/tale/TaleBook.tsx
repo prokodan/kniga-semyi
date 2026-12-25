@@ -7,9 +7,11 @@
 // (после порога; пока книга не записана целиком — совет подождать) и только потом сказка; одна перегенерация со счётчиком.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ProgressFill } from "@/components/ui/motion/ProgressFill";
+import { scrollMotion } from "@/components/ui/motion/scroll";
 import { useT } from "@/lib/i18n/client";
 import { formatKzt } from "@/lib/payments/plans";
-import { TALE_COVER_PAGE, TALE_MIN_STORIES, type TaleKind, type TaleLang, type TalePageView, type TaleText, type TaleView } from "@/lib/tale/types";
+import { TALE_COVER_PAGE, TALE_MIN_STORIES, thresholdVars, type TaleKind, type TaleLang, type TalePageView, type TaleText, type TaleView } from "@/lib/tale/types";
 import { taleLook } from "./tale-look";
 import { dedication, GiftLocked, TaleFontFaces, taleFontFamily, TaleFor, TaleLangs, TaleLocked, Tale2Advice, TaleRewrite } from "./TaleBase";
 
@@ -22,6 +24,8 @@ type Props = {
   shop?: boolean;
   /** #1227 (флаг design_v3): вид v3 — те же действия и порядок */
   v3?: boolean;
+  /** #1965: читатель (роль «только читать») — листает и скачивает PDF: страница сама ничего не рисует и не пишет, кнопок правки нет */
+  readOnly?: boolean;
 };
 
 class CallError extends Error {
@@ -65,7 +69,7 @@ const BRAND: Record<TaleLang, string> = { ru: "Сказка · 동화", ko: "동
 const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것", en: "What this tale teaches", uk: "Чого вчить ця казка", tr: "Bu masal ne öğretiyor" }; // i18n-ok: текст сказки на её языке
 const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝", en: "The End", uk: "Кінець", tr: "Son" }; // i18n-ok: текст сказки на её языке
 
-export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: Props) {
+export function TaleBook({ token, initial, buyHref, shop = false, v3 = false, readOnly = false }: Props) {
   const s = taleLook(v3);
   const { t: tt } = useT();
   const msgs = useRef<CallMsgs>({ net: "", timeout: "" });
@@ -156,7 +160,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
   // Готовый текст → все недостающие картинки параллельно (по запросу на страницу; не больше DRAW_PARALLEL сразу —
   // следующая начинается, когда одна дорисована: эффект срабатывает на каждое изменение сказки).
   useEffect(() => {
-    if (tale.status !== "ready") return;
+    if (tale.status !== "ready" || readOnly) return;
     const wanted = [...(tale.cover && !tale.cover.image ? [TALE_COVER_PAGE] : []), ...tale.pages.map((p, i) => (!p.image ? i : -1)).filter((i) => i >= 0)];
     const missing = wanted.filter((i) => !requested.current.has(i)).slice(0, Math.max(0, DRAW_PARALLEL - drawing.size));
     if (missing.length === 0) return;
@@ -165,7 +169,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
       requested.current.add(i);
       void draw(i);
     }
-  }, [tale, draw, drawing]);
+  }, [tale, draw, drawing, readOnly]);
 
   // Кто-то другой пишет сказку (второе устройство) — подтягиваем статус.
   useEffect(() => {
@@ -179,11 +183,11 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
 
   // #614: страницу открыли, а задание «Сказки 2.0» ждёт следующего шага (закрыли вкладку между шагами) — продолжаем сами
   useEffect(() => {
-    if (tale.status !== "writing" || !tale.resume || busy || resumed.current >= TALE2_STEPS_MAX) return;
+    if (readOnly || tale.status !== "writing" || !tale.resume || busy || resumed.current >= TALE2_STEPS_MAX) return;
     resumed.current += 1;
     void write(false, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- write читает свежие token / kind; запуск — только по смене статуса задания
-  }, [tale.status, tale.resume, busy]);
+  }, [tale.status, tale.resume, busy, readOnly]);
 
   const working = busy || drawing.size > 0;
   useEffect(() => {
@@ -230,7 +234,11 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
     setBusy(true);
     setError(null);
     try {
-      const view = await call<TaleView>(token, { action: "buy", kind });
+      const { redirectUrl, ...view } = await call<TaleView & { redirectUrl?: string | null }>(token, { action: "buy", kind });
+      if (redirectUrl) {
+        window.location.assign(redirectUrl); // #1900: страница банка; сказку открывает подтверждённая оплата
+        return;
+      }
       setTale(view);
     } catch (e) {
       setError(e instanceof Error ? e.message : tt("tale.book.err.buy"));
@@ -243,7 +251,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
   function go(i: number) {
     const el = scroller.current;
     if (!el) return;
-    el.scrollTo({ left: i * el.clientWidth, behavior: "smooth" });
+    el.scrollTo({ left: i * el.clientWidth, behavior: scrollMotion() });
   }
 
   const elapsed = startedAt ? Math.max(0, Math.round((now - startedAt) / 1000)) : 0;
@@ -286,10 +294,18 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
               <div className={s.writingBar} />
             </div>
           </div>
-        ) : locked ? (
+        ) : locked && !readOnly ? (
           <TaleLocked token={token} threshold={locked} complete={access?.book.complete ?? false} v3={v3} />
         ) : giftLocked ? (
           <GiftLocked book={giftLocked.book} v3={v3} />
+        ) : readOnly ? (
+          <p className="text-elder" data-testid="tale-reader-none">
+            {tt("tale.reader.none")}
+          </p>
+        ) : toBuy?.paid && tale.threshold ? (
+          <p data-testid="tale-paid-later" className="text-elder">
+            {tt("tale.extras.paidLater")} {tt("api.tale.threshold", thresholdVars(tale.threshold))}
+          </p>
         ) : toBuy && buyHref ? (
           <>
             {!toBuy.book.complete ? <Tale2Advice token={token} leftText={toBuy.book.leftText} v3={v3} /> : null}
@@ -338,7 +354,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
             </button>
           </>
         )}
-        {(error ?? tale.error) && !writing ? <p className="text-danger">{error ?? tale.error}</p> : null}
+        {(error ?? tale.error) && !writing && !readOnly ? <p role="alert" className="text-danger">{error ?? tale.error}</p> : null}
       </section>
     );
   }
@@ -354,7 +370,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
   // #532: у двух новых продуктов отдельного «Перерисовать» нет — только своя картинка вместо картинки из набора
   // (художник был занят) или картинка, которой нет; новые картинки целиком — «Написать заново»
   const redraw = (i: number, p: TalePageView) =>
-    access && p.image && !p.fallback ? null : (
+    readOnly || (access && p.image && !p.fallback) ? null : (
       <button type="button" onClick={() => void draw(i, true)} disabled={drawing.has(i)} className={s.pageButton}>
         {drawing.has(i) ? tt("tale.btn.drawing") : p.fallback ? tt("tale.btn.drawOwn") : p.image ? tt("tale.btn.redraw") : tt("tale.btn.draw")}
       </button>
@@ -364,14 +380,18 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
   return (
     <section className="flex flex-col gap-4">
       {base?.fonts[0] ? <TaleFontFaces set={base.fonts[0]} /> : null}
-      {drawn < pictures ? (
+      {drawn < pictures && readOnly ? (
+        <p className={s.drawing} data-testid="tale-reader-drawing">
+          {tt("tale.reader.drawing")}
+        </p>
+      ) : drawn < pictures ? (
         <div className={s.drawing} aria-live="polite">
           <p className="text-ink-soft">
             {tt("tale.drawing", { drawn, all: pictures })}
             {working && elapsed ? tt("tale.sec", { n: elapsed }) : ""}
           </p>
           <div className="h-2 overflow-hidden rounded-button bg-line">
-            <div className="h-full rounded-button bg-jade transition-all" style={{ width: `${(drawn / Math.max(pictures, 1)) * 100}%` }} />
+            <ProgressFill value={drawn / Math.max(pictures, 1)} className="rounded-button bg-jade" />
           </div>
         </div>
       ) : null}
@@ -442,7 +462,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
                   <img src={p.image} alt={tt("tale.pageImgAlt", { n: i + 1 })} className="absolute inset-0 h-full w-full object-cover" />
                 ) : (
                   <div className="absolute inset-x-0 top-0 flex h-1/2 flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                    {p.imageError ? <span className="text-danger">{p.imageError}</span> : <span className="animate-pulse">{tt("tale.drawingOne")}</span>}
+                    {p.imageError ? <span className="text-danger">{p.imageError}</span> : readOnly ? <span>{tt("tale.reader.drawing")}</span> : <span className="motion-safe:animate-pulse">{tt("tale.drawingOne")}</span>}
                   </div>
                 )}
                 <p className={`absolute inset-x-3 bottom-3 rounded-card bg-paper/90 px-4 py-3 leading-snug text-ink ${tale2 ? "text-base" : "text-lg"}`} lang={lang} style={fairy}>
@@ -465,7 +485,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
                   <img src={p.image} alt={tt("tale.pageImgAlt", { n: i + 1 })} className="h-full w-full object-cover" />
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                    {p.imageError ? <span className="text-danger">{p.imageError}</span> : <span className="animate-pulse">{tt("tale.drawingOne")}</span>}
+                    {p.imageError ? <span className="text-danger">{p.imageError}</span> : readOnly ? <span>{tt("tale.reader.drawing")}</span> : <span className="motion-safe:animate-pulse">{tt("tale.drawingOne")}</span>}
                   </div>
                 )}
               </div>
@@ -522,13 +542,14 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
       ) : null}
       {base ? (
         <>
-          <TaleLangs token={token} kind={kind} base={base} lang={lang} onPick={(l) => void pickLang(l)} busy={translating} v3={v3} />
+          {/* #1965: читателю — только языки, на которых сказка уже есть: новый перевод запускает семья */}
+          <TaleLangs token={token} kind={kind} base={readOnly ? { ...base, langs: base.langs.filter((l) => l === origin || base.texts[l]) } : base} lang={lang} onPick={(l) => void pickLang(l)} busy={translating} v3={v3} />
           {langError ? (
             <p role="alert" className="text-danger">
               {langError}
             </p>
           ) : null}
-          {final ? null : (
+          {final || readOnly ? null : (
             <div className={s.frame}>
               <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={working} v3={v3} />
               <p className={s.note}>{tt("tale.changedNote")}</p>
@@ -537,12 +558,12 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
         </>
       ) : null}
       {/* чат U (флаг name_spelling): в древе добавили / убрали внука — та же единственная перегенерация ниже */}
-      {tale.grandchildrenChanged && !final ? (
+      {tale.grandchildrenChanged && !final && !readOnly ? (
         <p className={s.changed} data-testid="grandchildren-changed">
           {tt("tale.grandchildrenChanged")}
         </p>
       ) : null}
-      {access && access.rewritesLeft !== null ? (
+      {readOnly ? null : access && access.rewritesLeft !== null ? (
         <TaleRewrite left={access.rewritesLeft} disabled={working} onRewrite={() => void write(true)} v3={v3} />
       ) : (
         <button type="button" onClick={() => void write(true)} disabled={working} className={s.pageButton}>

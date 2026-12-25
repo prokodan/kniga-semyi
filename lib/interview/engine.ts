@@ -30,15 +30,18 @@ import {
   maxFollowupsOf,
   endsWithNextQuestion,
   fallbackFollowups,
+  griefPause,
   isRepeatFollowup,
   pushAsked,
   pushRecent,
   REFUSE_STORY_WORDS,
   removeValue,
+  saysDeath,
   answerWords,
   type SessionState,
 } from "./policy";
-import { applyName, confirmKey, confirmText, findUncertain, isCommonWord, resolveName, soundUncertain } from "./names";
+import { carefulSignal, carefulTurn, notName, type CarefulTurn } from "./careful-talk";
+import { applyName, confirmKey, confirmText, findUncertain, isCommonWord, resolveName, soundUncertain, surnameOnly } from "./names";
 import {
   FREE_BLOCK,
   PAYWALL,
@@ -57,6 +60,7 @@ import {
   isPlaceWord,
   followupNote,
   freeMustDone,
+  followupTopic,
   heardBefore,
   isNameNeed,
   isRecipe,
@@ -81,7 +85,8 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
-import { applyTouched, countExcursion, followupTopic, foreignTouch, guardNames, keepUnnamed, kinClaims, kinNames, mergeTouched, nameKnown, reconcileSlots, slotsTold, namesFromWords, ownSlots, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { applyTouched, countExcursion, foreignTouch, guardNames, keepUnnamed, kinClaims, kinNames, mergeTouched, nameKnown, reconcileSlots, slotsTold, namesFromWords, ownSlots, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { asksCook, refreshCues, saysCook } from "./cues";
 import { claimedByOther } from "./own-kin";
 import { recheckSpine, reopen, reopenChildren, reopenForeign, settleReopened, type ToldStory } from "./kin-check";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
@@ -296,6 +301,11 @@ export interface InterviewDeps {
    * флаг выключен — разбор как до И1.
    */
   ownKin?: (familyId: string) => Promise<boolean>;
+  /**
+   * [Ф2] (флаг careful_talk): «хватит», «не помню», «не знаю, стоит ли», голое «нет» и горе — без расспросов, другая тема. Нет
+   * зависимости / флаг выключен / ошибка — как до Ф2.
+   */
+  careful?: (familyId: string) => Promise<boolean>;
   /** В2a: вопрос родных прозвучал — запись ответа (stories.id) к вопросу; null — отказ или пропуск. Ошибка не мешает интервью. */
   kinAnswered?: (familyId: string, kinId: string, storyId: string | null) => Promise<void>;
 }
@@ -349,6 +359,17 @@ export const TOUCH_WAIT_TURNS = 2;
 
 /** #321: отметка уточнения «семья ушла» — давно в прошлом, конвейер главу не держит (holdsStory). */
 export const LEFT_AT = new Date(0).toISOString();
+
+/** «Ушли» со страницы записи: answered — рассказ, записанный за этот визит (П3 № 7). */
+export interface LeaveInput {
+  token?: string;
+  answered?: string;
+}
+/** storyId — рассказ, который держало уточнение (толкнуть конвейер); answered — рассказ, раздел которого пора собирать. */
+export interface LeaveResult {
+  storyId: string | null;
+  answered?: string;
+}
 
 // Л1a: тексты — в каталоге фраз (lib/interview/phrases), здесь — русский вариант, как до Л1a. Начало refused — как в
 // eval/prompt-checks.ts (ENGINE_BRIDGES): фраза движка, а не модели.
@@ -811,8 +832,8 @@ export function createInterview(deps: InterviewDeps) {
       return withUpgrade(sessionId, async (core, session) => speakAnswer(await core.skip(sessionId, action, opts, session), session));
     },
 
-    /** #321: семья закрыла страницу записи на уточнении — не держать главу. */
-    async leave(sessionId: string, opts: { token?: string } = {}): Promise<{ storyId: string | null }> {
+    /** #321: семья закрыла страницу записи — не держать главу (на уточнении и, П3 № 7, на обычном вопросе). */
+    async leave(sessionId: string, opts: LeaveInput = {}): Promise<LeaveResult> {
       return withSession(sessionId, (core, session) => core.leave(sessionId, opts, session));
     },
 
@@ -1217,6 +1238,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   }
 
   /** Переход к следующему вопросу (или blockDone / finished). Сбрасывает счётчики текущего вопроса. */
+  /** #2020: цитаты ждущих углублений — по чистой расшифровке; ещё не готова — вопрос прозвучит без цитаты. */
+  const checkCues = (sp: SpineCtx) => refreshCues(sp, (id) => repo.getStory(id), byItemQuestion);
+
   async function advance(
     sessionId: string,
     state: SessionState,
@@ -1279,6 +1303,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     // #892: имя бабушек и дедушек (мамы, папы, супруга), прозвучавшее в словах рассказчика, —
     // в слот до выбора вопроса: разметка могла опоздать, а «уже отвечено» без имени в слоте keepUnnamed не пропустит
     namesFromWords(sp.spine, [...(state.recent_answers ?? []), ...(opts.texts ?? [])]);
+    await checkCues(sp);
     let asks: Ask[] = spinePool(state, sp, prev.id, home);
     let candidates = asks.map((a) => a.question);
     // Остался только отложенный «позже» текущий вопрос — предлагаем его снова (кроме трудной темы).
@@ -1363,6 +1388,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           next = asks[0]?.question ?? null;
           continue;
         }
+        if (bySlots === "deepen") await checkCues(sp);
         // углубление собрано только что — формулировка модели писалась без него: вопрос о недостающем без ИИ
         if (bySlots === "deepen" && !asks.find((a) => a.question.id === next!.id)?.recall) modelText = null;
         const ask: Ask = bySlots === "deepen" ? askOf(next, state, sp) : (asks.find((a) => a.question.id === next!.id) ?? askOf(next, state, sp));
@@ -1581,7 +1607,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       const places = nameAnswer ? familyPlaces(sp.spine, sp.packs) : [];
       const ko = nameAnswer ? koAnswerName(latest) : null;
       const found = nameAnswer ? (detectName(latest, true, places) ?? (ko && !isPlaceWord(ko, "", places) ? ko : null)) : ownKinName(answer, item.id, sp.spine);
-      if (found && !(nameAnswer && sp.spine.own_kin && claimedByOther(found, item.id, kinClaims(latest)))) slots[nameSlot] = { value: found, sure: true };
+      // #2020: одна фамилия («мама, Пак») — ещё не имя
+      if (found && !surnameOnly(found) && !(nameAnswer && sp.spine.own_kin && claimedByOther(found, item.id, kinClaims(latest)))) slots[nameSlot] = { value: found, sure: true };
     }
     sp.spine.slots = slots;
     if (nameAnswer) sp.spine.asking = null;
@@ -1683,6 +1710,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         later_question_ids: removeValue(state.later_question_ids, question.id),
       };
       const covered = coveredBlocks(bank, accepted);
+      await checkCues(sp);
       const nextAsks = spineCandidates(bank, { ...accepted, covered_blocks: covered }, sp, question.id, question.block).asks;
       const candidates = nextAsks.map((a) => a.question);
       if (candidates.length > 0) {
@@ -1787,7 +1815,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
         if (decision.kind === "followup") {
           // «Детей нет» — без уточнений. Имя спрашивает правило имён, а место, которое уже названо, не переспрашиваем (#419).
-          const allowed = (t: string) => !(isPersonItem(ask?.item?.id) && asksName(t)) && !(asksPlace(t) && placeKnown(sp.packs, question.block, sp.spine, answer));
+          const allowed = (t: string) => !(isPersonItem(ask?.item?.id) && asksName(t)) && !(asksPlace(t) && placeKnown(sp.packs, question.block, sp.spine, answer)) && !(asksCook(t) && saysCook(answer));
           if (noFollowups(question.id, sp.spine)) decision = { kind: "accept" };
           else if (!allowed(decision.text)) {
             const already = state.asked_followups ?? [];
@@ -1856,6 +1884,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       // #677 B2: ответ принят — не больше одного уточнения по самой важной «чужой» истории, пока рассказчик «в ней».
       // Ответ на саму экскурсию сюда не приходит (excursionAnswer): вложенных экскурсий нет.
       if (!answeringExcursion(state)) {
+        await checkCues(sp);
         let ex = pickExcursion(state, sp, question, storyTouched, byItemQuestion);
         // #446: экскурсия — вопрос мимо стены в advance(). Пока книга не оплачена (только семья; киоск и центр — без
         // ограничений), уводим только в бесплатную главу: оплату проверяем один раз, тем же bookPaid, что и стена.
@@ -2074,6 +2103,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
    */
   async function acceptedNext(state: SessionState, sp: SpineCtx, question: Question, name: string, storytellerId: string): Promise<{ next?: AiInput<"completeness">["next"]; prePick?: PrePick }> {
     const covered = coveredBlocks(bank, state);
+    await checkCues(sp);
     const asks = spineCandidates(bank, { ...state, covered_blocks: covered }, sp, question.id, question.block).asks;
     if (asks.length === 0) return {};
     const next = {
@@ -2091,6 +2121,19 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
    * #677: рассказ принят без уточнений (длинный рассказ с отказом в конце, трудная тема) — только разметить его по главам,
    * чтобы рассказанное не спросить снова. Уточнений не задаём. Сбой ИИ — без разметки.
    */
+  /** [Ф2]: бережный ответ — только с флагом careful_talk; сбой чтения флага разговор не роняет. */
+  async function carefulOf(familyId: string, text: string, answeringFollowup: boolean): Promise<CarefulTurn | null> {
+    if (!deps.careful) return null;
+    const turn = carefulTurn(text, { answeringFollowup, sad: griefPause(text) || saysDeath(text) });
+    if (!turn) return null;
+    try {
+      return (await deps.careful(familyId)) ? turn : null;
+    } catch (e) {
+      console.warn("[interview] бережный разговор:", (e as Error).message);
+      return null;
+    }
+  }
+
   async function markOnly(state: SessionState, sp: SpineCtx, question: Question, main: Story, text: string, o: { name: string; storytellerId: string; latestId?: string }): Promise<PrePick | undefined> {
     const accepted: SessionState = { ...state, answered_question_ids: addUnique(state.answered_question_ids, question.id) };
     const { next, prePick } = await acceptedNext(accepted, sp, question, o.name, o.storytellerId);
@@ -2363,6 +2406,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       // #446: по костяку — первый пустой must первой незаконченной главы (без вызова ИИ: текст банка).
       // #894: пункт костяка, о котором всё известно по слотам (R2: кто жил, братья и сёстры, кто
       // старше), заново не спрашиваем — засчитан рассказанным; выбранная семьёй глава или вопрос — первыми.
+      await checkCues(sp);
       const pick = (): Ask | null => {
         for (let guard = 0; guard < 40; guard++) {
           const ask = spinePool(state, sp, undefined, target?.block)[0] ?? null;
@@ -2437,7 +2481,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         let main = await repo.getStory(check.storyId);
         if (!main) throw new InterviewError("not_found", "История текущего вопроса не найдена");
         // #446: переспрос имени из слота («Правильно ли я поняла: Кулаш?» — «Нет, Күләш») — берём названное имя
-        const chosen = check.heard === check.guess ? confirmedSpelling(text, check.guess) : resolveName(text, check, { anyLetters: true, lang: state.phrase_lang });
+        // [Ф2]: «Не помню», «Хватит», «Не хочу об этом» — не имя: оставляем, как услышали
+        const evades = notName(text);
+        const chosen = evades ? check.heard : check.heard === check.guess ? confirmedSpelling(text, check.guess) : resolveName(text, check, { anyLetters: true, lang: state.phrase_lang });
         const transcript = applyName(main.transcript ?? "", check.heard, chosen);
         const followups = (main.followups ?? []).map((f) => ({ ...f, answer: applyName(f.answer, check.heard, chosen) }));
         await repo.updateStory(main.id, { transcript, followups });
@@ -2454,6 +2500,12 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         }
         sp.spine.slots = slots;
         sp.spine.checking = null;
+        const tired = evades ? await carefulOf(session.family_id, text, true) : null;
+        if (tired) {
+          state.answered_question_ids = addUnique(state.answered_question_ids, question.id);
+          state.later_question_ids = removeValue(state.later_question_ids, question.id);
+          return advance(sessionId, state, sp, question, { storyteller: name, storytellerId: session.storyteller_id, bridge: PHRASES[tired.bridge], pause: tired.pause, storyId: main.id, wasBlockDone, familyId: session.family_id });
+        }
         return checkCompleteness(sessionId, state, sp, question, main, combinedAnswer(main, text), {
           name,
           storytellerId: session.storyteller_id,
@@ -2464,6 +2516,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
       const answeringFollowup = Boolean(state.pending_followup && state.current_story_id);
       const signal = detectSignal(text);
+      const careful = signal ? null : await carefulOf(session.family_id, text, answeringFollowup);
 
       // Отказ от темы — сразу дальше, без уточнений и без проверки полноты. Длинный рассказ с отказом
       // только в конце («…а про войну не хочу») — это рассказ: засчитываем ниже, но не уточняем.
@@ -2485,6 +2538,24 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         state.later_question_ids = removeValue(state.later_question_ids, question.id);
         if (isKinAnswer(question.id)) await kinDone(state, session.family_id, question, null); // В2a: отказ — как обычно, больше не задаём
         return advance(sessionId, state, sp, question, { storyteller: name, storytellerId: session.storyteller_id, bridge: PHRASES.refused, storyId, wasBlockDone, familyId: session.family_id });
+      }
+
+      // [Ф2] (флаг careful_talk): «хватит», «не помню», «не знаю, стоит ли», голое «нет» — не рассказ: не расспрашиваем, другая
+      // тема. «Нет» на вопрос родных — их ответ, он идёт ниже.
+      if (careful && !careful.keep && !(isKinAnswer(question.id) && !careful.later && carefulSignal(text)?.kind === "no")) {
+        state.recent_answers = pushRecent(state, text);
+        absorbAnswer(sp.spine, text, question); // «Дети есть?» — «Нет»: о детях больше не спрашиваем
+        // Вернуться предлагаем один раз: второй раз «хватит» на тот же вопрос закрывает его
+        const again = careful.later && !answeringFollowup && !isKinAnswer(question.id) && !(state.later_question_ids ?? []).includes(question.id);
+        const storyId = answeringFollowup ? (state.current_story_id ?? null) : null;
+        state.later_question_ids = again ? addUnique(state.later_question_ids, question.id) : removeValue(state.later_question_ids, question.id);
+        if (answeringFollowup) state.answered_question_ids = addUnique(state.answered_question_ids, question.id);
+        else if (!again) state.skipped_question_ids = addUnique(state.skipped_question_ids, question.id);
+        if (incoming && incoming.id !== state.current_story_id) {
+          await repo.updateStory(incoming.id, { status: "skipped", ...(answeringFollowup ? {} : { question_id: incoming.question_id ?? question.id, block: incoming.block ?? question.block }) });
+        }
+        if (isKinAnswer(question.id)) await kinDone(state, session.family_id, question, null);
+        return advance(sessionId, state, sp, question, { storyteller: name, storytellerId: session.storyteller_id, bridge: PHRASES[careful.bridge], pause: careful.pause, storyId, wasBlockDone, familyId: session.family_id });
       }
 
       // Сохраняем сказанное до вызова ИИ: если модель упадёт, рассказ не потеряется.
@@ -2541,7 +2612,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         return advance(sessionId, state, sp, question, {
           storyteller: name,
           storytellerId: session.storyteller_id,
-          ...(emotional ? { bridge: PHRASES.pause, pause: true } : signal === "refuses" ? { bridge: PHRASES.refused } : {}),
+          ...(emotional ? { bridge: PHRASES.pause, pause: true } : signal === "refuses" ? { bridge: PHRASES.refused } : careful?.pause ? { bridge: PHRASES[careful.bridge], pause: true } : {}),
           storyId: main.id,
           wasBlockDone,
           familyId: session.family_id,
@@ -2550,7 +2621,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       // #446: что прозвучало — исторические темы (окна «память семьи»), армия, дети, год рождения из R1
       const nameAnswer = Boolean(sp.spine.asking && answeringFollowup);
       const hadNone = sp.spine.own_kin && sp.spine.children === "none";
-      absorbAnswer(sp.spine, text, question);
+      absorbAnswer(sp.spine, text, question, state.current_story_id ?? undefined);
       // [И1] #1697: заговорил о своих детях — «детей нет» было не о нём, вопросы о них снова открыты
       if (hadNone && sp.spine.children !== "none") reopen(state, sp.spine, reopenChildren(bank.all().map((q) => q.id), bank, sp));
       // #492: ответ на вопрос о годе по пробелу — год в слот пункта (и год рождения, если спрашивали о нём)
@@ -2572,13 +2643,13 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         return advance(sessionId, state, sp, question, { storyteller: name, storytellerId: session.storyteller_id, bridge: PHRASES.pause, pause: true, storyId: main.id, wasBlockDone, familyId: session.family_id });
       }
 
-      if (signal === "refuses") {
-        // Длинный рассказ, отказ — про часть: глава есть, уточнений нет.
+      if (signal === "refuses" || careful) {
+        // Длинный рассказ, отказ — про часть: глава есть, уточнений нет. [Ф2]: так же «…и хватит на сегодня», «больше не помню» и горе.
         state.answered_question_ids = addUnique(state.answered_question_ids, question.id);
         state.later_question_ids = removeValue(state.later_question_ids, question.id);
         // #677: рассказ размечаем по главам (тема отказа рядом с куском — не уточняем и не углубляем), уточнений нет
         const prePick = !answeringExcursion(state) ? await markOnly(state, sp, question, main, text, { name, storytellerId: session.storyteller_id, latestId }) : undefined;
-        return advance(sessionId, state, sp, question, { storyteller: name, storytellerId: session.storyteller_id, bridge: PHRASES.refused, storyId: main.id, wasBlockDone, familyId: session.family_id, ...(prePick ? { prePick } : {}) });
+        return advance(sessionId, state, sp, question, { storyteller: name, storytellerId: session.storyteller_id, bridge: PHRASES[careful?.bridge ?? "refused"], pause: careful?.pause, storyId: main.id, wasBlockDone, familyId: session.family_id, ...(prePick ? { prePick } : {}) });
       }
 
       // #677 B2: ответ на экскурсию — уточнение к той же истории; дальше — назад в домашнюю главу
@@ -2678,8 +2749,11 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
      * больше незачем: отметка уточнения становится «давней» — конвейер (interviewHold, FOLLOWUP_IDLE_MS) собирает
      * главу сразу, а не через 5 мин. Вопрос и уточнение остаются: вернулись и ответили — свежая глава пересоберётся
      * с ответом (как сейчас). Возвращает основную историю, которую стоит подтолкнуть, или null.
+     * П3 № 7: ушли на обычном вопросе или пока ждали следующий — телефон называет рассказ, записанный за этот визит
+     * (answered): его раздел пора собирать, не дожидаясь таймера. Состояние сессии здесь не пишем: ответ может ещё
+     * обрабатываться рядом, и поздняя запись затёрла бы его. Чужой рассказ (другая семья или рассказчик) — null.
      */
-    async leave(sessionId: string, opts: { token?: string } = {}, pre?: Session | null): Promise<{ storyId: string | null }> {
+    async leave(sessionId: string, opts: LeaveInput = {}, pre?: Session | null): Promise<LeaveResult> {
       const session = pre !== undefined ? pre : await repo.getSession(sessionId);
       if (!session) throw new InterviewError("not_found", "Сессия не найдена");
       if (opts.token !== undefined && !(await repo.checkFamilyToken(session.family_id, opts.token))) {
@@ -2687,6 +2761,11 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       }
       const state = structuredClone(session.state ?? {}) as SessionState;
       const storyId = state.current_story_id ?? null;
+      if (opts.answered && !session.ended_at && !state.finished) {
+        const story = await repo.getStory(opts.answered);
+        const own = story && story.family_id === session.family_id && story.storyteller_id === session.storyteller_id && story.status !== "skipped";
+        return own ? { storyId: null, answered: story.id } : { storyId: null };
+      }
       if (session.ended_at || state.finished || !state.pending_followup || !storyId) return { storyId: null };
       if (state.followup_at !== LEFT_AT) {
         state.followup_at = LEFT_AT;

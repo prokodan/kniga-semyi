@@ -25,8 +25,7 @@ const chunksEverySecond = (p: Page) =>
     };
   });
 const next = (p: Page) => p.getByRole("button", { name: "Дальше", exact: true }).click();
-const answer = async (p: Page, plan: "now" | "later" | "center") => {
-  await p.getByTestId(`start-plan-${plan}`).click();
+const answer = async (p: Page) => {
   for (const s of ["record", "staff", "screen"]) {
     await expect(p.getByTestId(`start-${s}`)).toBeVisible();
     await p.getByTestId("start-yes").click();
@@ -74,13 +73,9 @@ osmotr("8-10 8-13 8-14 8-15 8-19 Новый человек: пустая оче�
     await expect(k.getByAltText("Фото старейшины")).toBeVisible();
     await expect(k.getByText("Переснять")).toBeVisible();
   }, { page: k });
-  await osm.check("«Кому книга» → «← Назад»: имя, год и фото на месте", async () => {
+  await osm.check("«Можно записать?» → «← Назад»: имя, год и фото на месте", async () => {
     await next(k);
-    await expect(k.getByTestId("start-plan")).toBeVisible();
-    await k.getByTestId("start-plan-center").click();
     await expect(k.getByTestId("start-record")).toBeVisible();
-    await k.getByTestId("start-back").click();
-    await expect(k.getByTestId("start-plan")).toBeVisible();
     await k.getByTestId("start-back").click();
     await expect(k.locator('input[name="birthYear"]')).toHaveValue("1941");
     await expect(k.getByLabel(/Как зовут/)).toHaveValue(/Б3-3 Ким Мария/);
@@ -88,7 +83,7 @@ osmotr("8-10 8-13 8-14 8-15 8-19 Новый человек: пустая оче�
   }, { page: k });
   await osm.check("Ответы даны, книга одна, фото в ней, открылся первый вопрос", async () => {
     await next(k);
-    await answer(k, "center");
+    await answer(k);
     await k.waitForURL(/\/kiosk\/session\//);
     const list = await books(c.org);
     expect(list).toHaveLength(1);
@@ -139,7 +134,7 @@ osmotr("8-11 8-20 8-21 Кого ждут, пустой баланс, обрыв 
       await r.fetch(); // сервер книгу создал, а ответ до планшета не дошёл
       return r.abort();
     });
-    await answer(k, "later");
+    await answer(k);
     await expect(k.getByText("Не получилось начать книгу. Ничего не потеряно, попробуйте ещё раз.")).toBeVisible();
   }, { page: k });
   await osm.check("Повтор: книга одна, с баланса отложена одна", async () => {
@@ -162,7 +157,7 @@ osmotr("8-11 8-20 8-21 Кого ждут, пустой баланс, обрыв 
       await card(k, "Б3-3 Лишняя Вера");
       await next(k);
       osm.note("до ответов на вопросы экран о пустом балансе не предупредил: сначала карточка и четыре вопроса");
-      await answer(k, "later");
+      await answer(k);
     }
     await expect(stop).toBeVisible();
     osm.note(`отказ показан через ${Math.round((Date.now() - at) / 1000)} с`);
@@ -237,7 +232,17 @@ osmotr("8-12 8-18 8-23 8-24 8-26 8-27 Запись: пауза, пропуск, 
     osm.note(`счётчик после возвращения: ${(await k.getByText(/Записано рассказов сегодня/).allInnerTexts()).join() || "не показан"}`);
   }, { page: k });
   await osm.check("«Семье позже»: на «Спасибо!» кода нет, есть кнопка «Показать код для семьи»", async () => {
-    await tell();
+    // «Продолжить» возвращает к уточнению, если его не дослушали; ответ на уточнение — дополнение, в счёт рассказов не идёт (#1937)
+    const title = k.getByRole("heading").first();
+    for (let i = 0; i < 4; i++) {
+      const was = await title.innerText();
+      const more = (await k.getByText(/уточнение \d из \d/).count()) > 0;
+      await tell();
+      if (!more) break;
+      osm.note(`ответ на уточнение: ${was}`);
+      await expect(title).not.toHaveText(was, { timeout: 60_000 });
+      await expect(k.getByTestId("record-start")).toBeVisible({ timeout: 60_000 });
+    }
     await expect(k.getByText(/Записано рассказов сегодня: [12]/)).toBeVisible({ timeout: 60_000 });
     await k.getByTestId("kiosk-finish").click();
     await expect(k.getByTestId("kiosk-done")).toContainText("Спасибо! Ваш рассказ сохранён");

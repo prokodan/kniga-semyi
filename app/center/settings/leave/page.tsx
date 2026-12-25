@@ -6,6 +6,7 @@ import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { EntryV3Provider } from "@/app/_ui/EntryV3";
 import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { centerPage } from "@/lib/centers/gate";
 import { leavePlan } from "@/lib/centers/leave";
 import { CENTER } from "@/lib/centers/settings";
@@ -66,11 +67,11 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
             <>
               <p className={SOFT}>{t("ch.leave.stay.text", { date: day(plan.undoUntil) })}</p>
               {fresh ? (
-                <form action={stayAction}>
-                  <button type="submit" className={CV3.ghost} data-testid="leave-stay">
+                <ActionForm action={stayAction}>
+                  <SubmitButton busy="save" className={CV3.ghost} data-testid="leave-stay">
                     {t("ch.leave.stay")}
-                  </button>
-                </form>
+                  </SubmitButton>
+                </ActionForm>
               ) : (
                 code
               )}
@@ -86,15 +87,15 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
             <p className={SOFT}>{t("ch.leave.undo", { n: CENTER.leavingUndoDays })}</p>
           </section>
           {fresh ? (
-            <form action={leaveAction} className="flex max-w-md flex-col gap-4" data-testid="leave-form">
+            <ActionForm action={leaveAction} className="flex max-w-md flex-col gap-4" data-testid="leave-form">
               <label className="flex flex-col gap-2 text-walnut">
                 {t("ch.leave.name", { name: org.name })}
                 <input name="name" required maxLength={200} autoComplete="off" className={CV3.input} />
               </label>
-              <button type="submit" className={DANGER}>
+              <SubmitButton busy="wait" className={DANGER}>
                 {t("ch.leave.go")}
-              </button>
-            </form>
+              </SubmitButton>
+            </ActionForm>
           ) : (
             code
           )}

@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { uploadLogoAction } from "@/app/center/settings/brand/actions";
 import { CV3 } from "@/components/center/v3";
+import { SubmitButton } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { useKept } from "./useKept";
 
@@ -31,9 +32,9 @@ export function LogoForm({ max, setup }: { max: number; setup: boolean }) {
           {t(`cs.brand.r.${error}`)}
         </p>
       )}
-      <button type="submit" disabled={busy || big} className={`${CV3.ghost} self-start disabled:opacity-50`}>
+      <SubmitButton busy="send" pending={busy} disabled={big} className={`${CV3.ghost} self-start`}>
         {t("cs.brand.logo.send")}
-      </button>
+      </SubmitButton>
       <p className="text-body-v3 text-ink-soft">{t("cs.brand.logo.hint")}</p>
     </form>
   );

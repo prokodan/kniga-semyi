@@ -105,6 +105,20 @@ export async function openSiteMenu(page: Page) {
   if ((await page.getByTestId("site-menu").getAttribute("open")) === null) await button.click();
 }
 
+/** Ссылка шапки на анкету: в меню телефона — «Создать книгу», в строке компьютера — «Начать». */
+export async function headerStart(page: Page) {
+  await openSiteMenu(page);
+  const menu = page.getByTestId("site-menu-button");
+  const row = (await menu.count()) > 0 && !(await menu.isVisible()); // шапка v3 шире 820 px
+  return page.getByRole("banner").getByRole("link", { name: row ? "Начать" : "Создать книгу", exact: true });
+}
+
+/** Страница главы на другом языке: на телефоне — вкладкой, шире 768 px обе страницы уже рядом (что она видна, проверяет спек). */
+export async function showLang(page: Page, name: string) {
+  const tab = page.getByRole("tab", { name });
+  if (await tab.isVisible()) await tab.click();
+}
+
 /** «Записать» через заглушку: старт → подождать → «Готово». */
 export async function recordWithMic(page: Page, startLabel: string, ms: number) {
   await page.getByRole("button", { name: startLabel }).click();
@@ -113,7 +127,16 @@ export async function recordWithMic(page: Page, startLabel: string, ms: number) 
   await page.getByRole("button", { name: "Готово" }).click();
 }
 
-/** Вход в /admin, /admin/ai по ADMIN_PIN (если ещё не вошли). Кабинет центра — centerLogin (А1е: свой PIN). */
+/**
+ * #816 (send_on_done): «Готово» после 5 секунд записи само отправит рассказ через 10. Тест проверяет не это, а запись могла затянуться —
+ * сразу «Отменить», дальше прежняя карточка «Запись готова». Сам отсчёт — send-on-done.family и centers-tablet.kiosk.
+ */
+export async function holdAutoSend(page: Page) {
+  const cancel = page.getByTestId("record-auto-cancel");
+  await page.addLocatorHandler(cancel, async () => void (await cancel.click()));
+}
+
+/** Вход по ADMIN_PIN (если ещё не вошли); форма — на /admin, закрытые страницы ведут туда же. Кабинет центра — centerLogin (А1е: свой PIN). */
 export async function adminLogin(page: Page, path: string) {
   await page.goto(path);
   const pin = page.getByLabel("PIN администратора");
@@ -122,6 +145,19 @@ export async function adminLogin(page: Page, path: string) {
     await page.getByRole("button", { name: "Войти" }).click();
     await expect(pin).toBeHidden();
   }
+}
+
+/** 3А: меню админки. Телефон — «Меню» раскрывает все разделы сразу; широкий экран — раздел, потом его пункт (у раздела из одного пункта второго шага нет). */
+export async function adminMenu(page: Page, section: string, item: string) {
+  const nav = page.getByTestId("admin-nav");
+  const menu = page.getByTestId("admin-menu");
+  if (await menu.isVisible()) {
+    if ((await menu.getAttribute("open")) === null) await menu.locator("summary").click();
+    await menu.getByRole("link", { name: item, exact: true }).click();
+    return;
+  }
+  await nav.getByRole("link", { name: section, exact: true }).click();
+  if (item !== section) await page.getByTestId("admin-nav-items").getByRole("link", { name: item, exact: true }).click();
 }
 
 /**
@@ -322,6 +358,19 @@ export async function agreeConsent(page: Page) {
   await skipOwnerEmail(page);
 }
 
+/** П1 (start_short): языки и традиции на /start — одной строкой; карточка с листами — по «Изменить». Прежняя форма — ничего не делаем. */
+export async function openStartCard(page: Page) {
+  await startFormReady(page); // до гидрации «Изменить» ещё не нажимается
+  const change = page.getByTestId("start-fit-change");
+  if (await change.count()) await change.click();
+}
+
+/** П1 (start_short): год, место, фото и дата подарка на /start свёрнуты — раскрыть. Прежняя форма — ничего не делаем. */
+export async function openStartMore(page: Page) {
+  const more = page.getByTestId("start-more");
+  if ((await more.count()) && !(await more.evaluate((d) => (d as HTMLDetailsElement).open))) await more.locator("summary").click();
+}
+
 /**
  * S1б (флаг accounts_v1): на /start поле «Ваша почта» обязательно — или «Позже». Сценарии, которым вход не нужен,
  * жмут «Позже» (поля нет — флаг выключен или вход не настроен — ничего не делаем). Вход — e2e/accounts.family.spec.ts.
@@ -348,6 +397,17 @@ export async function holdScripts(page: Page): Promise<() => void> {
     await route.fallback();
   });
   return () => open();
+}
+
+/**
+ * Галочка до гидрации. Страница ещё достраивается, а WebKit без скриптов может не рисовать кадры (#1220): нажатие по координатам
+ * (`check({ force: true })`) тогда иногда уходит мимо, и отметка не ставится. Нажимаем сам элемент, как openFold, и проверяем, что отметка встала.
+ */
+export async function checkEarly(box: Locator) {
+  await expect(async () => {
+    if (!(await box.isChecked({ timeout: 2_000 }))) await box.evaluate((el: HTMLElement) => el.click());
+    expect(await box.isChecked()).toBe(true);
+  }).toPass({ timeout: 30_000 });
 }
 
 /**

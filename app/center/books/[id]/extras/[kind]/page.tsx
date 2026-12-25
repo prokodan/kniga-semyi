@@ -13,8 +13,9 @@ import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
 import { TaleFontFaces } from "@/components/tale/TaleBase";
 import { TaleBook } from "@/components/tale/TaleBook";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { isEdition } from "@/content/editions";
-import type { AudiobookView } from "@/lib/audiobook";
+import { retryable, type AudiobookView } from "@/lib/audiobook";
 import { extraLeft, extrasOpen, langConsent, loadExtras, type BookExtras, type ExtraState } from "@/lib/centers/extras";
 import { centerPage, type CenterEntry } from "@/lib/centers/gate";
 import { loadBook } from "@/lib/centers/list";
@@ -25,7 +26,7 @@ import type { T } from "@/lib/i18n/translate";
 import { audiobookLangName } from "@/lib/payments/audiobook";
 import { getTaleView, TALE_MIN_STORIES } from "@/lib/tale";
 import type { BookLang } from "@/lib/types";
-import { startNarrationAction, takeExtraAction } from "./actions";
+import { retryNarrationAction, startNarrationAction, takeExtraAction } from "./actions";
 import { goodNote, isExtraKind, isExtraNote, type PaidKind } from "./notes";
 
 export const dynamic = "force-dynamic";
@@ -120,7 +121,7 @@ async function Pay({ familyId, kind, state, lang, entry, t, children }: { family
           </Link>
         </>
       ) : (
-        <form action={takeExtraAction} className="flex flex-col gap-4">
+        <ActionForm action={takeExtraAction} className="flex flex-col gap-4">
           <input type="hidden" name="book" value={familyId} />
           <input type="hidden" name="kind" value={kind} />
           {lang ? <input type="hidden" name="lang" value={lang} /> : null}
@@ -128,10 +129,10 @@ async function Pay({ familyId, kind, state, lang, entry, t, children }: { family
           <p className={TEXT} data-testid="extra-cost">
             {paid ? t("cx.e.paid") : t(`cx.e.cost.${kind}`, { n: left })}
           </p>
-          <button type="submit" className={`${CV3.btn} self-start`} data-testid="extra-go">
+          <SubmitButton busy="create" className={`${CV3.btn} self-start`} data-testid="extra-go">
             {t(paid ? "cx.e.go.paid" : `cx.e.go.${kind}`)}
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       )}
     </section>
   );
@@ -230,6 +231,15 @@ async function Audio({ familyId, x, manager, t, locale }: { familyId: string; x:
               </b>
               <br />
               {statusText(r, t)}
+              {manager && retryable(r) ? (
+                <ActionForm action={retryNarrationAction} className="pt-2">
+                  <input type="hidden" name="book" value={familyId} />
+                  <input type="hidden" name="id" value={r.id} />
+                  <SubmitButton busy="create" className={CV3.btn} data-testid="extra-retry">
+                    {t("abu.retry")}
+                  </SubmitButton>
+                </ActionForm>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -252,7 +262,7 @@ async function Check({ familyId, row, x, manager, t, locale }: { familyId: strin
       </h2>
       <p className={TEXT}>{t("abu.c.lead", { lang: audiobookLangName(locale, row.lang) })}</p>
       {manager ? (
-        <form action={startNarrationAction} className="flex flex-col gap-4">
+        <ActionForm action={startNarrationAction} className="flex flex-col gap-4">
           <input type="hidden" name="book" value={familyId} />
           <input type="hidden" name="id" value={row.id} />
           <p className={SOFT}>{t("abu.c.list")}</p>
@@ -273,10 +283,10 @@ async function Check({ familyId, row, x, manager, t, locale }: { familyId: strin
             );
           })}
           <p className={TEXT}>{t("cx.e.audio.once")}</p>
-          <button type="submit" className={`${CV3.btn} self-start`} data-testid="extra-narrate">
+          <SubmitButton busy="create" className={`${CV3.btn} self-start`} data-testid="extra-narrate">
             {t("abu.c.go")}
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       ) : (
         <p className={TEXT}>{t("cx.e.audio.staff")}</p>
       )}

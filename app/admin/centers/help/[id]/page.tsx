@@ -4,14 +4,14 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { btnCls, btnGhostCls, inputCls, Section } from "@/components/admin/ui";
+import { ActionForm, RepeatKey, SubmitButton } from "@/components/ui/form";
 import { StatusChip } from "@/components/center/StatusChip";
 import { STATUS } from "@/lib/centers/status";
 import { readMessages, TEXT_MAX } from "@/lib/centers/tickets";
 import { requireCareStore, UUID } from "@/lib/db/centers/care";
 import { makeT } from "@/lib/i18n/translate";
-import { one, type Search } from "../../../_ui/SuperShell";
+import { one, SuperShell, type Search } from "../../../_ui/SuperShell";
 import { centersPage } from "../../_lib/gate";
-import { CentersShell } from "../../_ui/CentersShell";
 import { answerAction, closeAction } from "../actions";
 import { Due } from "../Due";
 
@@ -28,7 +28,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   if (!found) notFound();
   const { ticket: x } = found;
   return (
-    <CentersShell title={`Обращение № ${x.number}`} tab="help" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title={`Обращение № ${x.number}`} ok={one(sp.ok)} err={one(sp.err)}>
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <Link href={`/admin/centers/${x.org_id}`} className="inline-flex min-h-12 items-center underline underline-offset-4">
           {x.orgName}
@@ -51,26 +51,26 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         ))}
       </ol>
       <Section title="Ответить" hint="Ответ появится в кабинете центра. Тому, кто спрашивал, уйдёт письмо с номером обращения, без текста.">
-        <form action={answerAction} className="flex flex-col gap-3" data-testid="ticket-answer">
-          <input type="hidden" name="id" value={randomUUID()} />
+        <ActionForm action={answerAction} className="flex flex-col gap-3" data-testid="ticket-answer">
+          <RepeatKey value={randomUUID()} />
           <input type="hidden" name="ticket" value={x.id} />
           <label className="flex flex-col gap-1">
             Ответ
             <textarea name="text" required maxLength={TEXT_MAX} rows={5} autoComplete="off" className={`${inputCls} py-3`} />
           </label>
-          <button type="submit" className={`${btnCls} self-start`}>
+          <SubmitButton busy="send" className={`${btnCls} self-start`}>
             Отправить ответ
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
         {x.status !== "closed" ? (
-          <form action={closeAction}>
+          <ActionForm action={closeAction}>
             <input type="hidden" name="ticket" value={x.id} />
-            <button type="submit" className={btnGhostCls}>
+            <SubmitButton className={btnGhostCls}>
               {x.status === "new" ? "Закрыть без ответа" : "Закрыть обращение"}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         ) : null}
       </Section>
-    </CentersShell>
+    </SuperShell>
   );
 }

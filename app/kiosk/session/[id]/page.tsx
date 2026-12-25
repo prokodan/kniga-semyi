@@ -10,10 +10,11 @@ import { env } from "@/lib/env";
 import { recordingAllowed } from "@/lib/consent";
 import { KV3 } from "@/components/kiosk/v3";
 import { designV3 } from "@/lib/flags/preview";
+import { flagFor } from "@/lib/source-flag";
 import { BookGate } from "@/components/kiosk/center/BookGate";
+import { tabletAsk } from "@/lib/centers/kiosk/ask";
 import { tabletPass } from "@/lib/centers/kiosk/pass";
 import { kioskNow } from "@/lib/centers/kiosk/tablet";
-import { centersOn } from "@/lib/centers/on";
 import { centerStore } from "@/lib/db/centers";
 
 export const dynamic = "force-dynamic";
@@ -69,11 +70,11 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
     answeredQuestionIds: [...new Set(mine.map((s) => s.question_id).filter((q): q is string => Boolean(q)))],
   };
 
-  if (centersOn() && (await kioskNow()).kind === "tablet") {
+  if ((await kioskNow()).kind === "tablet") {
     const plan = (await centerStore()?.book(orgId, view.family.id))?.plan ?? "center";
     return (
       <BookGate familyId={view.family.id}>
-        <KioskSession {...shared} token={tabletPass(view.family.id)} familyUrl="" familyQrSvg="" v3 center={{ orgId, plan }} />
+        <KioskSession {...shared} token={tabletPass(view.family.id)} familyUrl="" familyQrSvg="" v3 center={{ orgId, plan, ask: await tabletAsk(view.family, st.spoken_langs) }} autoSend={flagFor("send_on_done", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source })} />
       </BookGate>
     );
   }

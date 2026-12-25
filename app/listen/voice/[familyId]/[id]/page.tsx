@@ -11,7 +11,7 @@ import { ListenPlayer } from "@/components/ui/v3/ListenPlayer";
 import { LISTEN_THEME_COLOR, ListenPageStyle } from "../../../_v3/ListenPageStyle";
 import { voiceSignature, voiceText } from "@/lib/voices/core";
 import { voicesOn } from "@/lib/voices/flag";
-import { enterFamilyRegion, familyForVoices, voiceAudioPath, voiceById, voiceSigOk } from "@/lib/voices/server";
+import { bookDeleting, enterFamilyRegion, familyForVoices, voiceAudioPath, voiceById, voiceSigOk } from "@/lib/voices/server";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +22,7 @@ const load = cache(async (familyId: string, id: string, sig: string | undefined)
   await enterFamilyRegion(familyId);
   const fam = await familyForVoices(familyId);
   if (!fam || !(await voicesOn(fam.family))) return null;
+  if (await bookDeleting(fam.family.id)) return null; // #1912: книга назначена к удалению — QR голоса закрыт, как сама книга и аудиокнига
   const v = await voiceById(familyId, id);
   if (!v || !v.content) return null;
   const lang: BookLang = familyShowLangs(fam.family)[0] ?? "ru";

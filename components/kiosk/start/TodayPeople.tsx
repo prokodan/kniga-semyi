@@ -16,15 +16,17 @@ interface Props {
   center: string;
   /** Сейчас, по часам сервера: день пишем на языке экрана */
   now: string;
+  /** Часы центра */
+  tz: string;
   volunteer: string | null;
   elders: Pick<TodayElder, "id" | "name">[];
   items: QueueItem[];
   v3?: boolean;
 }
 
-export function TodayPeople({ center, now, volunteer, elders, items, v3 = false }: Props) {
+export function TodayPeople({ center, now, tz, volunteer, elders, items, v3 = false }: Props) {
   const { t, locale } = useT();
-  const today = new Date(now).toLocaleDateString(locale, { day: "numeric", month: "long", weekday: "long", timeZone: "Asia/Almaty" });
+  const today = new Date(now).toLocaleDateString(locale, { day: "numeric", month: "long", weekday: "long", timeZone: tz });
   const h2 = v3 ? KV3.h2 : "font-serif text-3xl";
   const name = v3 ? "min-w-0 flex-1 text-elder font-semibold break-words text-paper" : "min-w-0 flex-1 text-elder font-semibold break-words text-ink";
   const soft = v3 ? "text-elder text-on-dark-muted" : "text-elder text-muted";

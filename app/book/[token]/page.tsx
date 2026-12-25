@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LinkNotFound } from "@/app/(family)/_ui/LinkNotFound";
 import { BOOK_MIN_CHAPTERS, getBookLevel, getBookView } from "@/lib/book/build";
+import { firstBuild } from "@/lib/book/first-build";
 import { BEHEST_TITLES } from "@/lib/book/level/behest";
 import { RECIPES_TITLE } from "@/lib/book/level/recipe";
 import { KIN_LEAD, KIN_TITLE, kinAsker } from "@/lib/book/level/kin";
@@ -215,7 +216,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
         </p>
       </section>
 
-      <BookActions familyId={family.id} token={token} hasPdf={book.has_pdf} building={book.status === "building"} canBuild={ready > 0} heavy={heavyOn()} progress={book.progress} familyTree={familyTree && { file: familyTree.file && { at: when(familyTree.file.at), pages: familyTree.file.pages } }} />
+      <BookActions familyId={family.id} token={token} hasPdf={book.has_pdf} building={book.status === "building"} canBuild={ready > 0} heavy={heavyOn()} auto={firstBuild({ on: flagFor("steps_forward", anyCtx), status: book.status, hasPdf: book.has_pdf, ready })} progress={book.progress} familyTree={familyTree && { file: familyTree.file && { at: when(familyTree.file.at), pages: familyTree.file.pages } }} />
 
       {/* волна 3a: противоречия между главами — сами не правим, просим семью посмотреть обе истории */}
       {level && conflicts.length > 0 && (

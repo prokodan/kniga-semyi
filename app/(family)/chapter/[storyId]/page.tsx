@@ -8,6 +8,7 @@ import { listenUrl } from "@/lib/book/qr";
 import { familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { statusMessage } from "@/lib/pipeline/engine";
 import { flag } from "@/lib/flags";
+import { canWriteHere } from "@/lib/authz/server";
 import { pullQuote } from "@/lib/book/layout";
 import { AdditionBanner } from "@/components/chapter/AdditionBanner";
 import { QrCode } from "@/components/chapter/QrCode";
@@ -16,12 +17,14 @@ import { Spread } from "@/components/chapter/Spread";
 import { StoryWaiting } from "@/components/chapter/StoryWaiting";
 import { BackLink } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
+import { chooseBookHref } from "../../_ui/choose-book";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { familySpeller, spellStory, spellStoryText } from "@/lib/spelling";
 import { NamesNote } from "./NamesNote";
 import { namesNoteFromQuery } from "./names-note";
 import { ExtraLang } from "./ExtraLang";
 import { getT } from "@/lib/i18n/server";
+import type { Locale } from "@/lib/i18n/locales";
 import { loadKkChapter } from "./kk";
 import { SpreadKk } from "./SpreadKk";
 import { shortFamilyId } from "@/lib/observability/scrub";
@@ -34,6 +37,11 @@ import { SpreadV3 } from "@/components/book/v3/SpreadV3";
 import { designV3For } from "@/lib/flags/preview";
 import { storyNeedsCheck, storyTextFor } from "@/lib/book/texts";
 import { MANUAL_CHECK_NOTE } from "@/lib/book/assemble/manual";
+import { Forward } from "@/components/book/Forward";
+import { loadBookView } from "@/lib/book/view/load";
+import { storyForward } from "@/lib/book/view/next-story";
+import { getFamilyByToken } from "@/lib/db/access";
+import { flagFor } from "@/lib/source-flag";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -68,12 +76,13 @@ export default async function ChapterPage({
   // Ответ на уточнение — часть основной главы.
   if (story.parent_story_id) redirect(`/chapter/${story.parent_story_id}?token=${encodeURIComponent(token)}`);
 
-  const [photo, origin, kkRaw, langs] = await Promise.all([
+  const [photo, origin, kkRaw, langs, canWrite] = await Promise.all([
     // #454 (флаг family_tree): фото с древа, как на странице семьи и на обложке книги
     storytellerPhotoPath(family, storyteller).then((p) => photoSignedUrl(p)),
     requestOrigin(),
     loadKkChapter(story, token),
     familyBookLangsById(story.family_id),
+    canWriteHere(token, family.id), // #1968: читатель — без «Исправить имена и даты» и «Пересобрать»
   ]);
   const kk = kkRaw?.page && spell.active ? { page: spellStoryText({ lang: "kk", ...kkRaw.page }, spell) } : kkRaw;
   // #306: докупленный язык (третий в книге) — отдельной страницей под разворотом базовой пары; без него — как было
@@ -100,6 +109,9 @@ export default async function ChapterPage({
   // #442: правка имени в /draft попала и в словарь — плашка «В словаре имён тоже поправили…»
   const namesNote = namesNoteFromQuery(sp.names);
   const sectionBack = { href: `/f/${encodeURIComponent(token)}/chapter/${block?.id ?? "other"}`, label: block ? t("ch.back.block", { title: block[locale] ?? block.ru }) : t("ch.back.other") };
+
+  // П1 (флаг steps_forward): внизу готового рассказа — следующий рассказ (или глава) и «Выбрать книгу»; правка имён — на прежнем месте
+  const forward = ready && flag("steps_forward", { familyId: family.id, labs: family.labs }) ? await forwardFrom(token, story, canWrite, locale) : null;
 
   // Д3b (флаг design_v3): рассказ в виде v3 — шапка семьи, разворот на льне, Cormorant; те же действия, адреса и data-testid
   // («← Глава», QR и страница голоса, «Отправить семье», «✎ Исправить имена и даты», «Словарь имён»). Без флага — как было.
@@ -149,7 +161,7 @@ export default async function ChapterPage({
 
           {namesNote ? <NamesNote text={namesNote} token={token} /> : null}
 
-          <AdditionBanner story={story} token={token} place="chapter" texts={rows} />
+          {canWrite ? <AdditionBanner story={story} token={token} place="chapter" texts={rows} /> : null}
 
           {needsCheck ? (
             <p data-testid="story-needs-check" className={BOOK_V3.hint}>
@@ -175,12 +187,15 @@ export default async function ChapterPage({
                 />
               </div>
 
-              <Link href={`/draft/${story.id}?token=${encodeURIComponent(token)}`} className={BOOK_V3.secondaryAuto}>
-                {t("ch.fixNames")}
-              </Link>
-              <Link href={`/f/${token}/names`} className={`-mt-4 ${BOOK_V3.link}`}>
+              {canWrite ? (
+                <Link href={`/draft/${story.id}?token=${encodeURIComponent(token)}`} className={BOOK_V3.secondaryAuto}>
+                  {t("ch.fixNames")}
+                </Link>
+              ) : null}
+              <Link href={`/f/${token}/names`} className={canWrite ? `-mt-4 ${BOOK_V3.link}` : BOOK_V3.link}>
                 {t("ch.namesAll")}
               </Link>
+              {forward ? <Forward {...forward} v3 t={t} /> : null}
             </>
           ) : (
             <StoryWaiting
@@ -232,7 +247,7 @@ export default async function ChapterPage({
 
       {namesNote ? <NamesNote text={namesNote} token={token} /> : null}
 
-      <AdditionBanner story={story} token={token} place="chapter" texts={rows} />
+      {canWrite ? <AdditionBanner story={story} token={token} place="chapter" texts={rows} /> : null}
 
       {needsCheck ? (
         <p data-testid="story-needs-check" className="rounded-card border border-line bg-paper-deep px-4 py-3 text-sm text-ink-soft">
@@ -268,18 +283,21 @@ export default async function ChapterPage({
             />
           </div>
 
-          <Link
-            href={`/draft/${story.id}?token=${encodeURIComponent(token)}`}
-            className={buttonCls("secondary", "md", "self-start")}
-          >
-            {t("ch.fixNames")}
-          </Link>
+          {canWrite ? (
+            <Link
+              href={`/draft/${story.id}?token=${encodeURIComponent(token)}`}
+              className={buttonCls("secondary", "md", "self-start")}
+            >
+              {t("ch.fixNames")}
+            </Link>
+          ) : null}
           <Link
             href={`/f/${token}/names`}
-            className={buttonCls("quiet", "md", "-mt-4 self-start")}
+            className={buttonCls("quiet", "md", canWrite ? "-mt-4 self-start" : "self-start")}
           >
             {t("ch.namesAll")}
           </Link>
+          {forward ? <Forward {...forward} v3={false} t={t} /> : null}
         </>
       ) : (
         <StoryWaiting
@@ -292,4 +310,17 @@ export default async function ChapterPage({
       )}
     </main>
   );
+}
+
+/** П1 (steps_forward): куда дальше от рассказа. Сбой — без кнопок: сам рассказ важнее. */
+async function forwardFrom(token: string, story: { id: string; block: string | null }, canWrite: boolean, locale: Locale) {
+  try {
+    const fv = await getFamilyByToken(token);
+    if (!fv || !flagFor("steps_forward", { familyId: fv.family.id, labs: fv.family.labs ?? null, source: fv.family.source })) return null;
+    const [view, choose] = await Promise.all([loadBookView(fv.family.id, { audience: "family", family: fv, locale }), chooseBookHref(token, fv.family, canWrite)]);
+    return { next: view ? storyForward(view, story) : null, choose };
+  } catch (e) {
+    console.warn(`[chapter] следующий рассказ: ${e instanceof Error ? e.message : e}`);
+    return null;
+  }
 }

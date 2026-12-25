@@ -2,9 +2,10 @@
 // кому её там показывать, и отвечает на просьбу центра одной кнопкой. Книги не из центра и выключенный флаг — ничего.
 // Рядом — место блока Ц6 «Отвязать книгу от центра».
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { bookRowOf } from "@/lib/centers/row";
 import { centerOf } from "@/lib/centers/books";
-import { centersOn } from "@/lib/centers/on";
+import { centerForMe } from "@/lib/centers/shown";
 import { orgTitle } from "@/lib/centers/title";
 import { getFamilyStore } from "@/lib/db/access";
 import { requireCenterBooksStore } from "@/lib/db/centers/books";
@@ -33,14 +34,13 @@ const V3: typeof LEGACY = {
 };
 
 async function load(familyId: string) {
-  if (!centersOn()) return null;
   try {
     const view = await getFamilyStore().getFamilyById(familyId);
     if (!view) return null;
     const row = await bookRowOf(familyId);
     const ref = centerOf(view.family, row);
     // старая книга АКНЦ без строки (row === null) у владельца — уже книга семьи: строка заведётся первым ответом (§3.5)
-    if (!ref || (row && ref.custody !== "family")) return null;
+    if (!ref || !(await centerForMe(ref.orgId)) || (row && ref.custody !== "family")) return null;
     return { row, ref, center: (await orgTitle(ref.orgId)).name, ask: await requireCenterBooksStore().openRequest(familyId) };
   } catch (e) {
     console.error("[centers] показ в центре:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
@@ -64,23 +64,23 @@ export async function CenterShow({ familyId }: { familyId: string }) {
         </h2>
         <p className={c.soft}>{t("cb.family.lead", { center: s.center })}</p>
         {s.ask && wants ? (
-          <form action={answerAccessAction} className={c.item} data-testid="center-ask">
+          <ActionForm action={answerAccessAction} className={c.item} data-testid="center-ask">
             <input type="hidden" name="family" value={familyId} />
             <input type="hidden" name="request" value={s.ask.id} />
             <p className={`${c.text} font-semibold`}>{t("cb.family.ask", { center: s.center, what: t(`cb.family.ask.${wants}`) })}</p>
             <p className={c.soft}>{t("cb.family.ask.text")}</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <button type="submit" name="yes" value="yes" className={c.primary} data-testid="center-ask-yes">
+              <SubmitButton busy="save" name="yes" value="yes" className={c.primary} data-testid="center-ask-yes">
                 {t("cb.family.ask.yes")}
-              </button>
-              <button type="submit" name="yes" value="no" className={c.secondary} data-testid="center-ask-no">
+              </SubmitButton>
+              <SubmitButton busy="save" name="yes" value="no" className={c.secondary} data-testid="center-ask-no">
                 {t("cb.family.ask.no")}
-              </button>
+              </SubmitButton>
             </div>
-          </form>
+          </ActionForm>
         ) : null}
         {(["staff", "screen"] as const).map((w) => (
-          <form key={w} action={setCenterShowAction} className={c.item} data-testid={`center-show-${w}`} data-on={on[w]}>
+          <ActionForm key={w} action={setCenterShowAction} className={c.item} data-testid={`center-show-${w}`} data-on={on[w]}>
             <input type="hidden" name="family" value={familyId} />
             <input type="hidden" name="what" value={w} />
             <input type="hidden" name="on" value={on[w] ? "no" : "yes"} />
@@ -89,10 +89,10 @@ export async function CenterShow({ familyId }: { familyId: string }) {
               <span>{t(on[w] ? "cb.family.is.on" : "cb.family.is.off")}</span>
             </p>
             <p className={c.soft}>{t(`cb.family.${w}.text`)}</p>
-            <button type="submit" className={c.secondary} aria-label={`${t(on[w] ? "cb.family.turn.off" : "cb.family.turn.on")}: ${t(`cb.show.${w}`)}`}>
+            <SubmitButton busy="save" className={c.secondary} aria-label={`${t(on[w] ? "cb.family.turn.off" : "cb.family.turn.on")}: ${t(`cb.show.${w}`)}`}>
               {t(on[w] ? "cb.family.turn.off" : "cb.family.turn.on")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         ))}
         {on.staff || on.screen ? <p className={c.soft}>{t("cb.family.off.text")}</p> : null}
       </section>

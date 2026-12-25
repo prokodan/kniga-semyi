@@ -6,7 +6,8 @@ import editFixture from "@/fixtures/ai/edit.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { FIXTURE_ENTITIES, FIXTURE_FAMILY, FIXTURE_STORY_SEEDS, FIXTURE_TALE } from "@/fixtures/sample/family";
-import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, openFirstSection, startFirstStory, SAVED_ADD, SAVED_WAIT, SAVED } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, openFirstSection, startFirstStory, SAVED_ADD, SAVED_WAIT, SAVED, showLang } from "./support";
+import { openFold } from "./plan-shop";
 
 const T = FIXTURE_FAMILY.access_token;
 // Уточнение на короткий ответ: заглушки ИИ или (#105, флаг lang_kk — в e2e включены все флаги) шаблон без ИИ
@@ -67,9 +68,9 @@ test("новая семья: старт → согласие → ответ → 
     await reloadUntil(page, () => expect(chapter).toContainText("читать →", { timeout: 2000 }));
     await chapter.click();
     await expect(page.getByRole("heading", { name: editFixture.title })).toBeVisible();
-    await page.getByRole("tab", { name: "한국어" }).click();
+    await showLang(page, "한국어");
     await expect(page.getByRole("heading", { name: translateFixture.title_ko })).toBeVisible();
-    await page.getByRole("tab", { name: "Русский" }).click();
+    await showLang(page, "Русский");
     await expect(page.getByText("Наведите камеру — и услышите голос")).toBeVisible();
     await expect(page.locator("section svg").first()).toBeVisible();
   });
@@ -130,32 +131,45 @@ test("демо: оплата (демо) → допы → сказка", async ({
     // чат 2C-7: на хабе книги кнопки «Выбрать книгу» нет — оплата открывается своей страницей
     await page.goto(`/checkout/${T}`);
     const total = page.getByText("Итого").locator("..");
+    // демо общее для iPhone и Android: у второго прогона «Стандарт» уже куплена (#1943) — её не продаём второй раз
+    const again = (await page.getByTestId("edition-card-standard").getAttribute("data-state")) === "owned";
+    if (again) {
+      await expect(page.locator('input[name="plan"][value="digital-2"]')).not.toBeChecked();
+      await page.goto(`/checkout/${T}?plan=digital-2`);
+      await expect(page.getByTestId("checkout-owned")).toBeVisible();
+      await expect(page.getByTestId("checkout-pay")).toHaveCount(0);
+      await page.goto(`/f/${T}?paid=1`);
+      return;
+    }
     // По умолчанию — «Стандарт» цифровой книги (слайд питча), допы не отмечены
     await expect(page.getByRole("radio", { checked: true })).toHaveValue("digital-2");
-    await expect(total).toContainText("14 900 ₸");
-    // S1а (флаг payments_v2 — в e2e флаги включены): цены экономики 05.12. «Короткая» — 12 900 ₸; у второго прогона
-    // (демо общее для iPhone и Android) «Стандарт» уже куплена — «Короткая» для него вторая книга: −20 % = 10 320 ₸
-    // В1d (флаг book_editions): тарифы — карточками версий книги; у второго прогона «Стандарт» уже куплена, а «Короткая» ниже
-    // неё не продаётся (понижения версии нет) — переключать нечего
-    const shortCard = page.getByTestId("edition-card-short");
-    const lower = (await shortCard.count()) > 0 && (await shortCard.getAttribute("data-state")) === "lower";
-    if (!lower) {
-      await page.getByRole("radio").first().check();
-      await expect(total).toContainText(/12\s900\s₸|10\s320\s₸/);
-      await page.getByRole("radio").nth(1).check();
-      await expect(total).toContainText("14 900 ₸");
-    }
+    await expect(total).toContainText("14 900 ₸");
+    // S1а (флаг payments_v2 — в e2e флаги включены): цены экономики 05.12. «Короткая» — 12 900 ₸
+    await page.getByRole("radio").first().check();
+    await expect(total).toContainText(/12\s900\s₸/);
+    await page.getByRole("radio").nth(1).check();
+    await expect(total).toContainText("14 900 ₸");
     // «История для самых маленьких» — подарок, без галочки; платных допов на этом экране нет; «Семья+» — «скоро»
     await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await openFold(page, "codes"); // П1 (pay_one_screen): коды, подарок и «скоро» свёрнуты
+    await openFold(page, "more");
     await expect(page.getByText("в подарок")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Код общины (если есть)" })).toBeVisible();
     await expect(page.getByText("Пакет «Наследие»")).toBeVisible();
     await expect(page.getByText("9 900 ₸/год")).toBeVisible();
     await page.getByRole("button", { name: "Оплатить (демо)" }).click();
-    await page.waitForURL(new RegExp(`/extras/${T}\\?paid=1`));
+    await page.waitForURL(new RegExp(`/f/${T}\\?paid=1`));
+  });
+
+  await test.step("после оплаты — сразу в книгу: «Спасибо» и дополнения там", async () => {
+    const card = page.getByTestId("hub-paid");
+    await expect(card).toHaveAttribute("data-state", "paid");
+    await expect(card).toContainText(/Цифровая · Стандарт · 14\s900/);
+    await expect(page.getByTestId("hub-paid-more")).toHaveAttribute("href", `/checkout/${T}/plan`);
   });
 
   await test.step("допы после оплаты", async () => {
+    await page.goto(`/extras/${T}?paid=1`);
     await expect(page.getByText("Оплачено (демо) · 결제 완료 (데모)")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Спасибо! Книга заказана" })).toBeVisible();
     await expect(page.getByText(/Цифровая · Стандарт · 14\s900/)).toBeVisible();

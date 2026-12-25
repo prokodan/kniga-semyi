@@ -6,10 +6,12 @@ import { namesForTranslate } from "../entities";
 import { finishKk, learnSpellingsKk, namesForTranslateKk, requiredSpellingsKk } from "../kk";
 import { kkLogLines, translateKk } from "../kk-translate";
 import { fixKoOut, retryKoIfFlagged } from "../ko-guard";
+import { koExtraIssues, koExtraNote } from "../ko-extra";
 import { dictNameNote, enforceDictNames, guardSpelling } from "../name-dict";
 import { applySpellings, learnSpellings, requiredSpellings } from "../names";
 import { pairLogLines, translatePair } from "../pair-rules";
 import { namesToDict } from "../name-script";
+import { siblingsOfDict } from "../sibling-cues";
 import { textHash } from "@/lib/book/texts";
 import type { BookLang } from "@/lib/types";
 import type { PipelinePatch } from "../repo";
@@ -92,13 +94,17 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
   // всегда; если год потерял цифры («в 1952 году» → 1년에) или младший брат стал 오빠 — один повтор с замечанием
   // (prompts/translate.retry.md), потом исправления без ИИ. 2C-3: у всех (флаг book_assembler не читаем).
   const ruAll = `${story.title ?? ""}\n${story.text_ru}\n${story.quote ?? ""}`;
+  // #2017: кто младше и кто старше — и из словаря семьи: в этом рассказе «моложе на три года» может не звучать
+  const known = siblingsOfDict(entities);
   {
     // #529: имена — по словарю семьи. Что код не может заменить однозначно (имени нет, вариантов несколько) — в то же
     // замечание того же одного повтора, что годы и старшинство (#468).
     const required = requiredSpellings(entities);
     const nameCheck = (o: typeof raw) => {
       const open = enforceDictNames(ruAll, applySpellings(o, required).out, required).open;
-      return { note: dictNameNote(open), count: open.length };
+      // #2017, #2018: возраст, которого не называли, и мама вместо бабушки — в то же замечание того же одного повтора
+      const extra = koExtraIssues(ruAll, `${o.title_ko}\n${o.text_ko}\n${o.quote_ko}`, entities);
+      return { note: [dictNameNote(open), koExtraNote(extra)].filter(Boolean).join(" ") || null, count: open.length + extra.length };
     };
     const r = await retryKoIfFlagged(
       { text: story.text_ru, title: story.title ?? "", quote: story.quote ?? "" },
@@ -106,9 +112,11 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
       [...required, ...names],
       (note) => ai.run("translate", translateInput("ru", "ko", { ...base, retry_note: note }), { storyId: story.id, familyId: story.family_id, deadline }),
       nameCheck,
+      "ru",
+      known,
     );
     raw = r.out;
-    if (r.retried) console.info(`[pipeline] #468 #529 ${story.id.slice(0, 8)}: ${[...r.flags.map((f) => f.rule), ...(nameCheck(raw).count ? ["name:dict"] : [])].join(", ") || "name:dict"} → повтор, осталось ${r.left}${r.error ? ` (${r.error})` : ""}`);
+    if (r.retried) console.info(`[pipeline] #468 #529 ${story.id.slice(0, 8)}: ${[...r.flags.map((f) => f.rule), ...(nameCheck(raw).count ? ["имена или лишнее"] : [])].join(", ") || "имена или лишнее"} → повтор, осталось ${r.left}${r.error ? ` (${r.error})` : ""}`);
   }
   // #124: переводчик всё же написал имя по-своему — его вариант меняем на словарный (правка семьи важнее)
   let { out, fixed } = applySpellings(raw, requiredSpellings(entities));
@@ -136,7 +144,7 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
   if (cyr.fixed.length) console.info(`[pipeline] кириллица в KR ${story.id.slice(0, 8)}: ${cyr.fixed.map((f) => `${f.from} → ${f.to}`).join(", ")}`);
   {
     // #468: что осталось после повтора и однозначно — словами оригинала (обрезанный год, старшинство рядом с именем, 아버들)
-    const fx = fixKoOut({ text: story.text_ru, title: story.title ?? "", quote: story.quote ?? "" }, out, [...requiredSpellings(entities), ...(out.names ?? []), ...names]);
+    const fx = fixKoOut({ text: story.text_ru, title: story.title ?? "", quote: story.quote ?? "" }, out, [...requiredSpellings(entities), ...(out.names ?? []), ...names], "ru", known);
     out = fx.out;
     if (fx.fixed.length) console.info(`[pipeline] #468 без ИИ ${story.id.slice(0, 8)}: ${fx.fixed.map((f) => `${f.from} → ${f.to}`).join(", ")}`);
     // #529: итоговая сверка имён со словарём (с написаниями, которые эта история только что задала)

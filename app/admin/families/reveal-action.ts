@@ -14,7 +14,8 @@ import { clientIp } from "../ai/_lib/attempts";
 import { requireActor } from "@/lib/authz/server";
 import { secureCookie } from "../ai/_lib/session";
 import { adminActorId, ipHash } from "../_lib/privacy";
-import { staffHasSuperadmin, staffOn } from "@/lib/staff/server";
+import { NO_RIGHT, NOT_SET_UP } from "../_lib/texts";
+import { breakGlass, currentStaff, staffHasSuperadmin, staffOn } from "@/lib/staff/server";
 
 function back(raw: FormDataEntryValue | null, kind: "ok" | "err", message: string, anchor?: string): never {
   const path = typeof raw === "string" && /^\/admin\/families(\?[^#]*)?$/.test(raw) ? raw : "/admin/families";
@@ -29,13 +30,14 @@ export async function revealFamilyAction(fd: FormData) {
   const ret = fd.get("return");
   const key = env.adminPin();
   // S1в: раскрыть семью — break-glass (open_grant), только суперадмин; проверка — lib/authz
-  if (!key || !(await requireActor("staff", { action: "open_grant" }).then(() => true, () => false))) {
-    back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  if (!(await requireActor("staff", { action: "open_grant" }).then(() => true, () => false))) {
+    back(ret, "err", NO_RIGHT);
   }
-  // А5-1 (staff_v1): после первого суперадмина в staff содержимое семьи — только break-glass в «Доступ к семье»
+  // А5-1 (staff_v1): после первого суперадмина в staff содержимое семьи — только break-glass на странице «Открыть данные семьи»
   if (staffOn() && (await staffHasSuperadmin())) {
-    back(ret, "err", "Данные семьи открываются только через «Доступ к семье» (break-glass): запрос с причиной и подтверждение.");
+    back(ret, "err", "Данные семьи открываются только через «Открыть данные семьи»: запрос с причиной и подтверждение.");
   }
+  if (!key) back(ret, "err", NOT_SET_UP); // подпись гранта — на ADMIN_PIN
   const h = await headers();
   const out = await revealFlow(
     {
@@ -51,17 +53,25 @@ export async function revealFamilyAction(fd: FormData) {
   );
   if (!out.ok) back(ret, "err", out.message);
   const jar = await cookies();
-  const { value } = addGrant(key!, jar.get(REVEAL_COOKIE)?.value, out.familyId);
-  jar.set(REVEAL_COOKIE, value, { httpOnly: true, secure: await secureCookie(), sameSite: "lax", path: "/admin", maxAge: cookieMaxAge(value, key!) });
+  const { value } = addGrant(key, jar.get(REVEAL_COOKIE)?.value, out.familyId);
+  jar.set(REVEAL_COOKIE, value, { httpOnly: true, secure: await secureCookie(), sameSite: "lax", path: "/admin", maxAge: cookieMaxAge(value, key) });
   revalidatePath("/admin/families");
   const alert = out.alert.sent ? "тревога ушла в бот" : `тревога в бот НЕ ушла: ${out.alert.reason ?? "причина неизвестна"}`;
   back(ret, "ok", `Данные семьи ${out.label} открыты на ${REVEAL_MINUTES} мин · запись в журнале доступа · ${alert}`, `family-${out.familyId}`);
 }
 
-/** Закрыть все раскрытия раньше срока. */
+/** Закрыть все раскрытия раньше срока: по запасному PIN — cookie, у сотрудника кодом на почту — его открытые доступы (#1945). */
 export async function hideFamiliesAction(fd: FormData) {
   const jar = await cookies();
   jar.delete({ name: REVEAL_COOKIE, path: "/admin" });
+  const me = await currentStaff();
+  const left = me
+    ? await (async () => (await breakGlass()?.closeMine({ staffId: me.row.id, ipHash: ipHash(clientIp(await headers())) }))?.failed ?? 0)().catch((e: unknown) => {
+        console.error("[admin/families] закрыть доступ:", e instanceof Error ? e.message.slice(0, 80) : "ошибка");
+        return -1;
+      })
+    : 0;
   revalidatePath("/admin/families");
+  if (left !== 0) back(fd.get("return"), "err", "Не получилось закрыть доступ: данные семьи ещё открыты. Нажмите «Скрыть сейчас» ещё раз или закройте его на странице «Открыть данные семьи».");
   back(fd.get("return"), "ok", "Данные семей снова скрыты.");
 }

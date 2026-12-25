@@ -24,8 +24,8 @@ test("/design-v3: компоненты на тёмном и светлом, ме
   await expect(start).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(page.getByTestId("design-v3-dark")).toHaveCSS("background-color", "rgb(33, 27, 24)");
 
-  // телефон (≤ 820 px): разделы шапки скрыты
-  await expect(page.getByTestId("site-header-v3").first().getByRole("navigation")).toBeHidden();
+  // телефон и планшет (≤ 820 px): разделы шапки скрыты; на компьютере — в строке
+  await expect(page.getByTestId("site-header-v3").first().getByRole("navigation")).toBeVisible({ visible: page.viewportSize()!.width > 820 });
 
   // свои шрифты загрузились (Cormorant — заголовки, Inter — текст)
   const fonts = await page.evaluate(async () => {

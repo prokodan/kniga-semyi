@@ -10,7 +10,7 @@ import { CenterShell } from "@/components/center/Shell";
 import { pinLoginOpen } from "@/lib/authz/center-actor";
 import { cabinetEntry } from "@/lib/centers/gate";
 import { AKNC } from "@/lib/centers/ids";
-import { cabinetOn } from "@/lib/centers/look";
+import { cabinetShown } from "@/lib/centers/look";
 import { orgTitle } from "@/lib/centers/title";
 import { getT } from "@/lib/i18n/server";
 
@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function AkncLoginPage() {
-  if (!cabinetOn() || (await cabinetEntry()) || !isCenterConfigured() || !(await pinLoginOpen())) redirect("/center");
+  if (!(await cabinetShown()) || (await cabinetEntry()) || !isCenterConfigured() || !(await pinLoginOpen())) redirect("/center");
   const { t } = await getT();
   return (
     <CenterShell title={t("ce.login.title")} signedIn={false}>

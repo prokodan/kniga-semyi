@@ -64,6 +64,19 @@ export function reasonCode(reason: string): string {
   return "skipped";
 }
 
+/** Модель не взяли не из-за её сбоя: сама она скоро не «оживёт» */
+const REFUSED = new Set(["budget", "quota", "no_key", "disabled", "unsupported", "avoided", "skipped"]);
+
+/**
+ * #1925: шаг не выполнен именно потому, что кончился бюджет ИИ: хоть одну модель остановил бюджет, а ни одна другая не
+ * пробовала и не «остывает». Если запасная модель просто перегружена — это обычная очередь (она скоро ответит).
+ */
+export function isBudgetRefusal(e: unknown): boolean {
+  if (!(e instanceof AiUnavailableError)) return false;
+  const codes = e.attempts.map((a) => reasonCode(a.reason));
+  return codes.includes("budget") && codes.every((c) => REFUSED.has(c));
+}
+
 /** Любое исключение → код и описание без свободного текста. */
 export function describeError(e: unknown): ErrorCode {
   if (e instanceof ProviderError) return providerErrorCode(e);

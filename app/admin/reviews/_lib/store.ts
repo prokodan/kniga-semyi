@@ -25,6 +25,8 @@ export async function createReviewLink(input: {
   setId: string;
   reviewer: string;
   days: number;
+  /** Ключ повтора (#2051): такая ссылка уже есть — вернуть её, вторую не создавать */
+  token?: string | null;
 }): Promise<{ token: string; link: ReviewLink; items: number }> {
   const set = findSet(input.setId);
   if (!set || set.mode !== input.mode || !set.pairs.includes(input.pair)) throw new ReviewLinkError("Этот набор не подходит к паре и режиму.");
@@ -33,8 +35,11 @@ export async function createReviewLink(input: {
   const label = reviewerLabel(input.reviewer);
   if (!label) throw new ReviewLinkError("Укажите инициалы проверяющего.");
   const days = Math.min(90, Math.max(1, Math.round(input.days)));
-  const token = newReviewToken();
-  const link = await reviewStore().store.createLink(
+  const token = input.token ?? newReviewToken();
+  const { store } = reviewStore();
+  const same = input.token ? await store.findByHash(hashReviewToken(token)) : null;
+  if (same) return { token, link: same, items: (await store.bundle(same)).items.length };
+  const link = await store.createLink(
     {
       token_hash: hashReviewToken(token),
       pair: input.pair,

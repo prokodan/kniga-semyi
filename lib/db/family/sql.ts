@@ -12,7 +12,7 @@ import { ensureFamilyKeyOnCreate } from "../keys/server";
 import { newToken } from "../token-core";
 import { tokenConfig, TokenService } from "../tokens";
 import { SqlTokenRows } from "./tokens-sql";
-import { isTokenShape, packsToWrite, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
+import { isTokenShape, langsToWrite, packsToWrite, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
 
 /** А2г: region_defaults (страна → регион); таблицы нет / ошибка — null (тогда eu), как readRegionDefaults на supabase-js. */
 export async function sqlRegionDefaults(db: DbOrTx): Promise<RegionDefaultRow[] | null> {
@@ -149,6 +149,7 @@ export async function insertFamily(
     tx
       .insertInto("families")
       .values({
+        ...(input.repeat ? { id: input.repeat.id } : {}),
         access_token: hashed ? null : o.token,
         name: input.name,
         gift_date: input.gift_date,
@@ -156,7 +157,7 @@ export async function insertFamily(
         source: o.source ?? "family",
         ...(o.archiveConsent ? { archive_consent: true } : {}),
         culture_packs: packsToWrite(input),
-        ...(input.langs ? { book_langs: input.langs.book_langs } : {}),
+        ...langsToWrite(input).family,
         ...(input.labs?.length ? { labs: input.labs } : {}),
         ...(input.region ? { region: input.region } : {}),
         ...(o.dataRegion !== DEFAULT_DATA_REGION ? { data_region: o.dataRegion } : {}),
@@ -174,7 +175,7 @@ export async function insertFamily(
         birth_year: input.storyteller.birth_year,
         birth_place: input.storyteller.birth_place,
         ...(input.storyteller.gender !== undefined ? { gender: input.storyteller.gender } : {}),
-        ...(input.langs ? { spoken_langs: input.langs.spoken_langs } : {}),
+        ...langsToWrite(input).storyteller,
       })
       .returning(STORYTELLER_COLS)
       .executeTakeFirstOrThrow(),
@@ -218,7 +219,7 @@ export class SqlFamilyStore implements FamilyStore {
 
   async createFamily(input: NewFamily) {
     const dataRegion = await familyDataRegion(this.db, input);
-    const token = newToken();
+    const token = input.repeat?.token ?? newToken();
     const hashed = Boolean(tokenConfig().pepper);
     // Семья и рассказчик — одной транзакцией: сбой рассказчика откатывает и семью (раньше — удаление «руками»).
     const created = await withTx(this.db, (tx) => insertFamily(tx, input, { token, dataRegion }));
@@ -307,6 +308,22 @@ export class SqlFamilyStore implements FamilyStore {
         .executeTakeFirstOrThrow(),
     );
     return toStory(row);
+  }
+
+  async storyByAudio(familyId: string, storytellerId: string, audioPath: string): Promise<Pick<Story, "id" | "status"> | null> {
+    const row = await step("поиск рассказа по записи", () =>
+      this.db
+        .selectFrom("stories")
+        .select(["id", "status"])
+        .where("family_id", "=", familyId)
+        .where("storyteller_id", "=", storytellerId)
+        .where("audio_url", "=", audioPath)
+        .where("status", "!=", "failed")
+        .orderBy("created_at")
+        .limit(1)
+        .executeTakeFirst(),
+    );
+    return row ? { id: row.id, status: row.status as Story["status"] } : null;
   }
 }
 

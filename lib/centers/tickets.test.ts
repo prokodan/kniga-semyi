@@ -1,6 +1,6 @@
 // Ц8 (docs/v3/CENTERS.md §12.2, §12.5): срок ответа, темы и главное — текст обращения не уходит ни в бот, ни в письмо, ни в журнал сервера.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { centerTicketAlert, TICKET_ALERT } from "@/lib/bot/centers";
+import { APPLY_ALERT, centerApplyAlert, centerTicketAlert, CLOSED_WAIT_ALERT, closedCenterAlert, TICKET_ALERT } from "@/lib/bot/centers";
 import { memoryCenterStore } from "@/lib/db/centers";
 import { memoryCareStore } from "@/lib/db/centers/care";
 import { EXAMPLE_A as A } from "@/lib/db/centers/example";
@@ -33,11 +33,20 @@ const text = (over: object = {}) => ({ id: crypto.randomUUID(), topic: "book", b
 
 describe("срок ответа — один рабочий день по Алматы", () => {
   it.each([
-    ["2027-03-08T05:00:00Z", "2027-03-09"], // понедельник → вторник
-    ["2027-03-11T20:00:00Z", "2027-03-15"], // в Алматы уже пятница → понедельник
-    ["2027-03-12T05:00:00Z", "2027-03-15"],
-    ["2027-03-13T05:00:00Z", "2027-03-15"],
-    ["2027-03-14T05:00:00Z", "2027-03-15"],
+    ["2027-04-05T05:00:00Z", "2027-04-06"], // понедельник → вторник
+    ["2027-04-08T20:00:00Z", "2027-04-12"], // в Алматы уже пятница → понедельник
+    ["2027-04-09T05:00:00Z", "2027-04-12"],
+    ["2027-04-10T05:00:00Z", "2027-04-12"],
+    ["2027-04-11T05:00:00Z", "2027-04-12"],
+    // #1855: праздники Казахстана и переносы с выходных
+    ["2026-12-31T05:00:00Z", "2027-01-05"], // 1–2 января, 2-е — суббота → 4-е тоже выходной
+    ["2027-01-06T05:00:00Z", "2027-01-08"],
+    ["2027-03-12T05:00:00Z", "2027-03-16"], // 15 марта — День Конституции
+    ["2027-03-19T05:00:00Z", "2027-03-25"], // Наурыз, 21-е — воскресенье → 24-е
+    ["2027-04-30T05:00:00Z", "2027-05-04"],
+    ["2027-05-06T05:00:00Z", "2027-05-11"],
+    ["2027-08-27T05:00:00Z", "2027-08-30"], // 30 августа с 2026 года рабочее
+    ["2027-12-15T05:00:00Z", "2027-12-17"],
   ])("спросили %s — ответить до %s", (asked, by) => expect(answerBy(asked)).toBe(by));
 
   it("просрочено — только на следующий день после срока", () => {
@@ -68,7 +77,7 @@ describe("текст обращения", () => {
     expect(await replyTicket(A, q.id, text({ text: `${SECRET} 2` }), writer())).toBe("sent");
     const back = await answerTicket(async () => org(), q.id, text({ text: `${SECRET} 3` }), { kind: "support", ref: null });
     expect(back).toMatchObject({ r: "sent", mailed: true });
-    expect(sent.map((x) => (x[1] as { kind: string }).kind)).toEqual(["ticket_sent", "ticket_answered"]);
+    expect(sent.map((x) => (x[2] as { kind: string }).kind)).toEqual(["ticket_sent", "ticket_answered"]);
     const outside = JSON.stringify([sent, lines, memoryCenterStore()!.events, [...store.ticketMap.values()], store.messageRows]);
     expect(outside).not.toMatch(/Секретный|Аврор/);
     const { messages } = (await store.ticket(A, q.id, true))!;
@@ -98,6 +107,11 @@ describe("бот", () => {
     expect(await centerTicketAlert()).toBe(true);
     expect(bodies).toHaveLength(1);
     expect((JSON.parse(bodies[0]!) as { text: string }).text).toBe(TICKET_ALERT);
+    // #991, #1871: заявка — такая же голая строка, закрытый центр — ещё и ссылка в админку, без названия
+    expect(await centerApplyAlert()).toBe(true);
+    expect(await closedCenterAlert(A, "https://example.test")).toBe(true);
+    expect(bodies.slice(1).map((b) => (JSON.parse(b) as { text: string }).text)).toEqual([APPLY_ALERT, expect.stringMatching(new RegExp(`^${CLOSED_WAIT_ALERT}\\nhttps?://\\S+/admin/centers/${A}/leave$`))]);
+    expect(await closedCenterAlert("../чужое", "")).toBe(false);
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("сеть"))));
     expect(await centerTicketAlert()).toBe(false);
   });

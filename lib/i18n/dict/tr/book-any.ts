@@ -16,6 +16,7 @@ export const bookAny: Record<keyof typeof RU, string> = {
   "bookAny.edit.empty": "Boş paragraf kitabın metnini geri getirir — bu da olur.",
   "bookAny.edit.error.forbidden": "Kitabı anlatıcı ve ortak yazarlar düzeltebilir.",
   "bookAny.edit.error.bad": "Paragraf çok uzun — lütfen ikiye bölün.",
+  "bookAny.edit.tooLong": "Sığmıyor: en çok {max} karakter, şu anda {n}. Kısaltın veya iki paragrafa bölün.",
   "bookAny.edit.error.missing": "Bu dildeki bölüm güncellendi — lütfen sayfayı yenileyin.",
   "bookAny.edit.error.error": "Kaydedemedik — lütfen tekrar deneyin.",
   "bookAny.sheet.title": "Torunlar için kitap",

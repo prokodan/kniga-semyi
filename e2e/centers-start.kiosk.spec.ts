@@ -1,4 +1,4 @@
-// Ц5 (флаг centers_v1, docs/v3/CENTERS.md §4.3–§4.4): личный планшет центра — «Кого записываем?» → «Новый человек» → «Кому книга» →
+// Ц5 (флаг centers_v1, docs/v3/CENTERS.md §4.3–§4.4): личный планшет центра — «Кого записываем?» → «Новый человек» →
 // три вопроса о согласии → запись. По одному вопросу на экран, кнопки ≥ 64 px, текст ≥ 22 px. «Нет» на запись — книги нет.
 // Вход по общему PIN (АКНЦ) остаётся прежним: его держат kiosk*.spec.ts. Проект ipad. Флаг выключен — спек пропускается.
 import { expect, test, type Page } from "@playwright/test";
@@ -38,10 +38,11 @@ async function card(page: Page, name: string) {
   await kioskCountry(page);
   await page.getByLabel(/Как зовут/).fill(name);
   await page.getByRole("button", { name: "Дальше", exact: true }).click();
-  await expect(page.getByTestId("start-plan")).toBeVisible();
+  await expect(page.getByTestId("start-record")).toBeVisible();
+  await expect(page.locator("[data-testid^=start-plan]")).toHaveCount(0); // «Кому будет книга?» не спрашиваем
 }
 
-test("«Кому книга» и согласия: книга появляется только после последнего ответа", async ({ page, context, baseURL }) => {
+test("Согласия: книга появляется только после последнего ответа", async ({ page, context, baseURL }) => {
   test.setTimeout(150_000);
   const run = Date.now().toString(36);
   const org = await newCenter(`Музей ${run}`);
@@ -56,9 +57,6 @@ test("«Кому книга» и согласия: книга появляетс
 
   await test.step("не разрешил запись — ничего не создано", async () => {
     await card(page, `Пример Отказов ${run}`);
-    await kiosk(page, "ipad-02-plan");
-    await page.getByTestId("start-plan-later").click();
-    await expect(page.getByTestId("start-record")).toBeVisible();
     await kiosk(page, "ipad-03-record");
     await page.getByTestId("start-no").click();
     await expect(page.getByTestId("start-declined")).toBeVisible();
@@ -74,7 +72,6 @@ test("«Кому книга» и согласия: книга появляетс
     await page.getByTestId("start-back").click();
     await expect(page.getByLabel(/Как зовут/)).toHaveValue(`Пример Рассказчик ${run}`);
     await page.getByRole("button", { name: "Дальше", exact: true }).click();
-    await page.getByTestId("start-plan-now").click();
     await page.getByTestId("start-yes").click();
     await expect(page.getByTestId("start-staff")).toBeVisible();
     await kiosk(page, "ipad-05-staff");
@@ -86,7 +83,7 @@ test("«Кому книга» и согласия: книга появляетс
     await page.waitForURL(/\/kiosk\/session\//);
     const [book, ...more] = await booksOf(org);
     expect(more).toEqual([]);
-    expect(book).toMatchObject({ plan: "now", show_staff: true, show_screen: false, custody: "center", origin: "kiosk" });
+    expect(book).toMatchObject({ plan: "center", show_staff: true, show_screen: false, custody: "center", origin: "kiosk" });
     expect(page.url()).toContain(book!.family_id);
     // Согласие уже дано вопросом «Можно записать?»: галочки второй раз нет, сразу первый вопрос (планшет запомнил книгу — Ц4)
     await expect(page.getByTestId("kiosk-skip")).toBeVisible({ timeout: 60_000 });
@@ -100,11 +97,46 @@ test("«Кому книга» и согласия: книга появляетс
     await page.getByTestId("kiosk-country-next").click();
     await page.locator('input[name="name"]').fill(`Мысал Адам ${run}`);
     await page.locator('main form button[type="submit"]').last().click();
-    await page.getByTestId("start-plan-later").click();
     await expect(page.getByTestId("start-record")).toContainText("Әңгімеңізді жазуға бола ма?");
     await kiosk(page, "ipad-07-record-kk");
     expect(await booksOf(org)).toHaveLength(1); // вопрос без ответа книгу не создаёт
   });
+});
+
+// #2096: язык нажимают кнопкой, как старейшина. Cookie, положенная тестом, ошибку скрывала: в запрос, который заводит книгу, выбор не доходил
+test("Язык, выбранный кнопкой на планшете: и вопросы на нём", async ({ page, context, baseURL }) => {
+  test.setTimeout(150_000);
+  const org = await newCenter(`Языки ${Date.now().toString(36)}`);
+  await pairTablet(context, baseURL!, org);
+  await must("языки центра", db().from("org_brand").insert({ org_id: org, langs: ["ru", "ko", "en"] }));
+  await page.goto("/kiosk");
+  for (const [lang, label, title] of [["ko", "한국어", "뿌리"], ["en", "English", "Roots"]] as const) {
+    await test.step(label, async () => {
+      const was = new Set((await booksOf(org)).map((b) => b.family_id));
+      await page.getByTestId("kiosk-langs").getByRole("button", { name: label }).click();
+      await expect(page.locator("[data-kiosk-v3]")).toHaveAttribute("lang", lang);
+      await page.getByTestId("kiosk-home-record").click();
+      await page.getByTestId("kiosk-new-person").click();
+      await page.getByTestId("kiosk-country-next").click();
+      await page.locator('input[name="name"]').fill(`Name ${lang}`);
+      await page.locator('main form button[type="submit"]').last().click();
+      for (const q of ["record", "staff", "screen"]) {
+        await expect(page.getByTestId(`start-${q}`)).toBeVisible();
+        await page.getByTestId("start-yes").click();
+      }
+      await expect(page.getByTestId("kiosk-skip")).toBeVisible({ timeout: 60_000 });
+      const ask = page.locator('[data-ask="question"]');
+      await expect(ask).toContainText(title, { ignoreCase: true });
+      expect(await ask.innerText()).not.toMatch(/[А-Яа-яЁё]/);
+      const [book] = (await booksOf(org)).filter((b) => !was.has(b.family_id));
+      expect(await must("рассказчик", db().from("storytellers").select("spoken_langs").eq("family_id", book!.family_id))).toEqual([{ spoken_langs: [lang] }]);
+      await page.getByTestId("kiosk-finish").click();
+      await page.getByTestId("kiosk-done-close").click();
+      // экран сам уходит на начальный; следующий старейшина начинает с языка центра
+      await expect(page.getByTestId("kiosk-langs")).toBeVisible();
+      await expect(page.locator("[data-kiosk-v3]")).toHaveAttribute("lang", "ru");
+    });
+  }
 });
 
 test("без «да» книгу не создаёт и прямой запрос; без планшета — вход закрыт", async ({ page, context, baseURL, playwright }) => {

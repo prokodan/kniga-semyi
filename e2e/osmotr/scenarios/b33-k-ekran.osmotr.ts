@@ -42,12 +42,12 @@ osmotr("8-29 8-30 Весь путь планшета на пяти языках,
       await k.locator('input[name="name"]').fill(`B3-3 Name ${l}`);
     }, { page: k });
     await russian(l);
-    await osm.check(`${l}: кому книга`, async () => {
+    await osm.check(`${l}: вопрос о согласии «record»`, async () => {
       await k.locator('main form button[type="submit"]').last().click();
-      await expect(k.getByTestId("start-plan")).toBeVisible();
+      await expect(k.getByTestId("start-record")).toBeVisible();
     }, { page: k });
     await russian(l);
-    for (const [step, press] of [["record", "start-plan-later"], ["staff", "start-yes"], ["screen", "start-yes"]] as const) {
+    for (const [step, press] of [["staff", "start-yes"], ["screen", "start-yes"]] as const) {
       await osm.check(`${l}: вопрос о согласии «${step}»`, async () => {
         await k.getByTestId(press).click();
         await expect(k.getByTestId(`start-${step}`)).toBeVisible();

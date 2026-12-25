@@ -7,6 +7,7 @@
 // Г4: вход min_judge (по умолчанию выключен) — у фраз не по-русски дополнительно только дубли с оценкой «звучит как носитель»
 // judge_native ≥ min_judge (lib/voice/judge.ts); без оценки — не переносим. Выключен — поведение как до Г4.
 import { playingTake, type TakeMarks } from "../lib/voice/best-take";
+import { passedCheck } from "../lib/voice/check";
 import { parseChoice, specKey, type VoiceChoice } from "../lib/voice/settings";
 import type { ClipRow, LibraryRow } from "../lib/voice/store";
 
@@ -72,8 +73,8 @@ export interface PromotePlan {
 const usable = (c: ClipRow | undefined, audioVersion: number): boolean =>
   Boolean(c && c.status === "ready" && c.path && c.public && (c.audio_version ?? 0) >= audioVersion);
 
-/** Г2: дубль фразы не по-русски прошёл автопроверку; русская библиотека — без проверки (путь ru не меняется). */
-export const passedCheck = (lang: string | null | undefined, c: Pick<ClipRow, "check_status"> | undefined): boolean => !lang || lang === "ru" ? c?.check_status !== "fail" : c?.check_status === "ok";
+/** Г2: чистый дубль — правило в lib/voice/check.ts (общее с уборкой staging, Р-Ф1). */
+export { passedCheck };
 
 /**
  * Г4: дубль проходит порог оценки носителя. Порог выключен (null) или фраза по-русски (русская библиотека не оценивается) —

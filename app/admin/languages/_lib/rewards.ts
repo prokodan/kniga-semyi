@@ -84,7 +84,7 @@ export async function hasContact(linkId: string, store: LangsStore | null = lang
  * Нет почты — сессия принята, награда «ждёт почты» (носитель оставит её на итоговом экране; повторное нажатие выдаст код).
  */
 export async function acceptSession(linkId: string, by: string, store: LangsStore | null = langsStore(), lang?: string | null): Promise<RewardRow> {
-  if (!store) throw new Error("Учёт наград не настроен на этом окружении: задайте DATABASE_URL в Vercel Env (Preview / Production) и перезапустите деплой.");
+  if (!store) throw new Error("Учёт наград на этом сайте не настроен (DATABASE_URL). Напишите суперадмину.");
   const rec = await store.reward(linkId);
   const was = rowOf(rec);
   if (was?.status === "sent") return was;

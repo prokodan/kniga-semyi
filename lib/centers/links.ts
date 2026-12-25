@@ -11,7 +11,9 @@ import { moneyStore, requireMoneyStore, UUID, type CenterLink, type OpenLink } f
 import type { CenterActor } from "@/lib/db/centers";
 import { dataRegion } from "@/lib/hosting";
 import { regionInfo } from "@/lib/regions/registry";
+import { repeatId } from "@/lib/repeat-key";
 import type { OrgLinkRow } from "@/lib/types";
+import { centerForMe } from "./shown";
 
 export type LinkKind = OrgLinkRow["kind"];
 const PURPOSE = { gift: "center-gift", community: "center-community" } as const;
@@ -64,20 +66,21 @@ const clean = (s: string, max: number) => s.replace(/[\p{Cc}\p{Cf}]/gu, " ").rep
 
 export type GiftNote = "gift" | "need_name" | "empty" | "closed" | "err";
 
-/** id — ключ формы: второе нажатие не отложит вторую книгу. */
+/** id — ключ формы: второе нажатие не отложит вторую книгу, а другое имя или контакт с тем же ключом («Назад») — новый подарок (#1923). */
 export async function giveBook(orgId: string, i: { id: string; name: string; contact: string; by: string | null }, actor: CenterActor): Promise<GiftNote> {
   const name = clean(i.name, 80);
   if (!name) return "need_name";
   const pepper = tokenConfig().pepper;
   const k = key();
-  if (!pepper || !k || !UUID.test(i.id)) return "err";
-  const id = i.id.toLowerCase();
+  const contact = clean(i.contact, 120) || null;
+  const id = repeatId(i.id, orgId, name, contact);
+  if (!pepper || !k || !id) return "err";
   const r = await requireMoneyStore().createGift(
     orgId,
     {
       id,
       tokenHmac: hashToken(centerLinkToken(pepper, PURPOSE.gift, id), pepper),
-      recipientEnc: encryptField(k, JSON.stringify({ name, contact: clean(i.contact, 120) || null } satisfies Recipient), aad(id)),
+      recipientEnc: encryptField(k, JSON.stringify({ name, contact } satisfies Recipient), aad(id)),
       by: i.by,
     },
     actor,
@@ -107,6 +110,7 @@ export async function openLink(kind: LinkKind, token: string | null | undefined)
   if (!store || !pepper || !token || !TOKEN.test(token)) return null;
   const link = await store.linkByHash(hashToken(token, pepper));
   if (!link || link.kind !== kind || link.revoked_at || link.status === "revoked") return null;
+  if (!(await centerForMe(link.org_id))) return null; // Ф3 (§20): центр не показан этому человеку — ссылки как будто нет
   if (kind === "gift" && (link.status === "started" || link.status === "spent")) return { link, recipient: null, state: "started" };
   if (link.orgStatus !== "active") return null;
   return { link, recipient: openRecipient(link.id, link.recipient_enc), state: "ready" };

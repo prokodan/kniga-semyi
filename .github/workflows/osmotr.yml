@@ -291,6 +291,13 @@ jobs:
           git push -q origin "$commit:$REF"
           echo "снимки: git fetch origin $REF && git worktree add --detach /tmp/osmotr FETCH_HEAD" | tee -a "$GITHUB_STEP_SUMMARY"
           [ -z "$DRIFT" ] || { echo "::error::версия staging сменилась во время прогона"; exit 1; }
+      # [Р-Ф1] книги живого прогона — тестовые: метку ставит staging-tidy (ключ базы только у неё), через 7 дней она их удалит
+      - name: Книги прогона — в уборку
+        if: always() && env.OSM_PLACE == 'staging-live'
+        run: |
+          books=$(find chasti snimki -name steps.json -exec jq -r 'select(.place == "staging-live") | .books[]? | strings | select(test("^[0-9a-f]{8}$"))' {} + | sort -u | paste -sd, -)
+          [ -n "$books" ] || { echo "новых книг нет"; exit 0; }
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/staging-tidy.yml/dispatches" -f ref=main -f "inputs[mark]=$books"
       - name: Снимки старше 7 дней
         continue-on-error: true
         run: |

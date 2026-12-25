@@ -40,7 +40,7 @@ async function family(): Promise<{ familyId: string; token: string }> {
   return (await res.json()) as { familyId: string; token: string };
 }
 async function order(b: { token: string }, plan = "print-1") {
-  const res = await checkout(new Request("http://localhost/api/checkout", { method: "POST", headers: { "content-type": "application/json", "x-family-token": b.token }, body: JSON.stringify({ plan, idempotencyKey: crypto.randomUUID() }) }));
+  const res = await checkout(new Request("http://localhost/api/checkout", { method: "POST", headers: { "content-type": "application/json", "x-family-token": b.token }, body: JSON.stringify({ plan, idempotencyKey: crypto.randomUUID(), delivery: { name: "Тестовый Получатель", phone: "+7 700 000 00 00", address: "Алматы, улица Примерная, 1" } }) }));
   return (await res.json()) as { orderId: string; amountKzt: number };
 }
 const kiosk = (id: string) => void Object.assign((getFamilyStore() as MemoryFamilyStore).families.get(id)!, { source: "kiosk" });

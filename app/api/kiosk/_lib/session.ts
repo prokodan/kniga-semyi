@@ -5,8 +5,7 @@ import { redirect } from "next/navigation";
 import { env } from "@/lib/env";
 import type { OrgAction } from "@/lib/authz";
 import { legacyOrg } from "@/lib/authz/server";
-import { kioskNow, lockedToShow } from "@/lib/centers/kiosk/tablet";
-import { centersOn } from "@/lib/centers/on";
+import { kioskByCenters, kioskNow, lockedToShow } from "@/lib/centers/kiosk/tablet";
 import { KIOSK_COOKIE, KIOSK_VOLUNTEER_COOKIE, kioskDayEnd, kioskShowEnd, makeKioskShowToken, makeKioskToken } from "./pin";
 
 export function isKioskConfigured(): boolean {
@@ -22,7 +21,7 @@ export function isKioskConfigured(): boolean {
  */
 export async function kioskEntry(action: OrgAction = "kiosk", book?: string): Promise<{ orgId: string } | { to: "/kiosk" | "/kiosk/code" }> {
   const r = await legacyOrg("kiosk", action);
-  if (!centersOn()) return "orgId" in r ? r : { to: "/kiosk" };
+  if (!(await kioskByCenters())) return "orgId" in r ? r : { to: "/kiosk" };
   const k = await kioskNow();
   if ("orgId" in r) {
     const late = k.kind === "tablet" && k.overdue && action === "kiosk" && !(book && book === k.bookId);
@@ -45,7 +44,7 @@ export async function requireKiosk(action: OrgAction = "kiosk", book?: string): 
 
 /** Ц4: у планшета центра вместо прежнего архива — «Показ» и «Чтение»: там каждую книгу перепроверяет сервер. Общий PIN — архив как был. */
 export async function tabletTo(to: "/kiosk/show" | "/kiosk/read"): Promise<void> {
-  if (centersOn() && (await kioskNow()).kind === "tablet") redirect(to);
+  if ((await kioskNow()).kind === "tablet") redirect(to);
 }
 
 /** Secure — только для HTTPS (Vercel всегда https). На http://localhost (next start, e2e, телефон по Wi-Fi) Safari
@@ -88,8 +87,8 @@ export async function endKioskSession(): Promise<void> {
 
 /** Кто записывает: на планшете центра — кто ввёл код, при общем PIN — кого выбрали из списка. */
 export async function currentVolunteerId(): Promise<string | null> {
-  const k = centersOn() ? await kioskNow() : null;
-  if (k?.kind === "tablet") return k.day?.volunteerId ?? null;
+  const k = await kioskNow();
+  if (k.kind === "tablet") return k.day?.volunteerId ?? null;
   const jar = await cookies();
   return jar.get(KIOSK_VOLUNTEER_COOKIE)?.value ?? null;
 }

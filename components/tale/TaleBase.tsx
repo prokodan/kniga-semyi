@@ -6,6 +6,7 @@
 // подождать конца книги и «Написать заново» со счётчиком одной перегенерации.
 import Link from "next/link";
 import { useState } from "react";
+import { ProgressFill } from "@/components/ui/motion/ProgressFill";
 import { useT } from "@/lib/i18n/client";
 import type { TaleAccessView, TaleBaseView, TaleFontSet, TaleKind, TaleLang, TaleThreshold } from "@/lib/tale/types";
 import { taleLook } from "./tale-look";
@@ -38,8 +39,8 @@ export function TaleFontFaces({ set }: { set: TaleFontSet }) {
   return <style dangerouslySetInnerHTML={{ __html: css }} />;
 }
 
-/** Посвящение en / uk (Л9b): [одному внуку, нескольким] */
-const DEDICATION: Record<"en" | "uk", [string, string]> = { en: ["For you", "For my grandchildren"], uk: ["Для тебе", "Онукам"] }; // i18n-ok: украинский текст, не русский
+/** Посвящение en / uk (Л9b), tr (#1931): [одному внуку, нескольким] */
+const DEDICATION: Record<Exclude<TaleLang, "ru" | "ko" | "kk">, [string, string]> = { en: ["For you", "For my grandchildren"], uk: ["Для тебе", "Онукам"], tr: ["Senin için", "Torunlarıma"] }; // i18n-ok: украинский текст, не русский
 
 /** Посвящение на обложке: только имена; по-корейски — хангылем из древа (#474), нет написания — кириллицей. */
 export function dedication(names: readonly { name: string; nameKo?: string | null }[], lang: TaleLang): string {
@@ -47,8 +48,8 @@ export function dedication(names: readonly { name: string; nameKo?: string | nul
   const list = names.map((g) => g.name);
   // посвящение — текст самой сказки на её языке, не интерфейс
   if (lang === "kk") return `Немерелерге: ${list.join(", ")}`; // i18n-ok: текст сказки
-  // Л9b (#1431): сказка у книги без русского — en / uk
-  if (lang === "en" || lang === "uk") return `${DEDICATION[lang][list.length > 1 ? 1 : 0]}: ${list.join(", ")}`;
+  // Л9b (#1431): сказка у книги без русского — en / uk, tr (#1931)
+  if (lang !== "ru") return `${DEDICATION[lang][list.length > 1 ? 1 : 0]}: ${list.join(", ")}`;
   return `${list.length > 1 ? "Внукам" : "Для тебя"}: ${list.join(", ")}`; // i18n-ok: см. выше
 }
 
@@ -62,7 +63,7 @@ export function TaleLocked({ token, threshold: t, complete = false, v3 }: { toke
         {tt("tale.locked.bar", { label, have: Math.min(have, need), need })}
       </p>
       <div className="h-2 overflow-hidden rounded-button bg-line" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={need} aria-valuenow={Math.min(have, need)}>
-        <div className="h-full rounded-button bg-jade transition-all" style={{ width: `${Math.min(100, (have / Math.max(need, 1)) * 100)}%` }} />
+        <ProgressFill value={have / Math.max(need, 1)} className="rounded-button bg-jade" />
       </div>
     </div>
   );

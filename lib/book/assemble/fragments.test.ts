@@ -28,6 +28,11 @@ const teller = (xs: TalkerStory[], touched = true): TellerStory[] =>
     touched: touched ? readTouched(s.touched) : [],
   }));
 const opts = { question: (q: string) => `Вопрос банка ${q}` };
+// #2012: «где кусок лежит» (граница, пара, экскурсия) проверяем на раскладке уже собранных книг: рассказы закреплены
+// (placed), и проверка «понятен без соседей» их не трогает. Сама проверка — standalone.test.ts.
+const EVERY = { has: () => true } as unknown as ReadonlySet<string>;
+const laidOpts = { ...opts, placed: EVERY };
+const laidCuts = (all: readonly TellerStory[]) => tellerCuts(all, { placed: EVERY });
 const src = (block: LifeBlock, stories: SourceStory[]): ChapterSource => ({ block, storytellerName: "Ким Николай Петрович", gender: "m", packs: ["general", "koryo"], stories, entities: [] });
 
 describe("разметка touched и цитата в расшифровке", () => {
@@ -278,6 +283,8 @@ describe("#727: начало цитаты повторяется в расшиф
 // взять нельзя — остаётся с причиной «держится на соседнем». Чужие куски в главе — после своих рассказов раздела.
 // Рассказы — из прогона ОТК 47143166812 (run-47143166812.fixture.ts).
 describe("#745: кусок держится на оставленной фразе", () => {
+  const opts = laidOpts;
+  const tellerCuts = laidCuts;
   const at = (s: TalkerStory, sentence: string) => sentencesOf(s.text_ru).findIndex((x) => x === sentence);
   const serik = teller(SERIK_RUN);
   const pak = teller(PAK_RUN);
@@ -570,6 +577,8 @@ describe("#735: раздел без своих рассказов принима
 // #713: ответ на уточнение-экскурсию уходит в главу своего пункта вместе с куском, из-за которого её задали; кусок,
 // который редактор переписал, ищется по словам ответа, а не только по месту quote.
 describe("#713: ответ на экскурсию и кусок, переписанный редактором", () => {
+  const opts = laidOpts;
+  const tellerCuts = laidCuts;
   const all = teller([KIM_ROOTS, KIM_YOUTH_EXCURSION, ...KIM_TALKER.slice(2)]);
   const youthStory = all[1]!;
   const input = (over: Partial<Parameters<typeof cutStory>[0]> = {}) => ({ block: "youth" as LifeBlock, text: youthStory.text, answers: youthStory.answers, touched: youthStory.touched, followups: youthStory.followups, ...over });

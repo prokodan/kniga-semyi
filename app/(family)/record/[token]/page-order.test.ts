@@ -27,6 +27,8 @@ vi.mock("@/lib/db/access", () => ({
 
 vi.mock("@/lib/book/view/load", () => ({ recordLoopView: async () => null }));
 vi.mock("@/lib/source-flag", () => ({ flagFor: () => false }));
+const payGate = vi.fn(async (): Promise<{ ok: boolean; masked?: string | null }> => ({ ok: true }));
+vi.mock("@/lib/authz/server", () => ({ canWriteHere: async () => true, payGate: () => payGate() }));
 vi.mock("@/lib/pipeline/book-langs", () => ({ familyBookLangs: () => ["ru"], familyShowLangs: () => ["ru"] }));
 vi.mock("@/lib/welcome/server", () => ({
   markWelcome: async () => {},
@@ -45,6 +47,7 @@ vi.mock("./Welcome", () => ({ Welcome: () => null }));
 import RecordPage from "./page";
 import { RecordFlow } from "./RecordFlow";
 import { Welcome } from "./Welcome";
+import { OwnerPaysWall } from "./PaywallCard";
 import { StoryLocale } from "./StoryLocale";
 import { RecordBook } from "@/components/account-nav/BookFrame";
 import { PAYWALL } from "@/lib/interview/spine";
@@ -52,7 +55,7 @@ import { PAYWALL } from "@/lib/interview/spine";
 /** З1: экраны рассказчика обёрнуты в StoryLocale (язык рассказа), Р2б: и в RecordBook (в ту ли книгу) — сравниваем с самим экраном. */
 const unwrap = (el: unknown): unknown => {
   const e = el as { type?: unknown; props?: { children?: unknown } } | null;
-  return e?.type === StoryLocale || e?.type === RecordBook ? unwrap(e.props?.children) : el;
+  return e?.type === StoryLocale || e?.type === RecordBook || e?.type === OwnerPaysWall ? unwrap(e.props?.children) : el;
 };
 
 const view = (stories: unknown[] = []) => ({
@@ -127,5 +130,20 @@ describe("/record: согласие раньше приветствия (#951)",
   it("#1677: флаг interview_lang_full выключен — стена как раньше (payIn нет)", async () => {
     storyLocaleOf.mockReturnValue(null);
     expect(await flowProps()).not.toHaveProperty("payIn");
+  });
+
+  it("#1897: у книги есть владелец, открыл рассказчик по ссылке — стена на языке рассказа, без версий; что платит владелец — в OwnerPaysWall", async () => {
+    storyLocaleOf.mockReturnValue("tr");
+    payGate.mockResolvedValue({ ok: false, masked: "d•••@g•••.com" });
+    const props = await flowProps();
+    expect(props).not.toHaveProperty("payIn");
+    expect(props).not.toHaveProperty("editionWall");
+    const el = (await RecordPage({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve({ welcome: "done" }) })) as { props: { children: unknown[] } };
+    type El = { type?: unknown; props?: { info?: unknown; children?: unknown } } | null;
+    const book = (el.props.children as El[]).find((c) => c?.type === RecordBook);
+    expect((book!.props!.children as El)!.type).toBe(OwnerPaysWall);
+    expect((book!.props!.children as El)!.props!.info).toMatchObject({ masked: "d•••@g•••.com" });
+    payGate.mockResolvedValue({ ok: true });
+    storyLocaleOf.mockReturnValue(null);
   });
 });

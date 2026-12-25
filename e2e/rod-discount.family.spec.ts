@@ -8,6 +8,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { TreeSource } from "@/lib/tree/build";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
 import { familyIdByToken, skipWelcome } from "./support";
+import { enterCode } from "./auth-code";
 
 const VIEW = { width: 390, height: 844 };
 test.use({ viewport: VIEW });
@@ -74,8 +75,7 @@ async function createBook(page: Page, title: string, narrator: string) {
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByTestId("start-owner-code")).toBeVisible();
   await expect(page.getByTestId("dev-code")).toBeVisible();
-  await page.getByTestId("auth-code").fill(((await page.getByTestId("dev-code").locator("strong").textContent()) ?? "").trim());
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, ((await page.getByTestId("dev-code").locator("strong").textContent()) ?? "").trim());
 }
 
 interface Book {
@@ -97,7 +97,7 @@ async function pay(page: Page, b: Book, sum: number) {
   await expect(page.getByTestId("checkout-total")).toHaveText(kzt(sum));
   const before = (await paid(b)).length;
   await page.getByTestId("checkout-pay").click();
-  await page.waitForURL(/\/extras\/[^/?]+\?paid=1/);
+  await page.waitForURL(/\/f\/[^/?]+\?paid=1/);
   const all = await paid(b);
   expect(all).toHaveLength(before + 1);
   expect(all.at(-1)!.amount_kzt, "списано столько, сколько было на экране").toBe(sum);

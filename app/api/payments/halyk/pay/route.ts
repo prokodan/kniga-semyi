@@ -6,6 +6,7 @@
 // П2 (#1762, флаг price_recheck): до формы банка сверяем цену заказа с сегодняшней. Другая — форму не открываем: «было, стало» и
 // возврат к заказу, согласие с новой ценой — там. Заказ уже закрыт новым — тоже к заказу. Не посчиталось — платим по цене заказа.
 import { getT } from "@/lib/i18n/server";
+import { withoutFail } from "@/lib/payments/paths";
 import { formatKzt } from "@/lib/payments/plans";
 import { halykProvider, paymentsV2, priceRecheckOn, recheckOrder, serverPayments } from "@/lib/payments/server";
 import { PaymentError, planOfOrderRow } from "@/lib/payments/service";
@@ -40,7 +41,7 @@ async function priceStop(halyk: HalykProvider, sealed: string, origin: string): 
   if (!change && order.status !== "cancelled") return null;
   const { t, locale } = await getT();
   const plan = planOfOrderRow(order);
-  const back = ref.failUrl ? new URL(ref.failUrl) : null;
+  const back = ref.failUrl ? new URL(withoutFail(ref.failUrl)) : null; // оплата ещё не начиналась: без «деньги не списаны»
   if (back && plan) back.searchParams.set("plan", plan);
   const lines =
     change && change !== "closed"

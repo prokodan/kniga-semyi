@@ -4,7 +4,7 @@
 // P1a (07.12) — принцип приватности №1: в боте только обезличенное. Бот не читает из базы имён, токенов, текстов и
 // контактов (ops.ts), внешний текст (события Actions, ошибки) проходит scrub(), ссылок /f/<токен> нет ни в одном чате.
 // Новое (тревоги, /status /costs /flags /work, сводка «Продукт → Тревоги → Деньги → Разработка») — за флагом bot_v2.
-import { alertMessage, evaluateAlerts, nextTrendSamples, planAlerts, refreshClosedGrowth, type Alert } from "./alerts";
+import { alertMessage, evaluateAlerts, nextTrendSamples, planAlerts, refreshClosedGrowth, type Alert, type RegionHealthRow } from "./alerts";
 import { almatyDayStart, almatyMonthStart } from "./alerts";
 import type { BotConfig } from "./config";
 import { accessBlock, summarizeAccess, withAccessBlock, type AccessRow } from "./access";
@@ -68,6 +68,8 @@ export type BotDeps = {
   store: BotStore;
   now?: () => Date;
   fetchHealth?: () => Promise<HealthResult | null>;
+  /** #1719: здоровье сайтов других регионов (REGION_HOSTS); их нет — []. */
+  fetchRegionsHealth?: () => Promise<RegionHealthRow[]>;
   /** /api/health любого адреса (превью, сам себя для тревог). */
   fetchUrlHealth?: (url: string) => Promise<HealthResult | null>;
   /** Данные из базы (service-ключ): только числа и время. Без базы — null / []. */
@@ -189,6 +191,7 @@ export function createBot(deps: BotDeps) {
       refreshClosed: parts.refreshClosed ? { total: parts.refreshClosed.total, growthDay: refreshClosedGrowth(parts.trends.refreshClosed, parts.refreshClosed.total, now()) } : null,
       jobs: parts.jobs,
       moves: parts.moves,
+      regions: parts.regions,
       voice: parts.voice,
       limits: parts.limits,
       limitCfg: cfg.limits,
@@ -198,7 +201,7 @@ export function createBot(deps: BotDeps) {
 
   async function collectParts() {
     const ops = deps.ops;
-    const [stats, queue, ai, limits, payments, last, jobs, refreshClosed, trends, voice, moves] = await Promise.all([
+    const [stats, queue, ai, limits, payments, last, jobs, refreshClosed, trends, voice, moves, regions] = await Promise.all([
       ops ? ops.stats().catch(() => null) : Promise.resolve(null),
       ops?.queue ? ops.queue(now()).catch(() => null) : Promise.resolve(null),
       ops?.aiHour ? ops.aiHour(now()).catch(() => null) : Promise.resolve(null),
@@ -210,8 +213,9 @@ export function createBot(deps: BotDeps) {
       store.getTrends().catch((): Trends => ({})),
       ops?.voiceDay ? ops.voiceDay().catch(() => null) : Promise.resolve(undefined), // Т11 (#1087): undefined — замер не подключён, строки нет
       ops?.moves ? ops.moves(now()).catch(() => null) : Promise.resolve(null),
+      deps.fetchRegionsHealth ? deps.fetchRegionsHealth().catch(() => null) : Promise.resolve(null), // #1719
     ]);
-    return { stats, queue, ai, limits, payments, lastDigestAt: last?.at ?? null, jobs, refreshClosed, trends, voice, moves };
+    return { stats, queue, ai, limits, payments, lastDigestAt: last?.at ?? null, jobs, refreshClosed, trends, voice, moves, regions };
   }
 
   async function statusView(): Promise<string> {

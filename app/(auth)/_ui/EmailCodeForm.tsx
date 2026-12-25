@@ -4,10 +4,13 @@
 // Крупно, кнопки ≥ 48 px, мобильный первым. Код из письма; на тестовом сайте (адаптер dev) — подсказка с кодом на экране.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { FailNote, SlowNote } from "@/components/ui/form";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { useT } from "@/lib/i18n/client";
+import { answerIn, errorText } from "@/lib/net-error";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { codeDigits, codeToSend } from "./auto-code";
 
 type Purpose = "login" | "claim" | "reauth";
 
@@ -46,6 +49,7 @@ export function EmailCodeForm({
   skip,
   startAtCode = false,
   initialDevCode = null,
+  autoVerify = false,
 }: {
   purpose: Purpose;
   /** claim: токен ссылки книги */
@@ -61,6 +65,8 @@ export function EmailCodeForm({
   startAtCode?: boolean;
   /** Т14: код на экране — только адаптер dev вне Production (сервер решил сам) */
   initialDevCode?: string | null;
+  /** П1 (steps_forward): код уходит сам после шестой цифры. Нужен только со startAtCode — иначе это говорит ответ /api/auth/code */
+  autoVerify?: boolean;
 }) {
   const router = useRouter();
   const { t } = useT();
@@ -74,6 +80,8 @@ export function EmailCodeForm({
   const [devCode, setDevCode] = useState<string | null>(startAtCode ? initialDevCode : null);
   const [wait, setWait] = useState(startAtCode && initialEmail ? 60 : 0);
   const sent = useRef(false);
+  const [auto, setAuto] = useState(startAtCode && autoVerify);
+  const tried = useRef<string | null>(null);
 
   // Набранное до гидрации: React 19 оставляет текст в поле, но onChange не зовёт — без этого кнопка остаётся выключенной (#1243: общий хук)
   const early = useEarlyFields((name, value) => (name === "code" ? setCode(value) : setEmail(value)));
@@ -92,22 +100,26 @@ export function EmailCodeForm({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email: to, purpose, ...(token ? { token } : {}) }),
+        signal: answerIn(),
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
         message?: string;
         resendAfterSec?: number;
         devCode?: string;
+        auto?: boolean;
         retryAfterSec?: number;
       };
       if (res.status === 429 && stage === "code") setWait(data.retryAfterSec ?? 60);
       if (!res.ok) throw new Error(data.message ?? t("code.err.send"));
       setStage("code");
       setCode("");
+      tried.current = null;
+      setAuto(data.auto === true);
       setWait(data.resendAfterSec ?? 60);
       setDevCode(data.devCode ?? null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("code.err.sendShort"));
+      setError(errorText(e, t("act.err.net"), t("code.err.sendShort"), t("act.err.late")));
     } finally {
       setBusy(false);
     }
@@ -121,9 +133,9 @@ export function EmailCodeForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- один раз при открытии
   }, []);
 
-  async function verify(e: React.FormEvent) {
-    e.preventDefault();
+  async function verify() {
     if (busy) return;
+    tried.current = codeDigits(code);
     setBusy(true);
     setError(null);
     try {
@@ -131,6 +143,7 @@ export function EmailCodeForm({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, code }),
+        signal: answerIn(),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string; claim?: string; redirect?: string };
       if (!res.ok) throw new Error(data.message ?? t("code.err.wrong"));
@@ -148,10 +161,16 @@ export function EmailCodeForm({
       router.push(next);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("code.err.wrong"));
+      setError(errorText(err, t("act.err.net"), t("act.err.save"), t("act.err.late")));
       setBusy(false);
     }
   }
+
+  // П1 (steps_forward): набран новый код из шести цифр — проверяем без нажатия
+  useEffect(() => {
+    if (stage === "code" && codeToSend({ on: auto, busy, value: code, tried: tried.current })) void verify();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- verify берёт код и почту этого же рендера
+  }, [auto, busy, code, stage]);
 
   if (stage === "done") {
     return (
@@ -189,8 +208,9 @@ export function EmailCodeForm({
             data-testid="auth-email"
           />
         </label>
-        {error && <p className={k.error}>{error}</p>}
-        <button type="submit" disabled={busy || !email.trim()} className={k.primary} data-testid="auth-send">
+        {error && <FailNote text={error} className={k.error} />}
+        <SlowNote busy={busy} className={k.sent} />
+        <button type="submit" disabled={busy || !email.trim()} aria-busy={busy || undefined} className={k.primary} data-testid="auth-send">
           {busy ? t("code.sending") : t("code.send")}
         </button>
         {skip && (
@@ -203,7 +223,13 @@ export function EmailCodeForm({
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={(e) => void verify(e)}>
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void verify();
+      }}
+    >
       <p className={k.sent}>
         {t("code.sent")}
       </p>
@@ -227,10 +253,12 @@ export function EmailCodeForm({
           className={`${k.field} text-center text-2xl tracking-[0.4em]`}
           placeholder="••••••"
           data-testid="auth-code"
+          data-auto={auto || undefined}
         />
       </label>
-      {error && <p className={k.error}>{error}</p>}
-      <button type="submit" disabled={busy || code.replace(/\D/g, "").length !== 6} className={k.primary} data-testid="auth-verify">
+      {error && <FailNote text={error} className={k.error} />}
+      <SlowNote busy={busy} className={k.sent} />
+      <button type="submit" disabled={busy || codeDigits(code).length !== 6} aria-busy={busy || undefined} className={k.primary} data-testid="auth-verify">
         {busy ? t("code.checking") : purpose === "reauth" ? t("code.confirm") : t("login.signIn")}
       </button>
       <div className="flex flex-wrap items-center justify-between gap-2">

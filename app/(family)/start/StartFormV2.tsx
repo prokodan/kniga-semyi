@@ -6,8 +6,9 @@
 // Блок 2 — «Кто ваша семья», язык рассказа и языки книги одним блоком: только уместные варианты (один вариант —
 // без выбора, он в строке-итоге), умолчания из выбранной семьи (как в #233 / #301), живая строка «Рассказ: … · Книга: …».
 // Название книги подсказываем из имени или фамилии рассказчика, пока семья не написала своё.
+import { FailNote, SlowNote } from "@/components/ui/form";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
 import { REGION_OPTIONS, isFamilyRegion } from "@/lib/family-region";
 import {
@@ -26,12 +27,14 @@ import {
 } from "@/lib/interview/start-choices";
 import { suggestBookTitle } from "@/lib/interview/start-title";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
-import { applyEarlyPacks } from "./draft";
+import { applyEarlyPacks, EMAIL_LATER, GOOGLE_EARLY, OWNER_EMAIL } from "./draft";
 import { GenderChoice, field, genderOf, label, shrinkPhoto, type StartPrefill } from "./shared";
 import { useStartDraft } from "./useStartDraft";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { GoogleButton, GoogleLabel, googleButtonClass, startGoogle } from "@/app/(auth)/_ui/GoogleButton";
 import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
+import { repeatHeaders, repeatKeyFor, type RepeatKey } from "@/lib/start-once";
 import { phrase } from "@/lib/i18n/phrases";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
@@ -40,7 +43,7 @@ import type { VoiceSamples } from "./voice-samples";
 import type { BookLang } from "@/lib/types";
 
 /** Языки, у которых есть правила заголовка по умолчанию (lib/interview/start-title.ts). */
-const TITLE_LANGS = ["ru", "kk", "ko", "en", "uk"] as const satisfies readonly BookLang[];
+const TITLE_LANGS = ["ru", "kk", "ko", "en", "uk", "tr"] as const satisfies readonly BookLang[];
 
 const box = "flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink";
 const mark = "size-5 shrink-0 accent-seal";
@@ -170,6 +173,8 @@ export interface StartV3Props {
   addLangPrice: string;
   /** Л2c (флаг book_any_lang): языки листа «Книга для внуков» — любые 1–2 из реестра; нет — прежние три варианта */
   anyLangs?: BookLang[];
+  /** П1 (флаг start_short): необязательное свёрнуто, языки и традиции — одной строкой «Подобрали так, верно?» */
+  short?: boolean;
 }
 
 export interface StartChoicesProps {
@@ -236,7 +241,7 @@ export function StartFormV2({
   const [agreed, setAgreed] = useState(false);
   const [photo, setPhoto] = useState<{ blob: Blob; preview: string } | null>(null);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
-  // S1б: почта владельца — только в состоянии (без name: не уходит в черновик и в POST /api/families)
+  // S1б: почта владельца — только в состоянии: в черновик и в POST /api/families не уходит (#2080: имя у поля есть, его убираем сами)
   const [email, setEmail] = useState("");
   const [later, setLater] = useState(false);
   const [created, setCreated] = useState<{ url: string; token: string } | null>(null);
@@ -303,11 +308,24 @@ export function StartFormV2({
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setVals((v) => ({ ...v, [k]: e.target.value })),
   });
   const formRef = useRef<HTMLFormElement>(null);
+  // #2076: ключ этого заполнения — повтор после потерянного ответа вернёт ту же книгу
+  const sent = useRef<RepeatKey | null>(null);
+  // start_short: необязательные поля свёрнуты; заполнены заранее (с древа) или вернулись из черновика — раскрыты, чтобы их видели
+  const short = Boolean(v3Start?.short);
+  const moreRef = useRef<HTMLDetailsElement>(null);
+  const [moreOpen] = useState(Boolean(prefill.birthYear || prefill.birthPlace));
+  const openMore = () => {
+    if (moreRef.current) moreRef.current.open = true;
+  };
+  // #2090: «Войти через Google» нажали до гидрации — уводим, когда набранное уже в состоянии (эффект ниже)
+  const [googleEarly, setGoogleEarly] = useState(false);
+  const googleRef = useRef<HTMLInputElement>(null);
   const draft = useStartDraft({
     formRef,
-    extra: () => ({ titleTouched }),
+    extra: () => ({ titleTouched, sent: sent.current }),
     onRestore(d, blob) {
       const f = d.fields;
+      sent.current = d.sent ?? null;
       setVals((v) => {
         const next = { ...v };
         for (const k of Object.keys(next)) if (typeof f[k] === "string") next[k] = f[k];
@@ -326,6 +344,7 @@ export function StartFormV2({
       if (f.book) setBook(f.book);
       setAgreed(d.agreed);
       if (blob) setPhoto({ blob, preview: URL.createObjectURL(blob) });
+      if (blob || f.birthYear || f.birthPlace || f.giftDate) openMore();
     },
     // #819: набрано до гидрации — в состояние; название, отличное от пришедшего с сервера, — «тронутое»:
     // подсказка из имени подставляется, только пока поле пустое и человек его не трогал
@@ -336,6 +355,7 @@ export function StartFormV2({
         return next;
       });
       if (typeof f.storytellerName === "string") setWho(f.storytellerName);
+      if (typeof f[OWNER_EMAIL] === "string") setEmail(f[OWNER_EMAIL]); // #2080
       if (regionField && !regionField.fixed && isFamilyRegion(f.region)) setRegion(f.region); // #1063: список региона, выбранный до гидрации
       if (typeof f.name === "string") {
         setTitleTouched(true);
@@ -346,6 +366,8 @@ export function StartFormV2({
     onEarlyChecks(checks) {
       for (const c of checks) {
         if (c.name === "consent") setAgreed(c.checked);
+        else if (c.name === EMAIL_LATER) setLater(c.checked); // #2080
+        else if (c.name === GOOGLE_EARLY) setGoogleEarly(c.checked); // #2090
         else if (c.name === "storytellerGender") setGender(genderOf(c.value));
         else if (c.name === "spoken") setSpoken(c.value);
         else if (c.name === "book") setBook(c.value);
@@ -357,6 +379,15 @@ export function StartFormV2({
       }
     },
   });
+  const saveDraft = draft.save;
+  const goGoogle = useCallback(() => {
+    if (googleRef.current) googleRef.current.checked = false; // «Назад» с Google не должен увести туда ещё раз
+    saveDraft();
+    setTimeout(() => startGoogle(from), 0); // черновик пишется тем же приёмом — сначала он
+  }, [saveDraft, from]);
+  useEffect(() => {
+    if (googleEarly) goGoogle();
+  }, [googleEarly, goGoogle]);
 
   async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -396,19 +427,26 @@ export function StartFormV2({
     setError(null);
     form.set("name", name);
     form.delete("photoFile");
+    form.delete(OWNER_EMAIL);
+    form.delete(EMAIL_LATER);
+    form.delete(GOOGLE_EARLY);
     if (photo) form.set("photo", photo.blob, "photo.jpg");
+    sent.current = repeatKeyFor(sent.current, who);
+    draft.save();
     try {
-      const res = await fetch("/api/families", { method: "POST", body: form });
+      const res = await fetch("/api/families", { method: "POST", headers: repeatHeaders(sent.current), body: form });
       const data = (await res.json().catch(() => ({}))) as { url?: string; token?: string; message?: string; error?: string; redirect?: string };
       // А2ж (#1071): книга страны другого региона — на сайте региона (шаг 0 обычно уводит раньше)
       if (res.status === 409 && data.error === "other_region" && data.redirect) return window.location.assign(data.redirect);
+      if (data.error === "key_used") sent.current = null; // книгу с этим ключом уже удалили — следующее нажатие заведёт новую
       if (!res.ok || !data.url) throw new Error(data.message ?? t("start.err.create"));
+      sent.current = null;
       draft.clear();
       // S1б: с почтой — сразу код (ввёл — владелец); без почты — к книге, как раньше
       if (ownerEmail && data.token) return setCreated({ url: data.url, token: data.token });
       router.push(rod && signedIn ? `/rod/${rod}` : `${data.url}?new=1`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("start.err.create"));
+      setError(errorText(err, t("act.err.net"), t("start.err.create")));
       setBusy(false);
     }
   }
@@ -436,6 +474,234 @@ export function StartFormV2({
     );
   }
 
+  // части формы: прежний порядок и короткая форма (start_short) собирают один и тот же набор полей
+  const nameField = (
+    <>
+      <label className={k.label}>
+        {t("start.name")}
+        <input
+          name="storytellerName"
+          value={who}
+          onChange={(e) => setWho(e.target.value)}
+          required
+          maxLength={120}
+          className={k.field}
+          placeholder={t("start.name.ph")}
+          autoComplete="off"
+        />
+      </label>
+    </>
+  );
+  const yearFields = (
+    <>
+      <div className="flex flex-col gap-4">
+        <label className={k.label}>
+          {t("start.birthYear")}
+          <input {...bind("birthYear")} inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={k.field} placeholder={t("start.birthYear.ph")} />
+        </label>
+        <label className={k.label}>
+          {t("start.birthPlace")}
+          <input {...bind("birthPlace")} maxLength={160} className={k.field} placeholder={t("start.birthPlace.ph")} />
+        </label>
+      </div>
+    </>
+  );
+  const regionRow = (
+    <>
+      {regionField?.fixed && (
+        <div className="flex flex-col gap-1">
+          <span className={k.label}>{t("start.country.label")}</span>
+          <input type="hidden" name="region" value={regionField.initial} />
+          <div className="flex flex-wrap items-center gap-x-3">
+            <span className="text-lg" data-testid="start-region-value">
+              {regionField.fixed.label}
+            </span>
+            <a href={regionField.fixed.changeHref} className="inline-flex min-h-12 items-center px-2 text-ink-soft underline underline-offset-4" data-testid="start-region-change">
+              {t("start.country.change")}
+            </a>
+          </div>
+        </div>
+      )}
+      {regionField && !regionField.fixed && (
+        <label className={k.label}>
+          {t("start.country.label")}
+          <select name="region" value={region} onChange={(e) => setRegion(e.target.value)} className={`${k.field} min-h-12`} data-testid="start-region">
+            {REGION_OPTIONS.map((o) => (
+              <option key={o.id} value={o.id}>
+                {phrase(locale, o.label)}
+              </option>
+            ))}
+          </select>
+          <span className={k.hint}>{t("start.region.hint")}</span>
+        </label>
+      )}
+    </>
+  );
+  const nameKoField = (
+    <>
+      {showKo && (
+        <label className={k.label}>
+          {t("start.nameKo")} <span className={k.hint}>{t("start.nameKo.optional")}</span>
+          <input {...bind("storytellerNameKo")} maxLength={120} className={k.field} placeholder={t("start.nameKo.ph")} lang="ko" />
+        </label>
+      )}
+    </>
+  );
+  const photoRow = (
+    <>
+      <div className="flex items-center gap-4">
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element -- локальное превью blob:, next/image не нужен
+          <img src={photo.preview} alt={t("start.photo.alt")} className={k.photo} />
+        ) : (
+          <div aria-hidden className={k.photoEmpty}>
+            ☺
+          </div>
+        )}
+        <label className={k.photoBtn}>
+          {photo ? t("start.photo.other") : t("start.photo.add")}
+          <input name="photoFile" type="file" accept="image/*" className="hidden" onChange={(e) => void onPhoto(e)} />
+        </label>
+      </div>
+      {photoNote && <p className={k.warn}>{photoNote}</p>}
+    </>
+  );
+  const langsCard = v3Start && (
+    <>
+      <BookSetupCard
+        packs={packs}
+        spoken={spokenValue}
+        book={bookValue}
+        onPacks={setPacks}
+        onSpoken={setSpoken}
+        onBook={setBook}
+        kkOn={choices.kkOn}
+        spokenKkOn={choices.spokenKkOn ?? false}
+        voice={v3Start.voice}
+        picked
+        short={short}
+        suggestKz={v3Start.defaults.suggestKz}
+        country={regionField ? region : (v3Start.country ?? null)}
+        addLangPrice={v3Start.addLangPrice}
+        {...(v3Start.anyLangs ? { anyLangs: v3Start.anyLangs } : {})}
+      />
+      {choices.langChangeOn && (
+        <p className={k.small}>
+          <strong>{t("start.important")}</strong> {phrase(locale, LANG_LOCK_WARNING)}
+        </p>
+      )}
+    </>
+  );
+  const titleField = (
+    <>
+      <label className={k.label}>
+        {t("start.title.label")}
+        <input
+          name="name"
+          value={titleValue}
+          onChange={(e) => {
+            setTitleTouched(true);
+            setTitle(e.target.value);
+          }}
+          maxLength={120}
+          className={k.field}
+          placeholder={suggestion || t("start.title.ph")}
+          autoComplete="off"
+        />
+        {!titleTouched && suggestion && <span className={k.hint}>{t("start.title.suggested")}</span>}
+      </label>
+    </>
+  );
+  const giftField = (
+    <>
+      <label className={k.label}>
+        {t("start.gift")} <span className={k.hint}>{t("start.optional")}</span>
+        <input {...bind("giftDate")} type="date" className={`${k.field} min-h-12`} />
+      </label>
+    </>
+  );
+  const ownerRow = (
+    <>
+      {account && !later && (
+        <div className="group/owner flex flex-col gap-2">
+          <label className={`${k.label} group-has-[:checked]/owner:hidden`}>
+            {t("start.email")}
+            <input
+              type="email"
+              name={OWNER_EMAIL}
+              inputMode="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              maxLength={254}
+              className={k.field}
+              placeholder="name@mail.ru"
+              data-testid="start-email"
+            />
+            <span className={k.hint}>{t("start.email.hint")}</span>
+          </label>
+          {/* #2080: «Позже» — кнопка на отметке: нажатие до гидрации браузер помнит сам, поле сразу прячется (group-has), форма подхватит его в onEarlyChecks */}
+          <label className={`${k.later} relative cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2`}>
+            <input
+              type="checkbox"
+              role="button"
+              aria-pressed={later}
+              name={EMAIL_LATER}
+              value="1"
+              checked={later}
+              onChange={(e) => setLater(e.target.checked)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault(); // как у кнопки; иначе Enter в отметке отправил бы форму
+                setLater(true);
+              }}
+              className="absolute inset-0 size-full cursor-pointer opacity-0"
+              data-testid="start-email-later"
+            />
+            {t("start.email.later")}
+          </label>
+          {google && (
+            // S1г: войти через Google до создания книги — черновик формы сохранён, после входа книга сразу станет вашей
+            // #2090: кнопка на отметке, как «Позже»: нажатие до гидрации браузер помнит сам, форма подхватит его в onEarlyChecks
+            <label className={`${googleButtonClass} relative cursor-pointer has-checked:bg-paper-deep has-focus-visible:outline-2 has-focus-visible:outline-offset-2`}>
+              <input
+                ref={googleRef}
+                type="checkbox"
+                role="button"
+                name={GOOGLE_EARLY}
+                value="1"
+                autoComplete="off"
+                checked={false}
+                onChange={goGoogle}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault(); // как у кнопки; иначе Enter в отметке отправил бы форму
+                  goGoogle();
+                }}
+                className="absolute inset-0 size-full cursor-pointer opacity-0"
+                data-testid="start-google"
+              />
+              <GoogleLabel text={t("google.signIn")} />
+            </label>
+          )}
+        </div>
+      )}
+      {signedIn && (
+        <p className={k.small} data-testid="start-signed-in">
+          {t("start.signedIn")}
+        </p>
+      )}
+      {account && later && (
+        <p className={k.small} data-testid="start-email-skipped">
+          {t("start.email.skipped")}{" "}
+          <button type="button" onClick={() => setLater(false)} className={k.inlineBtn}>
+            {t("start.email.now")}
+          </button>
+        </p>
+      )}
+    </>
+  );
+
   return (
     <form ref={formRef} onSubmit={(e) => void onSubmit(e)} onChange={draft.save} className="flex flex-col gap-6" data-start="v2">
       {invite && <input type="hidden" name="invite" value={invite} />}
@@ -444,225 +710,104 @@ export function StartFormV2({
       {org && <input type="hidden" name="org" value={org} />}
       {link && <input type="hidden" name="link" value={link} />}
 
-      <Step n={n.who} k={k} title={t("start.block.who")}>
-        <label className={k.label}>
-          {t("start.name")}
-          <input
-            name="storytellerName"
-            value={who}
-            onChange={(e) => setWho(e.target.value)}
-            required
-            maxLength={120}
-            className={k.field}
-            placeholder={t("start.name.ph")}
-            autoComplete="off"
-          />
-        </label>
-        <GenderChoice value={gender} onChange={setGender} />
-        <div className="flex flex-col gap-4">
-          <label className={k.label}>
-            {t("start.birthYear")}
-            <input {...bind("birthYear")} inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={k.field} placeholder={t("start.birthYear.ph")} />
-          </label>
-          <label className={k.label}>
-            {t("start.birthPlace")}
-            <input {...bind("birthPlace")} maxLength={160} className={k.field} placeholder={t("start.birthPlace.ph")} />
-          </label>
-        </div>
-        {regionField?.fixed && (
-          <div className="flex flex-col gap-1">
-            <span className={k.label}>{t("start.country.label")}</span>
-            <input type="hidden" name="region" value={regionField.initial} />
-            <div className="flex flex-wrap items-center gap-x-3">
-              <span className="text-lg" data-testid="start-region-value">
-                {regionField.fixed.label}
-              </span>
-              <a href={regionField.fixed.changeHref} className="inline-flex min-h-12 items-center px-2 text-ink-soft underline underline-offset-4" data-testid="start-region-change">
-                {t("start.country.change")}
-              </a>
+      {short ? (
+        <>
+          <Step n={1} k={k} title={t("start.block.who")}>
+            {nameField}
+            {nameKoField}
+            <GenderChoice value={gender} onChange={setGender} />
+            {regionRow}
+          </Step>
+          <Step n={2} k={k} title={t("start.block.book")}>
+            {ownerRow}
+            {langsCard}
+            {titleField}
+          </Step>
+          {/* необязательное — одной строкой; ошибка в годе сама раскрывает блок, иначе браузер молча не отправит форму */}
+          <details ref={moreRef} open={moreOpen} onInvalidCapture={openMore} className="rounded-card-v3 border border-line bg-linen px-5 sm:px-6" data-testid="start-more">
+            <summary className="min-h-12 cursor-pointer py-3 font-semibold text-walnut">
+              {t("start.short.more")} <span className={k.hint}>{t("start.optional")}</span>
+            </summary>
+            <div className="flex flex-col gap-4 pt-2 pb-5">
+              {yearFields}
+              {photoRow}
+              {giftField}
             </div>
-          </div>
-        )}
-        {regionField && !regionField.fixed && (
-          <label className={k.label}>
-            {t("start.country.label")}
-            <select name="region" value={region} onChange={(e) => setRegion(e.target.value)} className={`${k.field} min-h-12`} data-testid="start-region">
-              {REGION_OPTIONS.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {phrase(locale, o.label)}
-                </option>
-              ))}
-            </select>
-            <span className={k.hint}>{t("start.region.hint")}</span>
-          </label>
-        )}
-        {showKo && (
-          <label className={k.label}>
-            {t("start.nameKo")} <span className={k.hint}>{t("start.nameKo.optional")}</span>
-            <input {...bind("storytellerNameKo")} maxLength={120} className={k.field} placeholder={t("start.nameKo.ph")} lang="ko" />
-          </label>
-        )}
-        <div className="flex items-center gap-4">
-          {photo ? (
-            // eslint-disable-next-line @next/next/no-img-element -- локальное превью blob:, next/image не нужен
-            <img src={photo.preview} alt={t("start.photo.alt")} className={k.photo} />
-          ) : (
-            <div aria-hidden className={k.photoEmpty}>
-              ☺
-            </div>
-          )}
-          <label className={k.photoBtn}>
-            {photo ? t("start.photo.other") : t("start.photo.add")}
-            <input name="photoFile" type="file" accept="image/*" className="hidden" onChange={(e) => void onPhoto(e)} />
-          </label>
-        </div>
-        {photoNote && <p className={k.warn}>{photoNote}</p>}
-      </Step>
+          </details>
+        </>
+      ) : (
+        <>
+        <Step n={n.who} k={k} title={t("start.block.who")}>
+          {nameField}
+          <GenderChoice value={gender} onChange={setGender} />
+          {yearFields}
+          {regionRow}
+          {nameKoField}
+          {photoRow}
+        </Step>
 
-      {v3Start ? (
-        <fieldset className="flex min-w-0 flex-col gap-3" data-start-v3="card">
-          <Legend n={n.langs} k={k}>
-            {t("start.block.langs")}
-          </Legend>
-          <BookSetupCard
-            packs={packs}
-            spoken={spokenValue}
-            book={bookValue}
-            onPacks={setPacks}
-            onSpoken={setSpoken}
-            onBook={setBook}
-            kkOn={choices.kkOn}
-            spokenKkOn={choices.spokenKkOn ?? false}
-            voice={v3Start.voice}
-            picked
-            suggestKz={v3Start.defaults.suggestKz}
-            country={regionField ? region : (v3Start.country ?? null)}
-            addLangPrice={v3Start.addLangPrice}
-            {...(v3Start.anyLangs ? { anyLangs: v3Start.anyLangs } : {})}
-          />
+        {v3Start ? (
+          <fieldset className="flex min-w-0 flex-col gap-3" data-start-v3="card">
+            <Legend n={n.langs} k={k}>
+              {t("start.block.langs")}
+            </Legend>
+            {langsCard}
+          </fieldset>
+        ) : (
+        <Step n={n.langs} k={k} title={t("start.block.langs")}>
+          <div className="flex flex-col gap-2" role="group" aria-label={t("start.family")}>
+            <p className="text-ink-soft">
+              {t("start.family")} <span className={k.hint}>{t("start.family.hint")}</span>
+            </p>
+            {packChoices(choices.spokenKkOn).map((c) => (
+              <label key={c.id} className={k.box}>
+                <input type="checkbox" name="packs" value={c.id} checked={packs.includes(c.id)} onChange={() => toggle(c.id)} className={k.mark} />
+                <span>{phrase(locale, c.label)}</span>
+              </label>
+            ))}
+            <label className={k.box}>
+              <input type="checkbox" name="packs" value="general" checked={general} onChange={toggleGeneral} className={k.mark} />
+              <span>
+                {phrase(locale, GENERAL_CHOICE.label)}
+                <span className={k.hintBlock}>{phrase(locale, GENERAL_CHOICE.hint)}</span>
+              </span>
+            </label>
+          </div>
+
+          <p className={k.summary} aria-live="polite" data-testid="start-summary">
+            {(({ spoken: s, book: b }) => t("start.summary", { spoken: phrase(locale, s), book: phrase(locale, b) }))(startSummaryParts(spokenValue, bookValue))}
+          </p>
+
+          <Radios name="spoken" title={t("start.spoken.title")} options={spokenOpts} value={spokenValue} onChange={setSpoken} k={k} />
+          <Radios name="book" title={t("start.book.title")} options={bookOpts} value={bookValue} onChange={setBook} k={k} />
           {choices.langChangeOn && (
             <p className={k.small}>
               <strong>{t("start.important")}</strong> {phrase(locale, LANG_LOCK_WARNING)}
             </p>
           )}
-        </fieldset>
-      ) : (
-      <Step n={n.langs} k={k} title={t("start.block.langs")}>
-        <div className="flex flex-col gap-2" role="group" aria-label={t("start.family")}>
-          <p className="text-ink-soft">
-            {t("start.family")} <span className={k.hint}>{t("start.family.hint")}</span>
-          </p>
-          {packChoices(choices.spokenKkOn).map((c) => (
-            <label key={c.id} className={k.box}>
-              <input type="checkbox" name="packs" value={c.id} checked={packs.includes(c.id)} onChange={() => toggle(c.id)} className={k.mark} />
-              <span>{phrase(locale, c.label)}</span>
-            </label>
-          ))}
-          <label className={k.box}>
-            <input type="checkbox" name="packs" value="general" checked={general} onChange={toggleGeneral} className={k.mark} />
-            <span>
-              {phrase(locale, GENERAL_CHOICE.label)}
-              <span className={k.hintBlock}>{phrase(locale, GENERAL_CHOICE.hint)}</span>
-            </span>
-          </label>
-        </div>
-
-        <p className={k.summary} aria-live="polite" data-testid="start-summary">
-          {(({ spoken: s, book: b }) => t("start.summary", { spoken: phrase(locale, s), book: phrase(locale, b) }))(startSummaryParts(spokenValue, bookValue))}
-        </p>
-
-        <Radios name="spoken" title={t("start.spoken.title")} options={spokenOpts} value={spokenValue} onChange={setSpoken} k={k} />
-        <Radios name="book" title={t("start.book.title")} options={bookOpts} value={bookValue} onChange={setBook} k={k} />
-        {choices.langChangeOn && (
-          <p className={k.small}>
-            <strong>{t("start.important")}</strong> {phrase(locale, LANG_LOCK_WARNING)}
-          </p>
+        </Step>
         )}
-      </Step>
+
+        <Step n={n.book} k={k} title={t("start.block.book")}>
+          {titleField}
+          {giftField}
+          {ownerRow}
+        </Step>
+        </>
       )}
-
-      <Step n={n.book} k={k} title={t("start.block.book")}>
-        <label className={k.label}>
-          {t("start.title.label")}
-          <input
-            name="name"
-            value={titleValue}
-            onChange={(e) => {
-              setTitleTouched(true);
-              setTitle(e.target.value);
-            }}
-            maxLength={120}
-            className={k.field}
-            placeholder={suggestion || t("start.title.ph")}
-            autoComplete="off"
-          />
-          {!titleTouched && suggestion && <span className={k.hint}>{t("start.title.suggested")}</span>}
-        </label>
-        <label className={k.label}>
-          {t("start.gift")} <span className={k.hint}>{t("start.optional")}</span>
-          <input {...bind("giftDate")} type="date" className={`${k.field} min-h-12`} />
-        </label>
-        {account && !later && (
-          <div className="flex flex-col gap-2">
-            <label className={k.label}>
-              {t("start.email")}
-              <input
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                maxLength={254}
-                className={k.field}
-                placeholder="name@mail.ru"
-                data-testid="start-email"
-              />
-              <span className={k.hint}>{t("start.email.hint")}</span>
-            </label>
-            <button type="button" onClick={() => setLater(true)} className={k.later} data-testid="start-email-later">
-              {t("start.email.later")}
-            </button>
-            {google && (
-              // S1г: войти через Google до создания книги — черновик формы сохранён, после входа книга сразу станет вашей
-              <button
-                type="button"
-                onClick={() => {
-                  draft.save();
-                  startGoogle(from);
-                }}
-                className={googleButtonClass}
-                data-testid="start-google"
-              >
-                <GoogleLabel text={t("google.signIn")} />
-              </button>
-            )}
-          </div>
-        )}
-        {signedIn && (
-          <p className={k.small} data-testid="start-signed-in">
-            {t("start.signedIn")}
-          </p>
-        )}
-        {account && later && (
-          <p className={k.small} data-testid="start-email-skipped">
-            {t("start.email.skipped")}{" "}
-            <button type="button" onClick={() => setLater(false)} className={k.inlineBtn}>
-              {t("start.email.now")}
-            </button>
-          </p>
-        )}
-      </Step>
-
-      {error && <p className={k.error}>{error}</p>}
 
       {/* #577: галочка согласия; без неё «Создать книгу» недоступна */}
       <ConsentCheck checked={agreed} onChange={setAgreed} from={from} gender={gender} />
       {/* I1: текст согласия — юридический, пока только по-русски; на другом языке — пометка об этом */}
       {locale !== "ru" && t("start.consent.ruOnly") && <p className={k.ruOnly}>{t("start.consent.ruOnly")}</p>}
 
+      {error && <FailNote text={error} className={k.error} />}
+      {/* запрос не прерываем: повтор завёл бы вторую книгу (#2076) */}
+      <SlowNote busy={busy} className={k.small} />
       <button
         type="submit"
         disabled={busy || !agreed}
+        aria-busy={busy || undefined}
         aria-describedby={!agreed ? "consent-hint" : undefined}
         className={k.submit}
       >

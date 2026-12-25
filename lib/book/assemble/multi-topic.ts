@@ -6,7 +6,8 @@ import type { LifeBlock } from "@/lib/types";
 import { cutStory, answersWithout, factPlaces, mergeSpans, sentencesOf, spansOf, textOnly, textWithout, type StoryCut, type Touched } from "./fragments";
 import { SPINE, spineOrder } from "@/content/questions/spine";
 import { tokens } from "./metrics";
-import { spineItemOf, type SourceStory } from "./source";
+import { OPENING_ITEMS, spineItemOf, type SourceStory } from "./source";
+import { standaloneCut, toldBirthYear } from "./standalone";
 import { blockOfItem, SELF_ITEMS, subjectOf } from "./subject";
 
 export interface TellerStory extends SourceStory {
@@ -56,6 +57,13 @@ export interface TellerOptions {
    * Рассказы и куски разделов одной главы — в одной главе: между ними ничего не переносится. Нет поля — как было.
    */
   fold?: (block: LifeBlock) => LifeBlock;
+  /** #2012: год рождения рассказчика — событие до него не ставим в главу как его воспоминание */
+  birthYear?: number | null;
+  /**
+   * #2012: рассказы, чьи куски уже стоят в собранных главах по прежнему правилу, — их раскладка не меняется, пока книгу не
+   * пересоберут по списку (layout.ts): готовая глава сама не пересобирается, а кусок не теряется и не повторяется.
+   */
+  placed?: ReadonlySet<string>;
 }
 
 /** Причина в kept: кусок о родственнике, а пункт — о самом рассказчике (#1084). */
@@ -66,7 +74,8 @@ export const NOT_NARRATOR = "кусок о родственнике, а пунк
  * родственника. null — остаётся на месте (рассказ о себе или неясно, у него есть куски, или раздел на другом языке).
  */
 export function rehomeOf(s: TellerStory, cut: StoryCut | undefined, o: Pick<TellerOptions, "originOf" | "q1">): { block: LifeBlock; item: string } | null {
-  if (!o.q1 || cut?.fragments.length) return null;
+  // #2012: куски нашлись, но остались дома — рассказ о разном: целиком его тоже не уносим
+  if (!o.q1 || cut?.fragments.length || cut?.held) return null;
   const own = spineItemOf(s.questionId, s.block);
   if (!own || !SELF_ITEMS.has(own.id)) return null;
   const who = subjectOf(s.text, 2);
@@ -79,18 +88,21 @@ export function rehomeOf(s: TellerStory, cut: StoryCut | undefined, o: Pick<Tell
 }
 
 /** Куски всех рассказов рассказчика — один раз на раскладку. */
-export function tellerCuts(all: readonly TellerStory[], o: Pick<TellerOptions, "originOf" | "q1"> = {}): Map<string, StoryCut> {
+export function tellerCuts(all: readonly TellerStory[], o: Pick<TellerOptions, "originOf" | "q1" | "birthYear" | "placed"> = {}): Map<string, StoryCut> {
   const origin = o.originOf ?? (() => "ru");
   // #735 (решение Данила 03.12): раздел без своих рассказов кусок принимает — глава из одних кусков: рассказанное о
   // разделе не теряется, даже если интервью его пропустило (пункты закрыты разметкой). Не переносим только между
   // главами с разным языком оригинала (#495).
   const canMove = (from: LifeBlock) => (to: LifeBlock) => origin(to) === origin(from) || `глава раздела «${to}» собирается из оригинала на другом языке — кусок остаётся`;
   const out = new Map<string, StoryCut>();
+  const birthYear = o.birthYear ?? toldBirthYear(all.filter((s) => OPENING_ITEMS.includes(spineItemOf(s.questionId, s.block)?.id ?? "")).map((s) => s.text));
   const cues = all.flatMap((s) => s.touched.filter((t) => t.cue.trim()).map(({ item, cue }) => ({ item, cue })));
   for (const s of all) {
     if (!s.touched.length && !s.followups.some((f) => f.excursion_item)) continue;
     const cut = cutStory({ block: s.block, questionId: s.questionId, text: s.text, answers: s.answers, touched: s.touched, followups: s.followups, cues }, canMove(s.block));
-    out.set(s.id, o.q1 ? keepKinPieces(s.text, cut) : cut);
+    const located = o.q1 ? keepKinPieces(s.text, cut) : cut;
+    // #2012: уносим только понятное без соседей; рассказ, уже разложенный по собранным главам, — как стоит
+    out.set(s.id, o.placed?.has(s.id) ? located : standaloneCut(s.text, located, { block: s.block, birthYear, lang: origin(s.block) }));
   }
   return out;
 }

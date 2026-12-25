@@ -11,7 +11,7 @@ import { sqlFamilyRef, sqlRegionDefaults } from "./family/sql";
 import { readRegionDefaults } from "./regions";
 import { sqlFor } from "./sql";
 import { supabaseFamilyRef } from "./family/supabase";
-import { AccessError, isTokenShape, packsToWrite, type AudioKind, type FamilyStore, type FamilyView, type NewFamily, type NewStory, type StorySummary } from "./family/types";
+import { AccessError, isTokenShape, langsToWrite, packsToWrite, type AudioKind, type FamilyStore, type FamilyView, type NewFamily, type NewStory, type StorySummary } from "./family/types";
 import { DEFAULT_DATA_REGION, defaultRegionFor, defaultsMap } from "@/lib/regions";
 import { assertCountryOpen, countryGateOn } from "@/lib/regions/country-gate-server";
 import { getDbOrNull, routedRegion } from "./index";
@@ -101,18 +101,19 @@ export class MemoryFamilyStore implements FamilyStore {
   constructor(readonly stories: Map<string, Story> = new Map()) {}
 
   async createFamily(input: NewFamily) {
+    if (input.repeat && this.families.has(input.repeat.id)) throw new Error('создание семьи: duplicate key value violates unique constraint "families_pkey"');
     const now = new Date().toISOString();
     const family: Family = {
-      id: randomUUID(),
+      id: input.repeat?.id ?? randomUUID(),
       name: input.name,
-      access_token: randomBytes(32).toString("hex"),
+      access_token: input.repeat?.token ?? randomBytes(32).toString("hex"),
       gift_date: input.gift_date,
       source: "family",
       contact: input.contact,
       archive_consent: false,
       is_demo: false,
       culture_packs: packsToWrite(input),
-      ...(input.langs ? { book_langs: [...input.langs.book_langs] } : {}),
+      ...langsToWrite(input).family,
       ...(input.labs?.length ? { labs: [...input.labs] } : {}),
       ...(input.region ? { region: input.region } : {}),
       // А2г: регион данных — по стране; в памяти таблицы region_defaults нет, поэтому всегда регион по умолчанию
@@ -129,7 +130,7 @@ export class MemoryFamilyStore implements FamilyStore {
       photo_url: input.photo ? `${family.id}/${id}.jpg` : null,
       consent_audio_url: null,
       consent_at: null,
-      ...(input.langs ? { spoken_langs: [...input.langs.spoken_langs] } : {}),
+      ...langsToWrite(input).storyteller,
       created_at: now,
       updated_at: now,
     };
@@ -204,6 +205,11 @@ export class MemoryFamilyStore implements FamilyStore {
     };
     this.stories.set(story.id, story);
     return structuredClone(story);
+  }
+
+  async storyByAudio(familyId: string, storytellerId: string, audioPath: string) {
+    const s = [...this.stories.values()].find((x) => x.family_id === familyId && x.storyteller_id === storytellerId && x.audio_url === audioPath && x.status !== "failed");
+    return s ? { id: s.id, status: s.status } : null;
   }
 }
 

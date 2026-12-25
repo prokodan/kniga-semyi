@@ -9,9 +9,10 @@ import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { LogoutButton } from "@/app/account/_ui/LogoutButton";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { authService, currentAccount } from "@/lib/auth/server";
 import { markOpened, NAME_MAX, openTake, type TakeState } from "@/lib/centers/handover";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { requireHandoverStore } from "@/lib/db/centers/handover";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n/translate";
@@ -21,14 +22,14 @@ export const dynamic = "force-dynamic";
 /** Одно и то же для любого кода: превью в мессенджере не выдаёт ни имени, ни того, действует ли код. */
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("ch.take.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("ch.take.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 const OVER = { busy: "busy", used: "used", refused: "refused", expired: "expired", gone: "gone" } as const satisfies Partial<Record<TakeState, string>>;
 const isOver = (s: TakeState): s is keyof typeof OVER => Object.hasOwn(OVER, s);
 
 export default async function TakePage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ r?: string }> }) {
-  if (!centersOn()) notFound();
+  if (!(await centersForMe())) notFound();
   const { token } = await params;
   const { r } = await searchParams;
   const [me, { t }] = await Promise.all([currentAccount(), getT()]);
@@ -105,7 +106,7 @@ export default async function TakePage({ params, searchParams }: { params: Promi
         )
       ) : (
         <>
-          <form action={takeAction} className={ENTRY_V3.block} data-testid="take-form">
+          <ActionForm action={takeAction} className={ENTRY_V3.block} data-testid="take-form">
             <input type="hidden" name="token" value={token} />
             <p className={ENTRY_V3.text}>{t("ch.take.as", { email: email ?? "—" })}</p>
             {now ? null : (
@@ -118,10 +119,10 @@ export default async function TakePage({ params, searchParams }: { params: Promi
                 <p className={ENTRY_V3.soft}>{t("ch.take.check")}</p>
               </>
             )}
-            <button type="submit" className={ENTRY_V3.primary} data-testid="take-go">
+            <SubmitButton busy="open" className={ENTRY_V3.primary} data-testid="take-go">
               {t(now ? (many ? "ch.take.go.many" : "ch.take.go") : "ch.take.send")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
           <details>
             <summary className="flex min-h-12 cursor-pointer items-center px-2 text-ink-soft underline underline-offset-4">{t("ch.take.other")}</summary>
             <LogoutButton />
@@ -135,7 +136,7 @@ export default async function TakePage({ params, searchParams }: { params: Promi
 /** §7.2, шаг 6: два вопроса о показе, ничего не отмечено. */
 function ShowQuestions({ token, center, need, t }: { token: string; center: string; need: boolean; t: T }): ReactNode {
   return (
-    <form action={showAnswerAction} className={ENTRY_V3.block} data-testid="take-show">
+    <ActionForm action={showAnswerAction} className={ENTRY_V3.block} data-testid="take-show">
       <input type="hidden" name="token" value={token} />
       <h2 className={ENTRY_V3.h3}>{t("ch.take.show.title", { center })}</h2>
       <p className={ENTRY_V3.soft}>{t("ch.take.show.text")}</p>
@@ -157,9 +158,9 @@ function ShowQuestions({ token, center, need, t }: { token: string; center: stri
           </div>
         </fieldset>
       ))}
-      <button type="submit" className={ENTRY_V3.primary}>
+      <SubmitButton busy="wait" className={ENTRY_V3.primary}>
         {t("ch.take.show.save")}
-      </button>
-    </form>
+      </SubmitButton>
+    </ActionForm>
   );
 }

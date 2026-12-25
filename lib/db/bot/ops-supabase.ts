@@ -8,6 +8,7 @@ import { jobStats } from "../jobs";
 import { CLOSED_COUNTER_KEY } from "@/lib/book/assemble/refresh-core";
 import { parseRefreshClosed, PROCESSING, type CostRaw, type OpsData, type QueueRaw, type RefreshClosed, type UsageRaw } from "@/lib/bot/ops-data";
 import type { Limits } from "@/lib/bot/ops";
+import { BUDGET_WAIT } from "@/lib/pipeline/wait-mark";
 
 /** PostgREST отдаёт не больше 1000 строк за раз — листаем страницами. */
 async function paged<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { code?: string } | null }>, label: string): Promise<T[] | null> {
@@ -74,13 +75,16 @@ export class SupabaseOpsData implements OpsData {
   }
 
   async queue(stuckBefore: string, failedSince: string, refreshBefore: string): Promise<QueueRaw> {
-    const out: QueueRaw = { stuck: null, failed: null, refresh: null };
+    const out: QueueRaw = { stuck: null, failed: null, refresh: null, budget: null };
     const db = this.db;
-    const [stuck, failed, refresh] = await Promise.all([
-      db.from("stories").select("updated_at", { count: "exact" }).in("status", PROCESSING).lt("updated_at", stuckBefore).order("updated_at", { ascending: true }).limit(1),
+    const [stuck, failed, refresh, budget] = await Promise.all([
+      db.from("stories").select("updated_at", { count: "exact" }).in("status", PROCESSING).lt("updated_at", stuckBefore).or(`error.is.null,error.neq.${BUDGET_WAIT}`).order("updated_at", { ascending: true }).limit(1),
       db.from("stories").select("id", { count: "exact", head: true }).eq("status", "failed").gte("updated_at", failedSince),
       db.from("chapter_refresh").select("first_marked_at", { count: "exact" }).lt("first_marked_at", refreshBefore).order("first_marked_at", { ascending: true }).limit(1),
+      db.from("stories").select("id", { count: "exact", head: true }).in("status", PROCESSING).eq("error", BUDGET_WAIT),
     ]);
+    if (!budget.error) out.budget = budget.count ?? 0;
+    else console.error("[bot] queue budget", budget.error.code ?? "select");
     if (!stuck.error) {
       const oldest = (stuck.data as { updated_at?: string }[] | null)?.[0]?.updated_at;
       out.stuck = { count: stuck.count ?? 0, oldest: oldest ?? null };

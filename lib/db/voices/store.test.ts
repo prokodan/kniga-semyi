@@ -81,6 +81,14 @@ function contract(name: string, make: () => VoiceStore, family: () => Promise<st
       expect(await s.list(F)).toHaveLength(3);
     });
 
+    it("#816: запись с этим id уже есть у семьи — возвращаем её, даже когда мест нет; второй строки нет", async () => {
+      const id = randomUUID();
+      const a = await s.insertWithin({ ...voice(F), id }, 1);
+      expect(a!.id).toBe(id);
+      expect(await s.insertWithin({ ...voice(F), id }, 1)).toMatchObject({ id, created_at: a!.created_at });
+      expect(await s.list(F)).toHaveLength(1);
+    });
+
     it("чужая семья: get / delete / update не трогают", async () => {
       const G = await family();
       const v = await s.insertWithin(voice(F), 3);

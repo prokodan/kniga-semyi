@@ -2,7 +2,7 @@
 // (FLAGS_ON не задан), AI_MODE=mock. Живой синтез семьи задерживается меткой в названии книги «[голос N мс]»
 // (lib/voice/testing.ts): 0,5 с — звук готов быстро; 2 с — экран ждёт звук; 5 с — страховка (3 с после текста: экран без
 // мостика, затем вопрос). Ещё — текст долго не приходит: не больше двух фраз-ожиданий, потом тихое «Слушаю…».
-// Только проект iphone (WebKit, 390×844). Звук — заглушка как в iPhone Safari (play() без жеста → NotAllowedError), но
+// Только iPhone — проект iphone-voice (WebKit, 390×844); библиотеку до него готовит e2e/voice-library.setup.ts (#1760). Звук — заглушка как в iPhone Safari (play() без жеста → NotAllowedError), но
 // клип «играет» 1 с (как настоящие отклик и фраза-ожидание), и у каждого проигрывания — время начала и конца.
 // Снимки — e2e-screens/voice-sync/ (артефакт CI).
 import { expect, test, type Page } from "@playwright/test";
@@ -124,12 +124,12 @@ const timeline = (page: Page) => page.evaluate(() => (window as unknown as { __t
 test.describe.configure({ mode: "serial" });
 
 test("библиотека с откликами и новыми фразами-ожидания (заглушка tts)", async ({ page }) => {
-  test.skip(test.info().project.name !== "iphone", "проверка для iPhone");
+  test.skip(test.info().project.name === "pixel", "проверка для iPhone: идёт в iphone-voice");
   test.setTimeout(240_000);
   await adminLogin(page, "/admin");
   await page.goto("/admin/voice");
   await page.getByText("Запасной способ: генерировать из этой вкладки").click();
-  await page.getByRole("button", { name: /Сгенерировать библиотеку/ }).click();
+  await page.getByRole("button", { name: /Озвучить все фразы/ }).click();
   await expect(page.getByText(/Библиотека готова/)).toBeVisible({ timeout: 180_000 });
 });
 
@@ -185,7 +185,7 @@ function expectNoOverlap(t: Timeline) {
 
 for (const delay of [500, 2000, 5000] as const) {
   test(`синтез готовится ${delay / 1000} с: экран меняется под голос, без наложений${delay > 3000 ? "; страховка 3 с" : ""}`, async ({ page }) => {
-    test.skip(test.info().project.name !== "iphone", "проверка для iPhone");
+    test.skip(test.info().project.name === "pixel", "проверка для iPhone: идёт в iphone-voice");
     test.setTimeout(180_000);
     const t = await answerOnce(page, delay);
     expectNoOverlap(t);
@@ -209,7 +209,7 @@ for (const delay of [500, 2000, 5000] as const) {
 }
 
 test("текст долго не приходит: не больше двух фраз-ожиданий с паузой, потом тишина и «Слушаю…»", async ({ page }) => {
-  test.skip(test.info().project.name !== "iphone", "проверка для iPhone");
+  test.skip(test.info().project.name === "pixel", "проверка для iPhone: идёт в iphone-voice");
   test.setTimeout(180_000);
   await page.setViewportSize(SIZE);
   await recordTimeline(page);
@@ -250,7 +250,7 @@ test("текст долго не приходит: не больше двух ф
 });
 
 test("журнал: /admin/voice — «Отправить → первый звук», «текст → звук мостика», страховка", async ({ page }) => {
-  test.skip(test.info().project.name !== "iphone", "проверка для iPhone");
+  test.skip(test.info().project.name === "pixel", "проверка для iPhone: идёт в iphone-voice");
   await adminLogin(page, "/admin");
   await page.goto("/admin/voice");
   const line = page.locator('[data-sync="7"]');

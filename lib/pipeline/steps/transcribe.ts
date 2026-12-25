@@ -6,11 +6,11 @@ import { listedLanguages } from "@/lib/i18n/languages";
 import { reconcileNames } from "@/lib/interview/names";
 import type { SpokenLang, Story, StoryAudioPart } from "@/lib/types";
 import type { StepContext, StepFn } from "./context";
-import { StepError } from "./context";
+import { StepError, StepRetry } from "./context";
 import { LIVE_PREV_CHARS, prevAnswers, questionOf, tail } from "../asr-context";
 import { mixedInput } from "../asr";
 import { audioPartsOf, joinTranscripts, partsDurationSec, PART_MAX_SEC, type AudioPart } from "../parts";
-import type { AudioFile, PipelineRepo } from "../repo";
+import { AudioFileError, type AudioFile, type PipelineRepo } from "../repo";
 
 const MAX_SEC = 600; // лимит входа transcribe в lib/ai/types.ts
 
@@ -91,6 +91,12 @@ export async function transcribeContext(story: Story, repo: PipelineRepo) {
 
 type Run = Pick<StepContext, "ai" | "repo" | "deadline">;
 
+/** #1914: беда с самим файлом — причина семье простыми словами; остальное (хранилище, сеть) пройдёт само — повторим шаг. */
+function audioProblem(e: unknown, where = ""): StepError | StepRetry {
+  if (e instanceof AudioFileError) return new StepError(`Не удалось открыть запись${where}: ${e.plain}`);
+  return new StepRetry(`Запись не открылась${where}: ${errorText(e)}`);
+}
+
 /** Одна часть длинной записи → её текст (пустой — в части тишина). Вход — как у шага: повтор берётся из ai_cache. */
 async function partText(part: Pick<StoryAudioPart, "audio_url" | "duration_sec">, n: number, story: Story, ctx: Awaited<ReturnType<typeof transcribeContext>>, { ai, repo, deadline }: Run): Promise<string> {
   if ((part.duration_sec ?? 0) > PART_MAX_SEC) throw new StepError(`Часть ${n} записи длиннее 10 минут — пожалуйста, запишите рассказ ещё раз`);
@@ -98,7 +104,7 @@ async function partText(part: Pick<StoryAudioPart, "audio_url" | "duration_sec">
   try {
     audio = await repo.loadAudio(part.audio_url);
   } catch (e) {
-    throw new StepError(`Не удалось открыть запись (часть ${n}): ${errorText(e)}`);
+    throw audioProblem(e, ` (часть ${n})`);
   }
   const durationSec = part.duration_sec && part.duration_sec > 0 ? part.duration_sec : estimateDurationSec(audio.bytes);
   const out = await ai.run("transcribe", ctx.input(audio, durationSec), { ...(story.id ? { storyId: story.id } : {}), familyId: story.family_id, deadline });
@@ -154,7 +160,7 @@ export const transcribe: StepFn = async ({ story, ai, repo, bank, deadline }) =>
   try {
     audio = await repo.loadAudio(story.audio_url);
   } catch (e) {
-    throw new StepError(`Не удалось открыть запись: ${errorText(e)}`);
+    throw audioProblem(e);
   }
   const durationSec = duration && duration > 0 ? duration : estimateDurationSec(audio.bytes);
   const ctx = await transcribeContext(story, repo);

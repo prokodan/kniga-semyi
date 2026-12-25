@@ -2,6 +2,7 @@
 // будет, до нажатия. Почта — маской; имя и телефон контакта открываются отдельно, и каждый просмотр пишется в журнал команды.
 import type { Metadata } from "next";
 import { btnCls, btnGhostCls, inputCls, Notice } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { authService } from "@/lib/auth/server";
 import { openContact } from "@/lib/centers/apply";
 import { logTeamAction } from "@/lib/centers/events";
@@ -12,9 +13,8 @@ import { regionOptions } from "@/lib/family-region";
 import { makeT } from "@/lib/i18n/translate";
 import { isClosedCountry } from "@/lib/regions/country-gate";
 import type { OrgRow } from "@/lib/types";
-import { one, type Search } from "../../_ui/SuperShell";
+import { one, SuperShell, type Search } from "../../_ui/SuperShell";
 import { centersAction, centersPage } from "../_lib/gate";
-import { CentersShell } from "../_ui/CentersShell";
 import { confirmAction, declineAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +53,7 @@ export default async function CenterRequestsPage({ searchParams }: { searchParam
     );
   }
   return (
-    <CentersShell title="Заявки центров" tab="requests" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title="Заявки центров" ok={one(sp.ok)} err={one(sp.err)}>
       {!rows ? (
         <Notice tone="err">Не удалось прочитать заявки.</Notice>
       ) : rows.length === 0 ? (
@@ -90,32 +90,32 @@ export default async function CenterRequestsPage({ searchParams }: { searchParam
                   </a>
                 )}
                 {closed && <Notice tone="info">Центры в России пока не подтверждаем: сначала разместим данные в стране.</Notice>}
-                <form action={confirmAction} className="flex flex-col gap-2">
+                <ActionForm action={confirmAction} className="flex flex-col gap-2">
                   <input type="hidden" name="id" value={o.id} />
-                  <button type="submit" disabled={closed} className={`${btnCls} disabled:opacity-50`}>
+                  <SubmitButton disabled={closed} className={`${btnCls} disabled:opacity-50`}>
                     Подтвердить
-                  </button>
+                  </SubmitButton>
                   {!closed && <p className="text-ink-soft">Центр сможет записывать людей. Руководитель получит письмо. Это бесплатно.</p>}
-                </form>
+                </ActionForm>
                 <details>
                   <summary className="flex min-h-12 cursor-pointer items-center underline underline-offset-4">Отклонить</summary>
-                  <form action={declineAction} className="flex flex-col gap-3 pt-2">
+                  <ActionForm action={declineAction} className="flex flex-col gap-3 pt-2">
                     <input type="hidden" name="id" value={o.id} />
                     <label className="flex flex-col gap-1">
                       Причина. Её увидит руководитель центра
                       <textarea name="reason" required maxLength={300} rows={3} className={inputCls} />
                     </label>
                     <p className="text-ink-soft">Кабинет останется только с этой причиной. Человек получит письмо и сможет подать новую заявку.</p>
-                    <button type="submit" className={btnGhostCls}>
+                    <SubmitButton busy="send" className={btnGhostCls}>
                       Да, отклонить
-                    </button>
-                  </form>
+                    </SubmitButton>
+                  </ActionForm>
                 </details>
               </li>
             );
           })}
         </ul>
       )}
-    </CentersShell>
+    </SuperShell>
   );
 }

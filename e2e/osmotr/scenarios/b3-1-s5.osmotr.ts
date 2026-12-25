@@ -5,12 +5,15 @@ import type { Page } from "@playwright/test";
 import { E2E_ENV } from "../../env";
 import { campaign, db, kzt, member, must, newBook, orders, pay, readyStories, refund, seen, signedIn, type Family } from "../b31";
 import { expect, osmotr } from "../stand";
+import { fillDelivery } from "../../delivery";
+import { openPromo } from "../../plan-shop";
 
 const total = (p: Page) => p.getByTestId("checkout-total");
 const buy = async (p: Page, f: Family, plan: string, sum: number) => {
   await p.goto(`/checkout/${f.token}?plan=${plan}`);
   await expect(total(p)).toHaveText(kzt(sum));
   const n = (await orders(f)).length;
+  await fillDelivery(p);
   await p.getByTestId("checkout-pay").click();
   await expect.poll(async () => (await orders(f)).filter((o) => o.status === "paid").length, { timeout: 30_000 }).toBe(n + 1);
   expect((await orders(f)).at(-1)!.amount_kzt, "сумма заказа").toBe(sum);
@@ -141,8 +144,7 @@ osmotr("5-21 5-22 5-26 Промокод по ссылке: 11 920 ₸, втор�
 });
 
 const promo = async (p: Page, code: string) => {
-  const open = p.getByTestId("promo-open");
-  if (await open.isVisible().catch(() => false)) await open.click();
+  if (!(await p.locator("#promo-code").isVisible().catch(() => false))) await openPromo(p);
   await p.locator("#promo-code").fill(code);
   await p.getByTestId("promo-apply").click();
   await expect(p.getByTestId("promo-status").first()).toBeVisible({ timeout: 20_000 });
@@ -221,7 +223,7 @@ osmotr("5-35 5-37 5-38 Страница банка, уведомления и с
   await osm.step("Страница банка: 14 900 ₸", async () => { await page.goto(`/checkout/${a.f.token}/pay?order=${a.id}`); await expect(page.getByTestId("pay-demo-confirm")).toBeVisible(); await expect(page.locator("main")).toContainText(/14\s900/); });
   await osm.step("Вернулся без оплаты", async () => { await page.getByTestId("pay-demo-cancel").click(); await expect(page).toHaveURL(new RegExp(`/checkout/${a.f.token}(\\?|$)`)); expect(await rights(a.f)).toBe(0); await expect(total(page)).toHaveText(kzt(14_900)); });
   const b = await open("банк оплатил");
-  await osm.step("Оплатил на странице банка", async () => { await page.goto(`/checkout/${b.f.token}/pay?order=${b.id}`); await page.getByTestId("pay-demo-confirm").click(); await expect(page).toHaveURL(/\/extras\//, { timeout: 30_000 }); expect((await orders(b.f))[0]!.status).toBe("paid"); });
+  await osm.step("Оплатил на странице банка", async () => { await page.goto(`/checkout/${b.f.token}/pay?order=${b.id}`); await page.getByTestId("pay-demo-confirm").click(); await expect(page).toHaveURL(new RegExp(`/f/${b.f.token}\\?paid=1`), { timeout: 30_000 }); await expect(page.locator("main")).toContainText(/Спасибо/); expect((await orders(b.f))[0]!.status).toBe("paid"); });
 
   const c = await open("уведомления");
   const send = (body: Record<string, unknown>, sig?: string) => {

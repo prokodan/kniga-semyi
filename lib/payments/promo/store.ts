@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import type { PromoCampaign, PromoCode, Redemption } from "./core";
 
 export type NewCampaign = Pick<PromoCampaign, "kind" | "title" | "discount_kind" | "discount_value"> &
-  Partial<Pick<PromoCampaign, "slug" | "skus" | "gift_sku" | "starts_at" | "ends_at" | "max_uses" | "budget_kzt" | "first_purchase_only" | "allow_free_print" | "created_by">>;
+  Partial<Pick<PromoCampaign, "id" | "slug" | "skus" | "gift_sku" | "starts_at" | "ends_at" | "max_uses" | "budget_kzt" | "first_purchase_only" | "allow_free_print" | "created_by">>;
 
 export type NewCode = Pick<PromoCode, "campaign_id" | "code_hash"> & Partial<Pick<PromoCode, "code_text" | "email_hash" | "holder_hash" | "max_uses">>;
 
@@ -41,6 +41,7 @@ export interface PromoStats {
 }
 
 export interface PromoStore {
+  /** Такая уже есть (slug или id — повтор формы, #2051) — вернуть её, вторую не создавать. */
   createCampaign(c: NewCampaign): Promise<PromoCampaign>;
   getCampaign(id: string): Promise<PromoCampaign | null>;
   campaignBySlug(slug: string): Promise<PromoCampaign | null>;
@@ -65,6 +66,8 @@ export interface PromoStore {
   reserve(i: ReserveInput): Promise<ReserveResult>;
   /** У семьи или аккаунта уже есть оплаченная активация кампании (один код кампании на аккаунт и на семью). */
   usedBy(campaignId: string, familyId: string, accountId: string | null): Promise<boolean>;
+  /** #1990: сколько бюджета кампании уже держат живые брони этой семьи или аккаунта — новая бронь их заменит. */
+  heldBy(campaignId: string, familyId: string, accountId: string | null): Promise<number>;
   /** Привязать заказ к брони. */
   attachOrder(redemptionId: string, orderId: string): Promise<void>;
   /**
@@ -117,6 +120,8 @@ export class MemoryPromoStore implements PromoStore {
       ...structuredClone(c),
     };
     if (row.slug && this.campaigns.some((x) => x.slug === row.slug)) return structuredClone(this.campaigns.find((x) => x.slug === row.slug)!);
+    const same = this.campaigns.find((x) => x.id === row.id);
+    if (same) return structuredClone(same);
     this.campaigns.push(row);
     return structuredClone(row);
   }
@@ -217,6 +222,11 @@ export class MemoryPromoStore implements PromoStore {
     };
     this.redemptions.push(row);
     return { ok: true, redemption: structuredClone(row) };
+  }
+
+  async heldBy(campaignId: string, familyId: string, accountId: string | null) {
+    const mine = (r: Redemption) => r.campaign_id === campaignId && r.status === "reserved" && (r.family_id === familyId || (accountId !== null && r.account_id === accountId));
+    return this.redemptions.filter(mine).reduce((s, r) => s + r.discount_kzt, 0);
   }
 
   async usedBy(campaignId: string, familyId: string, accountId: string | null) {

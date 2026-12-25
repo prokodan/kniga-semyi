@@ -4,6 +4,8 @@
 // пока next !== null и не queued. Очередь вопросов ведёт интервью-агент I10 (/api/sessions): ему нужна
 // расшифровка — ждём её недолго и идём дальше (рассказ уже сохранён). Без API интервью — идём по банку сами.
 import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
+import { FailNote } from "@/components/ui/form";
 import Link from "next/link";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls, MAIN } from "@/components/ui/Button";
@@ -44,11 +46,11 @@ import { WaitSkip } from "../../_ui/WaitSkip";
 import { finishedChapter, type ChapterUnit } from "./chapter-unit";
 import { savedShort, rootQuestion, savedFull, SAVED_TOAST_MS } from "./followup-line";
 import { stripServiceNotes } from "@/lib/interview/phrases/meta";
-import { createLeaveOnce } from "./leave-once";
+import { useLeave } from "./useLeave";
 import { spokenPrompt } from "./kk-voice";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 import { RecipeInvite } from "./RecipeInvite";
-import { PaywallCard } from "./PaywallCard";
+import { PaywallCard, useNarratorFinish } from "./PaywallCard";
 import { StoryLocale } from "./StoryLocale";
 import type { Locale } from "@/lib/i18n/locales";
 import type { EditionCard } from "@/components/edition/edition-view";
@@ -199,6 +201,8 @@ export function RecordFlow(props: {
    * рассказа. text — `paywall:locked` на этом языке (движок отдаёт его на языке рассказа). Не задан — флаг выключен: как было.
    */
   payIn?: { locale: Locale; text: string };
+  /** #816 (флаг send_on_done): «Готово» само отправляет рассказ через 10 секунд. Не задан — как раньше. */
+  autoSend?: boolean;
 }) {
   // 2C-2: поведение флагов v2+ — без условия: «Посмотреть главу» после законченной главы-раздела и подсказка про микрофон
   // (#414, interview_ux), хороший голос вопроса (#572, question_voice) и экран под голос (U2, voice_sync), запись до
@@ -219,14 +223,15 @@ export function RecordFlow(props: {
     trRef.current = tr;
   });
   const listening = useVoiceListening(); // U2: фразы-ожидания кончились — тихое «Слушаю…»
-  const long = useLongRecord({ token, storytellerId: storyteller.id }); // #677 D
+  const draftKey = `story:${storyteller.id}`;
+  const long = useLongRecord({ token, storytellerId: storyteller.id, draftKey }); // #677 D
   // Л4c: вопросы по-корейски — корейская строка под вопросом повторила бы сам вопрос
   const showKo = (props.showKo ?? true) && props.askLang !== "ko";
   // Л3b (#1327): раздел на языке интерфейса (i18n_v1); нет названия на нём (старая сессия) — по-русски, как было
-  const blockName = (b: BlockTitleView) => (locale !== "ru" ? b[locale] : undefined) || b.ru;
+  // Ф2 (#2113): банк семьи без корейских слоёв стирает `ko` названия (второй строки там нет) — для корейского экрана берём из карты жизни
+  const blockName = (b: BlockTitleView) => (locale !== "ru" ? b[locale] || BLOCKS.find((x) => x.ru === b.ru)?.[locale] : undefined) || b.ru;
   const koTail = (b: BlockTitleView) => showKo && locale !== "ko" && b.ko;
   const storageKey = `ks:interview:${storyteller.id}`;
-  const draftKey = `story:${storyteller.id}`;
 
   const [phase, setPhase] = useState<Phase>("loading");
   const [current, setCurrent] = useState<Current | null>(null);
@@ -243,11 +248,13 @@ export function RecordFlow(props: {
   const recording = useSpeechBlocked(); // #100: идёт запись — «Прослушать вопрос» недоступна
   // #65: готовая, но не отправленная запись — «Пропустить» сначала переспрашивает
   const [pending, setPending] = useState<Take | null>(null);
+  const [autoBusy, setAutoBusy] = useState(false); // #816: «Отправляем… Отменить» или сама отправка
   const [confirmSkip, setConfirmSkip] = useState<"skip" | "later" | null>(null);
   // #414 п. 5: законченная глава — кнопка «Посмотреть главу» и «Следующий вопрос» (продолжение отложено в then)
   const [chapter, setChapter] = useState<{ unit: ChapterUnit; then: () => void; last: boolean } | null>(null);
   // #446: бесплатная глава записана, книга не выбрана — экран с кнопкой на демо-оплату
   const [paywall, setPaywall] = useState<string | null>(null);
+  const finishHere = useNarratorFinish();
 
   const session = useRef<string | null>(null); // null — идём по банку сами
   const targetOnce = useRef<RecordTarget | undefined>(props.target); // #894: выбор семьи — только для первого старта
@@ -366,6 +373,8 @@ export function RecordFlow(props: {
           { type: r.type, pause: r.type === "nextQuestion" ? r.pause : false, block: r.type === "blockDone" ? (r.block ?? prev.question.block) : undefined, blockTitle: r.type === "blockDone" ? (r.blockTitle ?? prev.question.blockTitle) : undefined },
           { token, t: trRef.current },
         );
+        // П1 (флаг narrator_link): дальше бесплатной главы платит владелец — рассказчику сразу «Глава записана, на сегодня всё»
+        if (unit && finishHere && r.type === "blockDone" && r.paywall) return applyNow(r, prev);
         if (unit) {
           stopSpeaking();
           setMessage(null);
@@ -379,7 +388,7 @@ export function RecordFlow(props: {
       if (spoken) return void voiceSyncGate(spoken.text, spoken.bridge).then(() => applyNow(r, prev));
       applyNow(r, prev);
     },
-    [applyNow, token],
+    [applyNow, finishHere, token],
   );
 
   const sessionCall = useCallback(
@@ -464,36 +473,9 @@ export function RecordFlow(props: {
   // #413: ушли с экрана записи — микрофон гасим сразу (между вопросами он остаётся включённым, см. components/recorder/mic.ts)
   useEffect(() => () => dropMic(), []);
 
-  // #321: закрыли страницу (или ушли в другое приложение) на уточнении — сказать серверу, чтобы глава не ждала
-  // 5 мин: sendBeacon доходит и из закрывающейся вкладки. Вернулись и ответили — глава пересоберётся с ответом.
-  const onFollowup = phase === "ask" && current?.kind === "followup";
-  useEffect(() => {
-    if (!onFollowup) return;
-    const send = () => {
-      if (!session.current) return;
-      const url = `/api/sessions/${encodeURIComponent(session.current)}/leave`;
-      const body = JSON.stringify({ token }); // text/plain: beacon без заголовков и без preflight
-      try {
-        if (navigator.sendBeacon?.(url, body)) return;
-      } catch {
-        // нет beacon — ниже fetch keepalive
-      }
-      void fetch(url, { method: "POST", body, keepalive: true }).catch(() => {});
-    };
-    // #965: при закрытии вкладки приходят и hidden, и pagehide — «ушли» шлём один раз, до следующего visible
-    const once = createLeaveOnce(send);
-    const onVisibility = () => (document.visibilityState === "hidden" ? once.leave() : once.back());
-    const leave = () => once.leave();
-    const back = () => once.back();
-    window.addEventListener("pagehide", leave);
-    window.addEventListener("pageshow", back);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.removeEventListener("pagehide", leave);
-      window.removeEventListener("pageshow", back);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [onFollowup, token]);
+  // #321, П3 № 7: закрыли страницу, ушли в другое приложение или на другую страницу сайта — сказать серверу, чтобы глава
+  // не ждала таймера (./useLeave)
+  const told = useLeave({ token, session, onFollowup: phase === "ask" && current?.kind === "followup" });
 
   // #169: каждый новый вопрос озвучивается сам, один раз (ключ — текст, а не объект вопроса). Браузер не дал звук
   // без нажатия — через ~1 с кнопка становится «▶ Прослушать вопрос» (useSpeechState → blocked).
@@ -635,6 +617,7 @@ export function RecordFlow(props: {
     });
     // #851 п. 3: плашку ставит ответ интервью (уточнение или новый вопрос) — пока ждём, её нет
     setSaved(null);
+    told(storyId);
     setPhase("waiting");
     void advanceAfter(storyId, prev);
   }
@@ -665,7 +648,7 @@ export function RecordFlow(props: {
         setPhase("loading");
         return void start();
       }
-      setError(e instanceof UploadError ? e.message : tr("record.err.move"));
+      setError(errorText(e, tr("act.err.net"), tr("record.err.move")));
       setPhase("ask");
     }
   }
@@ -724,7 +707,7 @@ export function RecordFlow(props: {
             </p>
           )}
           {message && <p className={REC_V3.info}>{message}</p>}
-          {error && <p className={REC_V3.error}>{error}</p>}
+          {error && <FailNote text={error} className={REC_V3.error} />}
 
           {phase === "loading" && <p className={REC_V3.soft}>{tr("record.loading")}</p>}
 
@@ -775,7 +758,7 @@ export function RecordFlow(props: {
           {phase === "ask" && current && (
             <div className={ASK_FIT.body}>
               <div className={ASK_FIT.left}>
-              {current.offer && current.kind === "question" && (
+              {current.offer && !finishHere && current.kind === "question" && (
                 <aside className={REC_V3.card} aria-label={tr("record.offer.aria")}>
                   <p className={REC_V3.text}>{current.offer}</p>
                   <Link href={`/checkout/${token}?from=record`} className={REC_V3.secondary}>
@@ -821,7 +804,7 @@ export function RecordFlow(props: {
 
               {/* З1 (#2): запись — закреплена внизу экрана над панелью Safari (safe-area): кнопка видна без прокрутки */}
               <div className={REC_V3.bottom} data-testid="record-dock" data-ask="dock">
-                <Recorder v3 key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
+                <Recorder v3 key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} autoSend={props.autoSend} onAutoSend={setAutoBusy} />
 
                 {confirmSkip ? (
                   <div ref={intoView} className={REC_V3.confirm} role="alertdialog" aria-label={tr("record.notSent")}>
@@ -838,10 +821,10 @@ export function RecordFlow(props: {
                 ) : (
                   <div className="grid grid-cols-2 gap-3">
                     {/* «Пропустить» и «Вернуться позже» — тихие кнопки (текстом), второй план после записи; во время записи недоступны */}
-                    <button data-testid="record-skip" type="button" onClick={() => void skip("skip")} disabled={recording} className={REC_V3.quiet}>
+                    <button data-testid="record-skip" type="button" onClick={() => void skip("skip")} disabled={recording || autoBusy} className={REC_V3.quiet}>
                       {tr("record.skip")}
                     </button>
-                    <button data-testid="record-later" type="button" onClick={() => void skip("later")} disabled={recording} className={REC_V3.quiet}>
+                    <button data-testid="record-later" type="button" onClick={() => void skip("later")} disabled={recording || autoBusy} className={REC_V3.quiet}>
                       {tr("record.later")}
                     </button>
                     {recording && <p className={`col-span-2 ${REC_V3.soft}`}>{tr("record.recordingNote")}</p>}
@@ -874,7 +857,7 @@ export function RecordFlow(props: {
         </p>
       )}
       {message && <p className={cardCls("deep", "md", "text-ink")}>{message}</p>}
-      {error && <p className={cardCls("paper", "md", "text-danger", "border-danger/40")}>{error}</p>}
+      {error && <FailNote text={error} className={cardCls("paper", "md", "text-danger", "border-danger/40")} />}
 
       {phase === "loading" && <p className="text-elder text-muted">{tr("record.loading")}</p>}
 
@@ -927,7 +910,7 @@ export function RecordFlow(props: {
       {phase === "ask" && current && (
         <div className={ASK_FIT.body}>
           <div className={ASK_FIT.left}>
-          {current.offer && current.kind === "question" && (
+          {current.offer && !finishHere && current.kind === "question" && (
             <aside className={cardCls("paper", "md", "flex flex-col gap-3")} aria-label={tr("record.offer.aria")}>
               <p className="text-ink">{current.offer}</p>
               <Link href={`/checkout/${token}?from=record`} className={buttonCls("secondary", "md", "font-semibold text-seal", "border-seal")}>
@@ -983,7 +966,7 @@ export function RecordFlow(props: {
 
           {/* З1 (#2): запись — закреплена внизу экрана над панелью Safari (safe-area): кнопка видна без прокрутки */}
           <div className={RECORD_DOCK} data-testid="record-dock" data-ask="dock">
-          <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
+          <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} autoSend={props.autoSend} onAutoSend={setAutoBusy} />
 
           {confirmSkip ? (
             <div className={cardCls("paper", "md", "mt-2 flex flex-col gap-3", "border-warning/40")} ref={intoView} role="alertdialog" aria-label={tr("record.notSent")}>
@@ -1004,7 +987,7 @@ export function RecordFlow(props: {
               <button data-testid="record-skip"
                 type="button"
                 onClick={() => void skip("skip")}
-                disabled={recording}
+                disabled={recording || autoBusy}
                 className={buttonCls("quiet")}
               >
                 {tr("record.skip")}
@@ -1012,7 +995,7 @@ export function RecordFlow(props: {
               <button data-testid="record-later"
                 type="button"
                 onClick={() => void skip("later")}
-                disabled={recording}
+                disabled={recording || autoBusy}
                 className={buttonCls("quiet")}
               >
                 {tr("record.later")}

@@ -14,11 +14,12 @@ import { audiobookListenUrl, chapterListenPath, chapterListenUrl, listenPath, li
 import { readyChapters, readyChaptersAny } from "./chapters";
 import { anyView, bookDisplay } from "./display";
 import { withManual } from "./manual-show";
+import { applyFamilyEdits, loadFamilyEdits } from "./family-edits";
 import type { AnyBookInput } from "./pdf/any";
 import { loadChapterRows } from "./chapters-db";
 import { familySpeller, spellChapterRow, spellStory, spellStoryText } from "@/lib/spelling";
-import { bookLevel, chaptersSignature, chaptersUpdated, type BookLevel } from "./level";
-import { behestView, storedBehestOf } from "./level/behest";
+import { bookLevel, chaptersSignature, chaptersUpdated, type BehestLine, type BookLevel } from "./level";
+import { behestView, storedBehestOf, type StoredBehest } from "./level/behest";
 import { familyWords, type FamilyWord } from "./level/words";
 import { loadProfile } from "./level/profile-db";
 import { recipeCards, type RecipeCard } from "./level/recipe";
@@ -43,7 +44,7 @@ import { hasNativeRows, showLangFlags } from "./show-langs";
 import { nativeOriginal, withStoryTexts, type StoryTextRow } from "./texts";
 import { orphanPieces, orphanStories, type OrphanStory } from "./pieces";
 import { bookNarrators } from "./narrators";
-import type { NarratorGender } from "./narrator";
+import { narratorGender, type NarratorGender } from "./narrator";
 import { isPolished } from "./assemble/polish";
 import { literaryLine } from "./literary";
 import { bookProgress, buildStalled, type BookProgress } from "./progress";
@@ -107,7 +108,7 @@ export class BookBusyError extends Error {
 
 // ---------------- данные семьи ----------------
 
-interface BookSource {
+export interface BookSource {
   family: Pick<Family, "id" | "name" | "book_langs" | "labs" | "source" | "culture_packs">;
   storyteller: Storyteller | null;
   stories: Story[];
@@ -123,6 +124,10 @@ async function entityGender(repo: BookRepo, familyId: string, entityId: string |
   const g = await repo.entityGender(familyId, entityId);
   return g === "f" || g === "m" ? g : null;
 }
+
+/** #2014: пол рассказчика для книги — его рассказы раньше автоматики древа; рассказы спорят — null, книга пишет нейтрально. */
+const toldGender = (entity: NarratorGender, stories: readonly Story[], id: string | undefined): NarratorGender =>
+  narratorGender({ storyteller: null, entity, answers: stories.filter((s) => s.storyteller_id === id).map((s) => s.text_ru), name: null });
 
 /** Для lib/book/background.ts (А2д): те же чтения и запись books, что у buildBook. */
 export async function loadSource(familyId: string): Promise<BookSource | null> {
@@ -152,12 +157,13 @@ export async function loadSource(familyId: string): Promise<BookSource | null> {
   const texts = await repo.storyTexts(list.map((s) => s.id));
   const f = fam.value as Family;
   const storyteller: Storyteller | null = st.value;
+  const told = list.map((s) => withStoryTexts(s, texts));
   return {
     family: { id: f.id, name: f.name, book_langs: f.book_langs, labs: f.labs, source: f.source, culture_packs: f.culture_packs },
     storyteller,
-    stories: list.map((s) => withStoryTexts(s, texts)),
+    stories: told,
     texts,
-    entityGender: storyteller?.gender ? null : await entityGender(repo, f.id, storyteller?.entity_id),
+    entityGender: storyteller?.gender ? null : toldGender(await entityGender(repo, f.id, storyteller?.entity_id), told, storyteller?.id),
   };
 }
 
@@ -273,12 +279,32 @@ export async function chapterFamilyWords(family: Pick<Family, "id" | "culture_pa
   try {
     const entities = await loadEntities(family.id);
     const packs = [...recordedPacks(family.culture_packs)];
-    return familyWords({ texts, packs, entities }).words;
+    return familyWords({ texts, packs, entities, ...wordSpell(await familySpeller({ familyId: family.id })) }).words;
   } catch (e) {
     console.warn(`[book] ${family.id.slice(0, 8)}: слова семьи главы — ${e instanceof Error ? e.message : e}`);
     return [];
   }
 }
+
+/** #1963: правки словаря имён — для «Слов нашей семьи»; правок нет — поля нет (как раньше). */
+const wordSpell = (sp: Spell): { spell?: (text: string) => string } => (sp.active ? { spell: (text) => sp.text(text, "ru") } : {});
+
+/** #1963: строка «Наказа» и карточка рецепта на экране — с правками словаря имён, на каждом языке. */
+const spellBehestLine = (l: BehestLine, sp: Spell): BehestLine => ({ ...l, text: sp.text(l.text, "ru"), tr: spellAll(l.tr, (t, lang) => sp.text(t, lang)) });
+const spellStoredBehest = (b: StoredBehest | null, sp: Spell): StoredBehest | null =>
+  b && sp.active ? { ...b, phrases: b.phrases.map((p) => ({ ...p, text: sp.text(p.text, b.origin), tr: spellAll(p.tr, (t, lang) => sp.text(t, lang)) })) } : b;
+const spellRecipeCard = (c: RecipeCard, sp: Spell): RecipeCard => {
+  const fix = <T extends Pick<RecipeCard, "dish" | "cook" | "ingredients" | "steps">>(r: T, lang: string): T => ({
+    ...r,
+    dish: sp.text(r.dish, lang),
+    cook: sp.text(r.cook, lang),
+    ingredients: r.ingredients.map((x) => sp.text(x, lang)),
+    steps: r.steps.map((x) => sp.text(x, lang)),
+  });
+  return { ...fix(c, c.lang ?? "ru"), storyTitle: sp.text(c.storyTitle, c.lang ?? "ru"), tr: spellAll(c.tr, fix) };
+};
+const spellAll = <T extends object>(tr: T, fix: (v: never, lang: string) => unknown): T =>
+  Object.fromEntries(Object.entries(tr).map(([lang, v]) => [lang, v == null ? v : fix(v as never, lang)])) as T;
 
 export interface BookLevelView extends BookLevel {
   /** Путь страницы голосов «Наказа внукам» (одна история — её голос; несколько — голоса главы «Слова внукам»); нет фраз — null */
@@ -448,22 +474,33 @@ export async function getBookLevel(familyId: string, opts: { admin?: boolean } =
     const src = foldStories(raw, ed?.profile);
     const [allRows, entities] = await Promise.all([loadChapterRows(familyId), loadEntities(familyId)]);
     const rows = ed ? editionRows(allRows, ed.profile) : allRows;
-    const full = bookLevel({
-      stories: src.stories,
-      ...levelLangs(src, rows, st.id, readyChapters(rows, st.id)),
-      packs: [...recordedPacks(src.family.culture_packs)],
+    const inputOf = (from: BookSource, chapterRows: readonly BookChapter[]) => ({
+      stories: from.stories,
+      ...levelLangs(from, chapterRows, st.id, readyChapters(chapterRows, st.id)),
+      packs: [...recordedPacks(from.family.culture_packs)],
       entities,
       behestStored: storedBehestOf(rows, st.id),
+    });
+    const base = bookLevel({
+      ...inputOf(src, rows),
       recipes: flag("family_recipe", { familyId: src.family.id, labs: src.family.labs }),
       profile: await loadProfile(familyId, st),
     });
+    // #1963: правки словаря имён — и в уровне книги на экране, как в PDF: «Слова нашей семьи» ищем в текстах с новым
+    // написанием; рецепт и «Наказ» ниже показываем с ним же (ищем их по тексту рассказа — ключи переводов и ответов прежние)
+    const { src: named, spell } = await spelled(raw);
+    const full: BookLevel = spell.active
+      ? { ...base, words: bookLevel({ ...inputOf(foldStories(named, ed?.profile), rows.map((r) => spellChapterRow(r, spell))), ...wordSpell(spell) }).words }
+      : base;
     // В3a: «Неясные места» Короткой — только админам (/admin/chapters), семье — нет
     const level = ed ? editionLevel(full, ed.edition, opts) : full;
     const voice = !ed || extrasOf(ed.edition).recipe ? await loadVoiceRecipes(src) : [];
+    const cards = await loadRecipeCards(src, level);
     return {
       ...level,
+      ...(spell.active ? { behestLines: level.behestLines.map((l) => spellBehestLine(l, spell)) } : {}),
       behestVoicePath: behestVoice(level, st.id),
-      recipeCards: await loadRecipeCards(src, level),
+      recipeCards: spell.active ? cards.map((c) => spellRecipeCard(c, spell)) : cards,
       voiceRecipes: voice,
       voiceRecipeCards: await loadVoiceRecipeCards(src, voice),
       kinPairs: await loadKinPages(src, st.id, ""), // Х3 (#1498): пути /listen/… — относительные, как behestVoicePath
@@ -488,7 +525,9 @@ export async function getBookView(familyId: string): Promise<BookView> {
   let chapters_updated = false;
   if (src?.storyteller && book?.pdf_url && book.status !== "building") {
     const signature = (book.cover as { assembled?: unknown } | null)?.assembled;
-    chapters_updated = chaptersUpdated(await loadChapterRows(familyId), src.storyteller.id, { builtAt: book.built_at, signature: typeof signature === "string" ? signature : null });
+    // #1959: правка абзаца семьёй — тоже новая версия главы: подпись — по тексту с правками, как в сборке PDF
+    const [chapterRows, edits] = await Promise.all([loadChapterRows(familyId), loadFamilyEdits(familyId)]);
+    chapters_updated = chaptersUpdated(applyFamilyEdits(chapterRows, edits), src.storyteller.id, { builtAt: book.built_at, signature: typeof signature === "string" ? signature : null });
   }
   // #784: глава из одних перенесённых кусков (#735) — в PDF она есть, значит и в числе глав экрана
   // В1b (флаг book_editions): глава версии из нескольких разделов — одна глава и на экране
@@ -681,21 +720,28 @@ export async function composeInput(
     const otherMoved: (OrphanStory & { storyteller_id: string })[] = [];
     const otherSource = new Map<string, string>();
     if (st) {
-      const rawRows = editionRows(await loadChapterRows(familyId), ed?.profile);
-      // подпись сборки (#517) — по главам как в базе: правка имён главы не «обновляет»
-      const rows = spell.active ? rawRows.map((r) => spellChapterRow(r, spell)) : rawRows;
+      const [allRows, edits] = await Promise.all([loadChapterRows(familyId), loadFamilyEdits(familyId)]);
+      const baseRows = editionRows(allRows, ed?.profile);
+      // подпись сборки (#517) — по главам как в базе: правка имён главы не «обновляет», правка абзаца семьёй — обновляет (#1959)
+      const rawRows = applyFamilyEdits(baseRows, edits);
+      // «слова», «наказ», рецепт — по тексту сборщика, как на экране (getBookLevel)
+      const rows = spell.active ? baseRows.map((r) => spellChapterRow(r, spell)) : baseRows;
+      // #1959: печатаем то, что на экране, — главы с ручными правками семьи
+      const shownRows = applyFamilyEdits(rows, edits);
       const ready = readyChapters(rows, st.id);
+      // #1963: перевод «Наказа» ищется по фразе — сохранённые фразы с теми же правками имён, иначе перевод терялся бы
+      const behestStored = spellStoredBehest(storedBehestOf(rows, st.id), spell);
       if (rows.some((r) => r.storyteller_id === st.id && r.lang === "ru" && ready.has(r.block) && isPolished(r))) {
         literary = literaryLine(st.name, st.gender || src.entityGender || null);
       }
       // #735: рассказы других разделов, чьи куски вошли в главу, — по ним книга печатает и главу из одних кусков (своих
       // рассказов у раздела нет)
-      ({ sections, moved } = narratorSections(src, rows, st.id, origin));
+      ({ sections, moved } = narratorSections(src, shownRows, st.id, origin));
       assembled = chaptersSignature(rawRows, st.id);
       // Ф2 (#1614, флаг book_editions): у других рассказчиков книги — свои главы по той же версии (строки rows — уже её
       // состава) и свои куски; подпись сборки — по главам всех рассказчиков
       if (others.length) {
-        const parts = others.map((n) => ({ n, ...narratorSections(src, rows, n.id, origin) }));
+        const parts = others.map((n) => ({ n, ...narratorSections(src, shownRows, n.id, origin) }));
         narrators = [
           await narratorInput(st, familyId, sections, st.gender || src.entityGender || null),
           ...(await Promise.all(parts.map((p) => narratorInput(p.n, familyId, p.sections)))),
@@ -712,8 +758,9 @@ export async function composeInput(
           ...levelLangs(src, rows, st.id, ready),
           packs: [...recordedPacks(src.family.culture_packs)],
           entities: await loadEntities(familyId),
-          behestStored: storedBehestOf(rows, st.id),
+          behestStored,
           recipes: flag("family_recipe", { familyId: src.family.id, labs: src.family.labs }),
+          ...wordSpell(spell),
         });
         // В1b: в Короткой нет «Слов нашей семьи» и «Рецепта» (content/editions.ts extras)
         const level = ed ? editionLevel(full, ed.edition) : full;
@@ -726,7 +773,7 @@ export async function composeInput(
         const voice = behestVoice(level, st.id);
         const lines = level.behestLines;
         if (voice) {
-          const view = behestView(level.behest, storedBehestOf(rows, st.id), level.behestLang);
+          const view = behestView(level.behest, behestStored, level.behestLang);
           if (view.phrases.length) anyBehest = { lang: view.lang, phrases: view.phrases.map((p) => ({ text: p.text, tr: { ...p.tr } })), voiceUrl: `${origin.replace(/\/+$/, "")}${voice}` };
         }
         // #548: переводы фраз на языки книги — только если хотя бы одна фраза переведена (иначе модель как раньше)

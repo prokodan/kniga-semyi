@@ -49,9 +49,9 @@ export type Stage = (typeof STAGES)[number];
 export const isStage = (v: unknown): v is Stage => typeof v === "string" && (STAGES as readonly string[]).includes(v);
 export const STAGE_RU: Readonly<Record<Stage, string>> = {
   off: "выключен",
-  eval: "eval",
+  eval: "проверки",
   review: "носители",
-  pilot: "пилот",
+  pilot: "проба на части семей",
   on: "для всех",
 };
 
@@ -144,7 +144,7 @@ export interface Gate {
  * замечание в строке, не красный.
  */
 export function evalGate(e: LangEval | null | undefined, overall?: WinShare | null): Gate {
-  if (!e) return { state: "wait", line: "отчёта eval ещё нет (Л2b-2)" };
+  if (!e) return { state: "wait", line: "отчёта проверок ещё нет" };
   const tally = `победы ${e.wins} · ничьи ${e.ties} · поражения ${e.losses}`;
   const g = langGate({ factsLost: e.factsRed, assembled: e.chapters, overall, losses: e.losses });
   const line = [g.state === "fail" ? g.reason : null, tally, g.state === "pass" ? `по набору ${shareText(overall!)}` : g.state === "no-data" ? g.reason : null, g.note ? `⚠️ ${g.note}` : null].filter(Boolean).join(" · ");
@@ -174,7 +174,7 @@ export interface PilotStats {
 /** Порог: семьи правят больше 30 % абзацев главы — пилот красный. */
 export const PILOT_EDIT_MAX = 0.3;
 export function pilotGate(p: PilotStats | null): Gate {
-  if (!p || p.families === 0) return { state: "wait", line: "пилота ещё не было" };
+  if (!p || p.families === 0) return { state: "wait", line: "пробы на части семей ещё не было" };
   if (p.families < PILOT_MIN_FAMILIES) return { state: "few", line: "мало данных (меньше 5 семей)" };
   const thumbs = p.up === null || p.down === null ? "👍 / 👎 — оценок пока не собираем" : `👍 ${p.up} / 👎 ${p.down}`;
   const line = `семей ${p.families} · глав ${p.chapters} · правок ${Math.round(p.editedShare * 100)} % абзацев на главу · ${thumbs}`;
@@ -229,7 +229,7 @@ export function cellOf(i: CellInput): Cell {
   if (i.stage !== null) {
     if (i.stage === "on") return { kind: "ready", label: "готово ✓", n: null };
     if (i.gateOk) return { kind: "enable", label: i.stage === "pilot" ? "Включить" : `можно: ${STAGE_RU[nextStage(i.stage) ?? i.stage]}`, n: null };
-    return { kind: "stage", label: `ступень: ${STAGE_RU[i.stage]}`, n: null };
+    return { kind: "stage", label: `этап: ${STAGE_RU[i.stage]}`, n: null };
   }
   if (i.reviewed > 0) return { kind: "ready", label: "готово ✓", n: null };
   return { kind: "idle", label: "не начато", n: null };
@@ -292,7 +292,7 @@ export function isSafe(c: DecisionCardInput, evalOk: boolean): boolean {
   return evalOk && SAFE_COMPONENTS.has(c.component) && agreeing(c) >= 2;
 }
 
-/** Правка промпта (книга): «Принять» = workflow создаёт PR и сливает при зелёных проверках. */
+/** Правка промпта (книга): «Принять» = workflow создаёт PR; сливает его человек кнопкой «Слить в прод». */
 export const isPromptComponent = (c: string) => c === "prompt";
 
 /** Итог проверок PR правки промпта: сливать, ждать или вернуть карточку с причиной (красное). */

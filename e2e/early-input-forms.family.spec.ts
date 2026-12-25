@@ -4,10 +4,11 @@
 // Каждый тест: скрипты задержаны → набрано → кнопка выключена (серверная разметка) → скрипты отпущены → кнопка включена,
 // набранное на месте. Ничего не отправляем: демо-семья общая. /start, /login, PIN киоска и центра — свои спеки
 // (start-early-input, email-early-input, kiosk-pin-early); кабинет центра — early-input-forms.center, админка — early-input-admin.
-// Галочки и выбор в списках — с force: пока скрипты задержаны, WebKit может не нарисовать ни одного кадра (#1220).
+// Галочки — checkEarly, выбор в списках — с force: пока скрипты задержаны, WebKit может не нарисовать ни одного кадра (#1220).
 import { expect, test, type Page } from "@playwright/test";
 import { FIXTURE_FAMILY, FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
-import { typedEarly } from "./support";
+import { openFold } from "./plan-shop";
+import { checkEarly, holdScripts, typedEarly } from "./support";
 
 const T = FIXTURE_FAMILY.access_token;
 
@@ -22,8 +23,13 @@ async function newFamily(page: Page): Promise<string> {
 
 test("оплата: код общины, набранный до гидрации, включает «Применить»", async ({ page }) => {
   const code = page.locator("#community-code");
-  const apply = page.getByRole("button", { name: "Применить" });
+  const apply = page.locator("#community-code + button");
   await typedEarly(page, `/checkout/${T}`, apply, async () => {
+    // блок кодов приходит в разметке позже кнопки оплаты: пока его нет, openFold выходит сразу, поэтому повторяем
+    await expect(async () => {
+      await openFold(page, "codes", { early: true });
+      await expect(code).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
     await code.fill("РАННИЙ-КОД");
   });
   await expect(code).toHaveValue("РАННИЙ-КОД");
@@ -79,7 +85,7 @@ test("согласие /consent: галочка, поставленная до �
   const go = page.getByRole("button", { name: "Продолжить к записи" });
   await typedEarly(page, `/consent/${token}?next=record`, go, async () => {
     await expect(box).toBeVisible();
-    await box.check({ force: true });
+    await checkEarly(box);
   });
   await expect(box).toBeChecked();
 });
@@ -90,7 +96,7 @@ test("смена языков книги: галочка, поставленна
   const change = page.getByRole("button", { name: "Сменить языки книги" });
   await typedEarly(page, `/consent/${token}/langs?to=${encodeURIComponent("ru,kk")}`, change, async () => {
     await expect(box).toBeVisible();
-    await box.check({ force: true });
+    await checkEarly(box);
   });
   await expect(box).toBeChecked();
 });
@@ -100,7 +106,83 @@ test("«Добавить язык»: галочка, поставленная д
   const pay = page.getByTestId("lang-pay");
   await typedEarly(page, `/checkout/${T}/lang?add=kk`, pay, async () => {
     await expect(box).toBeVisible();
-    await box.check({ force: true });
+    await checkEarly(box);
   });
   await expect(box).toBeChecked();
+});
+
+async function buyVersion(page: Page, token: string, plan: string) {
+  const paid = await page.request.post("/api/checkout", { headers: { "x-family-token": token }, data: { plan, extras: [], idempotencyKey: `e2e-early-${plan}-${Date.now()}` } });
+  expect(paid.ok(), await paid.text()).toBe(true);
+}
+
+test("вопрос внука: набранное до гидрации не уходит в адрес страницы и отправляется после загрузки", async ({ page }) => {
+  const token = await newFamily(page);
+  await buyVersion(page, token, "digital-3");
+  const { link } = (await (await page.request.get(`/api/families/${token}/kin`)).json()) as { link: string };
+  const form = page.locator("[data-kin-form]");
+  const question = form.locator('textarea[name="question"]');
+  const send = form.locator('button[type="submit"]');
+  const release = await holdScripts(page);
+  try {
+    await page.goto(`/kin/${link}`, { waitUntil: "commit" });
+    await question.fill("Какую песню вы пели в детстве?");
+    await form.locator('input[name="name"]').fill("Аня");
+    await form.locator('input[name="name"]').press("Enter", { noWaitAfter: true }); // без скриптов браузер отправил бы форму сам
+    await expect(send).toBeDisabled();
+    expect(new URL(page.url()).search).toBe("");
+  } finally {
+    release();
+  }
+  await expect(send).toBeEnabled();
+  await expect(question).toHaveValue("Какую песню вы пели в детстве?");
+  await send.click();
+  await expect(page.locator("[data-kin-sent]")).toBeVisible({ timeout: 20_000 });
+});
+
+test("подарок: код, набранный до гидрации, включает «Проверить»", async ({ page }) => {
+  const token = await newFamily(page);
+  await typedEarly(page, `/checkout/${token}/gift`, page.getByTestId("gift-check"), () => page.locator("#gift-code").fill("РАННИЙ-КОД"));
+  await expect(page.locator("#gift-code")).toHaveValue("РАННИЙ-КОД");
+});
+
+test("аудиокнига: пункты, отмеченные до гидрации, включают озвучку", async ({ page }) => {
+  const token = await newFamily(page);
+  const buy = await page.request.post(`/api/families/${token}/audiobook/buy`, { data: { kind: "base", lang: "ru" } });
+  expect(buy.status(), await buy.text()).toBe(201);
+  const { audiobooks } = (await (await page.request.get(`/api/families/${token}/audiobook`)).json()) as { audiobooks: { id: string; track: string }[] };
+  const a = audiobooks.find((x) => x.track === "A")!;
+  const boxes = ["chapters", "people", "places", "dates"].map((k) => page.getByTestId(`ab-check-${k}`).locator("input"));
+  await typedEarly(page, `/f/${token}/audiobook/confirm/${a.id}`, page.getByTestId("ab-confirm-go"), async () => {
+    for (const b of boxes) await checkEarly(b);
+  });
+  for (const b of boxes) await expect(b).toBeChecked();
+});
+
+test("#2092 голос родного: имя, «кем приходитесь» и согласие, заполненные до гидрации, открывают запись", async ({ page }) => {
+  const token = await newFamily(page);
+  const h = { "x-family-token": token };
+  const paid = await page.request.post("/api/checkout", { headers: h, data: { plan: "digital-3", extras: [], idempotencyKey: `e2e-voice-early-${Date.now()}` } });
+  expect(paid.ok(), await paid.text()).toBe(true);
+  const link = await page.request.post("/api/voices/link", { headers: h, data: {} });
+  expect(link.status()).toBe(200);
+  const { path } = (await link.json()) as { path: string };
+
+  const name = page.getByTestId("voice-name");
+  const relation = page.getByTestId("voice-relation");
+  const agree = page.getByTestId("voice-agree");
+  const release = await holdScripts(page);
+  try {
+    await page.goto(path, { waitUntil: "commit" });
+    await name.fill("Анна");
+    await relation.selectOption("granddaughter", { force: true });
+    await checkEarly(agree);
+    await expect(page.getByRole("button", { name: "Начать запись" })).toHaveCount(0); // JS задержан — это серверная разметка
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("button", { name: "Начать запись" })).toBeEnabled({ timeout: 20_000 });
+  await expect(name).toHaveValue("Анна");
+  await expect(relation).toHaveValue("granddaughter");
+  await expect(agree).toBeChecked();
 });

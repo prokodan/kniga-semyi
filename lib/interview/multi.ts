@@ -16,8 +16,8 @@ import { isHeavyItem } from "./gaps";
 import { koKinNames, koName, koNamed, kinItemOther, notNameOther, otherKinWord, placePrepOther, trBareName, trPlaceWord } from "./lang-kin";
 import { textLang, wordsFor } from "./lang-words";
 import { claimedByOther, claimsOf, foreignPiece, type KinClaims, type KinWords } from "./own-kin";
-import { GLOSSARY_KORYO, GLOSSARY_PLACES, GLOSSARY_SURNAMES } from "./names";
-import { addUnique, detectSignal, griefPause, isClosed, kkTopicRefusal, removeValue, saysDeath, wordCount, type SessionState } from "./policy";
+import { GLOSSARY_KORYO, GLOSSARY_PLACES, SURNAME_WORDS, surnameOnly } from "./names";
+import { addUnique, detectSignal, griefPause, isClosed, kkTopicRefusal, removeValue, saysAbsence, saysDeath, wordCount, type SessionState } from "./policy";
 import { NAME_ITEMS, NAME_NEED, NO_CHILDREN_ALSO_SKIP, askable, baseQuestionId, cueOf, isNameNeed, noFollowups, primaryItem, type Ask, type FamilyItem, type SpineCtx, type SpineState } from "./spine";
 
 /** Решение Данила 03.12 (#677 B2): экскурсий не больше 1 на основной ответ, 3 на главу, 6 на сессию. */
@@ -177,7 +177,7 @@ export function nameTokens(words: string): string[] {
 }
 
 /** Корейские фамилии корё-сарам (глоссарий + частые): не склоняются, короткие. */
-const KORYO_SURNAMES = new Set([...GLOSSARY_SURNAMES, "Тигай", "Кан", "Пан", "Лим", "Чен", "Де", "Ни", "Тё", "Чой", "О"].map((x) => x.toLowerCase().replace(/ё/g, "е")));
+const KORYO_SURNAMES = SURNAME_WORDS;
 /** Отчество в любом падеже: «Санхович», «Петровича», «Ильич», «Петровной» — не фамилия. */
 const PATRONYMIC = /(ович|евич|ьич|инич)(а|у|ем|е)?$|(овн|евн|ичн|иничн)(а|ы|е|у|ой|ою)$/u;
 /** Русская / казахская / украинская фамилия по окончанию, в любом падеже: «Тен» сюда не нужен — он в KORYO_SURNAMES. */
@@ -553,6 +553,7 @@ const HOME_WORDS = new Set(["хальмони", "хальмэ", "хальмай"
  * «бабушка Анна» — имя. Регистр не важен: слоты пишет модель, бывает и с маленькой буквы.
  */
 export function realNameValue(value: string | null | undefined): boolean {
+  if (surnameOnly(value)) return false; // #2020: «Пак» — фамилия, имя ещё не названо
   const words = (value ?? "").replace(/[«»"'.,!?()]/g, " ").split(/[\s;/-]+/u).map(lowYo).filter(Boolean);
   return words.some((w) => {
     if (!/^\p{L}+$/u.test(w) || (w.length < 2 && !KORYO_SURNAMES.has(w))) return false;
@@ -624,7 +625,7 @@ export function refusalZones(answer: string, test: (text: string) => boolean = t
     if (!test(sentence)) return;
     zones.push(flat(sentence));
     // «Давайте дальше.» — не отказ от темы, а просьба идти дальше: предыдущее предложение не трогаем
-    if (shortRefusal(sentence) && i > 0 && ((test !== saysNo && griefPause(sentence)) || /не\s+(хочу|буду|стану|надо)|не\s+спрашивайте/i.test(sentence) || kkTopicRefusal(sentence))) zones.push(flat(sentences[i - 1]!));
+    if (shortRefusal(sentence) && i > 0 && ((test !== saysNo && griefPause(sentence)) || /не\s+(хочу|буду|стану|хотим|хочется|надо)|не\s+спрашивайте/i.test(sentence) || kkTopicRefusal(sentence))) zones.push(flat(sentences[i - 1]!));
   });
   return zones.filter(Boolean);
 }
@@ -699,7 +700,8 @@ export const NO_DEEPEN_ITEMS: readonly string[] = ["H5", "H6"];
  * без цитаты рассказчика.
  */
 export function noDeepen(item: string, t: Pick<StoryTouched, "cue" | "quote">, answer: string): boolean {
-  return NO_DEEPEN_ITEMS.includes(item) || deathNear(t, answer);
+  // #846: и по словам об отсутствии («Внуков у нас нет»), разводе и болезни
+  return NO_DEEPEN_ITEMS.includes(item) || saysAbsence(t.cue) || deathNear(t, answer);
 }
 
 /** Слить разметку истории: по пункту — full сильнее partial, иначе свежая запись. */
@@ -778,6 +780,8 @@ export function applyTouched(
     // теме, рядом с которой раньше прозвучало горе (tender), — тоже
     const silent = noDeepen(item.id, t, ctx.answer) || Boolean(s.tender?.includes(key));
     if (silent && s.deepen?.[key]) delete s.deepen[key];
+    // #846: «Внуков у нас нет» — это и есть ответ на вопрос о внуках: заново не спрашиваем
+    if (silent && t.level === "partial" && !lastOfBlock(state, sp, q, ctx.find, ctx.question.block) && absentItem(item.id, t.cue)) t.level = "full";
     if (silent && (t.level === "partial" || lastOfBlock(state, sp, q, ctx.find, ctx.question.block))) continue;
     if (t.level === "full" && lastOfBlock(state, sp, q, ctx.find, ctx.question.block)) {
       // #735 п. 1 (решение Данила 03.12): раздел не закрывается целиком по разметке. Это последний открытый вопрос
@@ -820,6 +824,13 @@ export function applyTouched(
  * вопросам must-пунктов костяка, которые эта семья получает. `home` — раздел вопроса, на который сейчас отвечают: в нём
  * свой ответ уже есть.
  */
+/** #846: слова об отсутствии — про самих людей пункта: «Внуков у нас нет» — ответ на вопрос о внуках (G1), «братьев не было» — R2. */
+const ABSENT_OF: Record<string, RegExp> = {
+  G1: /внук|внуч|онук|grandchild|grandkid/iu,
+  R2: /брат|сест|сестёр|sibling|brother|sister/iu,
+};
+export const absentItem = (itemId: string, cue: string): boolean => Boolean(ABSENT_OF[itemId]?.test(cue)) && saysAbsence(cue);
+
 export function lastOfBlock(state: SessionState, sp: SpineCtx, q: Question, find: Find, home?: LifeBlock): boolean {
   if (q.block === home) return false;
   if ((state.answered_question_ids ?? []).some((id) => find(id)?.block === q.block)) return false;
@@ -1025,24 +1036,6 @@ export function keepUnnamed(ids: readonly string[], sp: SpineCtx): string[] {
     const item = primaryItem(id, sp.packs);
     return !(item && NAME_ITEMS.includes(item.id) && baseQuestionId(item.questions[0]!) === baseQuestionId(id) && !nameKnown(item.id, sp.spine));
   });
-}
-
-/** #851 п. 3 (чат V): тема уточнения по пункту костяка — «о папе», «о маме»; нет — null. */
-const TOPIC_OF: Record<string, string | ((g: SpineState["gender"]) => string)> = {
-  R2: "о братьях и сёстрах",
-  R3: "о маме",
-  R4: "о папе",
-  R5: "о бабушках и дедушках",
-  C1: "о доме вашего детства",
-  C3: "о самом близком человеке",
-  Y1: "о школе",
-  Y3: "об учителе",
-  Y4: "о друзьях юности",
-  L1: (g) => (g === "m" ? "о жене" : g === "f" ? "о муже" : "о вашей второй половине"),
-};
-export function followupTopic(itemId: string | null | undefined, spine: SpineState): string | null {
-  const t = itemId ? TOPIC_OF[itemId] : undefined;
-  return t === undefined ? null : typeof t === "function" ? t(spine.gender) : t;
 }
 
 /**

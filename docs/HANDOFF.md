@@ -60,7 +60,7 @@ Gemini 3.5 Flash-Lite → Gemini 3.6 Flash (с 25.11 платный уровен
 | Настройки ИИ (#222) | `ai_routes`, `ai_providers` — эталон (админка / ai-models) | = прод: копирует `scripts/ai-config-sync.mjs` при **seed-fixture** target=staging и в **staging-sync**; бюджеты свои (вход `ai_budgets` / переменная `STAGING_AI_BUDGETS`, иначе не трогаем); ai-models в staging не запускать |
 | Общий секрет | `AI_USAGE_SECRET` — Production + Preview, одно значение; нет секрета → отправка в отчёт прода выключена | |
 | `PROD_URL` | боевой адрес (Production + Preview: превью шлёт туда расход) | ссылки и QR на превью — от `VERCEL_BRANCH_URL` / `VERCEL_URL`, не от `PROD_URL` |
-| Род (волны 4–5, `docs/v3/ROD.md` §10.8) | `ROD_LEGAL_OK=1` — **только после письменного ответа юриста**; без неё `rod_v1` и `rod_discount` в Production не работают, чем их ни включай. `ROD_SHOW_LIVING`, `ROD_SHOW_CHILDREN` — по ответу юриста; не заданы — видны только умершие, детей нет | Preview: `ROD_SHOW_LIVING=all`, `ROD_SHOW_CHILDREN=name` (задаёт Данил); `ROD_LEGAL_OK` не нужна. Пределы `ROD_MAX_*` — необязательные |
+| Род (волны 4–5, `docs/v3/ROD.md` §10.8) | `ROD_LEGAL_OK=1` — **только после письменного ответа юриста**; без неё `rod_v1` и `rod_discount` в Production видят только аккаунты из списка `/admin/show` (§10.9), всем Род не открыть. `ROD_SHOW_LIVING`, `ROD_SHOW_CHILDREN` — по ответу юриста; не заданы — видны только умершие, детей нет | Preview: `ROD_SHOW_LIVING=all`, `ROD_SHOW_CHILDREN=name` (задаёт Данил); `ROD_LEGAL_OK` не нужна. Пределы `ROD_MAX_*` — необязательные |
 | pg_cron (kick, digest) | есть | не нужен: главы дособирает `after()` и открытие `/f`; без Vault-секретов задания молчат |
 | GitHub Secrets | `SUPABASE_DB_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | `STAGING_SUPABASE_DB_URL`, `STAGING_SUPABASE_URL`, `STAGING_SUPABASE_SERVICE_ROLE_KEY`, `STAGING_URL` (постоянное превью ветки `staging`) |
 
@@ -164,24 +164,30 @@ result of running the command defined in the "Ignored Build Step" setting»**, �
    `smoke`, `seed-fixture`) по `workflow_dispatch`; GitHub API — только REST (GraphQL недоступен).
 
 **Как ждать CI (Т8).** 5–6 параллельных чатов съедают контекст на чтении логов и опросах. Правила:
-- **Один короткий запрос статуса раз в 3–5 мин** (между запросами — `sleep 240`, а не частые опросы; `ci`, `e2e` и `e2e-prod` идут **одновременно** (Т10); с Д5a (#1241) `e2e` идёт тремя шардами, самый долгий — ≈ 8–11 мин даже на полном наборе, цифры ниже — до шардов. На обычном PR итого ≈ время самого долгого — `e2e` ≈ 8–9 мин (было ≈ 13: `ci` ≈ 5 + `e2e` ≈ 8 по очереди); полный набор (метка `e2e-full`, правки `.github/**` или миграций) ≈ 16 мин (было ≈ 21)):
+- **Один короткий запрос статуса раз в 3–5 мин** (между запросами — `sleep 240`, а не частые опросы; `ci`, `e2e` и `e2e-prod` идут **одновременно** (Т10); с Р0 (#1888) `e2e` идёт пятью шардами, самый долгий — ≈ 10–13 мин даже на полном наборе, цифры ниже — до шардов. На обычном PR итого ≈ время самого долгого — `e2e` ≈ 8–9 мин (было ≈ 13: `ci` ≈ 5 + `e2e` ≈ 8 по очереди); полный набор (метка `e2e-full`, правки `.github/**` или миграций) ≈ 16 мин (было ≈ 21)):
   ```
   gh api repos/prokodan/kniga-semyi/commits/$(git rev-parse HEAD)/check-runs --jq '.check_runs[] | "\(.name) \(.status) \(.conclusion // "-") \(.output.title // "")"'
   ```
-  (имя + статус + вывод, ≈ 10 строк, из них три — `e2e-shard (…)`; `e2e` и `e2e-prod` в `cancelled` / `skipped` при красном `ci` — это красное, не зелёное: чинить `ci`, потом смотреть e2e).
+  (имя + статус + вывод, ≈ 12 строк, из них пять — `e2e-shard (…)`; `e2e` и `e2e-prod` в `cancelled` / `skipped` при красном `ci` — это красное, не зелёное: чинить `ci`, потом смотреть e2e).
 - **Логи — только упавшего шага и только `grep`**, целиком не читать: `id` упавшей проверки = `id` job.
   ```
   gh api repos/prokodan/kniga-semyi/actions/jobs/<id>/logs | grep -E "FAIL|Error:|✘|##\[error\]" | head -20
   ```
 - **`ci` — итог трёх задач (Л2f, #1300):** `ci-tests (1/2)` и `(2/2)` (`vitest --shard`), `ci-static` (типы, линтер, миграции в PGlite, debt-check), `ci-build` (сборка); цель — ≤ 4 мин. Обязательная проверка — `ci`: зелёная, когда зелёные все три, логов у него нет — смотреть job упавшей задачи (её `id` — в том же списке check-runs). Красный `ci` по-прежнему отменяет `e2e` / `e2e-prod`. В чате перед PR достаточно `npm run check:changed` (типы + `vitest --changed` + `db:check` при правке миграций); полный набор — в CI до слияния.
-- **e2e — три шарда (Д5a, #1241):** `e2e-shard (family)` — iPhone, затем админка и staff · `(android-saas)` — pixel и `saas.journey` ×2 ·
+- **e2e — пять шардов (Д5a, #1241; Р0, #1888):** `e2e-shard (family)` — iPhone (проект `iphone`), затем админка и staff · `(family-2)` —
+  вторая половина iPhone (`iphone-2`: центры, Род и дерево, аккаунт и кабинет, запись и языки — список `IPHONE_2_SPECS` в
+  `playwright.config.ts`) · `(android-saas)` — pixel и `saas.journey` · `(voice-saas)` — `saas.journey` на втором сайте и голос
+  (`iphone-voice`; библиотеку озвучки один раз готовит `voice-library`) ·
   `(kiosk)` — киоск на планшетах и телефонах, опись кнопок, контракт S3 на MinIO. Обязательная проверка — `e2e`: зелёная только
   когда зелёные все шарды (при отменённом или упавшем шарде она красная). Упало — логи job нужного шарда; артефакты —
-  `playwright-report-<шард>`, `kiosk-screens-<шард>`, `kiosk-tablet-screens`. Снимки base64 в лог — только по метке PR
-  `e2e-screens-log` (поставить и перезапустить job) или при падении в ветках `z5/kiosk-*`. Новый проект Playwright — добавить в
+  `playwright-report-<шард>`, `kiosk-screens-<шард>`, `kiosk-tablet-screens`. Снимки base64 в лог — отдельный job
+  `e2e-screens-log` (в слиянии не участвует): только по метке PR `e2e-screens-log` (поставить и перезапустить все jobs) или при падении в ветках `z5/kiosk-*`. Новый проект Playwright — добавить в
   `e2e-scope` в `ALL` и в один шард (проверяет `scripts/e2e-shards.test.ts`). Свой раннер с одной службой выполнит шарды по очереди.
-- **Набор e2e на PR выбирается по путям** (action `e2e-scope`): ядро — iPhone (без голосовых спеков), админка, `saas.journey` ×2;
-  голосовые спеки (`iphone-voice`: question-voice, voice-sync — ≈ 43 % времени iPhone) — при правках `lib/voice`, `lib/interview`, рекордера;
+- **Пропущенный тест роняет e2e (Р0, #1760).** Сторож `e2e/skip-guard.ts`: пропуск разрешён, только если он есть в `ALLOWED_SKIPS` и назван
+  проект, где тот же тест идёт (`runsIn`). В логе — «Сторож пропусков: пропущен […]». Чинить тест или условие, а не дописывать строку; лишняя строка —
+  тоже ошибка. Условие пишите от того, где тест НЕ нужен (`project.name === "pixel"`): `!== "iphone"` молча выключает тест при делении проектов.
+- **Набор e2e на PR выбирается по путям** (action `e2e-scope`): ядро — iPhone обеими половинами (без голосовых спеков), админка, `saas.journey` ×2;
+  голосовые спеки (`iphone-voice`: question-voice, voice-sync — ≈ 43 % времени iPhone) — при правках `lib/voice`, `app/admin/voice`, `lib/interview`, рекордера;
   Android (pixel) и киоск — при правках рекордера / киоска / общих стилей; всё — по метке **`e2e-full`** (поставить до пуша или добавить метку и перезапустить все jobs
   прогона (Re-run all jobs): метки читаются в момент запуска). Push в `main`, ночной и ручной — полный набор. Ждёте полный — ставьте метку.
 - **Шаблон фразы для промптов чатов:** «CI ждать по docs/HANDOFF.md §3 «Как ждать CI»: один запрос статуса (check-runs, имя + вывод)

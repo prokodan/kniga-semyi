@@ -19,6 +19,9 @@ name: voice-library
 # Г4: прошедший проверку дубль оценивается «звучит как носитель» (шаг voice_judge, 1–5) — только подсказка, повтора синтеза
 # нет. mode: judge — только оценка готовых дублей без оценки (по langs; по умолчанию — все языки не по-русски), в Summary —
 # средняя, ≤ 3 и 20 худших фраз каждого языка. hashes_file — файл репозитория со списком хэшей (калибровка, любой язык).
+# [Р-Ф1] Уборка staging (scripts/voice-prune.ts): у фразы остаётся один лучший дубль — staging и прод вместе живут на бесплатном
+# тарифе хранилища. mode: prune-dry — только отчёт, prune — убрать; после generate на staging уборка идёт сама. Фразы без чистого
+# дубля и выбранные вручную не трогаются. На проде уборки нет: шаг не запускается, а скрипт сверяет базу и ключа прода не получает.
 on:
   workflow_dispatch:
     inputs:
@@ -33,9 +36,9 @@ on:
         options: ["3", "2", "1"]
         default: "3"
       mode:
-        description: "generate — синтез недостающих дублей (с проверкой и оценкой); check — только проверка готовых; judge — только оценка «как носитель»"
+        description: "generate — синтез недостающих дублей (с проверкой и оценкой); check — только проверка готовых; judge — только оценка «как носитель»; prune-dry — что убрала бы уборка staging; prune — убрать"
         type: choice
-        options: [generate, check, judge]
+        options: [generate, check, judge, prune-dry, prune]
         default: generate
       langs:
         description: "Только фразы этих языков (через запятую: kk,ko,en,uk,tr); пусто — вся библиотека"
@@ -82,6 +85,7 @@ jobs:
       VOICE_HASHES_FILE: ${{ inputs.hashes_file }}
     steps:
       - name: Сайт и секрет
+        if: ${{ !startsWith(inputs.mode, 'prune') }}
         env:
           PROD_URL: ${{ secrets.PROD_URL }}
           STAGING_URL: ${{ secrets.STAGING_URL }}
@@ -109,8 +113,25 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: ${{ inputs.mode == 'check' && 'Проверка' || inputs.mode == 'judge' && 'Оценка' || 'Генерация' }} библиотеки (${{ inputs.target }})
+        if: ${{ !startsWith(inputs.mode, 'prune') }}
         env:
           # только для prod_langs: чтение хэшей, которые играет прод (как dry run voice-promote); пусто — не нужны
           PROD_SB_URL: ${{ inputs.prod_langs != '' && secrets.NEXT_PUBLIC_SUPABASE_URL || '' }}
           PROD_SB_KEY: ${{ inputs.prod_langs != '' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
         run: npx tsx scripts/voice-library-run.ts
+      - name: Уборка staging (${{ inputs.mode == 'prune-dry' && 'сухой прогон' || 'один лучший дубль на фразу' }})
+        if: ${{ inputs.target == 'staging' && (startsWith(inputs.mode, 'prune') || inputs.mode == 'generate') }}
+        env:
+          PRUNE_TARGET: ${{ inputs.target }}
+          PRUNE_APPLY: ${{ inputs.mode == 'prune-dry' && '0' || '1' }}
+          PRUNE_AUTO: ${{ inputs.mode == 'generate' && '1' || '0' }} # озвучка ещё не закончена — уборка молча подождёт следующего раза
+          STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+          # только адрес прода — чтобы убедиться, что это не он; ключа прода здесь нет
+          PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+        run: npx tsx scripts/voice-prune.ts
+      - name: Уборки на проде нет
+        if: ${{ inputs.target != 'staging' && startsWith(inputs.mode, 'prune') }}
+        run: |
+          echo "::error::Уборка работает только на staging"
+          exit 1

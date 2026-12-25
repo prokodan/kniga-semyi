@@ -5,7 +5,7 @@ export const account: Partial<Record<keyof typeof RU, string>> = {
   "account.title": "내 책",
   "account.signedInAs": "{email}(으)로 로그인했어요",
   "account.bounced.title": "이 주소로는 저희 메일이 전달되지 않아요",
-  "account.bounced.text": "책 알림을 받으려면 「보안」에서 주소를 바꿔 주세요",
+  "account.bounced.text": "주소를 바꾸는 방법은 「보안」에 있어요",
   "account.joined.viewer": "완료: 책의 독자가 됐어요 — 아래 목록에 있어요.",
   "account.joined.editor": "완료: 책의 공동 작성자가 됐어요 — 아래 목록에 있어요.",
   "account.inviteCode": "초대 코드가 있어요",

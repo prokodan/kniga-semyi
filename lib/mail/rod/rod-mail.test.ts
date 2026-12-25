@@ -136,6 +136,20 @@ describe.each([
     }
   });
 
+  it("Ф3: письмо — только когда Род открыт обеим семьям; вторую вернули в список — событие дождалось", async () => {
+    const listed = new Set<string>();
+    const d: RodNoticeDeps = { ...deps(), open: async () => ({ all: false, to: (id) => Boolean(id) && listed.has(id!) }) };
+    await ask(a, b);
+    for (const who of [[], [a], [b]]) {
+      listed.clear();
+      for (const x of who) listed.add(x.accountId);
+      expect(await run(d)).toMatchObject({ sent: 0, skipped: 1, failed: 0 });
+    }
+    listed.add(a.accountId).add(b.accountId);
+    expect(await run(d)).toMatchObject({ sent: 1 });
+    expect([got(a), got(b)]).toEqual([["requested"], []]);
+  });
+
   it("два запуска одновременно — одно письмо", async () => {
     await ask(a, b);
     await Promise.all([run(), run(), run()]);
@@ -368,7 +382,7 @@ describe("задание rod.notify", () => {
     expect(await db.selectFrom("person_requests").select("state").execute()).toEqual([{ state: "operator" }]);
   });
 
-  it("флаг выключен — задания нет; Production без ROD_LEGAL_OK — нет, даже если флаг в FLAGS_ON, и событие не тронуто", async () => {
+  it("флаг выключен — задания нет; Production, показ закрыт — письмо не уходит никому, и событие не тронуто", async () => {
     const { mailer } = await stand();
     expect(job().enabled!()).toBe(true);
     vi.stubEnv("FLAGS_ON", "none");
@@ -380,8 +394,9 @@ describe("задание rod.notify", () => {
     vi.stubEnv("MAIL_DRIVER", "smtp");
     vi.stubEnv("SMTP_URL", "smtp://login:pass@smtp.example:587");
     vi.stubEnv("MAIL_FROM", "Книга семьи <no-reply@kniga.example>");
-    expect(job().enabled!()).toBe(false);
-    expect((await job().run({}, ctx())) as object).toMatchObject({ note: { sent: 0 } });
+    expect(job().enabled!()).toBe(true); // Ф3: работает для списка (ROD.md §10.9)
+    expect((await job().run({}, ctx())) as object).toMatchObject({ note: { sent: 0, skipped: 1 } });
+    expect(await events()).toEqual([{ type: "requested", notified_at: null }]);
     // ответ есть, а почты в Production нет — письма не «сгорают» в лог
     vi.stubEnv("ROD_LEGAL_OK", "1");
     vi.stubEnv("MAIL_DRIVER", "console");

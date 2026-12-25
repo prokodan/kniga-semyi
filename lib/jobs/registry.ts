@@ -7,7 +7,7 @@ import { chapterJobs } from "@/lib/book/assemble/refresh-jobs";
 import { centerJobs } from "@/lib/centers/jobs";
 import { getDb } from "@/lib/db";
 import { authEnv } from "@/lib/auth/config";
-import { flag } from "@/lib/flags";
+import { flag, flagBeforeLegal } from "@/lib/flags";
 import { heavyStepBudgetMs } from "@/lib/hosting";
 import { heavyOn } from "./client";
 import { indexCopyOn, runIndexCopy } from "@/lib/db/region-index";
@@ -109,6 +109,8 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         const { reconcilePayments } = await import("@/lib/payments/server");
         const r = await reconcilePayments();
         if (r.checked || r.regranted) console.log(`[jobs] платежи: проверено ${r.checked}, оплачено ${r.paid}, отказ ${r.failed}, истекло ${r.expired}, права дописаны ${r.regranted}, ждут ${r.stillPending}${r.errors ? `, ошибок ${r.errors}` : ""}`);
+        // #1896: деньги есть, а права не записались — остальные заказы уже сверены, а заход помечаем упавшим: тревога в бот (ALERTS.deadKinds)
+        if (r.grantErrors > 0) throw new Error(`payments.reconcile: права не записаны, заказов: ${r.grantErrors}`);
         return { note: { ...r } };
       },
     },
@@ -330,8 +332,8 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         const { isEncryptedStore } = await import("@/lib/db/storage/encrypted");
         const store = objectStoreFor(region);
         if (!isEncryptedStore(store)) return { note: { skipped: "files_enc" } };
-        const { hintRekey } = await import("@/lib/db/rod/hints-server");
-        const r = await runDekRotate({ store, keyStore: ks.store, keys: ks.keys, texts: hintRekey(region, ks.keys) }, p, ctx);
+        const { familyTextsRekey } = await import("@/lib/db/keys/texts-server");
+        const r = await runDekRotate({ store, keyStore: ks.store, keys: ks.keys, texts: familyTextsRekey(region, ks.keys) }, p, ctx);
         const n = r.note ?? {};
         console.log(`[jobs] ротация ключа ${p.family.slice(0, 8)} (${p.phase}): файлов ${n.files ?? 0}, переписано ${n.rewritten ?? 0}, занято ${n.busy ?? 0}, ошибок ${n.failed ?? 0}${n.dropped !== undefined ? `, старых версий удалено ${n.dropped}` : ""}`);
         return r;
@@ -441,7 +443,7 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       catchUpMs: 30 * 60_000,
       timeoutMs: 45_000, // ≤ бюджета тика /api/cron/tick, как у mail.lifecycle
       maxAttempts: 1,
-      enabled: () => flag("rod_v1"),
+      enabled: () => flagBeforeLegal("rod_v1"), // Ф3: кому писать, решает lib/mail/rod
       async run(_p, ctx) {
         const { mailDriver } = await import("@/lib/mail");
         const { appEnv } = await import("@/lib/hosting");

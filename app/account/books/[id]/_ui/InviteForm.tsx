@@ -2,9 +2,9 @@
 // Т9 (#1080, флаг accounts_v1): «Пригласить» в кабинете книги — владелец или соавтор со свежим кодом. Т10 (#1099): роль — соавтор
 // (записывает и правит вместе с вами) или читатель (видит и слушает книгу, без записи и правок). Письмо — код
 // приглашения и адрес входа, без ссылки с токеном семьи. Код на экране — только тестовый адаптер писем (dev), не в Production.
-import { useActionState } from "react";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { ActionForm, SubmitButton, useAnswer } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { rich } from "../../../_lib/rich";
 
@@ -41,11 +41,11 @@ const V3: typeof LEGACY = {
 };
 
 export function InviteForm({ familyId, action }: { familyId: string; action: InviteAction }) {
-  const [state, run, pending] = useActionState(action, null);
+  const [state, form] = useAnswer(action, null);
   const c = useEntryV3() ? V3 : LEGACY;
   const { t } = useT();
   return (
-    <form action={run} className="flex flex-col gap-3" data-testid="invite-form">
+    <ActionForm {...form} className="flex flex-col gap-3" data-testid="invite-form">
       <input type="hidden" name="family" value={familyId} />
       <label className={c.label}>
         {t("acc.form.invite.email")}
@@ -90,9 +90,9 @@ export function InviteForm({ familyId, action }: { familyId: string; action: Inv
           {rich(t, "acc.form.invite.dev", {}, { code: <strong>{state.shown}</strong> })}
         </p>
       ) : null}
-      <button type="submit" disabled={pending} className={c.primary} data-testid="invite-send">
-        {pending ? t("acc.mail.sending") : t("acc.form.invite.send")}
-      </button>
-    </form>
+      <SubmitButton busy="send" className={c.primary} data-testid="invite-send">
+        {t("acc.form.invite.send")}
+      </SubmitButton>
+    </ActionForm>
   );
 }

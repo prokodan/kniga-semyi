@@ -1,6 +1,7 @@
 // Ц6 (флаг centers_v1, docs/v3/CENTERS.md §7.5): «Отвязать книгу от центра». Сначала — что увидит центр и что останется семье, потом отдельное
 // «Да»: вернуть связь нельзя. Не владелец кнопки не видит, а действие всё равно проверит право.
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
 import type { OrgBookRow } from "@/lib/types";
@@ -35,12 +36,12 @@ export async function CenterDetach({ familyId, row, centerName }: CenterDetachPr
       <p className={c.soft}>{row ? t(paid ? "ch.detach.text" : "ch.detach.text.free", { center: centerName, n: row.number }) : t("ch.detach.text.old", { center: centerName })}</p>
       <details>
         <summary className="flex min-h-12 cursor-pointer items-center px-2 text-danger underline underline-offset-4">{t("ch.detach.go")}</summary>
-        <form action={detachAction} className="pt-2">
+        <ActionForm action={detachAction} className="pt-2">
           <input type="hidden" name="family" value={familyId} />
-          <button type="submit" className={c.danger} data-testid="center-detach-yes">
+          <SubmitButton busy="wait" className={c.danger} data-testid="center-detach-yes">
             {t("ch.detach.yes")}
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       </details>
     </section>
   );

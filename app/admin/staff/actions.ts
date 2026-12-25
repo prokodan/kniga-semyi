@@ -36,6 +36,9 @@ export async function addStaffAction(fd: FormData) {
   if (!a.ok) backWith(PATH, "err", "Вход по коду не настроен (AUTH_PEPPER, ACCOUNT_KEY) — почту сотрудника не зашифровать.");
   const enc = a.service.staffEmail(str(fd, "email"));
   if (!enc) backWith(PATH, "err", "Проверьте почту: в ней должна быть «@» и домен.");
+  // #1946: та же почта ещё раз меняет роль — это не должно снять последнего суперадмина
+  const cur = await store.staffByHmac(enc.emailHmac);
+  if (cur && (await wouldDropLastSuperadmin(store, cur.id, { role }))) backWith(PATH, "err", "Это последний суперадмин — сначала добавьте другого.");
   await store.upsertStaff({ email_hmac: enc.emailHmac, email_enc: enc.emailEnc, role, by, at: new Date().toISOString() });
   await ping(`сотрудник с ролью «${STAFF_ROLE_RU[role]}» добавлен или обновлён`);
   revalidatePath(PATH);

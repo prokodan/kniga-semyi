@@ -299,6 +299,8 @@ export interface StoryCut {
   fragments: Fragment[];
   /** куски, которые остались в исходной главе, — с причиной (видно в scores главы и в eval) */
   kept: { item: string; reason: string }[];
+  /** #2012: куски нашлись, но остались дома проверкой «понятно без соседей» (standalone.ts) — рассказ остаётся своей главе */
+  held?: true;
 }
 
 const itemById = new Map(SPINE.map((i) => [i.id, i]));

@@ -6,6 +6,7 @@ import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { NAME_MAX } from "@/lib/account/profile";
 import { accountsOn, requireAccount } from "@/lib/auth/server";
 import { lifecycleStore } from "@/lib/db/cabinet";
@@ -18,7 +19,7 @@ import { deleteAccountAction, setNameAction } from "./actions";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("an.set.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("an.set.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // А-шапка (#1663, флаг account_nav): «Настройки» — имя, язык интерфейса (i18n_v1), напоминания (перенесены с /account),
@@ -92,15 +93,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
             {t(nameNote, { max: NAME_MAX })}
           </p>
         )}
-        <form action={setNameAction} className="flex flex-col gap-3">
+        <ActionForm action={setNameAction} className="flex flex-col gap-3">
           <label className={c.label}>
             {t("an.set.name.label")}
             <input name="name" defaultValue={name ?? ""} maxLength={NAME_MAX} autoComplete="name" className={c.field} data-testid="settings-name-input" />
           </label>
-          <button type="submit" className={c.primary} data-testid="settings-name-save">
+          <SubmitButton busy="save" className={c.primary} data-testid="settings-name-save">
             {t("an.set.name.save")}
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       </section>
 
       <section className={c.card} aria-labelledby="lang-h" data-testid="settings-locale">
@@ -126,13 +127,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
               {sp.reminders === "off" ? t("account.reminders.doneOff") : t("account.reminders.doneOn")}
             </p>
           )}
-          <form action={setRemindersAction}>
+          <ActionForm action={setRemindersAction}>
             <input type="hidden" name="off" value={remindersOff ? "0" : "1"} />
             <input type="hidden" name="back" value="settings" />
-            <button type="submit" className={c.secondary} data-testid="account-reminders-toggle">
+            <SubmitButton busy="save" className={c.secondary} data-testid="account-reminders-toggle">
               {remindersOff ? t("account.reminders.enable") : t("account.reminders.disable")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </section>
       )}
 
@@ -173,15 +174,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
             <EmailCodeForm purpose="reauth" next="/account/settings#delete" />
           </>
         ) : (
-          <form action={deleteAccountAction} className="flex flex-col gap-3">
+          <ActionForm action={deleteAccountAction} className="flex flex-col gap-3">
             <label className={c.option}>
               <input type="checkbox" name="confirm" value="1" className={c.mark} data-testid="settings-delete-confirm" />
               {t("an.set.delete.confirm")}
             </label>
-            <button type="submit" className={c.dangerBtn} data-testid="settings-delete-btn">
+            <SubmitButton busy="delete" className={c.dangerBtn} data-testid="settings-delete-btn">
               {t("an.set.delete.btn")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         )}
       </section>
     </div>

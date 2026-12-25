@@ -5,6 +5,7 @@ import { BrandEditor } from "@/components/center/brand/BrandEditor";
 import { LogoForm } from "@/components/center/brand/LogoForm";
 import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { CITY_MAX, GREETING_MAX, LOGO_MAX, logoUrl, NAME_MAX } from "@/lib/centers/brand-write";
 import { centerPage } from "@/lib/centers/gate";
 import { requireCenterStore } from "@/lib/db/centers";
@@ -45,13 +46,13 @@ export default async function BrandPage({ searchParams }: { searchParams: Promis
         {row?.logo_path && (
           <details>
             <summary className="flex min-h-12 cursor-pointer items-center text-danger underline underline-offset-4">{t("cs.brand.logo.remove")}</summary>
-            <form action={removeLogoAction} className="flex max-w-md flex-col gap-3 pt-2">
+            <ActionForm action={removeLogoAction} className="flex max-w-md flex-col gap-3 pt-2">
               {setup && <input type="hidden" name="setup" value="1" />}
               <p className="text-walnut">{t("cs.brand.logo.remove.text")}</p>
-              <button type="submit" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
+              <SubmitButton busy="delete" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
                 {t("cs.brand.logo.remove.yes")}
-              </button>
-            </form>
+              </SubmitButton>
+            </ActionForm>
           </details>
         )}
       </section>

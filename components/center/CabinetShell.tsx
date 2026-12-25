@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { leaveSupportAction } from "@/app/center/actions";
 import { cabinetMenu } from "@/components/account-nav/centers";
 import { AccountMenu } from "@/components/account-nav/AccountMenu";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { AKNC } from "@/lib/centers/ids";
 import { orgColor } from "@/lib/centers/color";
 import { cabinetEntry } from "@/lib/centers/gate";
@@ -59,11 +60,11 @@ export async function CabinetShell({ title, section, signedIn, demo, children }:
         <div role="status" className="border-b-2 border-copper bg-linen" data-testid="center-support-band">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
             <p className="min-w-0 flex-1 basis-64 text-body-v3 text-walnut">{t("ce.support.band", { name: name ?? "" })}</p>
-            <form action={leaveSupportAction}>
-              <button type="submit" className={CV3.ghost} data-testid="center-support-exit">
+            <ActionForm action={leaveSupportAction}>
+              <SubmitButton busy="wait" className={CV3.ghost} data-testid="center-support-exit">
                 {t("ce.support.exit")}
-              </button>
-            </form>
+              </SubmitButton>
+            </ActionForm>
           </div>
         </div>
       )}

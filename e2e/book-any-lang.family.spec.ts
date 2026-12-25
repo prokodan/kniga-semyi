@@ -1,7 +1,7 @@
 // Л2c (#1336, флаг book_any_lang — в обычном e2e включены все флаги): книга на любом языке. Семья kk | en (оригинал главы —
 // казахский, английский — перевод с казахского; служебной русской строки «через русский» нет на экране): глава
 // «Тамырлар · Roots», вкладки «Қазақша | English», русского нигде нет; правка абзаца на английском — сохраняется как ручная
-// правка и видна после перезагрузки. /start — лист «Книга для внуков»: 1 / 2 касания, превью «Тамырлар | Корни».
+// правка и видна после перезагрузки. Лист «Книга для внуков» на /start — e2e/book-any-lang-start-sheet.journey.spec.ts.
 // Семья своя и вымышленная, только в локальной базе e2e. Снимки 390 / 768 — e2e-screens/book-any/ (артефакт CI).
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -98,35 +98,5 @@ test.describe("Л2c: книга на любом языке", () => {
       await page.getByTestId("chapter-langs").first().getByRole("tab", { name: "English" }).click();
       await expect(page.getByText("Mother always got up before everyone else.").first()).toBeVisible();
     });
-  });
-
-  test("/start: лист «Книга для внуков» — 1 / 2 касания и превью разворота", async ({ page }) => {
-    for (const size of WIDTHS) {
-      await page.setViewportSize(size);
-      await page.goto("/start?country=KZ");
-      const change = page.getByTestId("start-row-book-change");
-      test.skip((await change.count()) === 0, "карточка /start v3 выключена — прежняя форма");
-      await change.click();
-      const sheet = page.getByTestId("sheet-book-any");
-      await expect(sheet).toBeVisible();
-      // снять всё выбранное по умолчанию, затем kk — основной, ru — второй
-      for (const l of ["ru", "en", "kk", "ko", "uk"]) {
-        const b = sheet.getByTestId(`book-lang-${l}`);
-        if ((await b.getAttribute("aria-pressed")) === "true") await b.click();
-      }
-      await sheet.getByTestId("book-lang-kk").click();
-      await expect(sheet.getByTestId("book-lang-kk")).toHaveAttribute("data-order", "1");
-      await expect(sheet.getByTestId("book-preview")).toHaveAttribute("data-mode", "mono");
-      await sheet.getByTestId("book-lang-ru").click();
-      await expect(sheet.getByTestId("book-lang-ru")).toHaveAttribute("data-order", "2");
-      await expect(sheet.getByTestId("book-preview")).toHaveAttribute("data-mode", "spread");
-      await expect(sheet.getByTestId("book-preview-title")).toHaveText("Тамырлар | Корни");
-      await shot(page, "start-sheet");
-      // повторное касание — снять
-      await sheet.getByTestId("book-lang-ru").click();
-      await expect(sheet.getByTestId("book-lang-ru")).toHaveAttribute("aria-pressed", "false");
-      await page.getByTestId("sheet-book-done").click();
-      await expect(page.getByTestId("start-row-book-value")).toHaveText("Қазақша");
-    }
   });
 });

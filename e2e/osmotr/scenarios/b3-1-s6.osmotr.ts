@@ -6,6 +6,7 @@ import { E2E_ENV } from "../../env";
 import { wav } from "../../support";
 import { db, labs, member, must, newBook, orders, pay, readyStories, seen, signedIn, mic, type Family } from "../b31";
 import { expect, osmotr, type Osm } from "../stand";
+import { expectVoiceLocked, voiceNext } from "../../voice-next";
 
 const hdr = (f: Family) => ({ "x-family-token": f.token });
 const okDialogs = (p: Page) => p.on("dialog", (d) => void d.accept().catch(() => undefined));
@@ -78,8 +79,14 @@ osmotr("6-06 6-07 6-08 6-11 Купил Сказку, снял внука, нап
   await osm.check("Листаю до страницы 3", async () => { for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Следующая страница" }).click(); await page.waitForTimeout(1_000); });
   await osm.check("6-11 Картинка из набора: «Нарисовать свою»", async () => {
     const texts = JSON.stringify(((await extra(f))!.data.pages as { text: string }[]).map((x) => x.text));
-    const r = await tale(page, f, { action: "illustrate", page: 2, regenerate: true, fallback: true });
-    osm.note(`картинка из набора: ${r.status()} ${(await r.text()).replace(/"image":"[^"]*"/, '"image":…').slice(0, 160)}`);
+    const row = (await extra(f))!;
+    const dir = `${f.familyId}/${row.id}`;
+    const files = (await db().storage.from("illustrations").list(dir, { limit: 200 })).data ?? [];
+    const src = files.find((x) => /^p2-\d+\./.test(x.name)) ?? files.find((x) => /^p\d+-\d+\./.test(x.name))!;
+    osm.note(`картинок в хранилище: ${files.length}`);
+    const [, ext] = /\.([a-z]+)$/.exec(src.name)!;
+    const copy = await db().storage.from("illustrations").copy(`${dir}/${src.name}`, `${dir}/p2-${Date.now()}-set.${ext}`);
+    if (copy.error) throw new Error(copy.error.message);
     await page.reload();
     const own = page.getByRole("button", { name: "Нарисовать свою" }).first();
     await expect(own).toBeVisible({ timeout: 20_000 });
@@ -294,8 +301,8 @@ osmotr("6-33 6-34 Голоса семьи: ссылка с экрана, род�
   const g = await osm.person();
   await mic(g, 8);
   await osm.step("Родной открыл ссылку", async () => { await g.goto(`/voices/${link}`); await expect(g.getByTestId("voice-consent")).toBeVisible(); await expect(g.getByTestId("voice-left")).toContainText("3"); }, { page: g });
-  await osm.check("Без имени и согласия к записи не пускают", async () => { await g.getByTestId("voice-next").click(); await expect(g.getByTestId("voice-record")).toHaveCount(0); await expect(g.getByRole("alert").first()).toBeVisible(); osm.note(await g.getByRole("alert").first().innerText()); }, { page: g });
-  await osm.step("Имя, кем приходится, согласие", async () => { await g.getByTestId("voice-name").fill("Алия"); await g.getByTestId("voice-relation").selectOption("granddaughter"); await g.getByTestId("voice-agree").check(); await g.getByTestId("voice-next").click(); await expect(g.getByTestId("voice-record")).toBeVisible(); }, { page: g });
+  await osm.check("Без имени и согласия к записи не пускают", async () => { await voiceNext(g); osm.note(await expectVoiceLocked(g)); }, { page: g });
+  await osm.step("Имя, кем приходится, согласие", async () => { await g.getByTestId("voice-name").fill("Алия"); await g.getByTestId("voice-relation").selectOption("granddaughter"); await g.getByTestId("voice-agree").check(); await voiceNext(g); await expect(g.getByTestId("voice-record")).toBeVisible(); }, { page: g });
   await osm.step("Записал 8 секунд", async () => {
     const box = g.getByTestId("voice-record");
     await box.getByRole("button", { name: /Начать|Записать/ }).first().click();
@@ -305,7 +312,7 @@ osmotr("6-33 6-34 Голоса семьи: ссылка с экрана, род�
   }, { page: g });
   await osm.step("«Спасибо! Ваш голос в книге»", async () => { await g.getByRole("button", { name: "Отправить в книгу" }).click(); await expect(g.getByTestId("voice-done")).toBeVisible({ timeout: 30_000 }); }, { page: g });
   await osm.step("Семья видит голос Алии, внучки", async () => { await page.reload(); const v = page.getByTestId("family-voice"); await expect(v).toHaveCount(1, { timeout: 20_000 }); await expect(v).toContainText("Алия"); await expect(v).toContainText(/внучка/i); await v.scrollIntoViewIfNeeded(); });
-  await osm.step("6-33 Сделал новую ссылку", async () => { await page.getByRole("button", { name: "Сделать новую ссылку" }).click(); await expect.poll(async () => page.getByTestId("voices-link-url").innerText(), { timeout: 20_000 }).not.toContain(link); osm.secret(/[0-9a-f]{64}/.exec(await page.getByTestId("voices-link-url").innerText())![0]); await expect(page.getByTestId("family-voice")).toHaveCount(1); });
+  await osm.step("6-33 Сделал новую ссылку", async () => { await page.getByTestId("voices-link").getByRole("button", { name: "Сделать новую ссылку" }).click(); await expect.poll(async () => page.getByTestId("voices-link-url").innerText(), { timeout: 20_000 }).not.toContain(link); osm.secret(/[0-9a-f]{64}/.exec(await page.getByTestId("voices-link-url").innerText())![0]); await expect(page.getByTestId("family-voice")).toHaveCount(1); });
   await osm.check("Старая ссылка не открывает запись", async () => { await g.goto(`/voices/${link}`); await g.waitForTimeout(1_500); await expect(g.getByTestId("voice-consent")).toHaveCount(0); osm.note((await seen(g)).slice(0, 250)); }, { page: g });
 });
 

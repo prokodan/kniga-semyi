@@ -7,11 +7,13 @@ import { otherRegionBooks, type RemoteBook } from "@/lib/regions/peer-server";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { getT } from "@/lib/i18n/server";
 import { flag } from "@/lib/flags";
+import { rodForMe } from "@/lib/rod/shown";
 import { lifecycleStore } from "@/lib/db/cabinet";
 import { setRemindersAction } from "./actions";
 import { LogoutButton } from "./_ui/LogoutButton";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
 import { accountBooks, booksNavOn } from "@/lib/account/books";
@@ -22,7 +24,7 @@ import { familyTreeBooks } from "@/lib/account/family-tree";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("account.meta.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("account.meta.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // S1б (флаг accounts_v1): кабинет — мои книги и выход. S2d: у каждой книги — «Оплата, архив и удаление» (/account/books/<id>). Почта — только маской.
@@ -130,7 +132,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const moreHref = ownIdx >= 0 && links[ownIdx] ? `/start?from=${links[ownIdx]}` : "/start";
   // Р3в (флаг family_tree): «Как связаны книги» — когда своих книг две и больше
   // Р5в (rod_v1): «Ваш Род: позвать родню» — у владельца хотя бы одной книги
-  const rodShown = flag("rod_v1") && (await ownBooks(me).catch(() => [])).length > 0;
+  const rodShown = (await rodForMe()) && (await ownBooks(me).catch(() => [])).length > 0;
   const linksShown = (await familyTreeBooks(me).catch(() => [])).length > 1;
   const v3 = await designV3();
   const c = v3 ? V3 : LEGACY;
@@ -270,12 +272,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
               {sp.reminders === "off" ? t("account.reminders.doneOff") : t("account.reminders.doneOn")}
             </p>
           )}
-          <form action={setRemindersAction}>
+          <ActionForm action={setRemindersAction}>
             <input type="hidden" name="off" value={remindersOff ? "0" : "1"} />
-            <button type="submit" className={c.toggle} data-testid="account-reminders-toggle">
+            <SubmitButton busy="save" className={c.toggle} data-testid="account-reminders-toggle">
               {remindersOff ? t("account.reminders.enable") : t("account.reminders.disable")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </section>
       )}
 

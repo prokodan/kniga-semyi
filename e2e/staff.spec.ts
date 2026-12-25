@@ -8,7 +8,8 @@
 // Письма — адаптер dev: код виден на экране входа (data-testid="dev-code"). Свой x-forwarded-for — лимит «20 кодов на IP в час».
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { adminLogin, familyIdByToken } from "./support";
+import { adminLogin, adminMenu, familyIdByToken } from "./support";
+import { enterCode } from "./auth-code";
 
 const IP = "198.51.100.33";
 test.use({ extraHTTPHeaders: { "x-forwarded-for": IP } });
@@ -40,8 +41,7 @@ async function enterDevCode(page: Page) {
   await expect(hint).toBeVisible();
   const code = ((await hint.locator("strong").textContent()) ?? "").trim();
   expect(code).toMatch(/^\d{6}$/);
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
 }
 
 /** Вход сотрудника кодом на почту, как в /admin → «Войти кодом на почту». */
@@ -85,7 +85,7 @@ test("суперадминка: сотрудники, break-glass до журн�
     await test.step("PIN заводит первого суперадмина; дальше правит только сотрудник кодом на почту", async () => {
       await adminLogin(page, "/admin/staff");
       await page.goto("/admin/staff"); // после входа по PIN админка возвращает на /admin
-      await expect(page.getByRole("heading", { name: "Сотрудники и роли" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Сотрудники", level: 1 })).toBeVisible();
       await expect(page.getByText("Суперадминов ещё нет")).toBeVisible();
       await addStaff(page, EMAILS.a, "суперадмин");
       // вышли из PIN-сессии: суперадмин есть — теперь PIN правку сотрудников не открывает
@@ -95,9 +95,8 @@ test("суперадминка: сотрудники, break-glass до журн�
     await test.step("вход сотрудника кодом на почту → «Сотрудники и роли»; почты на экране нет, только маска", async () => {
       await staffLogin(page, EMAILS.a, "/admin");
       await expect(page.getByTestId("admin-who")).toContainText("роль: суперадмин");
-      await expect(page.getByTestId("admin-super")).toContainText("Сотрудники и роли");
-      await page.getByTestId("admin-super").getByRole("link", { name: /Сотрудники и роли/ }).click();
-      await expect(page.getByRole("heading", { name: "Сотрудники и роли" })).toBeVisible();
+      await adminMenu(page, "Настройки", "Сотрудники");
+      await expect(page.getByRole("heading", { name: "Сотрудники", level: 1 })).toBeVisible();
       await addStaff(page, EMAILS.b, "суперадмин");
       await addStaff(page, EMAILS.support, "поддержка");
       await addStaff(page, EMAILS.lab, "лаборатория");
@@ -150,7 +149,7 @@ test("суперадминка: сотрудники, break-glass до журн�
     let grantId = "";
     await test.step("запрос доступа: причина обязательна; свой запрос сам не подтвердить, пока суперадминов двое", async () => {
       await staffLogin(page, EMAILS.a, `/admin/access?family=${familyId}`);
-      await expect(page.getByRole("heading", { name: "Доступ к семье" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Открыть данные семьи", level: 1 })).toBeVisible();
       await expect(page.locator('input[name="family"]')).toHaveValue(familyId);
       await page.locator('select[name="reason"]').selectOption("support_request");
       await page.locator('input[name="ticket"]').fill("#E2E1");
@@ -219,10 +218,13 @@ test("суперадминка: сотрудники, break-glass до журн�
       for (const e of [EMAILS.a, EMAILS.b]) expect(html).not.toContain(e);
     });
 
-    await test.step("закрытие доступа: данные снова скрыты, в журнале — «закрыл доступ»", async () => {
+    await test.step("«Скрыть сейчас» закрывает сам доступ (#1945): данные снова скрыты, в журнале — «закрыл доступ»", async () => {
+      await page.goto("/admin/families");
+      await page.getByRole("button", { name: "Скрыть сейчас" }).click();
+      await expect(page.getByText("Данные семей снова скрыты")).toBeVisible();
       await page.goto("/admin/access");
-      await page.locator(`[data-grants="open"] [data-grant="${grantId}"]`).getByRole("button", { name: "Закрыть сейчас" }).click();
-      await expect(page.getByText("Доступ закрыт")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Открыто сейчас: 0" })).toBeVisible();
+      await expect(page.locator(`[data-grant="${grantId}"]`)).toHaveCount(0);
       await page.goto("/admin/families");
       await expect(page.locator(`[data-family="${familyId}"]`)).toHaveAttribute("data-open", "0");
       expect(await page.content()).not.toContain(title);
@@ -233,7 +235,7 @@ test("суперадминка: сотрудники, break-glass до журн�
 
     await test.step("провайдеры: «задано / не задано», значений секретов на экране нет", async () => {
       await page.goto("/admin/providers");
-      await expect(page.getByRole("heading", { name: "Провайдеры" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Оплата и почта", level: 1 })).toBeVisible();
       const body = page.locator("main");
       await expect(body).toContainText(/задано|не задано/);
       await expect(body.getByText("не задано").first()).toBeVisible();
@@ -250,10 +252,10 @@ test("суперадминка: сотрудники, break-glass до журн�
       ({ ctx: supportCtx, page: s } = await newContext(browser, baseURL));
       await staffLogin(s, EMAILS.support, "/admin");
       await expect(s.getByTestId("admin-who")).toContainText("роль: поддержка");
-      await expect(s.getByTestId("admin-ops")).toBeVisible();
-      await expect(s.getByTestId("admin-lab")).toHaveCount(0);
-      await expect(s.getByTestId("admin-super")).toHaveCount(0);
-      for (const path of ["/admin/chapters", "/admin/staff", "/admin/access", "/admin/providers"]) {
+      await expect(s.getByTestId("admin-menu")).toContainText("Все семьи");
+      await expect(s.getByTestId("admin-menu")).not.toContainText("Проверка глав и сказок");
+      await expect(s.getByTestId("admin-menu")).not.toContainText("Сотрудники");
+      for (const path of ["/admin/chapters", "/admin/staff", "/admin/access", "/admin/providers", "/admin/show"]) {
         await s.goto(path);
         await expect(s).toHaveURL(/\/admin$/);
       }
@@ -264,11 +266,13 @@ test("суперадминка: сотрудники, break-glass до журн�
       ({ ctx: labCtx, page: l } = await newContext(browser, baseURL));
       await staffLogin(l, EMAILS.lab, "/admin");
       await expect(l.getByTestId("admin-who")).toContainText("роль: лаборатория");
-      await expect(l.getByTestId("admin-lab")).toContainText("Главы сборщика");
-      await expect(l.getByTestId("admin-super")).toHaveCount(0);
+      await expect(l.getByTestId("admin-menu")).toContainText("Проверка глав и сказок");
+      await expect(l.getByTestId("admin-menu")).not.toContainText("Сотрудники");
+      // #1948: сообщения семей лаборатория не видит — ни в меню, ни по адресу (ниже)
+      await expect(l.getByText("Сообщения о проблемах")).toHaveCount(0);
       await l.goto("/admin/chapters");
       await expect(l).toHaveURL(/\/admin\/chapters$/);
-      for (const path of ["/admin/staff", "/admin/access", "/admin/providers"]) {
+      for (const path of ["/admin/staff", "/admin/access", "/admin/providers", "/admin/show", "/admin/feedback"]) {
         await l.goto(path);
         await expect(l).toHaveURL(/\/admin$/);
       }
