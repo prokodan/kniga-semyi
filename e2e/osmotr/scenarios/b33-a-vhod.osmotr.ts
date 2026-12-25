@@ -265,7 +265,14 @@ osmotr("10-18…10-21 Сотрудники", { role: "суперадмин, PIN-
     await form(p).locator("select[name=role]").selectOption(role);
     return press(p, form(p).getByRole("button", { name: "Сохранить" }));
   };
-  for (const role of ["support", "lab", "superadmin", "center"] as const) {
+  await osm.check("10-18 Роль «центр» новому сотруднику не предлагается", async () => {
+    await a.page.goto("/admin/staff");
+    const roles = await form(a.page).locator("select[name=role] option").evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value));
+    osm.note(roles.join(", "));
+    expect(roles).toEqual(expect.arrayContaining(["support", "lab", "superadmin"]));
+    expect(roles).not.toContain("center"); // центры входят в свой кабинет; роль осталась только у прежних записей
+  }, { page: a.page });
+  for (const role of ["support", "lab", "superadmin"] as const) {
     const mail = osm.email(`nov-${role}`);
     await osm.check(`10-18 Добавить: ${role}`, async () => {
       osm.note(await add(a.page, mail, role));
@@ -371,7 +378,7 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
   const id = await step.getAttribute("id");
   const box = s.locator(`[id="${id}"]`);
   const openIt = async () => {
-    if ((await box.getAttribute("open")) === null) await box.locator("summary").click();
+    if ((await box.getAttribute("open")) === null) await box.locator("summary").first().click();
   };
   await osm.check("10-24 Шаг: выключить и включить", async () => {
     await openIt();
