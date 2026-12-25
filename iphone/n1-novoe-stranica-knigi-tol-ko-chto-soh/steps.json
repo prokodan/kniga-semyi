@@ -1,0 +1,54 @@
+{
+ "scenario": "Страница книги: только что сохранённое видно сразу",
+ "file": "n1-novoe",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга до правки",
+   "status": "прошёл",
+   "ms": 242,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-kniga-do-pravki.jpg",
+    "01-kniga-do-pravki-ves.jpg"
+   ],
+   "remarks": [
+    "/f/ открылась за 241 мс"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Три правки подряд: рассказ и раздел каждый раз показывают последнюю",
+   "status": "прошёл",
+   "ms": 949,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-tri-pravki-podryad-rasskaz-i-razdel-kazh.jpg",
+    "02-tri-pravki-podryad-rasskaz-i-razdel-kazh-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Новый рассказ виден на странице книги без ожидания",
+   "status": "прошёл",
+   "ms": 394,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-novyy-rasskaz-viden-na-stranice-knigi-be.jpg",
+    "03-novyy-rasskaz-viden-na-stranice-knigi-be-ves.jpg"
+   ],
+   "remarks": [
+    "/f/ открылась за 119 мс"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

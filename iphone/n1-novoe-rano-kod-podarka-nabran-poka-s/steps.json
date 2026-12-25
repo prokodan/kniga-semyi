@@ -1,0 +1,36 @@
+{
+ "scenario": "Рано: код подарка набран, пока страница ещё грузится",
+ "file": "n1-novoe",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Медленная сеть: код вписан до загрузки скриптов",
+   "status": "прошёл",
+   "ms": 147,
+   "page": "/",
+   "shots": [
+    "01-medlennaya-set-kod-vpisan-do-zagruzki-sk.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Код на месте, «Проверить» нажимается",
+   "status": "прошёл",
+   "ms": 8,
+   "page": "/",
+   "shots": [
+    "02-kod-na-meste-proverit-nazhimaetsya.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,47 @@
+{
+ "scenario": "Рано: вопрос внука отправлен, пока страница ещё грузится",
+ "file": "n1-novoe",
+ "role": "внук",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Медленная сеть: вопрос и имя вписаны, «Отправить» нажата до загрузки скриптов",
+   "status": "прошёл",
+   "ms": 1568,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "01-medlennaya-set-vopros-i-imya-vpisany-otp.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Вопрос и имя не попали в адрес страницы",
+   "status": "прошёл",
+   "ms": 202,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "02-vopros-i-imya-ne-popali-v-adres-stranicy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Набранное на месте или уже отправлено",
+   "status": "прошёл",
+   "ms": 126,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "03-nabrannoe-na-meste-ili-uzhe-otpravleno.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
