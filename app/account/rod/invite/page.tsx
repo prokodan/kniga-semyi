@@ -30,7 +30,7 @@ export async function generateMetadata(): Promise<Metadata> {
 type Search = Promise<{ book?: string; person?: string; step?: string; made?: string; r?: string; reauth?: string }>;
 
 export default async function InvitePage({ searchParams }: { searchParams: Search }) {
-  const s = rodScreens();
+  const s = await rodScreens();
   if (!s) notFound();
   const sp = await searchParams;
   const bookId = isPersonId(sp.book) ? sp.book.toLowerCase() : null;

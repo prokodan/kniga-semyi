@@ -6,7 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { Confirm } from "@/components/admin/Confirm";
 import { Badge, btnCls, Card, fmtTime, Notice } from "@/components/admin/ui";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
-import { flag } from "@/lib/flags";
+import { rodBuilt } from "@/lib/rod/shown";
 import { allowed, requireActor } from "@/lib/authz/server";
 import { isAdminConfigured } from "../ai/_lib/session";
 import { loadRequests } from "./_lib/load";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Просьбы «уберите меня» · админка · Книга семьи", robots: { index: false, follow: false } };
 
 export default async function RodRequestsPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
-  if (!flag("rod_v1")) notFound();
+  if (!rodBuilt()) notFound();
   if (!isAdminConfigured() || !(await requireActor("staff", { action: "service_view" }).then(() => true, () => false))) redirect("/admin");
   const sp = await searchParams;
   const { rows, broken } = await loadRequests();
