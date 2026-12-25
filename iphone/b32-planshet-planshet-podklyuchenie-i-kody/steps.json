@@ -1,0 +1,115 @@
+{
+ "scenario": "Планшет: подключение и коды",
+ "file": "b32-planshet",
+ "role": "волонтёр",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Руководитель входит",
+   "status": "прошёл",
+   "ms": 1187,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-53 Код планшета позже 10 минут: «Код устарел» и что делать",
+   "status": "прошёл",
+   "ms": 3474,
+   "page": "/kiosk/connect",
+   "shots": [
+    "02-11-53-kod-plansheta-pozzhe-10-minut-kod.jpg",
+    "02-11-53-kod-plansheta-pozzhe-10-minut-kod-ves.jpg"
+   ],
+   "remarks": [
+    "· Планшет центра Введите код из кабинета центра Код показывает сотрудник центра в кабинете: «Планшеты» → «Добавить планшет» Код не подошёл. Проверьте цифры или попросите новый Подключить Назад"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "11-07 «Подключить» без сети: «Нет связи», код на месте",
+   "status": "прошёл",
+   "ms": 6585,
+   "page": "/kiosk/connect",
+   "shots": [
+    "03-11-07-podklyuchit-bez-seti-net-svyazi-ko.jpg",
+    "03-11-07-podklyuchit-bez-seti-net-svyazi-ko-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи. Проверьте интернет и попробуйте ещё раз"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-34 Двойное «Подключить»: планшет один",
+   "status": "прошёл",
+   "ms": 2603,
+   "page": "/kiosk/connect",
+   "shots": [
+    "04-11-34-dvoynoe-podklyuchit-planshet-odin.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Код волонтёра",
+   "status": "прошёл",
+   "ms": 863,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "11-34 Двойное «Войти» с неверным кодом: потрачена одна попытка",
+   "status": "прошёл",
+   "ms": 1821,
+   "page": "/kiosk/code",
+   "shots": [
+    "06-11-34-dvoynoe-voyti-s-nevernym-kodom-pot.jpg",
+    "06-11-34-dvoynoe-voyti-s-nevernym-kodom-pot-ves.jpg"
+   ],
+   "remarks": [
+    "Код не подошёл. Осталось попыток: 4"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "11-07 «Войти» без сети: понятно, попытка не потрачена",
+   "status": "прошёл",
+   "ms": 5572,
+   "page": "/kiosk/code",
+   "shots": [
+    "07-11-07-voyti-bez-seti-ponyatno-popytka-ne.jpg",
+    "07-11-07-voyti-bez-seti-ponyatno-popytka-ne-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи. Проверьте интернет и попробуйте ещё раз"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "11-07 Сеть вернулась: вошёл",
+   "status": "прошёл",
+   "ms": 194,
+   "page": "/kiosk/queue",
+   "shots": [
+    "08-11-07-set-vernulas-voshel.jpg",
+    "08-11-07-set-vernulas-voshel-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "консоль: Failed to load resource: WebKit encountered an internal error",
+  "консоль: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+ ]
+}

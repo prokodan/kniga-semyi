@@ -1,0 +1,87 @@
+{
+ "scenario": "Планшет: книга без сети, двойное «Да»",
+ "file": "b32-planshet",
+ "role": "волонтёр",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Центр с подключённым планшетом",
+   "status": "прошёл",
+   "ms": 142,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-40 «Назад» в вопросах согласия: введённое на месте",
+   "status": "прошёл",
+   "ms": 2090,
+   "page": "/kiosk/new",
+   "shots": [
+    "02-11-40-nazad-v-voprosah-soglasiya-vvedenn.jpg",
+    "02-11-40-nazad-v-voprosah-soglasiya-vvedenn-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-40 Системная «Назад» посреди вопросов: книги нет, имя не потеряно молча",
+   "status": "прошёл",
+   "ms": 1824,
+   "page": "/kiosk/new",
+   "shots": [
+    "03-11-40-sistemnaya-nazad-posredi-voprosov.jpg"
+   ],
+   "remarks": [
+    "адрес: /kiosk/new",
+    "· Книга семьи · Б3-2 музей ipad Новый человек ← Кого записываем Где живёт рассказчик? От страны зависит, где будут храниться записи семьи. Дальше"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-05 Без сети последний ответ: «Ничего не потеряно»",
+   "status": "прошёл",
+   "ms": 8013,
+   "page": "/kiosk/new",
+   "shots": [
+    "04-11-05-bez-seti-posledniy-otvet-nichego-n.jpg"
+   ],
+   "remarks": [
+    "· Книга семьи · Б3-2 музей ipad Новый человек ← Кого записываем Где живёт рассказчик? Казахстан Изменить Вымышленная Нина · Вопрос 3 из 3 Можно показывать вашу книгу на экране в центре? Её увидят все, кто придёт Да Нет Передумаете — скажите сотруднику, уберём "
+   ]
+  },
+  {
+   "n": 5,
+   "title": "11-05 11-34 Сеть вернулась, двойное нажатие: книга одна",
+   "status": "прошёл",
+   "ms": 2300,
+   "page": "/kiosk/session/3a98e3ba…",
+   "shots": [
+    "05-11-05-11-34-set-vernulas-dvoynoe-nazhati.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "11-34 Двойное «Да, записывайте»: книга одна",
+   "status": "прошёл",
+   "ms": 4111,
+   "page": "/kiosk/session/20874417…",
+   "shots": [
+    "06-11-34-dvoynoe-da-zapisyvayte-kniga-odna.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error",
+  "ошибка страницы: ResizeObserver loop completed with undelivered notifications."
+ ]
+}
