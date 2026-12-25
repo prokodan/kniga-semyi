@@ -6,8 +6,11 @@
 import { useRef, useState } from "react";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
 import type { FeedbackKind, FeedbackPage } from "@/lib/community/store";
 
+const FAIL = "Не получилось отправить — попробуйте ещё раз через минуту";
 const KINDS: { id: FeedbackKind; label: string }[] = [
   { id: "record", label: "Не записывается или не слышно" },
   { id: "open", label: "Не открывается или зависает" },
@@ -24,6 +27,7 @@ const V3 = {
 } as const;
 
 export function ReportProblemForm({ page, token, familyId }: { page: FeedbackPage; token?: string; familyId?: string }) {
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<FeedbackKind | null>(null);
   const [message, setMessage] = useState("");
@@ -46,10 +50,10 @@ export function ReportProblemForm({ page, token, familyId }: { page: FeedbackPag
         body: JSON.stringify({ page, kind, message: message.trim(), ...(familyId ? { familyId } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string };
-      if (!res.ok) throw new Error(data.message ?? "Не получилось отправить — попробуйте ещё раз через минуту");
+      if (!res.ok) throw new Error(data.message ?? FAIL);
       setDone(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Нет связи с сервером — попробуйте ещё раз");
+      setError(errorText(e, t("act.err.net"), FAIL));
     } finally {
       sending.current = false;
       setBusy(false);

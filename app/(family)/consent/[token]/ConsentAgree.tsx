@@ -8,6 +8,7 @@ import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
 import { usePostJson } from "@/components/recorder";
 import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
 
 /** gender — пол рассказчика (если указан): галочка «её… согласна» / «его… согласен» */
 export function ConsentAgree({
@@ -39,7 +40,7 @@ export function ConsentAgree({
       await postJson("/api/consent/agree", token, { storytellerId, agree: true });
       router.push(href);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("acc.consent.saveFail"));
+      setError(errorText(e, t("act.err.net"), t("acc.consent.saveFail")));
       setBusy(false);
     }
   }

@@ -2,10 +2,9 @@
 // А2 (#1667, решение Данила 20.12, флаг account_nav): «Передать книгу» в кабинете — владелец выбирает соавтора, отмечает галочку и
 // подтверждает свежим кодом (нет кода — экран «подтвердите кодом»). Получателю уходит письмо со ссылкой; книга перейдёт, когда он
 // подтвердит. Ссылка на экране — только тестовый адаптер писем (dev), не в Production. Почты — только маской.
-import { useActionState } from "react";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
-import { SubmitButton } from "@/components/ui/form";
+import { ActionForm, SubmitButton, useAnswer } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 
 export type TransferState = { ok: boolean; message: string; shown?: string } | null;
@@ -45,12 +44,12 @@ export function TransferForm({
   fresh: boolean;
   action: TransferAction;
 }) {
-  const [state, run] = useActionState(action, null);
+  const [state, form] = useAnswer(action, null);
   const c = useEntryV3() ? V3 : LEGACY;
   const { t } = useT();
   const one = candidates.length === 1;
   return (
-    <form action={run} className="flex flex-col gap-3" data-testid="transfer-form">
+    <ActionForm {...form} className="flex flex-col gap-3" data-testid="transfer-form">
       <input type="hidden" name="family" value={familyId} />
       <label className={c.label}>
         {t("at.tr.choose")}
@@ -85,6 +84,6 @@ export function TransferForm({
       <SubmitButton busy="send" disabled={Boolean(state?.ok)} className={c.primary} data-testid="transfer-submit">
         {t("at.tr.submit")}
       </SubmitButton>
-    </form>
+    </ActionForm>
   );
 }

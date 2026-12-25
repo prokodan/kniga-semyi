@@ -57,6 +57,19 @@ test("демо: древо семьи — само из глав, правка, 
   // #457: место рождения человека древа — поле «Где родились» на листе
   await sheet.getByLabel("Где родились").fill("Уштобе");
   await shot(page, p, "03-edit");
+  // #1926: отказ и обрыв связи — в самом листе, над «Сохранить»; введённое на месте
+  await sheet.getByLabel("Год смерти").fill("1900");
+  await sheet.getByRole("button", { name: "Сохранить" }).click();
+  const refusal = sheet.getByTestId("tree-refusal");
+  await expect(refusal).toHaveText("Год смерти раньше года рождения");
+  await expect(refusal).toBeInViewport();
+  await sheet.getByLabel("Год смерти").fill("");
+  const cut = (url: URL) => url.pathname.endsWith("/tree");
+  await page.route(cut, (r) => (r.request().method() === "POST" ? r.abort("internetdisconnected") : r.fallback()));
+  await sheet.getByRole("button", { name: "Сохранить" }).click();
+  await expect(refusal).toHaveText("Нет связи. Проверьте интернет и попробуйте ещё раз.");
+  await expect(sheet.getByLabel("Год рождения")).toHaveValue("1943");
+  await page.unroute(cut);
   await sheet.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByRole("status")).toContainText("Сохранили");
   await expect(page.getByRole("button", { name: /Валентина, жена, 1943/ })).toBeVisible();

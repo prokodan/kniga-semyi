@@ -1,8 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { CV3 } from "@/components/center/v3";
-import { SubmitButton } from "@/components/ui/form";
+import { ActionForm, SubmitButton, useAnswer } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { addTabletAction, type TabletCodeState } from "./actions";
 
@@ -10,7 +10,7 @@ import { addTabletAction, type TabletCodeState } from "./actions";
 export function AddTablet({ address }: { address: string }) {
   const { t } = useT();
   const router = useRouter();
-  const [state, act] = useActionState<TabletCodeState, FormData>(addTabletAction, {});
+  const [state, form] = useAnswer<TabletCodeState>(addTabletAction, {});
   const [now, setNow] = useState(0);
   const live = state.until !== undefined && now < state.until;
 
@@ -43,7 +43,7 @@ export function AddTablet({ address }: { address: string }) {
       ) : (
         <>
           {state.code && now > 0 && <p className="text-walnut">{t("ki.tab.code.gone")}</p>}
-          <form action={act} className="flex flex-col gap-4 sm:max-w-md">
+          <ActionForm {...form} className="flex flex-col gap-4 sm:max-w-md">
             <label className="flex flex-col gap-2 text-walnut">
               {t("ki.tab.name")}
               <input name="name" maxLength={60} autoComplete="off" placeholder={t("ki.tab.name.ph")} className={CV3.input} />
@@ -52,7 +52,7 @@ export function AddTablet({ address }: { address: string }) {
               {t("ki.tab.add")}
             </SubmitButton>
             <p className="text-body-v3 text-ink-soft">{t("ki.tab.add.text")}</p>
-          </form>
+          </ActionForm>
         </>
       )}
       {state.error && (

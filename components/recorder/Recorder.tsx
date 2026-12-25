@@ -1,6 +1,7 @@
 "use client";
 // Кнопка записи с таймером, паузой, прослушиванием и запасным путём «загрузить файл».
 import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
 import { useEffect, useRef, useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
@@ -190,7 +191,7 @@ export function Recorder({
       await onSend(r.take, setProgress);
       r.reset();
     } catch (e) {
-      setSendError(e instanceof Error ? e.message : t("rec.err.send"));
+      setSendError(errorText(e, t("act.err.net"), t("rec.err.send")));
     } finally {
       setSending(false);
     }

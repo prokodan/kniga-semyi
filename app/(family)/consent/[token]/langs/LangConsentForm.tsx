@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
 
 export function LangConsentForm({ token, langs }: { token: string; langs: string }) {
   const { t } = useT();
@@ -29,7 +30,7 @@ export function LangConsentForm({ token, langs }: { token: string; langs: string
       router.push(`/f/${encodeURIComponent(token)}`);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("pay.err.net"));
+      setError(errorText(e, t("act.err.net"), t("pay.err.save")));
       setBusy(false);
     }
   }

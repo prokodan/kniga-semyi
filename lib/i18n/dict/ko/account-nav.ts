@@ -11,6 +11,7 @@ export const accountNav: Record<keyof typeof RU, string> = {
   "an.menu.orders": "구매 내역",
   "an.menu.settings": "설정",
   "an.menu.logout": "로그아웃",
+  "an.logout.fail": "로그아웃하지 못했어요. 인터넷을 확인하고 다시 시도해 주세요.",
   "an.menu.loggingOut": "로그아웃하는 중…",
   "an.back": "← 내 책",
   "an.orders.meta": "구매 내역",
