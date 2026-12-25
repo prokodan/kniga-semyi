@@ -32,8 +32,10 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   const { new: isNew, access, paid } = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
+  // П3 (№ 9): согласие, право писать и вид страницы друг от друга не зависят — спрашиваем вместе
+  const [needsConsent, canWrite, v3] = await Promise.all([needsConsentScreen(view), canWriteHere(token, view.family.id), designV3For(view.family)]);
   // #577: семья без согласия (создана админкой / кабинетом АКНЦ / до галочки) — сначала запасной экран
-  if (await needsConsentScreen(view)) redirect(`/consent/${token}`);
+  if (needsConsent) redirect(`/consent/${token}`);
 
   // #166: открыли страницу семьи — подтолкнуть главы, которые стоят на шаге (после ответа страницы, в after())
   healFamily(await requestOrigin(), token);
@@ -41,14 +43,13 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   // Чат G3 (#840): впереди приветствие рассказчика — синтез его голоса фоном уже сейчас (к нажатию «Записать первый
   // рассказ» звук готов), а ссылка разблокирует звук в жесте.
   // Т10 (#1099, флаг accounts_v1): читатель — книга без записи, правок, покупок и приглашений
-  const readOnly = !(await canWriteHere(token, view.family.id));
+  const readOnly = !canWrite;
   const welcome = !readOnly && Boolean(view.storyteller) && welcomeState(view).show;
   if (welcome) after(() => prepareWelcomeVoice(view).catch(() => undefined));
 
   // S1б (флаг accounts_v1): «Сохраните книгу в аккаунт» / «У книги появился владелец»; без флага — null
   // Л3 (#1185): баннер «Тестовый запуск» (флаг test_banner) и «Сообщить о проблеме» внизу (флаг accounts_v1); выключены — null
-  // Д3b (флаг design_v3): каркас v3 (шапка семьи) и вид хаба v3; баннеры, «Сообщить о проблеме» и все действия — те же
-  const v3 = await designV3For(view.family);
+  // Д3b (флаг design_v3, v3): каркас v3 (шапка семьи) и вид хаба v3; баннеры, «Сообщить о проблеме» и все действия — те же
   // #1897: в виде v3 «Тестовый запуск» и «Сохраните книгу» — под главной кнопкой, чтобы она была на первом экране; «Кому доступна
   // книга» (вопрос центра, ждёт ответа семьи) остаётся сверху. Прежний вид — порядок как был.
   const notices = (

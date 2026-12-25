@@ -285,8 +285,8 @@ export async function setWriteLock(db: DbOrTx, familyId: string, at: Date | null
 }
 
 export async function writeLockedAt(db: DbOrTx, familyId: string): Promise<Date | null> {
-  const r = await sql<{ at: Date | string | null }>`select write_locked_at as at from public.families where id = ${fam(familyId)}`.execute(db);
-  const at = r.rows[0]?.at;
+  // П3 (№ 9): построителем, а не сырым SQL — это обычное чтение, и страница книги после него не читает всё заново (./shared-reads.ts)
+  const at = (await db.selectFrom("families").select("write_locked_at as at").where("id", "=", familyId).executeTakeFirst())?.at;
   return at ? new Date(at) : null;
 }
 
