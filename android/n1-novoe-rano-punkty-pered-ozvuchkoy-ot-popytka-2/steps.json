@@ -1,0 +1,13 @@
+{
+ "scenario": "Рано: пункты перед озвучкой отмечены, пока страница ещё грузится",
+ "file": "n1-novoe",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [],
+ "books": [],
+ "site": []
+}
