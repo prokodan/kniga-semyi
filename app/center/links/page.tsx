@@ -10,6 +10,7 @@ import { SetupNext } from "@/components/center/setup/SetupNext";
 import { CenterShell } from "@/components/center/Shell";
 import { StatusChip } from "@/components/center/StatusChip";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { requestOrigin } from "@/lib/auth/server";
 import { qrSvg, qrSvgFile } from "@/lib/book/qr";
 import { centerPage } from "@/lib/centers/gate";
@@ -83,7 +84,7 @@ async function Gifts({ orgId, free, gifts, origin, masked, day, t }: { orgId: st
             </Link>
           </div>
         ) : (
-          <form action={giftAction} className="flex max-w-xl flex-col gap-4" data-testid="gift-form">
+          <ActionForm action={giftAction} className="flex max-w-xl flex-col gap-4" data-testid="gift-form">
             <input type="hidden" name="id" value={randomUUID()} />
             <label className="flex flex-col gap-1 font-semibold text-walnut">
               {t("cm.g.name")}
@@ -95,11 +96,11 @@ async function Gifts({ orgId, free, gifts, origin, masked, day, t }: { orgId: st
               <input name="contact" maxLength={120} autoComplete="off" className={CV3.input} />
               <span className={`font-normal ${SMALL}`}>{t("cm.g.contact.hint")}</span>
             </label>
-            <button type="submit" className={`${CV3.btn} self-start`}>
+            <SubmitButton busy="create" className={`${CV3.btn} self-start`}>
               {t("cm.g.go")}
-            </button>
+            </SubmitButton>
             <p className={SMALL}>{left === null ? t("cm.g.go.free") : t("cm.g.go.hint", { n: left })}</p>
-          </form>
+          </ActionForm>
         )}
       </section>
 
@@ -152,13 +153,13 @@ async function Community({ orgId, live, on, origin, masked, t }: { orgId: string
       </h2>
       <p className="text-lg text-ink-soft">{t("cm.c.lead", { pct: COMMUNITY_PCT })}</p>
       {!on ? (
-        <form action={communityAction} className="flex flex-col gap-2" data-testid="community-form">
+        <ActionForm action={communityAction} className="flex flex-col gap-2" data-testid="community-form">
           {fresh}
-          <button type="submit" className={`${CV3.btn} self-start`}>
+          <SubmitButton busy="create" className={`${CV3.btn} self-start`}>
             {t("cm.c.make")}
-          </button>
+          </SubmitButton>
           <p className={SMALL}>{t("cm.c.make.hint")}</p>
-        </form>
+        </ActionForm>
       ) : (
         <>
           {url && qr && file && (

@@ -2,6 +2,7 @@
 // кому её там показывать, и отвечает на просьбу центра одной кнопкой. Книги не из центра и выключенный флаг — ничего.
 // Рядом — место блока Ц6 «Отвязать книгу от центра».
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { bookRowOf } from "@/lib/centers/row";
 import { centerOf } from "@/lib/centers/books";
 import { centersOn } from "@/lib/centers/on";
@@ -64,23 +65,23 @@ export async function CenterShow({ familyId }: { familyId: string }) {
         </h2>
         <p className={c.soft}>{t("cb.family.lead", { center: s.center })}</p>
         {s.ask && wants ? (
-          <form action={answerAccessAction} className={c.item} data-testid="center-ask">
+          <ActionForm action={answerAccessAction} className={c.item} data-testid="center-ask">
             <input type="hidden" name="family" value={familyId} />
             <input type="hidden" name="request" value={s.ask.id} />
             <p className={`${c.text} font-semibold`}>{t("cb.family.ask", { center: s.center, what: t(`cb.family.ask.${wants}`) })}</p>
             <p className={c.soft}>{t("cb.family.ask.text")}</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              <button type="submit" name="yes" value="yes" className={c.primary} data-testid="center-ask-yes">
+              <SubmitButton busy="save" name="yes" value="yes" className={c.primary} data-testid="center-ask-yes">
                 {t("cb.family.ask.yes")}
-              </button>
-              <button type="submit" name="yes" value="no" className={c.secondary} data-testid="center-ask-no">
+              </SubmitButton>
+              <SubmitButton busy="save" name="yes" value="no" className={c.secondary} data-testid="center-ask-no">
                 {t("cb.family.ask.no")}
-              </button>
+              </SubmitButton>
             </div>
-          </form>
+          </ActionForm>
         ) : null}
         {(["staff", "screen"] as const).map((w) => (
-          <form key={w} action={setCenterShowAction} className={c.item} data-testid={`center-show-${w}`} data-on={on[w]}>
+          <ActionForm key={w} action={setCenterShowAction} className={c.item} data-testid={`center-show-${w}`} data-on={on[w]}>
             <input type="hidden" name="family" value={familyId} />
             <input type="hidden" name="what" value={w} />
             <input type="hidden" name="on" value={on[w] ? "no" : "yes"} />
@@ -89,10 +90,10 @@ export async function CenterShow({ familyId }: { familyId: string }) {
               <span>{t(on[w] ? "cb.family.is.on" : "cb.family.is.off")}</span>
             </p>
             <p className={c.soft}>{t(`cb.family.${w}.text`)}</p>
-            <button type="submit" className={c.secondary} aria-label={`${t(on[w] ? "cb.family.turn.off" : "cb.family.turn.on")}: ${t(`cb.show.${w}`)}`}>
+            <SubmitButton busy="save" className={c.secondary} aria-label={`${t(on[w] ? "cb.family.turn.off" : "cb.family.turn.on")}: ${t(`cb.show.${w}`)}`}>
               {t(on[w] ? "cb.family.turn.off" : "cb.family.turn.on")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         ))}
         {on.staff || on.screen ? <p className={c.soft}>{t("cb.family.off.text")}</p> : null}
       </section>

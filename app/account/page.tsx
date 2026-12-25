@@ -12,6 +12,7 @@ import { setRemindersAction } from "./actions";
 import { LogoutButton } from "./_ui/LogoutButton";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
 import { accountBooks, booksNavOn } from "@/lib/account/books";
@@ -270,12 +271,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
               {sp.reminders === "off" ? t("account.reminders.doneOff") : t("account.reminders.doneOn")}
             </p>
           )}
-          <form action={setRemindersAction}>
+          <ActionForm action={setRemindersAction}>
             <input type="hidden" name="off" value={remindersOff ? "0" : "1"} />
-            <button type="submit" className={c.toggle} data-testid="account-reminders-toggle">
+            <SubmitButton busy="save" className={c.toggle} data-testid="account-reminders-toggle">
               {remindersOff ? t("account.reminders.enable") : t("account.reminders.disable")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </section>
       )}
 

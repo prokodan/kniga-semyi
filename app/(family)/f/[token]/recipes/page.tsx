@@ -11,6 +11,7 @@ import { RecipeCard } from "@/components/book/RecipeCard";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { BackLink } from "@/components/ui/AppHeader";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { canWriteHere } from "@/lib/authz/server";
 import { getBookLevel } from "@/lib/book/build";
 import { requestOrigin } from "@/lib/book/chapter";
@@ -85,15 +86,15 @@ export default async function FamilyRecipesPage({ params }: { params: Promise<{ 
             </a>
             {hidden && <p className="text-ink-soft">{t("rcp.page.hidden")}</p>}
             {canWrite && (
-              <form action={decidePageAction}>
+              <ActionForm action={decidePageAction}>
                 <input type="hidden" name="token" value={token} />
                 <input type="hidden" name="type" value="recipe" />
                 <input type="hidden" name="id" value={r.storyId} />
                 <input type="hidden" name="choice" value={hidden ? "show" : "hide"} />
-                <button type="submit" data-testid={hidden ? "recipe-show" : "recipe-hide"} className={buttonCls("quiet", "md", "self-start")}>
+                <SubmitButton busy="save" data-testid={hidden ? "recipe-show" : "recipe-hide"} className={buttonCls("quiet", "md", "self-start")}>
                   {hidden ? t("rcp.page.show") : t("rcp.page.hide")}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             )}
           </section>
         );

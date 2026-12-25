@@ -8,6 +8,7 @@ import { DeskNote } from "@/components/center/help/Note";
 import { CenterShell } from "@/components/center/Shell";
 import { StatusChip } from "@/components/center/StatusChip";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { centerPage } from "@/lib/centers/gate";
 import { STATUS } from "@/lib/centers/status";
 import { answerBy, readMessages, TEXT_MAX } from "@/lib/centers/tickets";
@@ -59,7 +60,7 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
         ))}
       </ol>
 
-      <form action={replyTicketAction} className={CV3.card} data-testid="ticket-reply">
+      <ActionForm action={replyTicketAction} className={CV3.card} data-testid="ticket-reply">
         <input type="hidden" name="id" value={randomUUID()} />
         <input type="hidden" name="ticket" value={ticket.id} />
         <label className="flex flex-col gap-1 text-walnut">
@@ -67,19 +68,19 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
           <textarea name="text" required maxLength={TEXT_MAX} rows={3} autoComplete="off" className={`${CV3.input} py-3`} />
         </label>
         <p className={SMALL}>{t("cd.h.hint")}</p>
-        <button type="submit" className={`${CV3.btn} self-start`}>
+        <SubmitButton busy="send" className={`${CV3.btn} self-start`}>
           {t("cd.h.send")}
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
 
       {ticket.status !== "closed" ? (
-        <form action={closeTicketAction} className="flex flex-col gap-1">
+        <ActionForm action={closeTicketAction} className="flex flex-col gap-1">
           <input type="hidden" name="ticket" value={ticket.id} />
-          <button type="submit" className={`${CV3.ghost} self-start`} data-testid="ticket-close">
+          <SubmitButton busy="wait" className={`${CV3.ghost} self-start`} data-testid="ticket-close">
             {t("cd.h.close")}
-          </button>
+          </SubmitButton>
           <p className={SMALL}>{t("cd.h.close.hint")}</p>
-        </form>
+        </ActionForm>
       ) : null}
     </CenterShell>
   );

@@ -11,6 +11,7 @@ import { GoogleButton } from "@/app/(auth)/_ui/GoogleButton";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ApplyForm } from "@/components/site/centers/ApplyForm";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { accountsOn, authService, currentAccount, googleOn } from "@/lib/auth/server";
 import { openApplication } from "@/lib/centers/apply";
 import { centersOn } from "@/lib/centers/on";
@@ -72,12 +73,12 @@ export default async function CenterStartPage({ searchParams }: { searchParams: 
     return shell(
       null,
       t("cs.start.have.title"),
-      <form action={openMineAction} className={ENTRY_V3.block} data-testid="center-start-have">
+      <ActionForm action={openMineAction} className={ENTRY_V3.block} data-testid="center-start-have">
         <p className="text-lg text-walnut">{t("cs.start.have.text", { center: mine.name })}</p>
-        <button type="submit" className={ENTRY_V3.primary}>
+        <SubmitButton busy="open" className={ENTRY_V3.primary}>
           {t("cs.start.have.open")}
-        </button>
-      </form>,
+        </SubmitButton>
+      </ActionForm>,
     );
   }
 

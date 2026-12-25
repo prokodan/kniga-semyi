@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { accountsOn, requireAccount } from "@/lib/auth/server";
 import { flag } from "@/lib/flags";
 import { designV3 } from "@/lib/flags/preview";
@@ -95,12 +96,12 @@ export default async function TransferPage({ params, searchParams }: { params: P
             </p>
           )}
           <p className={c.note}>{t("at.trp.until", { date: dayText(view.expiresAt, locale) })}</p>
-          <form action={confirmTransferAction}>
+          <ActionForm action={confirmTransferAction}>
             <input type="hidden" name="token" value={token} />
-            <button type="submit" className={c.primary} data-testid="transfer-accept">
+            <SubmitButton busy="wait" className={c.primary} data-testid="transfer-accept">
               {t("at.trp.accept")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </>
       ) : err === "other_account" ? (
         <Link href={`/login?next=${encodeURIComponent(here)}`} className={c.link} data-testid="transfer-switch">

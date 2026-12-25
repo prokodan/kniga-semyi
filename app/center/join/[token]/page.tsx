@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { LogoutButton } from "@/app/account/_ui/LogoutButton";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { authService, currentAccount } from "@/lib/auth/server";
 import { centersOn } from "@/lib/centers/on";
 import { openInvite } from "@/lib/centers/people";
@@ -54,12 +55,12 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
           <LogoutButton />
         </section>
       ) : me ? (
-        <form action={joinAction}>
+        <ActionForm action={joinAction}>
           <input type="hidden" name="token" value={token} />
-          <button type="submit" className={ENTRY_V3.primary} data-testid="join-accept">
+          <SubmitButton busy="open" className={ENTRY_V3.primary} data-testid="join-accept">
             {t("ce.join.accept")}
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       ) : (
         <div className="flex flex-col gap-3">
           <Link href={`/login?next=${encodeURIComponent(here)}`} className={ENTRY_V3.primary} data-testid="join-login">

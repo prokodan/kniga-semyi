@@ -6,6 +6,7 @@ import { EntryV3Provider } from "@/app/_ui/EntryV3";
 import { SetupNext } from "@/components/center/setup/SetupNext";
 import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { authService } from "@/lib/auth/server";
 import { centerPage } from "@/lib/centers/gate";
 import { devInviteLinks } from "@/lib/centers/people";
@@ -60,7 +61,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           <h2 id="people-add" className={CV3.h2}>
             {t("ce.people.add")}
           </h2>
-          <form action={inviteAction} className="flex flex-col gap-4 sm:max-w-md" data-testid="people-invite">
+          <ActionForm action={inviteAction} className="flex flex-col gap-4 sm:max-w-md" data-testid="people-invite">
             <label className="flex flex-col gap-2 text-walnut">
               {t("ce.people.email")}
               <input name="email" type="email" required maxLength={254} autoComplete="off" className={CV3.input} />
@@ -72,11 +73,11 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                 <option value="manager">{t("ce.role.manager")}</option>
               </select>
             </label>
-            <button type="submit" className={`${CV3.btn} self-start`}>
+            <SubmitButton busy="send" className={`${CV3.btn} self-start`}>
               {t("ce.people.add")}
-            </button>
+            </SubmitButton>
             <p className={SMALL}>{t("ce.people.add.text")}</p>
-          </form>
+          </ActionForm>
         </section>
       )}
 
@@ -99,22 +100,22 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                   <p className={SMALL}>{t(ROLE[m.role])}</p>
                   {fresh && (
                     <div className="flex flex-wrap items-start gap-3">
-                      <form action={setRoleAction}>
+                      <ActionForm action={setRoleAction}>
                         <input type="hidden" name="id" value={m.account_id} />
                         <input type="hidden" name="role" value={other} />
-                        <button type="submit" className={CV3.ghost}>
+                        <SubmitButton busy="save" className={CV3.ghost}>
                           {t(`ce.people.make.${other}`)}
-                        </button>
-                      </form>
+                        </SubmitButton>
+                      </ActionForm>
                       <details>
                         <summary className="flex min-h-12 cursor-pointer items-center px-2 text-danger underline underline-offset-4">{t("ce.people.remove")}</summary>
-                        <form action={removeAction} className="flex max-w-md flex-col gap-3 pt-2">
+                        <ActionForm action={removeAction} className="flex max-w-md flex-col gap-3 pt-2">
                           <input type="hidden" name="id" value={m.account_id} />
                           <p className="text-walnut">{t("ce.people.remove.text", { who: nameOf(m) })}</p>
-                          <button type="submit" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
+                          <SubmitButton busy="delete" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
                             {t("ce.people.remove.yes")}
-                          </button>
-                        </form>
+                          </SubmitButton>
+                        </ActionForm>
                       </details>
                     </div>
                   )}
@@ -145,12 +146,12 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                   )}
                 </div>
                 {fresh && (
-                  <form action={revokeInviteAction}>
+                  <ActionForm action={revokeInviteAction}>
                     <input type="hidden" name="id" value={i.id} />
-                    <button type="submit" className={CV3.ghost}>
+                    <SubmitButton busy="wait" className={CV3.ghost}>
                       {t("ce.people.revoke")}
-                    </button>
-                  </form>
+                    </SubmitButton>
+                  </ActionForm>
                 )}
               </li>
             ))}

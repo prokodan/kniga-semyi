@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { requireAccount } from "@/lib/auth/server";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -70,7 +71,7 @@ export default async function InvitePage({ searchParams }: { searchParams: Searc
     const rods = await s.forBook(bookId);
     const titles = titlesOf(rods, people ?? [], t);
     return shell(2, t("rod.s2.title"), t("rod.inv.through", { name: chosen.name }), home, me.fresh ? (
-      <form action={createInviteAction} className={c.card}>
+      <ActionForm action={createInviteAction} className={c.card}>
         <input type="hidden" name="family" value={bookId} />
         <input type="hidden" name="person" value={chosen.personId} />
         {rods.length > 0 && (
@@ -85,10 +86,10 @@ export default async function InvitePage({ searchParams }: { searchParams: Searc
           </fieldset>
         )}
         <RodWarning who="host" t={t} c={c} />
-        <button type="submit" className={c.primary} data-testid="rod-get">
+        <SubmitButton busy="create" className={c.primary} data-testid="rod-get">
           {t("rod.s2.do")}
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
     ) : (
       <Reauth next={here} t={t} c={c} />
     ));

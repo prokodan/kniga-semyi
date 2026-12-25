@@ -1,0 +1,4 @@
+// #2005: отправка форм — <ActionForm action={действие}> и <SubmitButton busy="save">. Как пользоваться — в начале каждого файла.
+export { ActionForm, type FormAction } from "./ActionForm";
+export { FailNote } from "./FailNote";
+export { SubmitButton, type BusyVerb, type SubmitButtonProps } from "./SubmitButton";
