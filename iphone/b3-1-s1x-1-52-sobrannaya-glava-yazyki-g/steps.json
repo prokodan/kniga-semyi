@@ -1,0 +1,116 @@
+{
+ "scenario": "1-52 Собранная глава: языки, голос, переходы, дозапись",
+ "file": "b3-1-s1x",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыл главу «Корни»",
+   "status": "прошёл",
+   "ms": 427,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-otkryl-glavu-korni.jpg",
+    "01-otkryl-glavu-korni-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Переключил язык на казахский",
+   "status": "прошёл",
+   "ms": 46,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-pereklyuchil-yazyk-na-kazahskiy.jpg",
+    "02-pereklyuchil-yazyk-na-kazahskiy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "«Послушать главу» открывает страницу голосов",
+   "status": "прошёл",
+   "ms": 280,
+   "page": "/listen/chapter/<ссылка>/roots",
+   "shots": [
+    "03-poslushat-glavu-otkryvaet-stranicu-golos.jpg",
+    "03-poslushat-glavu-otkryvaet-stranicu-golos-ves.jpg"
+   ],
+   "remarks": [
+    "открылось: КНИГА СЕМЬИ В Вымышленная Мария ГЛАВА «Корни» Дом у дороги Записи скоро появятся здесь. РАССКАЗЫ ГЛАВЫ ПО ПОРЯДКУ ЧТО РАССКАЗЫВАЛИ СТАРШИЕ Үлкендер айтқан әңгімелер 1. Откуда мы нет записи ЧТО РАССКАЗЫВАЛИ СТАРШИЕ Үлкендер айтқан әңгімелер "
+   ]
+  },
+  {
+   "n": 4,
+   "title": "«Следующая глава →» и «← Оглавление»",
+   "status": "прошёл",
+   "ms": 1057,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-sleduyuschaya-glava-i-oglavlenie.jpg",
+    "04-sleduyuschaya-glava-i-oglavlenie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Дозаписал рассказ в «Корни»",
+   "status": "прошёл",
+   "ms": 4746,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-dozapisal-rasskaz-v-korni.jpg",
+    "05-dozapisal-rasskaz-v-korni-ves.jpg"
+   ],
+   "remarks": [
+    "новый рассказ попал в раздел «roots»"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Видно «Записано после сборки…» или ход новой сборки",
+   "status": "упал",
+   "ms": 103571,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "06-vidno-zapisano-posle-sborki-ili-hod-novo-upal.jpg",
+    "06-vidno-zapisano-posle-sborki-ili-hod-novo-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText(/Записано после сборки главы/).or(getByTestId('chapter-progress')).first()\nExpected: visible\nTimeout: 3000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 7,
+   "title": "Та же глава: владелец",
+   "status": "упал",
+   "ms": 20160,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "07-ta-zhe-glava-vladelec-upal.jpg",
+    "07-ta-zhe-glava-vladelec-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toHaveAttribute(expected) failed\n\nLocator:  getByTestId('section-page')\nExpected: \"chapter\"\nReceived: \"stories\"\nTimeout:  20000ms\n\nCall log:"
+  },
+  {
+   "n": 8,
+   "title": "Та же глава: соавтор",
+   "status": "упал",
+   "ms": 20149,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "08-ta-zhe-glava-soavtor-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toHaveAttribute(expected) failed\n\nLocator:  getByTestId('section-page')\nExpected: \"chapter\"\nReceived: \"stories\"\nTimeout:  20000ms\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

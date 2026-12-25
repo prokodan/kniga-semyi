@@ -1,0 +1,120 @@
+{
+ "scenario": "2-17 2-19 Третий язык с промокодом: заплатил, рассказ, глава и PDF",
+ "file": "b3-1-s2",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«+ Добавить язык» → казахский → экран оплаты",
+   "status": "прошёл",
+   "ms": 2464,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "01-dobavit-yazyk-kazahskiy-ekran-oplaty.jpg",
+    "01-dobavit-yazyk-kazahskiy-ekran-oplaty-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Промокод −20 %: 3 920 ₸",
+   "status": "прошёл",
+   "ms": 241,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "02-promokod-20-3-920.jpg",
+    "02-promokod-20-3-920-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Согласен, оплатил (демо)",
+   "status": "прошёл",
+   "ms": 264,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "03-soglasen-oplatil-demo.jpg",
+    "03-soglasen-oplatil-demo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Заказ на 3 920 ₸, языков три",
+   "status": "прошёл",
+   "ms": 25,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "заказ: 3920 ₸, скидка 980 ₸; языки книги: ru, ko, kk"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Рассказ: казахский отдельной страницей",
+   "status": "прошёл",
+   "ms": 1041,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "05-rasskaz-kazahskiy-otdel-noy-stranicey.jpg",
+    "05-rasskaz-kazahskiy-otdel-noy-stranicey-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Глава: третья вкладка «Қазақша»",
+   "status": "упал",
+   "ms": 64212,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "06-glava-tret-ya-vkladka-aza-sha-upal.jpg"
+   ],
+   "remarks": [
+    "вкладки: нет; на экране: В Книга: Вымышленная Мария ▾ Сохранить книгу ← Оглавление ГЛАВА 1 · РАССКАЗАМИ Корни 뿌리 Рассказы раздела — каждый можно открыть, послушать и поправить имена и даты: Откуда мы читать → Выбрать книгу ← Оглавление"
+   ],
+   "error": "locator.click: Timeout 5000ms exceeded.\nCall log:\n  - waiting for getByTestId('chapter-langs').first().getByRole('tab').filter({ hasText: 'Қазақша' })\n"
+  },
+  {
+   "n": 7,
+   "title": "PDF на трёх языках",
+   "status": "прошёл",
+   "ms": 432,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "07-pdf-na-treh-yazykah.jpg",
+    "07-pdf-str-01.jpg",
+    "07-pdf-str-02.jpg",
+    "07-pdf-str-03.jpg",
+    "07-pdf-str-04.jpg",
+    "07-pdf-str-05.jpg",
+    "07-pdf-str-06.jpg",
+    "07-pdf-str-07.jpg",
+    "07-pdf-str-08.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 8, глав 1",
+    "PDF: страниц 8"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "В PDF есть русский, корейский и казахский текст",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "русский: есть, корейский: есть, казахский: есть"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

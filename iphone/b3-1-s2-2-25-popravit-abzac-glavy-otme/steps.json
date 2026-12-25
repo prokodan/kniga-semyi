@@ -1,0 +1,44 @@
+{
+ "scenario": "2-25 Поправить абзац главы: отмена и правка",
+ "file": "b3-1-s2",
+ "role": "соавтор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Отмена»: текст прежний",
+   "status": "упал",
+   "ms": 20849,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-otmena-tekst-prezhniy-upal.jpg",
+    "01-otmena-tekst-prezhniy-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByTestId('chapter-para-ru-1')\nExpected substring: \"Утром пахло хлебом.\"\nReceived string:    \"Передумал.Пустой абзац вернёт текст книги — так тоже можно.ОтменаСохранить\"\nTimeout: 20000ms\n\nCall log:"
+  },
+  {
+   "n": 2,
+   "title": "Поправил: «ваша правка», видно после перезагрузки",
+   "status": "прошёл",
+   "ms": 1131,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-popravil-vasha-pravka-vidno-posle-pereza.jpg",
+    "02-popravil-vasha-pravka-vidno-posle-pereza-ves.jpg"
+   ],
+   "remarks": [
+    "сообщение: «Ваша правка сохранена — проверьте»"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: TypeError: Load failed",
+  "консоль: [global-error]  Load failed"
+ ]
+}

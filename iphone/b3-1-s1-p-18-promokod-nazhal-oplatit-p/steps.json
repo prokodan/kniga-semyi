@@ -1,0 +1,42 @@
+{
+ "scenario": "П-18 Промокод: нажал «Оплатить», пока код проверяется",
+ "file": "b3-1-s1",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Ссылка с промокодом, экран оплаты, код ещё проверяется",
+   "status": "прошёл",
+   "ms": 7333,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "01-ssylka-s-promokodom-ekran-oplaty-kod-esc.jpg",
+    "01-ssylka-s-promokodom-ekran-oplaty-kod-esc-ves.jpg"
+   ],
+   "remarks": [
+    "кнопка во время проверки: «Оплатить (демо)», активна: true"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Нажал сразу: скидка в заказе есть или кнопка подождала",
+   "status": "прошёл",
+   "ms": 391,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-nazhal-srazu-skidka-v-zakaze-est-ili-kno.jpg",
+    "02-nazhal-srazu-skidka-v-zakaze-est-ili-kno-ves.jpg"
+   ],
+   "remarks": [
+    "заказов 1: amount_kzt=11920; проверок кода задержано 1"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
