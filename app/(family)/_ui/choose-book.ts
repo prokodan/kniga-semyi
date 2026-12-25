@@ -7,10 +7,12 @@ import { flagFor } from "@/lib/source-flag";
 import type { Family } from "@/lib/types";
 
 export async function chooseBookHref(token: string, family: Pick<Family, "id" | "labs" | "source">, canWrite: boolean): Promise<string | null> {
-  if (!canWrite || !paymentsV2() || !flagFor("steps_forward", { familyId: family.id, labs: family.labs ?? null, source: family.source })) return null;
+  const ctx = { familyId: family.id, labs: family.labs ?? null, source: family.source };
+  if (!canWrite || !paymentsV2() || !flagFor("steps_forward", ctx)) return null;
   try {
     const [owned, gate] = await Promise.all([ownedBooks(family.id), payGate(token, family.id)]);
-    return !owned.length && gate.ok ? `/checkout/${encodeURIComponent(token)}/plan` : null;
+    // флаг pay_one_screen: версия выбирается один раз, прямо на экране оплаты
+    return !owned.length && gate.ok ? `/checkout/${encodeURIComponent(token)}${flagFor("pay_one_screen", ctx) ? "" : "/plan"}` : null;
   } catch {
     return null; // чтение главы из-за кассы не ломаем
   }

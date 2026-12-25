@@ -77,6 +77,44 @@ describe.each([false, true])("вид v3=%s", (v3) => {
   });
 });
 
+describe.each([false, true])("версия и оплата на одном экране (pay_one_screen), вид v3=%s", (v3) => {
+  const promo = { giftHref: "/g" };
+  /** Блок <details> с его содержимым. */
+  const fold = (html: string, id: string) => html.split(`data-testid="checkout-fold-${id}"`)[1]!.split("</details>")[0]!;
+  const opened = (html: string, id: string) => / open=""/.test(html.match(new RegExp(`<details[^>]*checkout-fold-${id}"`))![0]);
+
+  it("цифровые версии и «Оплатить» на виду; печать, коды и «скоро» — внутри свёрнутых блоков, ничего не потеряно", () => {
+    const html = form({ v3, promo, compact: true });
+    for (const id of ["print", "codes", "more"]) expect(opened(html, id), id).toBe(false);
+    expect(html.indexOf('value="digital-2"')).toBeLessThan(html.indexOf("<details"));
+    expect(html).toContain("Печатная книга — от 39 900 ₸");
+    for (const plan of ["print-1", "print-2"]) expect(fold(html, "print")).toContain(`value="${plan}"`);
+    expect(fold(html, "codes")).toContain('id="community-code"');
+    expect(fold(html, "codes")).toContain('id="promo-code"');
+    expect(fold(html, "more")).toContain("Скоро");
+    expect(html).toContain('href="/checkout/tok/plan"');
+    expect(html.split('data-testid="checkout-total">')[1]).toMatch(/^14 900 ₸/);
+    expect(html).toContain("checkout-pay");
+  });
+
+  it("печать, код общины или промокод из ссылки — блок открыт сразу; цена печати — со скидкой центра", () => {
+    const print = form({ v3, compact: true, initialPlan: "print-1", centerPrint: { ref: "aknc", pct: 15 } });
+    expect(opened(print, "print")).toBe(true);
+    expect(print).toContain("Печатная книга — от 33 915 ₸");
+    expect(print).toContain('data-testid="delivery"');
+    expect(opened(form({ v3, compact: true, initialCommunity: { ref: "akcc", code: "AKC", title: "АКЦ" } }), "codes")).toBe(true);
+    expect(opened(form({ v3, compact: true, promo: { ...promo, initial: "LETO" } }), "codes")).toBe(true);
+  });
+
+  it("без флага — экран прежний: ничего не свёрнуто, порядок тот же", () => {
+    const html = form({ v3, promo, v2: { priceBook: book, paidBooks: 0, ownedBooks: [], gift: { title: "Подарок-история", note: "." } } });
+    expect(html).not.toMatch(/<details|checkout-extras/);
+    const at = ['value="digital-1"', 'value="print-2"', "Подарок-история", "community-code", "promo-open", "soon-title", "checkout-pay"].map((x) => html.indexOf(x));
+    expect(at.every((x) => x > 0)).toBe(true);
+    expect(at).toEqual([...at].sort((x, y) => x - y));
+  });
+});
+
 describe("язык и аудиокнига (#1911)", () => {
   it("код из ссылки ещё проверяется — платить нельзя: ушла бы полная цена", async () => {
     const { AudiobookForm } = await import("./audiobook/AudiobookForm");

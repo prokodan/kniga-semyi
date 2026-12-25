@@ -76,6 +76,10 @@ export const start: Partial<Record<keyof typeof RU, string>> = {
   "start.created.skip": "Sonra onaylayın — kitabı açın",
 
   // Л1c (флаг start_v3): карточка «Как будет устроена книга» и листы «Изменить»
+  // П1 (start_short): короткая форма
+  "start.short.fit": "Şöyle seçtik — doğru mu?",
+  "start.short.packs": "Gelenekler: {packs}",
+  "start.short.more": "Doğum yılı ve yeri, fotoğraf, hediye tarihi",
   "start.v3.card": "Kitap nasıl olacak",
   "start.v3.picked": "Bağlantınıza göre seçtik — kontrol edin",
   "start.v3.change": "Değiştirin",

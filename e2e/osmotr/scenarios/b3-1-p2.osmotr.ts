@@ -1,7 +1,7 @@
 // Б3-1, область 2, второй заход: сценарии s2, где споткнулась проверка, а не сайт (лист ещё выезжал, вопрос «Сейчас
 // записываем» после второй книги, другой заголовок блока языков, буквица в PDF).
 import type { Page } from "@playwright/test";
-import { agreeConsent } from "../../support";
+import { agreeConsent, openStartCard } from "../../support";
 import { chapters, db, labs, must, newBook, pay, readyStories, seen, type Family } from "../b31";
 import { expect, osmotr, type Osm } from "../stand";
 
@@ -58,6 +58,7 @@ const hidden = (page: Page, name: string) => page.locator(`form input[type=hidde
 async function openStart(page: Page, query: string) {
   await page.goto(`/start?${query}`);
   await expect(page.locator("form[data-ready]")).toHaveCount(1);
+  await openStartCard(page);
   await expect(page.getByTestId("start-card")).toBeVisible();
 }
 async function pickSpoken(page: Page, id: string) {

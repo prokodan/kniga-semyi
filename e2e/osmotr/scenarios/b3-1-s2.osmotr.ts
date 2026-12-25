@@ -1,7 +1,7 @@
 // Б3-1, область 2 «Книга семьи»: языки, правки, словарь имён, решения, рецепты; плюс 5-34 и 5-53 (флаги всего сайта).
 // Номера строк docs/qa/COVERAGE.md — в названиях. Сценарии «Без флага …» говорят по делу только в прогоне «как в проде».
 import type { Page } from "@playwright/test";
-import { agreeConsent, audioFile, reloadUntil } from "../../support";
+import { agreeConsent, audioFile, openStartCard, reloadUntil } from "../../support";
 import { chapters, db, labs, member, must, newBook, orders, pay, promoCode, readyStories, refund, seen, signedIn, type Family } from "../b31";
 import { expect, osmotr, type Osm } from "../stand";
 
@@ -66,6 +66,7 @@ const hidden = (page: Page, name: string) => page.locator(`form input[type=hidde
 async function openStart(page: Page, query: string) {
   await page.goto(`/start?${query}`);
   await expect(page.locator("form[data-ready]")).toHaveCount(1);
+  await openStartCard(page);
   await expect(page.getByTestId("start-card")).toBeVisible();
 }
 async function pickSpoken(page: Page, id: string) {
@@ -938,6 +939,7 @@ osmotr("Без флага 2-02 2-07 /start без языков рассказа 
   await osm.step("Языки рассказа в листе", async () => {
     await page.goto("/start?country=KZ");
     await expect(page.locator("form[data-ready]")).toHaveCount(1);
+    await openStartCard(page);
     on = await siteOn(osm, page, [...Object.keys(SPOKEN), "book_any_lang", "start_v3"]);
     if (!(await page.getByTestId("start-row-spoken-change").count())) return osm.note(`прежняя форма без карточки: ${(await seen(page)).slice(0, 500)}`);
     await page.getByTestId("start-row-spoken-change").click();
@@ -956,6 +958,7 @@ osmotr("Без флага 2-02 2-07 /start без языков рассказа 
     await osm.check("book_any_lang выключен: только русский, с корейским, с казахским", async () => {
       await page.goto("/start?country=KZ");
       await expect(page.locator("form[data-ready]")).toHaveCount(1);
+      await openStartCard(page);
       await expect(page.getByTestId("sheet-book-any")).toHaveCount(0);
       const change = page.getByTestId("start-row-book-change");
       if (await change.count()) await change.click();

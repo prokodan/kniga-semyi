@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { promoHash } from "@/lib/payments/promo/core";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
 import { E2E_ENV } from "../../env";
+import { openPromo } from "../../plan-shop";
 import { skipWelcome } from "../../support";
 import { FEDOR, nashi, priglasit, prishla, put, zapros } from "../b32-rod";
 import { ANGL, admin, db, eshche, glava, must, rows, setEst, setiNet, skazano, ushlo, vidno, vladelec, type Kniga } from "../b32-support";
@@ -441,8 +442,8 @@ osmotr("Письмо с промокодом", { role: "команда", timeout
     const email = komu;
     const b = await vladelec(osm, { what: "промокод", narrator: "Анна", page: p, email });
     await naOplatu(p, b.token);
-    await p.getByTestId("promo-open").click();
-    await p.locator("main").getByRole("textbox").last().fill(code);
+    await openPromo(p);
+    await p.locator("#promo-code").fill(code);
     await p.getByTestId("promo-apply").click();
     await expect(p.getByTestId("checkout-total")).toHaveText(kzt(7_450));
   }, { page: p });
