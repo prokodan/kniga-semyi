@@ -46,6 +46,7 @@ import { clearDraft } from "@/components/recorder/draft";
 import { ASK_FIT, useAskFit } from "@/components/recorder/ask-fit";
 import { tabletDraft } from "@/lib/centers/kiosk/pass";
 import { useT } from "@/lib/i18n/client";
+import { blockNameIn } from "@/lib/i18n/tails";
 import type { Key, Vars } from "@/lib/i18n/translate";
 import { errorText } from "@/lib/net-error";
 import { FailNote } from "@/components/ui/form";
@@ -141,7 +142,8 @@ export function KioskSession(props: KioskSessionProps) {
   // #1840: вопросы, голос и подписи — на языке старейшины; общий PIN (ask нет) — по-русски с корейской строкой, как был
   const ask = center?.ask;
   const lineLangs: readonly LineLang[] = ask ? ask.lines : KIOSK_LINE_LANGS;
-  const blockName = (b: BlockTitleView) => (center && locale !== "ru" ? b[locale] : undefined) || b.ru;
+  // #2096: у книги без корейского раздел приходит без корейского имени (lib/interview/bank.ts) — берём из словаря разделов, а не русское
+  const blockName = (b: BlockTitleView) => (center && locale !== "ru" ? b[locale] || blockNameIn(locale, b.ru) : b.ru);
   const koTail = (b: BlockTitleView) => (ask ? (ask.lines.includes("ko") && locale !== "ko" ? b.ko : "") : b.ko);
   const { token, familyId, storyteller } = props;
   const postJson = usePostJson(); // Л11c (#1459): ошибки загрузки — на языке киоска (провайдер ru), не браузера планшета
