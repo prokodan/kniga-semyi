@@ -25,7 +25,6 @@ const str = (fd: FormData, k: string) => {
 
 function back(msg: string, tone: "ok" | "err" = "ok", id?: string): never {
   revalidatePath("/admin/quality/changes");
-  revalidatePath("/admin/quality/history");
   const q = new URLSearchParams({ tone, msg: msg.slice(0, 300), ...(id ? { id } : {}) });
   redirect(`/admin/quality/changes?${q}`);
 }

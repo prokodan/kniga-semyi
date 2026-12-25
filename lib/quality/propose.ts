@@ -375,7 +375,7 @@ function issueBody(pair: string, fs: readonly QualityFinding[], what: string): s
     "| --- | --- | --- | --- |",
     ...fs.map((f) => `| ${cell(f.summary)} | ${SEVERITY_RU[f.severity]} | ${f.count} | ${exampleOf(f)} |`),
     "",
-    `Находки: ${fs.map((f) => `\`${f.id.slice(0, 8)}\``).join(", ")} — вкладка «Находки» /admin/quality/findings?pair=${pair} (staging).`,
+    `Находки: ${fs.map((f) => `\`${f.id.slice(0, 8)}\``).join(", ")} — «Решить» → «Списком» /admin/languages/decisions?view=list&pair=${pair} (staging).`,
   ].join("\n");
 }
 

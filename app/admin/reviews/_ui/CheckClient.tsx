@@ -1,9 +1,9 @@
 "use client";
-// #465: клиентские куски «Что сделать сейчас»: пресет ссылки (ссылка + QR + текст для WhatsApp — показываем один раз),
+// #465: клиентские куски «Проверки перевода»: пресет ссылки (ссылка + QR + текст для WhatsApp — показываем один раз),
 // кнопка «Скопировать» для любого текста (напоминание в WhatsApp).
 import { useActionState, useState } from "react";
 import { btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
-import { presetLinkAction, type PresetState } from "../now-actions";
+import { presetLinkAction, type PresetState } from "../../quality/now-actions";
 
 export function CopyText({ text, label = "Скопировать", testId }: { text: string; label?: string; testId?: string }) {
   const [copied, setCopied] = useState(false);

@@ -61,7 +61,7 @@ export default async function RelayoutPage({ searchParams }: { searchParams: Pro
         посмотрите, что изменится, и нажмите «Пересобрать» у нужной книги.
       </p>
       <Link href="/admin/chapters" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm">
-        ← Главы сборщика
+        ← Проверка глав и сказок
       </Link>
       {!db || !repo ? <Notice tone="info">База не настроена, книг нет.</Notice> : null}
       {privacy.logFailed ? <Notice tone="err">{LOG_FAILED_NOTE}</Notice> : null}

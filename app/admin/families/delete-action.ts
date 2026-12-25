@@ -8,12 +8,12 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { DELETE_REASONS } from "@/app/account/_lib/labels";
 import { requireActor } from "@/lib/authz/server";
-import { env } from "@/lib/env";
 import { cabinetDeps, cabinetOn } from "@/lib/jobs/cabinet/server";
 import { CabinetError, cancelDeletion, scheduleDeletion, type Actor } from "@/lib/jobs/cabinet/service";
 import { TICKET_RE } from "@/lib/privacy/config";
 import { clientIp } from "../ai/_lib/attempts";
 import { adminActorId, ipHash } from "../_lib/privacy";
+import { NO_RIGHT } from "../_lib/texts";
 
 function back(raw: FormDataEntryValue | null, kind: "ok" | "err", message: string, anchor?: string): never {
   const path = typeof raw === "string" && /^\/admin\/families(\?[^#]*)?$/.test(raw) ? raw : "/admin/families";
@@ -31,7 +31,7 @@ async function staff(fd: FormData, familyId: string): Promise<Actor> {
   if (!cabinetOn()) back(ret, "err", "Удаление по обращению доступно с флагом accounts_v1.");
   if (!isId(familyId)) back(ret, "err", "Семья не найдена.");
   const a = await requireActor("staff", { action: "delete", family: { id: familyId.toLowerCase() } }).catch(() => null);
-  if (!env.adminPin() || !a || (a.kind !== "operator" && a.kind !== "superadmin")) back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  if (!a || (a.kind !== "operator" && a.kind !== "superadmin")) back(ret, "err", NO_RIGHT);
   return { kind: "operator", id: await adminActorId(), ipHash: ipHash(clientIp(await headers())) };
 }
 

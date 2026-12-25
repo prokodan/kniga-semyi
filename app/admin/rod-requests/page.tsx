@@ -28,9 +28,6 @@ export default async function RodRequestsPage({ searchParams }: { searchParams: 
           <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
           <h1 className="font-serif text-2xl">Просьбы «уберите меня»</h1>
         </div>
-        <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4">
-          ← Пульт
-        </Link>
       </header>
       {sp.ok ? <Notice tone="ok">{sp.ok}</Notice> : null}
       {sp.err ? <Notice tone="err">{sp.err}</Notice> : null}
@@ -49,7 +46,7 @@ export default async function RodRequestsPage({ searchParams }: { searchParams: 
                 <Card>
                   <p className="text-sm text-muted">
                     № <span className="font-mono">{r.id.slice(0, 8)}</span> · книга{" "}
-                    <Link className="font-mono underline" href={`/admin/families#family-${r.family_id}`}>
+                    <Link className="font-mono underline" href={`/admin/families?family=${r.family_id.slice(0, 8)}#family-${r.family_id}`}>
                       {r.family_id.slice(0, 8)}
                     </Link>{" "}
                     · {r.region} · {fmtTime(r.created_at)}
@@ -58,7 +55,7 @@ export default async function RodRequestsPage({ searchParams }: { searchParams: 
                   <p className="text-ink-soft">{v.hint}</p>
                   {v.access ? (
                     <Link href={v.access} className="flex min-h-12 items-center underline">
-                      Открыть «Доступ к семье»
+                      Открыть данные семьи
                     </Link>
                   ) : null}
                   <p className="text-sm">

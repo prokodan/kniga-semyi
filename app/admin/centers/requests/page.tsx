@@ -12,9 +12,8 @@ import { regionOptions } from "@/lib/family-region";
 import { makeT } from "@/lib/i18n/translate";
 import { isClosedCountry } from "@/lib/regions/country-gate";
 import type { OrgRow } from "@/lib/types";
-import { one, type Search } from "../../_ui/SuperShell";
+import { one, SuperShell, type Search } from "../../_ui/SuperShell";
 import { centersAction, centersPage } from "../_lib/gate";
-import { CentersShell } from "../_ui/CentersShell";
 import { confirmAction, declineAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +52,7 @@ export default async function CenterRequestsPage({ searchParams }: { searchParam
     );
   }
   return (
-    <CentersShell title="Заявки центров" tab="requests" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title="Заявки центров" ok={one(sp.ok)} err={one(sp.err)}>
       {!rows ? (
         <Notice tone="err">Не удалось прочитать заявки.</Notice>
       ) : rows.length === 0 ? (
@@ -116,6 +115,6 @@ export default async function CenterRequestsPage({ searchParams }: { searchParam
           })}
         </ul>
       )}
-    </CentersShell>
+    </SuperShell>
   );
 }

@@ -11,7 +11,6 @@ import { Badge, fmtUsd, Notice } from "@/components/admin/ui";
 import { env } from "@/lib/env";
 import { currentEnvFlags, FLAG_NAMES, FLAGS, isLegalHold, type FlagName } from "@/lib/flags";
 import { formatKzt } from "@/lib/payments/plans";
-import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { REVEAL_MINUTES } from "@/lib/privacy/config";
 import { adminPrivacyFor, LOG_FAILED_NOTE } from "../_lib/reads";
 import { buildAdminFamilies, familiesLimit, FAMILIES_PAGE, filterAdminFamilies, labsCount, pageAdminFamilies, totals, type AdminFamily, type SourceView } from "./_lib/families";
@@ -23,12 +22,9 @@ import { reissueFamilyAction } from "./reissue-action";
 import { refundOrderAction } from "./refund-action";
 import { cancelFamilyDeletionAction, deleteFamilyByRequestAction } from "./delete-action";
 import { refundQueue } from "./_lib/refund-queue";
-import { CabinetQueue } from "./_ui/CabinetQueue";
-import { PrintQueue } from "./_ui/PrintQueue";
-import { printDeliveredAction, printStageAction } from "./print-action";
+import { DeletionQueue, RefundQueue } from "./_ui/CabinetQueue";
 import { audiobookRetryAction } from "./audiobook-action";
-import { printQueueWithDeliveries } from "@/lib/payments/delivery-server";
-import { paymentsV2, refundSecondBookOn, serverPayments } from "@/lib/payments/server";
+import { refundSecondBookOn } from "@/lib/payments/server";
 import { cabinetStore } from "@/lib/db/cabinet";
 import { flag } from "@/lib/flags";
 import { allowed } from "@/lib/authz/server";
@@ -108,8 +104,10 @@ function FlagsSection({ counts }: { counts: Map<string, number> }) {
 }
 
 export default async function AdminFamiliesPage({ searchParams }: { searchParams: Search }) {
-  if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
+  // 3А: семьи и деньги — оператору и суперадмину; лаборатория (service_view) сюда не заходит
+  if (!(await allowed("staff", { action: "service_manage" }))) redirect("/admin");
   const sp = await searchParams;
+  const money = sp.view === "money"; // 3А: «Деньги» → «Оплаты и возвраты»
   const view = (views().find((v) => v.view === sp.source)?.view ?? "all") as SourceView;
   const hideDemo = sp.demo === "hide";
 
@@ -124,22 +122,22 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
     console.error("[admin/families]", e instanceof Error ? e.message : e);
   }
   const list = all ? filterAdminFamilies(all, view, hideDemo) : [];
-  // #1064: показываем первые карточки + закреплённые (демо, открытые, семья из ?lab=); остальное — «Показать ещё»
+  // #1064: показываем первые карточки + закреплённые (демо, открытые, семья из ?lab= или ?family= — ссылка с «Печати» и «Денег»); остальное — «Показать ещё»
   const limit = familiesLimit(sp.n);
-  const labPrefix = typeof sp.lab === "string" && sp.lab.length === 8 ? sp.lab : null;
-  const { shown, hidden } = pageAdminFamilies(list, limit, (f) => f.isDemo || f.revealed || (labPrefix !== null && f.id.startsWith(labPrefix)));
+  const pinned = [sp.lab, sp.family].filter((x): x is string => typeof x === "string" && x.length === 8);
+  const { shown, hidden } = pageAdminFamilies(list, limit, (f) => f.isDemo || f.revealed || pinned.some((p) => f.id.startsWith(p)));
   // А5-1 (staff_v1): данные семьи — break-glass (после первого суперадмина в staff); «Перевезти семью» — суперадмину
   const staff = staffOn();
   const breakGlass = staff && (await staffHasSuperadmin());
   // кнопку видит суперадмин, вошедший кодом на почту (по запасному PIN переезд не запускается — нужен свежий код)
-  const canMove = staff && (await currentStaff())?.row.role === "superadmin" && (await allowed("staff", { action: "move", family: { id: shown[0]?.id ?? "" } }));
+  const canMove = !money && staff && (await currentStaff())?.row.role === "superadmin" && (await allowed("staff", { action: "move", family: { id: shown[0]?.id ?? "" } }));
   const mover = moveFamilyService();
   const moves = canMove && mover ? new Map(await Promise.all(shown.map(async (f) => [f.id, await mover.status(f.id).catch(() => null)] as const))) : null;
   // флаг меняет то, что видит живая семья, — кнопки только у суперадмина
   const canFlag = await allowed("staff", { action: "platform_manage" });
   const regions = activeRegions().map((r) => r.id);
   const t = totals(list);
-  const returnTo = href(view, hideDemo, limit);
+  const returnTo = money ? "/admin/families?view=money" : href(view, hideDemo, limit);
   const ok = typeof sp.ok === "string" ? sp.ok : null;
   const err = typeof sp.err === "string" ? sp.err : null;
   // S2d (флаг accounts_v1): заявки на возврат и запланированные удаления из кабинета семьи
@@ -150,31 +148,16 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
         return null;
       })
     : null;
-  // S3d (#1015, флаг payments_v2): оплаченная печать — отметки «в типографии» / «отправлено»
-  const prints = paymentsV2()
-    ? await printQueueWithDeliveries(serverPayments().store, 50).catch((e: unknown) => {
-          console.error("[admin/families] печать:", e instanceof Error ? e.message.slice(0, 120) : e);
-          return null;
-        })
-    : null;
-
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
       <header className="flex min-h-14 items-center justify-between gap-3 border-b border-line pb-3">
         <div>
           <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
-          <h1 className="font-serif text-2xl">Семьи</h1>
+          <h1 className="font-serif text-2xl">{money ? "Оплаты и возвраты" : "Все семьи"}</h1>
         </div>
-        <nav className="flex gap-2 text-sm" aria-label="Разделы админки">
-          <Link href="/admin" className={link}>
-            Пульт
-          </Link>
-          <Link href="/admin/ai" className={link}>
-            ИИ
-          </Link>
-        </nav>
       </header>
 
+      {money ? null : (
       <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Источник семьи">
         {views().map((v) => (
           <Link
@@ -190,13 +173,15 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
           {hideDemo ? "☑ демо скрыты" : "☐ скрыть демо"}
         </Link>
       </nav>
+      )}
 
-      <div id="access" className="scroll-mt-4" />
+      {money ? null : (
       <Notice tone="info">
         Семьи — под псевдонимом (тот же «fam-…», что в боте), без имён и ссылок. Имя, ссылки и тексты одной семьи — «Показать данные семьи» с
         причиной: запись в журнал доступа и тревога в бот, открыто {REVEAL_MINUTES} мин. Ссылки семьи не пересылайте и не вставляйте в чаты,
         логи и PR. Демо (Пак, Хан) видны по имени.
       </Notice>
+      )}
       {all?.some((f) => f.revealed) ? (
         <form action={hideFamiliesAction} className="flex flex-wrap items-center gap-2 text-sm">
           <input type="hidden" name="return" value={returnTo} />
@@ -213,49 +198,41 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
       {!all ? <Notice tone="err">Не удалось прочитать семьи. Обновите страницу через минуту.</Notice> : null}
 
       {all ? (
-        <section id="orders" className="scroll-mt-4 rounded-card border border-line bg-paper p-4 text-sm">
-          <p>
-            Семей: <b>{t.families}</b> (сами {t.family} · киоск {t.kiosk}) · готовых глав: {t.readyChapters}
-          </p>
-          <p>
-            С выбранным тарифом: {t.withOrder} · сумма заказов: <b>{formatKzt(t.ordersKzt)}</b> <span className="text-muted">(демо, денег нет)</span>
-            {t.aiUsd > 0 ? ` · ИИ ${fmtUsd(t.aiUsd)}` : ""}
-          </p>
+        <section className="rounded-card border border-line bg-paper p-4 text-sm">
+          {money ? (
+            <p data-testid="admin-orders-total">
+              Семей с выбранным тарифом: <b>{t.withOrder}</b> · сумма заказов: <b>{formatKzt(t.ordersKzt)}</b>{" "}
+              <span className="text-muted">(вместе с демо-заказами: денег за ними нет)</span>
+            </p>
+          ) : (
+            <p>
+              Семей: <b>{t.families}</b> (сами {t.family} · киоск {t.kiosk}) · готовых глав: {t.readyChapters}
+              {t.aiUsd > 0 ? ` · ИИ ${fmtUsd(t.aiUsd)}` : ""}
+            </p>
+          )}
         </section>
       ) : null}
 
-      {/* Ф2: якоря меню «Операции» (/admin): #requests — заявки (возврат, удаление), #print, #orders, #access */}
-      {queue ? (
-        <div id="requests" className="scroll-mt-4">
-          <CabinetQueue refunds={queue[0]} deletions={queue[1]} returnTo={returnTo} refundAction={refundOrderAction} cancelAction={cancelFamilyDeletionAction} />
-        </div>
-      ) : null}
+      {!cabinet ? null : !queue ? (
+        <Notice tone="err">Заявки из кабинета не прочитались. Обновите страницу через минуту.</Notice>
+      ) : money ? (
+        <RefundQueue refunds={queue[0]} returnTo={returnTo} refundAction={refundOrderAction} />
+      ) : (
+        <DeletionQueue deletions={queue[1]} returnTo={returnTo} cancelAction={cancelFamilyDeletionAction} />
+      )}
+      {money ? <p className="text-sm text-ink-soft">Вернуть заказ без заявки или часть суммы можно в карточке семьи: «Семьи» → «Все семьи».</p> : null}
 
-      {prints ? (
-        <div id="print" className="scroll-mt-4">
-          <PrintQueue {...prints} returnTo={returnTo} stageAction={printStageAction} deliveredAction={printDeliveredAction} />
-        </div>
-      ) : null}
+      {all && !money ? <FlagsSection counts={labsCount(all)} /> : null}
 
-      {/* Х1 (#1567): повтор остановившейся аудиокниги поддержкой (по id семьи; возврат денег не повторяется) */}
-      <section id="audiobook" className="scroll-mt-4 flex flex-col gap-2 rounded-card border border-line bg-paper p-4 text-sm" aria-label="Аудиокнига: повтор сборки">
-        <h2 className="font-semibold text-ink">Аудиокнига: повторить сборку</h2>
-        <form action={audiobookRetryAction} className="flex flex-wrap items-center gap-2">
-          <input name="family" required placeholder="id семьи" className="min-h-12 flex-1 rounded-card border border-line bg-paper px-3" aria-label="id семьи" />
-          <button type="submit" className="min-h-12 rounded-card bg-ink px-4 text-paper">Повторить</button>
-        </form>
-      </section>
-
-      {all ? <FlagsSection counts={labsCount(all)} /> : null}
-
-      {all && list.length === 0 ? <p className="rounded-card bg-paper-deep p-5 text-center text-ink-soft">Семей пока нет.</p> : null}
-      {list.length > 0 ? (
+      {!money && all && list.length === 0 ? <p className="rounded-card bg-paper-deep p-5 text-center text-ink-soft">Семей пока нет.</p> : null}
+      {!money && list.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {shown.map((f) => (
             <FamilyCard key={f.id} f={f} returnTo={returnTo} labsOpen={typeof sp.lab === "string" && sp.lab.length === 8 && f.id.startsWith(sp.lab)} labAction={canFlag ? labAction : undefined} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction}
               refundAction={refundOrderAction}
               secondBook={refundSecondBookOn()}
               deleteAction={cabinet ? deleteFamilyByRequestAction : undefined}
+              audiobookAction={flag("audiobook_v1") ? audiobookRetryAction : undefined}
               breakGlass={breakGlass}
               move={
                 canMove
@@ -271,7 +248,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
           ))}
         </ul>
       ) : null}
-      {hidden > 0 ? (
+      {!money && hidden > 0 ? (
         <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Показать больше семей" data-more>
           <p className="text-ink-soft">
             Показано {shown.length} из {list.length}

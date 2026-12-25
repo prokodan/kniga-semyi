@@ -13,6 +13,7 @@ import { clientIp } from "../ai/_lib/attempts";
 import { actorFor } from "@/lib/authz/server";
 import { can } from "@/lib/authz";
 import { adminActorId, ipHash } from "../_lib/privacy";
+import { NO_RIGHT } from "../_lib/texts";
 import { reissueFlow } from "./_lib/reissue";
 import type { ReissueState } from "./_ui/ReissueForm";
 
@@ -25,8 +26,8 @@ async function siteOrigin(): Promise<string> {
 }
 
 export async function reissueFamilyAction(_prev: ReissueState, fd: FormData): Promise<ReissueState> {
-  const actor = env.adminPin() ? await actorFor("staff") : null;
-  if (!actor) return { ok: false, message: "Сессия истекла — введите PIN ещё раз в /admin." };
+  const actor = await actorFor("staff");
+  if (!actor) return { ok: false, message: NO_RIGHT };
   // S1в: перевыпуск ссылки — опасное действие (manage_links): оператор / суперадмин по обращению, проверка — lib/authz;
   // Т7а (#1016 п. 4): проверка — всегда, первым шагом reissueFlow (и для неверного id)
   const allowed = (id: string | null) => can(actor, { action: "manage_links", family: { id: id ?? "" } }) === "ok";

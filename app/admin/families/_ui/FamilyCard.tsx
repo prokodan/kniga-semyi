@@ -4,6 +4,7 @@
 // (_ui/FamilyCard.test.ts): фикстура с именем и токеном → в HTML их нет, кроме демо и раскрытых.
 // А1б: «Перевыпустить ссылку» (./ReissueForm) — у любой семьи, включая демо; новая ссылка показывается один раз.
 import { Fragment } from "react";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { Badge, fmtUsd, inputCls } from "@/components/admin/ui";
 import { flagValues, FLAG_NAMES, FLAGS, isLabOff } from "@/lib/flags";
 import { formatKzt } from "@/lib/payments/plans";
@@ -229,7 +230,7 @@ function RevealForm({ f, returnTo, revealAction }: { f: AdminFamily; returnTo: s
   );
 }
 
-/** А5-1 (staff_v1): break-glass вместо «Показать данные семьи» — ссылка на запрос с причиной в «Доступ к семье». */
+/** А5-1 (staff_v1): break-glass вместо «Показать данные семьи» — ссылка на запрос с причиной на странице «Открыть данные семьи». */
 function BreakGlassLink({ f }: { f: AdminFamily }) {
   return (
     <a className="flex min-h-12 items-center text-sm underline-offset-4 hover:underline" href={`/admin/access?family=${f.id}`} data-break-glass={f.id}>
@@ -339,6 +340,7 @@ export function FamilyCard({
   refundAction,
   secondBook,
   deleteAction,
+  audiobookAction,
   labsOpen = false,
   breakGlass = false,
   move,
@@ -356,6 +358,8 @@ export function FamilyCard({
   secondBook?: boolean;
   /** S2d: удаление по обращению (флаг accounts_v1) */
   deleteAction?: Action;
+  /** Х1 (#1567): повтор остановившейся сборки аудиокниги; возврат денег не повторяется */
+  audiobookAction?: Action;
   /** #871: блок «Флаги семьи» раскрыт (после действия с флагом этой семьи) */
   labsOpen?: boolean;
   /** А5-1 (staff_v1): данные семьи — только break-glass (вместо «Показать данные семьи» на 15 мин) */
@@ -449,6 +453,15 @@ export function FamilyCard({
       )}
       {move && !f.isDemo ? <MoveForm f={f} returnTo={returnTo} action={move.action} regions={move.regions} status={move.status} rollback={move.rollback} /> : null}
       {reissueAction ? <ReissueForm familyId={f.id} action={reissueAction} /> : null}
+      {audiobookAction ? (
+        <ActionForm action={audiobookAction}>
+          <input type="hidden" name="family" value={f.id} />
+          <input type="hidden" name="return" value={returnTo} />
+          <SubmitButton busy="wait" className="flex min-h-12 items-center text-sm underline-offset-4 hover:underline">
+            Собрать аудиокнигу ещё раз
+          </SubmitButton>
+        </ActionForm>
+      ) : null}
       <DeleteForm f={f} returnTo={returnTo} deleteAction={deleteAction} />
       {labAction ? <LabToggles f={f} returnTo={returnTo} labAction={labAction} open={labsOpen} /> : null}
     </li>

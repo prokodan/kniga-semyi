@@ -9,7 +9,7 @@ vi.mock("next/navigation", () => ({ unstable_rethrow: () => undefined, unstable_
 import { serverPayments } from "@/lib/payments/server";
 import type { OrderRow } from "@/lib/payments/store";
 import { refundQueue } from "../_lib/refund-queue";
-import { CabinetQueue } from "./CabinetQueue";
+import { RefundQueue } from "./CabinetQueue";
 
 const URLS = { returnUrl: "/r", failUrl: "/f", resultUrl: "/w" };
 async function buy(familyId: string, payerBooks: number) {
@@ -22,7 +22,7 @@ async function buy(familyId: string, payerBooks: number) {
 const noop = async () => undefined;
 async function html(o: OrderRow, reason = "changed_mind", id = o.id) {
   const rows = await refundQueue([{ order_id: id, number: o.number, family_id: o.family_id, amount_kzt: o.amount_kzt, mode: "demo", reason, requested_at: "2026-12-25T00:00:00Z" }]);
-  const out = renderToStaticMarkup(createElement(CabinetQueue, { refunds: rows, deletions: [], returnTo: "/admin/families", refundAction: noop, cancelAction: noop }));
+  const out = renderToStaticMarkup(createElement(RefundQueue, { refunds: rows, returnTo: "/admin/families?view=money", refundAction: noop }));
   return out.replace(/[\u00a0\u202f]/g, " ");
 }
 
@@ -54,6 +54,11 @@ describe("заявка на возврат", () => {
     const twice = await html(first, "duplicate");
     expect(twice).toContain(">Вернуть 14 900 ₸<");
     expect(twice).not.toContain("Вычет проверил");
+  });
+
+  it("3А: очередь живёт вне «Всех семей» — ссылка на семью открывает её карточку, а не якорь на пустом месте", async () => {
+    const o = await buy(crypto.randomUUID(), 0);
+    expect(await html(o)).toContain(`href="/admin/families?family=${o.family_id!.slice(0, 8)}#family-${o.family_id}"`);
   });
 
   it("сумма не посчиталась — кнопки нет, это сказано", async () => {

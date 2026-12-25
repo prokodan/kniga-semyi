@@ -49,9 +49,9 @@ export type Stage = (typeof STAGES)[number];
 export const isStage = (v: unknown): v is Stage => typeof v === "string" && (STAGES as readonly string[]).includes(v);
 export const STAGE_RU: Readonly<Record<Stage, string>> = {
   off: "выключен",
-  eval: "eval",
+  eval: "проверки",
   review: "носители",
-  pilot: "пилот",
+  pilot: "проба на части семей",
   on: "для всех",
 };
 
@@ -229,7 +229,7 @@ export function cellOf(i: CellInput): Cell {
   if (i.stage !== null) {
     if (i.stage === "on") return { kind: "ready", label: "готово ✓", n: null };
     if (i.gateOk) return { kind: "enable", label: i.stage === "pilot" ? "Включить" : `можно: ${STAGE_RU[nextStage(i.stage) ?? i.stage]}`, n: null };
-    return { kind: "stage", label: `ступень: ${STAGE_RU[i.stage]}`, n: null };
+    return { kind: "stage", label: `этап: ${STAGE_RU[i.stage]}`, n: null };
   }
   if (i.reviewed > 0) return { kind: "ready", label: "готово ✓", n: null };
   return { kind: "idle", label: "не начато", n: null };
