@@ -33,7 +33,8 @@ async function audit(page: Page, lang: Lang): Promise<string[]> {
         const r = el.getBoundingClientRect();
         const s = getComputedStyle(el);
         if ((r.right > W + 1 || r.left < -1) && !scrolls(el)) out.push(`за краем: ${at(el)} «${short(el)}»`);
-        const block = s.display !== "inline" && el.tagName !== "SELECT";
+        // значок в углу кнопки (📷 у портрета) нарочно выступает за край — это не обрезанная подпись
+        const block = s.display !== "inline" && el.tagName !== "SELECT" && !el.querySelector(":scope > [aria-hidden].absolute");
         if (block && (el.scrollWidth > el.clientWidth + 2 || (s.overflowY !== "visible" && el.scrollHeight > el.clientHeight + 2))) out.push(`обрезано: ${at(el)} «${short(el)}»`);
       }
       const cyr = lang === "en" || lang === "ko" || lang === "tr" ? /\p{Script=Cyrillic}{2,}/u : null;

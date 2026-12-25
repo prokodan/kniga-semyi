@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 import type { FlagName } from "@/lib/flags/registry";
 import { bookChoicesV3, spokenChoicesV3, spokenOnFrom } from "@/lib/interview/start-choices";
 import { audiobookOffers } from "@/lib/payments/audiobook";
-import { addableLangs, purchasableLang } from "@/lib/payments/langs";
+import { addableLangs, langName, purchasableLang } from "@/lib/payments/langs";
 import { isTranslatePair } from "@/lib/ai/types";
 import { isTaleStory, type TaleStory } from "@/lib/tale/pick";
 import type { BookLang } from "@/lib/types";
 import { hasVoice } from "./languages";
+import { LOCALES } from "./locales";
+import { phrase } from "./phrases";
 import { bookWorks, storyAndBookLangs, storyWorks } from "./story-and-book";
 
 const SIX: readonly BookLang[] = ["ru", "en", "kk", "ko", "uk", "tr"];
@@ -71,5 +73,13 @@ describe("Ф2 · чего на языке нет, того не предлага
     expect(isTaleStory(s)).toBe(true);
     expect(isTaleStory({ ...s, text_ru: null })).toBe(false);
     expect(isTaleStory({ ...s, status: "editing" })).toBe(false);
+  });
+
+  // Ф2: на экране «Тариф и покупки» в турецком интерфейсе стояло «турецкий»
+  it.each(LOCALES.filter((l) => l !== "ru"))("%s: названия всех языков и «Добавить …» — на языке интерфейса", (locale) => {
+    for (const lang of SIX) {
+      const name = langName(lang);
+      for (const ru of [name, `Добавить ${name}`]) expect(phrase(locale, ru), `${lang}: ${ru}`).not.toBe(ru);
+    }
   });
 });
