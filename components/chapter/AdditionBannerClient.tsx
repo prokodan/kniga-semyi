@@ -34,7 +34,7 @@ export function AdditionBannerClient(props: { storyId: string; token: string; pl
     }
   }
 
-  const draftUrl = `/draft/${storyId}?token=${encodeURIComponent(token)}`;
+  const draftUrl = `/draft/${storyId}?token=${encodeURIComponent(token)}&add=1`; // #1996: add — после правки плашка уходит
   return (
     <section role="status" className={cardCls("deep", "none", "flex flex-col gap-4 p-5")}>
       <div className="flex flex-col gap-1">

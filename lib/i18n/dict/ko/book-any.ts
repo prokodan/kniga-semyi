@@ -16,6 +16,7 @@ export const bookAny: Record<keyof typeof RU, string> = {
   "bookAny.edit.empty": "문단을 비우면 책의 원래 글로 돌아가요. 그래도 괜찮아요.",
   "bookAny.edit.error.forbidden": "책은 이야기하는 분과 공동 작성자가 고칠 수 있어요.",
   "bookAny.edit.error.bad": "문단이 너무 길어요. 두 개로 나눠 주세요.",
+  "bookAny.edit.tooLong": "너무 길어요. 글자 수는 최대 {max}, 지금은 {n}. 줄이거나 두 문단으로 나눠 주세요.",
   "bookAny.edit.error.missing": "이 언어의 장이 바뀌었어요. 페이지를 새로 고쳐 주세요.",
   "bookAny.edit.error.error": "저장하지 못했어요. 다시 시도해 주세요.",
   "bookAny.sheet.title": "손주들을 위한 책",

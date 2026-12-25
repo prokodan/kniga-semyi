@@ -26,6 +26,7 @@ export const voices: Record<keyof typeof RU, string> = {
   "fv.left": "이 장에 남은 자리: {max}개 중 {n}개",
   "fv.full": "「가족의 목소리」 장의 자리가 모두 찼어요. 이야기해 주시려던 마음에 감사드려요!",
   "fv.consent.title": "녹음하기 전에",
+  "fv.found": "아직 보내지 못한 녹음이 있어요. 아래 칸을 채우시면 들어 보고 보내실 수 있어요.",
   "fv.consent.name": "이름",
   "fv.consent.namePh": "예: 알리야",
   "fv.consent.relation": "책의 주인공과 어떤 관계인가요",

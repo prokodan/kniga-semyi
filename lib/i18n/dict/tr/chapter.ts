@@ -43,6 +43,7 @@ export const chapter: Record<keyof typeof RU, string> = {
   "ch.sw.editing": "Bölümü derliyoruz",
   "ch.sw.toKo": "Koreceye çeviriyoruz",
   "ch.sw.released": "Bölümü ek soru yanıtlanmadan derliyoruz. Sonra yanıtlarsanız bölüm tamamlanır.",
+  "ch.sw.releaseFailed": "Bölümü oluşturmaya başlanamadı. İnterneti kontrol edip tekrar dokunun.",
   "ch.sw.failedTitle": "Bölüm henüz hazırlanamadı",
   "ch.sw.title": "Bölüm hazırlanıyor",
   "ch.sw.failedText": "Kayıt saklandı — hiçbir şey kaybolmadı. Bir kez daha deneyelim mi?",

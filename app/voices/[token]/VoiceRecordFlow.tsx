@@ -2,7 +2,8 @@
 // В2b (#1485): шаги родного — согласие (галочка, имя, кто он человеку из книги) → запись тем же рекордером (до 2 мин) →
 // «спасибо». Свои записи с этого телефона (id + ключ удаления) — в localStorage, их можно удалить здесь же.
 import { useEffect, useState } from "react";
-import { Recorder, type Take } from "@/components/recorder";
+import { clearDraft, Recorder, type Take } from "@/components/recorder";
+import { loadDraft } from "@/components/recorder/draft";
 import { Button, buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { useT } from "@/lib/i18n/client";
@@ -12,6 +13,8 @@ type Mine = { id: string; key: string; name: string };
 type Step = "consent" | "record" | "done";
 
 const storeKey = (token: string) => `kniga:voices:${token.slice(0, 16)}`;
+/** #1908: запись, которую не успели отправить, — на этом телефоне и только для этой ссылки. */
+const draftKeyOf = (token: string) => `voice:${token.slice(0, 16)}`;
 const MAX_SEC = 120;
 
 function readMine(token: string): Mine[] {
@@ -43,6 +46,25 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
   const [note, setNote] = useState<string | null>(null);
   const [mine, setMine] = useState<Mine[]>([]);
   const [take, setTake] = useState(0);
+  // #1908: закрыли вкладку до отправки — запись ждёт за согласием (галочку ставят заново: её на телефоне не храним)
+  const [found, setFound] = useState(false);
+  const draftKey = draftKeyOf(token);
+  useEffect(() => {
+    let alive = true;
+    void loadDraft(draftKey).then((d) => {
+      if (!alive || !d) return;
+      const str = (v: unknown) => (typeof v === "string" ? v : "");
+      const rel = str(d.meta.relation);
+      setFound(true);
+      setName((v) => v || str(d.meta.name));
+      setRelation((v) => v || (relations.includes(rel) ? rel : ""));
+      setRelationText((v) => v || str(d.meta.relationText));
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- один раз при открытии ссылки
+  }, [draftKey]);
   // П1 (#1591): свои записи со старым согласием — кнопка «разрешить в аудиокниге»; разрешённые убираем из списка
   const [abLeft, setAbLeft] = useState<string[]>(needAb);
 
@@ -80,6 +102,8 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
       setError(msg);
       throw new Error(msg);
     }
+    await clearDraft(draftKey);
+    setFound(false);
     const list = [...readMine(token), { id: data.id, key: data.ownerKey, name: name.trim() }];
     writeMine(token, list);
     setMine(list);
@@ -127,6 +151,11 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
 
       {step === "consent" && !full && (
         <section className={cardCls("paper", "md", "flex flex-col gap-4")} data-testid="voice-consent">
+          {found && (
+            <p role="status" data-testid="voice-found" className={cardCls("deep", "none", "px-4 py-3 text-ink")}>
+              {t("fv.found")}
+            </p>
+          )}
           <h2 className="font-serif text-xl font-semibold">{t("fv.consent.title")}</h2>
           <label className="flex flex-col gap-1">
             <span>{t("fv.consent.name")}</span>
@@ -183,7 +212,7 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
         <section className={cardCls("paper", "md", "flex flex-col gap-4")} data-testid="voice-record">
           <h2 className="font-serif text-xl font-semibold">{t("fv.rec.title")}</h2>
           <p className="text-ink-soft">{t("fv.rec.hint")}</p>
-          <Recorder key={take} maxSec={MAX_SEC} onSend={onSend} sendLabel={t("fv.rec.send")} />
+          <Recorder key={take} maxSec={MAX_SEC} onSend={onSend} sendLabel={t("fv.rec.send")} draftKey={draftKey} draftMeta={{ name: name.trim(), relation, relationText: relationText.trim() }} />
           {error && (
             <p className="text-danger" role="alert">
               {error}

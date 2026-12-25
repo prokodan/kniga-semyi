@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { useT } from "@/lib/i18n/client";
-import { diffDraft, DRAFT_LIMITS, draftSchema, draftChanged, findSpan, quoteMatch, syncQuoteFromText, syncTextFromQuote, type DraftFields, type DraftSaveResult } from "./draft";
+import { additionWritten, diffDraft, draftHash, draftSchema, draftChanged, findSpan, quoteMatch, syncQuoteFromText, syncTextFromQuote, type DraftFields, type DraftSaveResult } from "./draft";
+import { useLeaveGuard } from "./leave";
 
 // Форма правки главы: заголовок, цитата, текст RU. Сохранение — по кнопке и с подтверждением,
 // потом «обновляем перевод» и переход в главу (там видно и RU, и обновлённый KR).
@@ -16,7 +17,7 @@ import { diffDraft, DRAFT_LIMITS, draftSchema, draftChanged, findSpan, quoteMatc
 const field = "w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
 const label = "flex flex-col gap-1.5 text-ink-soft";
 
-type Phase = "edit" | "confirm" | "saving" | "error";
+type Phase = "edit" | "confirm" | "saving" | "error" | "conflict";
 
 export function DraftEditor({
   storyId,
@@ -27,6 +28,7 @@ export function DraftEditor({
   notice,
   linkQuote = false,
   lang = null,
+  addition = null,
 }: {
   storyId: string;
   token: string;
@@ -40,6 +42,8 @@ export function DraftEditor({
   linkQuote?: boolean;
   /** Л4e (#1322): история на языке рассказа — правится строка этого языка; нет — русский текст, как было */
   lang?: string | null;
+  /** #1996: ждёт поздний ответ на уточнение; byHand — пришли по «Вписать руками» */
+  addition?: { answer: string; byHand: boolean } | null;
 }) {
   const router = useRouter();
   const { t } = useT();
@@ -48,6 +52,8 @@ export function DraftEditor({
   const [form, setForm] = useState<DraftFields>(initial);
   const [phase, setPhase] = useState<Phase>("edit");
   const [message, setMessage] = useState<string | null>(null);
+  // #1964: рассказ уже поправили на другом устройстве — их текст рядом, семья выбирает
+  const [theirs, setTheirs] = useState<DraftFields | null>(null);
 
   const trimmed = useMemo(() => ({ title: form.title.trim(), quote: form.quote.trim(), text_ru: form.text_ru.trim() }), [form]);
   const check = useMemo(() => draftSchema(t).safeParse(trimmed), [t, trimmed]);
@@ -55,6 +61,7 @@ export function DraftEditor({
   const quote = quoteMatch(trimmed.quote, trimmed.text_ru);
   const quoteMissing = quote === "missing";
   const changed = draftChanged(saved, trimmed);
+  const leave = useLeaveGuard(changed, t("dr.leave"));
   // Чем правка отличается от сохранённого: написание — нейтрально, новое — предупреждение.
   const diff = useMemo(() => {
     const text = diffDraft(saved.text_ru, trimmed.text_ru, sources);
@@ -97,22 +104,37 @@ export function DraftEditor({
     if (name === "title" || name === "quote" || name === "text_ru") update(name, value);
   });
 
-  async function save() {
+  /** over — «Сохранить мой текст» поверх чужой правки, которую семья видит на экране */
+  async function save(over: DraftFields | null = null) {
     setPhase("saving");
     setMessage(null);
+    const from = over ?? saved;
+    const body = {
+      ...trimmed,
+      ...(lang ? { lang } : {}),
+      base: draftHash(from),
+      ...(addition && (addition.byHand || additionWritten(addition.answer, from.text_ru, trimmed.text_ru)) ? { addition: true } : {}),
+    };
     try {
       const res = await fetch(`/api/stories/${storyId}/edit`, {
         method: "PATCH",
         headers: { "content-type": "application/json", "x-family-token": token },
-        body: JSON.stringify(lang ? { ...trimmed, lang } : trimmed),
+        body: JSON.stringify(body),
       });
-      const data = (await res.json()) as DraftSaveResult & { error?: string; issues?: { message: string }[] };
+      const data = (await res.json()) as DraftSaveResult & { error?: string; issues?: { message: string }[]; current?: DraftFields };
+      if (res.status === 409 && data.current) {
+        setTheirs(data.current);
+        setMessage(data.message);
+        setPhase("conflict");
+        return;
+      }
       if (!res.ok) {
         setMessage(data.issues?.[0]?.message ?? data.message ?? t("dr.saveFail"));
         setPhase("error");
         return;
       }
       setSaved(trimmed);
+      leave();
       // Глава покажет новый текст; если перевод ещё в работе — её экран ожидания сам его доведёт.
       // #442 (флаг family_review): правка имени попала и в словарь — глава покажет это плашкой (?names=)
       router.push(data.namesNote ? `${chapterUrl}${chapterUrl.includes("?") ? "&" : "?"}names=${encodeURIComponent(data.namesNote)}` : chapterUrl);
@@ -136,7 +158,7 @@ export function DraftEditor({
     >
       <label className={label}>
         {t("dr.fTitle")}
-        <input name="title" value={form.title} onChange={set("title")} maxLength={DRAFT_LIMITS.title} disabled={saving} className={field} autoComplete="off" />
+        <input name="title" value={form.title} onChange={set("title")} disabled={saving} className={field} autoComplete="off" />
       </label>
 
       <label className={label}>
@@ -145,7 +167,6 @@ export function DraftEditor({
           name="quote"
           value={form.quote}
           onChange={set("quote")}
-          maxLength={DRAFT_LIMITS.quote}
           disabled={saving}
           rows={3}
           className={`${field} font-serif`}
@@ -165,7 +186,6 @@ export function DraftEditor({
           name="text_ru"
           value={form.text_ru}
           onChange={set("text_ru")}
-          maxLength={DRAFT_LIMITS.text_ru}
           disabled={saving}
           rows={14}
           className={`${field} min-h-[50vh] font-serif leading-relaxed`}
@@ -181,7 +201,35 @@ export function DraftEditor({
         </p>
       )}
 
-      {phase === "confirm" ? (
+      {phase === "conflict" && theirs ? (
+        <section role="alert" data-testid="draft-conflict" className={cardCls("deep", "none", "flex flex-col gap-3 p-5")}>
+          <p className="text-elder">{message}</p>
+          <p className="text-sm text-muted">{t("dr.else.now")}</p>
+          <div className="flex max-h-80 flex-col gap-2 overflow-y-auto border-l-4 border-seal pl-4" data-testid="draft-theirs">
+            <p className="font-serif text-xl">{theirs.title}</p>
+            {theirs.quote && <p className="font-serif italic">{theirs.quote}</p>}
+            <p className="font-serif leading-relaxed whitespace-pre-line">{theirs.text_ru}</p>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <button type="button" onClick={() => void save(theirs)} className={buttonCls("primary", "lg", MAIN)}>
+              {t("dr.else.mine")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSaved(theirs);
+                setForm(theirs);
+                setTheirs(null);
+                setMessage(null);
+                setPhase("edit");
+              }}
+              className={buttonCls("secondary", "lg")}
+            >
+              {t("dr.else.theirs")}
+            </button>
+          </div>
+        </section>
+      ) : phase === "confirm" ? (
         <section className={cardCls("deep", "none", "flex flex-col gap-3 p-5")} aria-live="polite">
           <p className="text-elder">{t("dr.confirm")}</p>
           {noticeText && <p className="text-ink-soft">{noticeText}</p>}

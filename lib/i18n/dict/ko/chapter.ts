@@ -43,6 +43,7 @@ export const chapter: Record<keyof typeof RU, string> = {
   "ch.sw.editing": "장을 엮는 중",
   "ch.sw.toKo": "한국어로 번역하는 중",
   "ch.sw.released": "추가 질문 답변 없이 장을 엮는 중이에요. 나중에 답해 주시면 장에 덧붙여져요.",
+  "ch.sw.releaseFailed": "시작하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.",
   "ch.sw.failedTitle": "장이 아직 만들어지지 않았어요",
   "ch.sw.title": "장을 준비하는 중이에요",
   "ch.sw.failedText": "녹음은 저장되어 있어요. 잃어버린 건 없어요. 다시 해 볼까요?",

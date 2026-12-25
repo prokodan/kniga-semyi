@@ -5,7 +5,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { loadChapter } from "@/lib/book/chapter";
 import { AdditionBanner } from "@/components/chapter/AdditionBanner";
+import { additionView } from "@/components/chapter/addition";
 import { DraftEditor } from "@/components/draft/DraftEditor";
+import { canWriteHere } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { familyBookLangsById, familyShowLangs } from "@/lib/pipeline/book-langs";
@@ -35,7 +37,7 @@ export default async function DraftPage({
   searchParams,
 }: {
   params: Promise<{ storyId: string }>;
-  searchParams: Promise<{ token?: string; t?: string; was?: string; now?: string; where?: string; lang?: string }>;
+  searchParams: Promise<{ token?: string; t?: string; was?: string; now?: string; where?: string; lang?: string; add?: string }>;
 }) {
   const { storyId } = await params;
   const sp = await searchParams;
@@ -49,6 +51,8 @@ export default async function DraftPage({
   if (story.parent_story_id) redirect(`/draft/${story.parent_story_id}?token=${encodeURIComponent(token)}`);
 
   const chapterUrl = `/chapter/${story.id}?token=${encodeURIComponent(token)}`;
+  // #1968: читатель править не может — вместо формы, которая откажет при сохранении, сразу рассказ
+  if (!(await canWriteHere(token, story.family_id))) redirect(chapterUrl);
   const fam = (await getFamilyByToken(token))?.family ?? null;
   const all = fam ? familyShowLangs(fam) : await familyBookLangsById(story.family_id);
   // Л4e (#1322): история на языке рассказа — правка на любом её языке (?lang=…), по умолчанию — первый язык книги с текстом;
@@ -57,6 +61,8 @@ export default async function DraftPage({
   const native = isNativeStory(story, rows) ? (storyTextIn(story, rows, sp.lang as BookLang) ?? storyTextFor(story, rows, all)) : null;
   const editable = Boolean(story.text_ru || native?.text) && story.status !== "transcribing" && story.status !== "editing";
   const initial = native ? { title: native.title ?? "", quote: native.quote ?? "", text_ru: native.text ?? "" } : { title: story.title ?? "", quote: story.quote ?? "", text_ru: story.text_ru ?? "" };
+  // #1996: ждёт поздний ответ — вписали его руками, плашка уходит
+  const addition = additionView(story, { edited: false, hasText: Boolean(initial.text_ru) });
   const ui = langUi(all);
   const shown = all.length > 2 ? shownBookLangs(all, flagFor("lang_change", { familyId: story.family_id, labs: fam?.labs ?? null, source: fam?.source ?? "family" })) : all;
   // #772 (флаг book_nav): «Как в главе «…»» со страницы «Решения» — подсказка значения; сами текст не правим
@@ -100,6 +106,7 @@ export default async function DraftPage({
           sources={[story.transcript ?? ""].filter(Boolean)}
           notice={native && native.lang !== storyLang(story, rows) ? null : retranslateNoticeIn(locale, shown)} // Ф2 (#1450): и на языке интерфейса
           linkQuote
+          addition={addition ? { answer: addition.answer, byHand: sp.add === "1" } : null}
         />
       ) : (
         <section className={cardCls("deep", "lg", "flex flex-col gap-4")}>

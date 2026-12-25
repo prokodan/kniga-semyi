@@ -1,6 +1,7 @@
 // Правка черновика главы (I6): поля, лимиты и проверка «цитата — фраза из текста».
 // Без server-only: тот же код проверяет форму в браузере и тело PATCH на сервере.
 import { z } from "zod";
+import { paraHash } from "@/lib/book/assemble/manual";
 import { RU_T } from "@/lib/i18n/ru-t";
 import type { T } from "@/lib/i18n/translate";
 
@@ -37,6 +38,28 @@ export function quoteInText(quote: string, text: string): boolean {
 /** Изменилось ли что-то по сравнению с сохранённым (после обрезки пробелов). */
 export function draftChanged(saved: { title: string | null; quote: string | null; text_ru: string | null }, next: DraftFields): boolean {
   return (saved.title ?? "").trim() !== next.title || (saved.quote ?? "").trim() !== next.quote || (saved.text_ru ?? "").trim() !== next.text_ru;
+}
+
+/**
+ * #1964: отметка «с какого текста начали править» — форма шлёт её с правкой (`base`). На сервере уже другой текст —
+ * рассказ поправили на другом устройстве: 409, а не тихая перезапись.
+ */
+export function draftHash(f: { title: string | null; quote: string | null; text_ru: string | null }): string {
+  return paraHash([f.title, f.quote, f.text_ru].map((v) => (v ?? "").trim()).join(" \u0001 "));
+}
+
+/** #1964: чужая правка? Нет отметки (старая страница) — не проверяем; на сервере уже то, что шлём (ответ не дошёл), — не чужая. */
+export function editedElsewhere(current: { title: string | null; quote: string | null; text_ru: string | null }, next: DraftFields, base: string | null): boolean {
+  return Boolean(base) && draftHash(current) !== base && draftChanged(current, next);
+}
+
+/** #1996: поздний ответ на уточнение вписан руками — в новом тексте не меньше половины его слов, которых раньше не было. */
+export function additionWritten(answer: string, before: string, after: string): boolean {
+  const had = new Set(words(before));
+  const fresh = [...new Set(words(answer))].filter((w) => w.length > 2 && !had.has(w));
+  if (!fresh.length) return false;
+  const now = new Set(words(after));
+  return fresh.filter((w) => now.has(w)).length * 2 >= fresh.length;
 }
 
 /** Ответ PATCH /api/stories/:id/edit */
