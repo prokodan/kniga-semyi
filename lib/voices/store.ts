@@ -26,7 +26,7 @@ export interface VoiceStore {
   get(familyId: string, id: string): Promise<VoiceRow | null>;
   /**
    * Новая запись, если у семьи меньше max голосов (не считая упавших) — проверка и вставка одной транзакцией под замком
-   * семьи: две записи одновременно не обойдут лимит. null — лимит.
+   * семьи: две записи одновременно не обойдут лимит. null — лимит. #816: запись с таким id у семьи уже есть — она же.
    */
   insertWithin(v: NewVoice, max: number): Promise<VoiceRow | null>;
   update(familyId: string, id: string, patch: Partial<Pick<VoiceRow, "status" | "lang" | "attempts" | "error" | "consent_version">>): Promise<void>;
@@ -77,6 +77,8 @@ export class MemoryVoiceStore implements VoiceStore {
   }
 
   async insertWithin(v: NewVoice, max: number) {
+    const same = v.id ? this.voices.get(v.id) : undefined; // без await: проверка и вставка — один шаг
+    if (same && same.family_id === v.family_id) return { ...same };
     const used = [...this.voices.values()].filter((x) => x.family_id === v.family_id && x.status !== "failed").length;
     if (used >= max) return null;
     const now = iso();

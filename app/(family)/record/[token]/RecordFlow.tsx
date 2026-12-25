@@ -200,6 +200,8 @@ export function RecordFlow(props: {
    * рассказа. text — `paywall:locked` на этом языке (движок отдаёт его на языке рассказа). Не задан — флаг выключен: как было.
    */
   payIn?: { locale: Locale; text: string };
+  /** #816 (флаг send_on_done): «Готово» само отправляет рассказ через 10 секунд. Не задан — как раньше. */
+  autoSend?: boolean;
 }) {
   // 2C-2: поведение флагов v2+ — без условия: «Посмотреть главу» после законченной главы-раздела и подсказка про микрофон
   // (#414, interview_ux), хороший голос вопроса (#572, question_voice) и экран под голос (U2, voice_sync), запись до
@@ -220,14 +222,14 @@ export function RecordFlow(props: {
     trRef.current = tr;
   });
   const listening = useVoiceListening(); // U2: фразы-ожидания кончились — тихое «Слушаю…»
-  const long = useLongRecord({ token, storytellerId: storyteller.id }); // #677 D
+  const draftKey = `story:${storyteller.id}`;
+  const long = useLongRecord({ token, storytellerId: storyteller.id, draftKey }); // #677 D
   // Л4c: вопросы по-корейски — корейская строка под вопросом повторила бы сам вопрос
   const showKo = (props.showKo ?? true) && props.askLang !== "ko";
   // Л3b (#1327): раздел на языке интерфейса (i18n_v1); нет названия на нём (старая сессия) — по-русски, как было
   const blockName = (b: BlockTitleView) => (locale !== "ru" ? b[locale] : undefined) || b.ru;
   const koTail = (b: BlockTitleView) => showKo && locale !== "ko" && b.ko;
   const storageKey = `ks:interview:${storyteller.id}`;
-  const draftKey = `story:${storyteller.id}`;
 
   const [phase, setPhase] = useState<Phase>("loading");
   const [current, setCurrent] = useState<Current | null>(null);
@@ -244,6 +246,7 @@ export function RecordFlow(props: {
   const recording = useSpeechBlocked(); // #100: идёт запись — «Прослушать вопрос» недоступна
   // #65: готовая, но не отправленная запись — «Пропустить» сначала переспрашивает
   const [pending, setPending] = useState<Take | null>(null);
+  const [autoBusy, setAutoBusy] = useState(false); // #816: «Отправляем… Отменить» или сама отправка
   const [confirmSkip, setConfirmSkip] = useState<"skip" | "later" | null>(null);
   // #414 п. 5: законченная глава — кнопка «Посмотреть главу» и «Следующий вопрос» (продолжение отложено в then)
   const [chapter, setChapter] = useState<{ unit: ChapterUnit; then: () => void; last: boolean } | null>(null);
@@ -799,7 +802,7 @@ export function RecordFlow(props: {
 
               {/* З1 (#2): запись — закреплена внизу экрана над панелью Safari (safe-area): кнопка видна без прокрутки */}
               <div className={REC_V3.bottom} data-testid="record-dock" data-ask="dock">
-                <Recorder v3 key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
+                <Recorder v3 key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} autoSend={props.autoSend} onAutoSend={setAutoBusy} />
 
                 {confirmSkip ? (
                   <div ref={intoView} className={REC_V3.confirm} role="alertdialog" aria-label={tr("record.notSent")}>
@@ -816,10 +819,10 @@ export function RecordFlow(props: {
                 ) : (
                   <div className="grid grid-cols-2 gap-3">
                     {/* «Пропустить» и «Вернуться позже» — тихие кнопки (текстом), второй план после записи; во время записи недоступны */}
-                    <button data-testid="record-skip" type="button" onClick={() => void skip("skip")} disabled={recording} className={REC_V3.quiet}>
+                    <button data-testid="record-skip" type="button" onClick={() => void skip("skip")} disabled={recording || autoBusy} className={REC_V3.quiet}>
                       {tr("record.skip")}
                     </button>
-                    <button data-testid="record-later" type="button" onClick={() => void skip("later")} disabled={recording} className={REC_V3.quiet}>
+                    <button data-testid="record-later" type="button" onClick={() => void skip("later")} disabled={recording || autoBusy} className={REC_V3.quiet}>
                       {tr("record.later")}
                     </button>
                     {recording && <p className={`col-span-2 ${REC_V3.soft}`}>{tr("record.recordingNote")}</p>}
@@ -961,7 +964,7 @@ export function RecordFlow(props: {
 
           {/* З1 (#2): запись — закреплена внизу экрана над панелью Safari (safe-area): кнопка видна без прокрутки */}
           <div className={RECORD_DOCK} data-testid="record-dock" data-ask="dock">
-          <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
+          <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} autoSend={props.autoSend} onAutoSend={setAutoBusy} />
 
           {confirmSkip ? (
             <div className={cardCls("paper", "md", "mt-2 flex flex-col gap-3", "border-warning/40")} ref={intoView} role="alertdialog" aria-label={tr("record.notSent")}>
@@ -982,7 +985,7 @@ export function RecordFlow(props: {
               <button data-testid="record-skip"
                 type="button"
                 onClick={() => void skip("skip")}
-                disabled={recording}
+                disabled={recording || autoBusy}
                 className={buttonCls("quiet")}
               >
                 {tr("record.skip")}
@@ -990,7 +993,7 @@ export function RecordFlow(props: {
               <button data-testid="record-later"
                 type="button"
                 onClick={() => void skip("later")}
-                disabled={recording}
+                disabled={recording || autoBusy}
                 className={buttonCls("quiet")}
               >
                 {tr("record.later")}

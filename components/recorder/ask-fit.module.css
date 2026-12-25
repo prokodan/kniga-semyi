@@ -83,25 +83,25 @@
   height: 6rem;
 }
 
-/* «Готово» и «Пауза», «Отправить» и «Записать заново» — рядом; остальное в блоке — во всю ширину */
-.root[data-ask-tight] :is([data-rec-main="live"], [data-rec-main="take"]) {
+/* «Готово» и «Пауза», «Отправить» или «Отменить» и «Записать заново» — рядом; остальное в блоке — во всю ширину */
+.root[data-ask-tight] :is([data-rec-main="live"], [data-rec-main="take"], [data-rec-main="auto"]) {
   flex-flow: row wrap;
   align-items: center;
   justify-content: center;
   gap: 0.5rem 0.75rem;
 }
 
-.root[data-ask-tight] :is([data-rec-main="live"], [data-rec-main="take"]) > :not(button) {
+.root[data-ask-tight] :is([data-rec-main="live"], [data-rec-main="take"], [data-rec-main="auto"]) > :not(button) {
   flex: 1 1 100%;
   justify-content: center;
 }
 
-.root[data-ask-tight] :is([data-rec-main="live"], [data-rec-main="take"]) > button {
+.root[data-ask-tight] :is([data-rec-main="live"], [data-rec-main="take"], [data-rec-main="auto"]) > button {
   flex: 1 1 9rem;
   width: auto;
 }
 
-.root[data-ask-tight] [data-rec-main="take"] {
+.root[data-ask-tight] :is([data-rec-main="take"], [data-rec-main="auto"]) {
   padding: 0.75rem;
 }
 
