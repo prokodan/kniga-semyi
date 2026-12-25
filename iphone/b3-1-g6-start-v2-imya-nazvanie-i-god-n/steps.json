@@ -1,0 +1,13 @@
+{
+ "scenario": "/start v2: имя, название и год, набранные до гидрации, остаются; книга создаётся с ними",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "идёт",
+ "steps": [],
+ "books": [],
+ "site": []
+}

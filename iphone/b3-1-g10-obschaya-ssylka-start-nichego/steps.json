@@ -1,0 +1,27 @@
+{
+ "scenario": "общая ссылка /start: ничего не отмечено → книга RU, страница семьи без корейского",
+ "file": "b3-1-g10",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 3,
+   "page": "/start",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg",
+    "01-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByTestId('start-summary')\nExpected: \"Рассказ: по-русски · Книга: только русский\"\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

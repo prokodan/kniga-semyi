@@ -1,0 +1,27 @@
+{
+ "scenario": "/admin/families: режимов версий нет; флаг «всем» выключается семье записью «!имя», «снять запрет» — снова включён",
+ "file": "b3-1-g10",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 4,
+   "page": "/start",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg",
+    "01-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Test timeout of 480000ms exceeded."
+  }
+ ],
+ "books": [],
+ "site": []
+}
