@@ -87,7 +87,10 @@ export async function laterBeforeHydration(page: Page, path: string) {
   const email = page.getByTestId("start-email");
   await expect(email).toBeVisible();
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Вера");
-  await page.getByTestId("start-email-later").click({ force: true });
+  const later = page.getByTestId("start-email-later");
+  // force — см. #1220 выше; стили ждём сами: до них разметка ещё съезжает и нажатие по старым координатам уходит мимо
+  await expect(later).toHaveCSS("position", "absolute");
+  await later.check({ force: true });
   await expect(email).toBeHidden(); // видно, что нажатие сработало, хотя JS ещё нет
   await expect(page.locator("form[data-ready]")).toHaveCount(0);
 
