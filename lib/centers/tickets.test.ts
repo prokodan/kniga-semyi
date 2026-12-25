@@ -1,6 +1,6 @@
 // Ц8 (docs/v3/CENTERS.md §12.2, §12.5): срок ответа, темы и главное — текст обращения не уходит ни в бот, ни в письмо, ни в журнал сервера.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { centerTicketAlert, TICKET_ALERT } from "@/lib/bot/centers";
+import { APPLY_ALERT, centerApplyAlert, centerTicketAlert, CLOSED_WAIT_ALERT, closedCenterAlert, TICKET_ALERT } from "@/lib/bot/centers";
 import { memoryCenterStore } from "@/lib/db/centers";
 import { memoryCareStore } from "@/lib/db/centers/care";
 import { EXAMPLE_A as A } from "@/lib/db/centers/example";
@@ -98,6 +98,11 @@ describe("бот", () => {
     expect(await centerTicketAlert()).toBe(true);
     expect(bodies).toHaveLength(1);
     expect((JSON.parse(bodies[0]!) as { text: string }).text).toBe(TICKET_ALERT);
+    // #991, #1871: заявка — такая же голая строка, закрытый центр — ещё и ссылка в админку, без названия
+    expect(await centerApplyAlert()).toBe(true);
+    expect(await closedCenterAlert(A, "https://example.test")).toBe(true);
+    expect(bodies.slice(1).map((b) => (JSON.parse(b) as { text: string }).text)).toEqual([APPLY_ALERT, expect.stringMatching(new RegExp(`^${CLOSED_WAIT_ALERT}\\nhttps?://\\S+/admin/centers/${A}/leave$`))]);
+    expect(await closedCenterAlert("../чужое", "")).toBe(false);
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("сеть"))));
     expect(await centerTicketAlert()).toBe(false);
   });

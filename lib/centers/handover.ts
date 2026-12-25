@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { regionAuthKeys } from "@/lib/auth/config";
 import { decryptField, encryptField } from "@/lib/auth/crypto";
 import type { AuthService } from "@/lib/auth/service";
+import { closedCenterAlert } from "@/lib/bot/centers";
 import { getFamilyStore } from "@/lib/db/access";
 import { deletionScheduledAt } from "@/lib/db/cabinet";
 import { requireCenterStore, type CenterActor } from "@/lib/db/centers";
@@ -294,10 +295,12 @@ export async function claimTake(
   return { r: r.r === "mine" ? (await openTake(i.token, i.accountId)).state : r.r };
 }
 
-/** Руководителям: семья ждёт ответа. Имени и книги в письме нет — они в кабинете. */
+/** Руководителям: семья ждёт ответа. Имени и книги в письме нет — они в кабинете. Возвращает, скольким людям ушло. */
 export async function tellCenter(orgId: string, kind: "take_ask" | "take_wait", origin: string, mail?: Mail): Promise<number> {
   const org = await requireCenterStore().org(orgId);
-  if (!org || org.status === "closed") return 0; // книгу закрытого центра передаёт команда: руководителю открыть уже нечего
+  if (!org) return 0;
+  // #1871: книгу закрытого центра передаёт команда — руководителю открыть уже нечего, поэтому строка в бот команды
+  if (org.status === "closed") return (await closedCenterAlert(orgId, origin)) ? 1 : 0;
   return mailManagers(org, { kind, center: org.name, url: centerMailUrl("/center/books", origin), vars: { days: String(CENTER.handover.endDays - CENTER.handover.remindDays) } }, mail);
 }
 

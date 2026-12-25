@@ -466,6 +466,29 @@ describe("удаление и уход центра", () => {
     expect(await went(createAction(form({ book: mine.id, kind: "card" })))).toBe("→ /center");
   });
 
+  it("#1871: семья ждёт книгу закрытого центра — руководителю письма нет, команде уходит строка в бот без имён", async () => {
+    const b = await book();
+    await employee(A, "manager");
+    const { token } = await made("card", b.id);
+    center.orgs.get(A)!.status = "closed";
+    mail.mockClear();
+    const said: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u: unknown, init?: { body?: unknown }) => (said.push(String(init?.body)), Response.json({ ok: true, result: { message_id: 1 } }))));
+    for (const k of ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]) vi.stubEnv(k, "1");
+    try {
+      const family = await login();
+      expect(await went(takeAction(form({ token, name: "Пример Внук" })))).toBe(`→ /take/${token}`);
+      expect(letters()).toEqual([]);
+      expect(said).toHaveLength(1);
+      expect(said[0]).toContain("Семья ждёт книгу закрытого центра");
+      expect(said[0]).toContain(`/admin/centers/${A}/leave`);
+      expect(said[0]).not.toMatch(new RegExp(`Внук|Рассказчик|${token}|${family.email}`));
+    } finally {
+      vi.unstubAllGlobals();
+      center.orgs.get(A)!.status = "active";
+    }
+  });
+
   it("передумали: 30 дней можно, потом нет", async () => {
     await employee(A, "manager");
     const name = (await center.org(A))!.name;
