@@ -64,7 +64,7 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     await expect(stop).toBeVisible({ timeout: 30_000 });
     await p.waitForTimeout(6_000);
     osm.note(`идёт: ${await progress(p)}`);
-    await osm.step("Сервер генерирует", async () => undefined, { page: p });
+    await osm.step("Сервер озвучивает", async () => undefined, { page: p });
     const heavy = await p.evaluate(async () => {
       const t = performance.now();
       for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r));
@@ -140,7 +140,7 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     await one.scrollIntoViewIfNeeded();
     osm.note(`до: ${flat(await one.innerText()).slice(-160)}`);
     await one.getByRole("radio").nth(1).click();
-    await expect(one).toContainText(/Сохранено: играет дубль 2/);
+    await expect(one).toContainText(/Сохранено: играет вариант 2/);
     osm.note(`после: ${flat(await one.innerText()).slice(-160)}`);
     await osm.step("Дубль выбран", async () => undefined, { page: p });
     const off = one.getByRole("button", { name: /Снять|выбор/i });
@@ -169,7 +169,7 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
   }
   await osm.check("10-102 / 10-99: «Синтезировать заново»", async () => {
     await p.goto("/admin/voice?lang=ko#listen");
-    osm.note(await press(p, p.getByRole("button", { name: "Синтезировать заново" }).first()));
+    osm.note(await press(p, p.getByRole("button", { name: "Озвучить заново" }).first()));
     await p.goto("/admin/voice?lang=ko");
     osm.note(await progress(p));
   }, { page: p });
@@ -200,7 +200,8 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     const all = async () => new Map((await must<{ hash: string; updated_at: string; used_model: string | null }[]>("дубли", db().from("voice_clips").select("hash, take, updated_at, used_model").eq("kind", "library").eq("status", "ready").order("hash").limit(1000))).map((c) => [c.hash, c]));
     const was = await all();
     osm.note(`с чужой моделью до: ${(await db().from("voice_clips").select("hash", { count: "exact", head: true }).eq("used_model", "drugaya-model")).count}`);
-    await p.getByRole("button", { name: "Пересинтезировать только их" }).click();
+    await p.locator("[data-resynth] summary").click();
+    await p.getByRole("button", { name: "Да, озвучить" }).click();
     await p.waitForTimeout(2_000);
     osm.note(`сразу: ${flat(await p.locator("#unity").innerText()).slice(0, 300)}`);
     await osm.step("Пересинтез идёт", async () => undefined, { page: p });

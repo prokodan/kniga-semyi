@@ -236,7 +236,7 @@ osmotr("10-13…10-17 Доступ к семье", { role: "суперадмин
   await osm.check("10-19 Выключенный сотрудник: его доступ не действует", async () => osm.note(`вошедший выключенный: /admin/families → ${await where(z.page, "/admin/families")}`), { page: z.page });
   const pin = await byPin(osm, "/admin/access");
   await osm.check("10-16 По запасному PIN кнопки неактивны", async () => {
-    await expect(pin.getByText("Вы вошли по запасному PIN — break-glass")).toBeVisible();
+    await expect(pin.getByText("Вы вошли по запасному PIN. Доступ")).toBeVisible();
     await expect(pin.getByRole("button", { name: "Запросить доступ" })).toBeDisabled();
     for (const n of await pin.locator("[data-grant] button").all()) await expect(n).toBeDisabled();
   }, { page: pin });

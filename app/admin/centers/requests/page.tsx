@@ -2,6 +2,7 @@
 // будет, до нажатия. Почта — маской; имя и телефон контакта открываются отдельно, и каждый просмотр пишется в журнал команды.
 import type { Metadata } from "next";
 import { btnCls, btnGhostCls, inputCls, Notice } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { authService } from "@/lib/auth/server";
 import { openContact } from "@/lib/centers/apply";
 import { logTeamAction } from "@/lib/centers/events";
@@ -89,26 +90,26 @@ export default async function CenterRequestsPage({ searchParams }: { searchParam
                   </a>
                 )}
                 {closed && <Notice tone="info">Центры в России пока не подтверждаем: сначала разместим данные в стране.</Notice>}
-                <form action={confirmAction} className="flex flex-col gap-2">
+                <ActionForm action={confirmAction} className="flex flex-col gap-2">
                   <input type="hidden" name="id" value={o.id} />
-                  <button type="submit" disabled={closed} className={`${btnCls} disabled:opacity-50`}>
+                  <SubmitButton disabled={closed} className={`${btnCls} disabled:opacity-50`}>
                     Подтвердить
-                  </button>
+                  </SubmitButton>
                   {!closed && <p className="text-ink-soft">Центр сможет записывать людей. Руководитель получит письмо. Это бесплатно.</p>}
-                </form>
+                </ActionForm>
                 <details>
                   <summary className="flex min-h-12 cursor-pointer items-center underline underline-offset-4">Отклонить</summary>
-                  <form action={declineAction} className="flex flex-col gap-3 pt-2">
+                  <ActionForm action={declineAction} className="flex flex-col gap-3 pt-2">
                     <input type="hidden" name="id" value={o.id} />
                     <label className="flex flex-col gap-1">
                       Причина. Её увидит руководитель центра
                       <textarea name="reason" required maxLength={300} rows={3} className={inputCls} />
                     </label>
                     <p className="text-ink-soft">Кабинет останется только с этой причиной. Человек получит письмо и сможет подать новую заявку.</p>
-                    <button type="submit" className={btnGhostCls}>
+                    <SubmitButton busy="send" className={btnGhostCls}>
                       Да, отклонить
-                    </button>
-                  </form>
+                    </SubmitButton>
+                  </ActionForm>
                 </details>
               </li>
             );

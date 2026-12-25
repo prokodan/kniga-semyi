@@ -213,7 +213,7 @@ export function NewCheckForm({ materials, tagsByPair }: { materials: MaterialOpt
                     <span className="line-clamp-2 text-ink-soft">{m.preview}</span>
                     {m.defect ? (
                       <span className="text-danger" data-testid="material-defect">
-                        Брак банка — носителю не выдаём: {m.defect}
+                        Текст с браком, носителю не выдаём: {m.defect}
                       </span>
                     ) : null}
                     {kind === "terms" ? (

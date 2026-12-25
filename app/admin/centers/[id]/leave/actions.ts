@@ -12,6 +12,7 @@ import { requireCenterStore, type CenterActor } from "@/lib/db/centers";
 import { requireHandoverStore } from "@/lib/db/centers/handover";
 import { isReasonCode, TICKET_RE } from "@/lib/privacy/config";
 import type { OrgRow } from "@/lib/types";
+import { confirmed } from "../../../_lib/confirm";
 import { backWith } from "../../../_lib/super";
 import { centersAction, type OrgsStaff } from "../../_lib/gate";
 
@@ -93,6 +94,8 @@ export async function closedLinkAction(fd: FormData): Promise<void> {
 export async function closedAnswerAction(fd: FormData): Promise<void> {
   const { org, path, staff, actor, note } = await team(fd);
   const yes = { yes: true, no: false }[str(fd, "yes")];
+  // книга уходит насовсем: «Да» — только с отметкой, что человека сверили с обращением
+  if (yes && !confirmed(fd)) backWith(path, "err", "Книгу не передали: сначала сверьте человека с обращением и поставьте отметку.");
   const r = await run(async () => {
     const familyId = (await requireCenterStore().closedBook(org.id, Number(str(fd, "book"))))?.family_id;
     const view = familyId ? await requireHandoverStore().latest(org.id, familyId) : null;

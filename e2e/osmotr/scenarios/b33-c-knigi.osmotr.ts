@@ -660,7 +660,9 @@ osmotr("7-28, 7-29, 7-95, 7-101, 7-105 Уход центра", { role: "руко
     await settle(x);
     await osm.step("Что видит семья после заявки", async () => undefined, { page: x });
     await a.page.goto(`/admin/centers/${c.org}/leave?book=${n}`);
-    await (await why("admin-closed-answer")).locator("button[value=yes]").click();
+    const yes = await why("admin-closed-answer");
+    await yes.locator('input[name="confirm"]').check();
+    await yes.locator("button[value=yes]").click();
     await settle(a.page);
     await x.goto(`/account/books/${id}`);
     await osm.step("Книга у семьи после закрытого центра", async () => osm.note(await text(x)), { page: x });

@@ -46,7 +46,7 @@ function LabToggles({ f, returnTo, labAction, open }: { f: AdminFamily; returnTo
       <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">
         Флаги семьи · включено {onCount} из {names.length}
       </summary>
-      <form action={labAction} className="disclosure-body flex flex-wrap gap-2">
+      <ActionForm action={labAction} className="disclosure-body flex flex-wrap gap-2">
       <input type="hidden" name="family" value={f.id} />
       <input type="hidden" name="return" value={returnTo} />
       {names.map((n) => {
@@ -55,30 +55,28 @@ function LabToggles({ f, returnTo, labAction, open }: { f: AdminFamily; returnTo
         // «!имя» в labs — флаг выключен семье поверх окружения; кнопка снимает запрет
         if (!on && isLabOff(f.labs, n)) {
           return (
-            <button
+            <SubmitButton busy="save"
               key={n}
-              type="submit"
               name="lab"
               value={`clear:${n}`}
               className="flex min-h-12 items-center rounded-button border border-dashed border-line bg-paper-deep px-4 text-sm text-ink-soft"
             >
               ⊘ {n} — выключен семье, снять запрет
-            </button>
+            </SubmitButton>
           );
         }
         return (
-          <button
+          <SubmitButton busy="save"
             key={n}
-            type="submit"
             name="lab"
             value={`${on ? "off" : "on"}:${n}`}
             className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${on ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
           >
             {on ? `✓ ${n} — выключить семье` : `${n} — включить семье`}
-          </button>
+          </SubmitButton>
         );
       })}
-      </form>
+      </ActionForm>
     </details>
   );
 }
@@ -90,9 +88,13 @@ function RefundForm({ p, returnTo, refundAction, secondBook }: { p: FamilyPrice;
   return (
     <details className="disclosure text-sm">
       <summary className="press min-h-12 cursor-pointer py-3 text-ink-soft">Вернуть заказ № {p.order.number}</summary>
-      <form action={refundAction} className="disclosure-body flex flex-wrap items-center gap-2 rounded-card bg-paper-deep p-3">
+      <ActionForm action={refundAction} className="disclosure-body flex flex-wrap items-center gap-2 rounded-card bg-paper-deep p-3">
         <input type="hidden" name="return" value={returnTo} />
         <input type="hidden" name="order" value={p.order.id} />
+        <input type="hidden" name="left" value={p.order.remainingKzt} />
+        <p className="w-full" data-testid="refund-question">
+          {secondBook ? "Вернём покупателю до" : "Вернём покупателю"} <b>{formatKzt(p.order.remainingKzt)}</b>, платные возможности заказа закроются. Отменить возврат нельзя.
+        </p>
         <select name="reason" required defaultValue="" className={inputCls}>
           <option value="" disabled>
             причина возврата
@@ -103,16 +105,16 @@ function RefundForm({ p, returnTo, refundAction, secondBook }: { p: FamilyPrice;
             </option>
           ))}
         </select>
-        <button type="submit" className="min-h-12 rounded-button border border-danger px-4 text-danger">
+        <SubmitButton className="min-h-12 rounded-button border border-danger px-4 text-danger">
           {p.order.remainingKzt < p.amountKzt ? `Вернуть остаток ${formatKzt(p.order.remainingKzt)} и снять права` : "Вернуть и снять права"}
-        </button>
+        </SubmitButton>
         {secondBook ? (
           <label className="flex min-h-12 w-full items-center gap-2 text-ink-soft">
             <input type="checkbox" name="net" value="yes" className="size-6 shrink-0" />
-            Вычет за скидку второй книги проверил. Без отметки сначала покажем сумму
+            Скидку второй книги проверил, сумма верная. Без отметки сначала покажем сумму
           </label>
         ) : null}
-      </form>
+      </ActionForm>
     </details>
   );
 }
@@ -122,7 +124,7 @@ function RodCreditNote({ p }: { p: FamilyPrice }) {
   if (!p.rodCredit || !p.order?.refundable) return null;
   return (
     <p className="text-sm text-ink-soft">
-      Зачёт Рода {formatKzt(p.rodCredit.kzt)} уже потрачен в заказе № {p.rodCredit.number} — учтите это в сумме возврата за книгу.
+      Скидка родне {formatKzt(p.rodCredit.kzt)} уже потрачена в заказе № {p.rodCredit.number} — учтите это в сумме возврата за книгу.
     </p>
   );
 }
@@ -133,7 +135,7 @@ function PartialRefundForm({ p, returnTo, refundAction }: { p: FamilyPrice; retu
   return (
     <details className="disclosure text-sm" data-partial-refund={p.order.number}>
       <summary className="press min-h-12 cursor-pointer py-3 text-ink-soft">Вернуть часть заказа № {p.order.number}</summary>
-      <form action={refundAction} className="disclosure-body flex flex-wrap items-center gap-2 rounded-card bg-paper-deep p-3">
+      <ActionForm action={refundAction} className="disclosure-body flex flex-wrap items-center gap-2 rounded-card bg-paper-deep p-3">
         <input type="hidden" name="return" value={returnTo} />
         <input type="hidden" name="order" value={p.order.id} />
         <p className="w-full text-ink-soft">
@@ -153,10 +155,10 @@ function PartialRefundForm({ p, returnTo, refundAction }: { p: FamilyPrice; retu
             </option>
           ))}
         </select>
-        <button type="submit" className="min-h-12 rounded-button border border-line px-4 text-ink">
+        <SubmitButton className="min-h-12 rounded-button border border-line px-4 text-ink">
           Вернуть часть
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
     </details>
   );
 }
@@ -167,7 +169,7 @@ function DeleteForm({ f, returnTo, deleteAction }: { f: AdminFamily; returnTo: s
   return (
     <details className="disclosure text-sm" data-delete={f.id}>
       <summary className="flex min-h-12 cursor-pointer items-center text-danger underline-offset-4 hover:underline">Удалить по обращению</summary>
-      <form action={deleteAction} className="disclosure-body flex flex-col gap-2 rounded-card bg-paper-deep p-3">
+      <ActionForm action={deleteAction} className="disclosure-body flex flex-col gap-2 rounded-card bg-paper-deep p-3">
         <input type="hidden" name="family" value={f.id} />
         <input type="hidden" name="return" value={returnTo} />
         <p className="text-ink-soft">
@@ -186,10 +188,10 @@ function DeleteForm({ f, returnTo, deleteAction }: { f: AdminFamily; returnTo: s
         </select>
         <input name="ticket" maxLength={40} placeholder="№ обращения, например #123 (без имён)" className={inputCls} />
         <input name="confirm" required autoComplete="off" placeholder={`УДАЛИТЬ ${f.id.slice(0, 8)}`} className={inputCls} />
-        <button type="submit" className="flex min-h-12 items-center justify-center rounded-button border border-danger px-4 text-danger">
+        <SubmitButton busy="delete" className="flex min-h-12 items-center justify-center rounded-button border border-danger px-4 text-danger">
           Запланировать удаление
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
     </details>
   );
 }
@@ -198,7 +200,7 @@ function RevealForm({ f, returnTo, revealAction }: { f: AdminFamily; returnTo: s
   return (
     <details className="disclosure text-sm" data-reveal={f.id}>
       <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">Показать данные семьи</summary>
-      <form action={revealAction} className="disclosure-body flex flex-col gap-2 rounded-card bg-paper-deep p-3">
+      <ActionForm action={revealAction} className="disclosure-body flex flex-col gap-2 rounded-card bg-paper-deep p-3">
         <input type="hidden" name="family" value={f.id} />
         <input type="hidden" name="return" value={returnTo} />
         <p className="text-ink-soft">
@@ -222,10 +224,10 @@ function RevealForm({ f, returnTo, revealAction }: { f: AdminFamily; returnTo: s
           Номер обращения или issue (необязательно; без имён и контактов)
           <input name="ticket" maxLength={40} placeholder="#123" className={inputCls} />
         </label>
-        <button type="submit" className="flex min-h-12 items-center justify-center rounded-button border border-ink bg-ink px-4 text-paper">
+        <SubmitButton busy="open" className="flex min-h-12 items-center justify-center rounded-button border border-ink bg-ink px-4 text-paper">
           Показать данные семьи
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
     </details>
   );
 }
@@ -234,7 +236,7 @@ function RevealForm({ f, returnTo, revealAction }: { f: AdminFamily; returnTo: s
 function BreakGlassLink({ f }: { f: AdminFamily }) {
   return (
     <a className="flex min-h-12 items-center text-sm underline-offset-4 hover:underline" href={`/admin/access?family=${f.id}`} data-break-glass={f.id}>
-      Запросить доступ к данным семьи (break-glass) →
+      Запросить доступ к данным семьи на час →
     </a>
   );
 }
@@ -242,7 +244,7 @@ function BreakGlassLink({ f }: { f: AdminFamily }) {
 /** А6-2 (#1115): «Отменить переезд» — пока старая копия есть (canRollback); суперадмин, причина, свежий код. */
 function RollbackForm({ f, returnTo, action }: { f: AdminFamily; returnTo: string; action: Action }) {
   return (
-    <form action={action} className="flex flex-col gap-2 rounded-card border border-line bg-paper p-3" data-move-rollback={f.id}>
+    <ActionForm action={action} className="flex flex-col gap-2 rounded-card border border-line bg-paper p-3" data-move-rollback={f.id}>
       <input type="hidden" name="family" value={f.id} />
       <input type="hidden" name="return" value={returnTo} />
       <p className="text-ink-soft">Книга вернётся в прежний регион со всем, что записали после переезда; копия в новом регионе будет уничтожена.</p>
@@ -263,10 +265,10 @@ function RollbackForm({ f, returnTo, action }: { f: AdminFamily; returnTo: strin
         Номер обращения (необязательно; без имён и контактов)
         <input name="ticket" maxLength={40} placeholder="#123" className={inputCls} />
       </label>
-      <button type="submit" className="flex min-h-12 items-center justify-center rounded-button border border-danger bg-paper px-4 text-danger">
+      <SubmitButton className="flex min-h-12 items-center justify-center rounded-button border border-danger bg-paper px-4 text-danger">
         Отменить переезд
-      </button>
-    </form>
+      </SubmitButton>
+    </ActionForm>
   );
 }
 
@@ -289,7 +291,7 @@ function MoveForm({
   return (
     <details className="disclosure text-sm" data-move={f.id}>
       <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">Перевезти семью</summary>
-      <form action={action} className="disclosure-body flex flex-col gap-2 rounded-card bg-paper-deep p-3">
+      <ActionForm action={action} className="disclosure-body flex flex-col gap-2 rounded-card bg-paper-deep p-3">
         <input type="hidden" name="family" value={f.id} />
         <input type="hidden" name="return" value={returnTo} />
         <p className="text-ink-soft" data-move-status>
@@ -322,10 +324,10 @@ function MoveForm({
           Номер обращения (необязательно; без имён и контактов)
           <input name="ticket" maxLength={40} placeholder="#123" className={inputCls} />
         </label>
-        <button type="submit" className="flex min-h-12 items-center justify-center rounded-button border border-ink bg-ink px-4 text-paper">
+        <SubmitButton className="flex min-h-12 items-center justify-center rounded-button border border-ink bg-ink px-4 text-paper">
           Перевезти
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
       {rollback ? <RollbackForm f={f} returnTo={returnTo} action={rollback} /> : null}
     </details>
   );
@@ -390,7 +392,7 @@ export function FamilyCard({
         <span className="font-mono text-muted">{f.shortId}</span>
         <span className="text-muted">создана {date(f.createdAt)}</span>
       </p>
-      {f.labs.length > 0 ? <p className="text-sm text-ink-soft">labs: {f.labs.join(", ")}</p> : null}
+      {f.labs.length > 0 ? <p className="text-sm text-ink-soft">Свои настройки функций: {f.labs.join(", ")}</p> : null}
       {/* #446: пробелы костяка — пустые обязательные пункты в начатых главах (названия пунктов банка, не ответы) */}
       {f.gaps ? (
         <p className="text-sm text-ink-soft" data-gaps={f.gaps.length}>
@@ -457,7 +459,7 @@ export function FamilyCard({
         <ActionForm action={audiobookAction}>
           <input type="hidden" name="family" value={f.id} />
           <input type="hidden" name="return" value={returnTo} />
-          <SubmitButton busy="wait" className="flex min-h-12 items-center text-sm underline-offset-4 hover:underline">
+          <SubmitButton className="flex min-h-12 items-center text-sm underline-offset-4 hover:underline">
             Собрать аудиокнигу ещё раз
           </SubmitButton>
         </ActionForm>

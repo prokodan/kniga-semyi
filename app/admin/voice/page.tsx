@@ -16,6 +16,7 @@ import { redirect } from "next/navigation";
 import { audiobookSetting } from "@/lib/audiobook/synth";
 import { FEMALE_VOICE, NARRATORS, type AudiobookVoiceSetting } from "@/lib/audiobook/narrator";
 import { Badge, btnCls, btnGhostCls, Card, fmtUsd, inputCls, Notice, Section } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { getAiMode } from "@/lib/ai";
 import { adminVoice } from "@/lib/db/admin";
 import { usageEnv } from "@/lib/env";
@@ -180,16 +181,16 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
           }))}
         />
       ) : (
-        <p className="text-sm text-muted">Дублей ещё нет — «Запустить на сервере».</p>
+        <p className="text-sm text-muted">Вариантов ещё нет — «Запустить на сервере».</p>
       )}
-      <form action={regenerateAction} className="mt-2">
+      <ActionForm action={regenerateAction} className="mt-2">
         <input type="hidden" name="key" value={it.key} />
-        <button type="submit" className={btnGhostCls}>
-          Синтезировать заново
-        </button>
-      </form>
+        <SubmitButton className={btnGhostCls}>
+          Озвучить заново
+        </SubmitButton>
+      </ActionForm>
       {/* Л3c: «плохо» → находка «голос» → карточка в «Решениях»; фильтр страницы сохраняется */}
-      <form action={markBadAction} className="mt-2 flex flex-wrap items-center gap-2" data-bad-form={it.key}>
+      <ActionForm action={markBadAction} className="mt-2 flex flex-wrap items-center gap-2" data-bad-form={it.key}>
         <input type="hidden" name="key" value={it.key} />
         {Object.entries(query).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
@@ -201,10 +202,10 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             </option>
           ))}
         </select>
-        <button type="submit" className={btnGhostCls}>
+        <SubmitButton busy="save" className={btnGhostCls}>
           👎 Плохо — в «Решения»
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
     </Card>
   );
 
@@ -232,7 +233,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
               Единый голос: <b className={unity.ok ? "" : "text-danger"}>{unity.ok ? "✓" : "✗"}</b>{" "}
               {unity.ok ? (
                 <>
-                  все играющие дубли библиотеки ({unity.checked}) сделаны так же, как выбрано ниже: <b>{lib?.spec.voice}</b> · {chosenModel}
+                  все фразы библиотеки ({unity.checked}) звучат так же, как выбрано ниже: <b>{lib?.spec.voice}</b> · {chosenModel}
                   {unity.providerName ? ` · путь синтеза: ${unity.providerName}` : ""}
                 </>
               ) : (
@@ -241,12 +242,12 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                   {unity.providerName ? ` · путь синтеза: ${unity.providerName}` : ""}): <b>{unity.mismatched.length}</b> из {unity.checked}
                 </>
               )}
-              {unity.missing ? ` · без готового дубля: ${unity.missing} (звучат живым синтезом — тем же голосом)` : ""}
+              {unity.missing ? ` · без готового варианта: ${unity.missing} (звучат живым синтезом — тем же голосом)` : ""}
             </p>
             {!unity.ok ? (
               <>
                 <details>
-                  <summary className="min-h-12 cursor-pointer py-3">Какие фразы надо пересинтезировать ({unity.mismatched.length})</summary>
+                  <summary className="min-h-12 cursor-pointer py-3">Какие фразы надо озвучить заново ({unity.mismatched.length})</summary>
                   <ul className="flex flex-col gap-1 text-sm">
                     {unity.mismatched.map((m) => (
                       <li key={m.key} data-unity-item={m.key}>
@@ -254,7 +255,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                           {m.text}
                         </a>{" "}
                         <span className="text-muted">
-                          — играет дубль {m.take}: {m.reasons.join(", ")}
+                          — играет вариант {m.take}: {m.reasons.join(", ")}
                         </span>
                       </li>
                     ))}
@@ -262,7 +263,11 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                 </details>
               </>
             ) : null}
-            <ResynthRunner mismatched={unity.mismatched.length} initial={job} />
+            <ResynthRunner
+              mismatched={unity.mismatched.length}
+              initial={job}
+              costUsd={cost?.libraryEstimateUsd && items.length ? (cost.libraryEstimateUsd / items.length) * unity.mismatched.length : null}
+            />
           </div>
         ) : null}
       </header>
@@ -288,20 +293,26 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             ) : null}
           </p>
           <p data-voice-scope>Этим голосом звучат и фразы библиотеки, и вопросы, которые ИИ пишет на ходу.</p>
-          <form action={saveStyleAction} className="mt-2 flex flex-col gap-2">
+          <ActionForm action={saveStyleAction} className="mt-2 flex flex-col gap-2">
             <label className="text-sm text-muted" htmlFor="style">
               Инструкция стиля. Смена стиля — новая библиотека: все фразы синтезируются заново.
             </label>
             <textarea id="style" name="style" className={`${inputCls} min-h-24 py-2`} defaultValue={lib?.spec.style ?? ""} maxLength={600} />
-            <button type="submit" className={btnGhostCls}>
+            <label className="flex min-h-12 items-center gap-3">
+              <input type="checkbox" name="confirm" value="yes" required className="size-6 shrink-0" />
+              <span data-voice-style-cost>
+                Да, озвучить заново все фразы: {items.length} × 3 варианта{cost?.libraryEstimateUsd ? `, примерно ${fmtUsd(cost.libraryEstimateUsd)}` : ""}
+              </span>
+            </label>
+            <SubmitButton busy="save" className={btnGhostCls}>
               Сохранить стиль
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </Card>
         {narrator ? (
           <Card>
             <h3 className="font-medium">Диктор аудиокниги — мужской или женский</h3>
-            <form action={saveNarratorAction} className="mt-2 flex flex-col gap-1" data-narrator={narrator.narrator ?? "auto"}>
+            <ActionForm action={saveNarratorAction} className="mt-2 flex flex-col gap-1" data-narrator={narrator.narrator ?? "auto"}>
               {NARRATORS.map((n) => (
                 <label key={n} className="flex min-h-12 items-center gap-2">
                   <input type="radio" name="narrator" value={n} defaultChecked={(narrator.narrator ?? "auto") === n} className="size-5 shrink-0" />
@@ -313,30 +324,34 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                 </label>
               ))}
               <p className="text-sm text-muted">Голос закрепляется за книгой при первой сборке: начатые и готовые аудиокниги не меняются.</p>
-              <button type="submit" className={btnGhostCls}>
+              <label className="flex min-h-12 items-center gap-3">
+                <input type="checkbox" name="confirm" value="yes" required className="size-6 shrink-0" />
+                Да, этим голосом зазвучат все новые аудиокниги у всех семей
+              </label>
+              <SubmitButton busy="save" className={btnGhostCls}>
                 Сохранить диктора
-              </button>
-            </form>
+              </SubmitButton>
+            </ActionForm>
           </Card>
         ) : null}
         <p className="text-sm text-muted">
-          Каждый файл проходит студийную обработку: тишина по краям срезается, громкость выравнивается к −16 LUFS (пик ≤ −1,5 dBFS),
+          Каждый файл проходит студийную обработку: тишина по краям срезается, громкость выравнивается,
           края — плавные 15 мс, итог — MP3 64 кбит/с моно 24 кГц (≈ 8 КБ в секунду).
         </p>
-        <form action={upgradeAudioAction}>
-          <button type="submit" className={btnGhostCls}>
+        <ActionForm action={upgradeAudioAction}>
+          <SubmitButton className={btnGhostCls}>
             Обработать старые файлы (до студийной обработки)
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       </Section>
 
       <Section
         id="library"
         title="2. Студийная библиотека"
-        hint="Все фразы, которые интервью говорит одинаково для всех: вопросы банка v2 (и v1), мостики, переходы, бережные приписки, переспросы. Каждая — 3 дубля; продукт играет выбранный, а если не выбран — лучший: прошёл проверку, выше оценка, меньше пометок. Нажмите на дубль — он сохранится сам, страница не перезагружается. Фраз с именами здесь нет — их синтез живой."
+        hint="Все фразы, которые интервью говорит одинаково для всех: вопросы интервью, мостики, переходы, бережные приписки, переспросы. Каждая в 3 вариантах; продукт играет выбранный, а если не выбран — лучший: прошёл проверку, выше оценка, меньше пометок. Нажмите на вариант — он сохранится сам, страница не перезагружается. Фраз с именами здесь нет — их синтез живой."
       >
         <p>
-          Фраз: <b>{items.length}</b> · готовы все 3 дубля: <b>{done}</b> · дубль выбран: <b>{chosen}</b>
+          Фраз: <b>{items.length}</b> · готовы все 3 варианта: <b>{done}</b> · вариант выбран: <b>{chosen}</b>
         </p>
         <ServerRunner env={env} initial={job} />
         <details className="text-sm text-muted">
@@ -364,7 +379,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                     return (
                       <div key={i} className="flex min-h-12 flex-wrap items-center gap-2">
                         <span className="w-44 text-sm">
-                          Дубль {i + 1} · <b>{providerLabel(c)}</b>
+                          Вариант {i + 1} · <b>{providerLabel(c)}</b>
                         </span>
                         {url ? <audio controls preload="none" src={url} className="min-w-0 flex-1" /> : <span className="text-sm text-muted">нет файла</span>}
                       </div>
@@ -448,7 +463,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             <h3 className="mt-2 font-serif text-xl">Фразы ожидания (новые)</h3>
             <p className="text-sm text-muted">
               Короткие фразы очереди звука (флаг voice_sync, #776): звучат, пока готовится ответ, — не больше двух за ожидание. Отдельно от прежних
-              фраз-ожиданий выше, чтобы выбирать дубли осознанно. Цель — не длиннее ≈ 1,5 с: проверьте на слух.
+              фраз-ожиданий выше, чтобы выбирать осознанно. Цель — не длиннее ≈ 1,5 с: проверьте на слух.
             </p>
             {cards(groups.sync)}
           </div>
@@ -475,12 +490,12 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
         </form>
         {family ? (
           <>
-            <form action={fillWordsAction}>
+            <ActionForm action={fillWordsAction}>
               <input type="hidden" name="family" value={family} />
-              <button type="submit" className={btnCls}>
+              <SubmitButton className={btnCls}>
                 Заполнить произношение (правило + ударение ИИ)
-              </button>
-            </form>
+              </SubmitButton>
+            </ActionForm>
             <Card>
               {!familyOpen ? (
                 <p className="text-muted" data-words-hidden>
@@ -582,13 +597,13 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
         })}
       </Section>
 
-      <Section id="cost" title="5. Цена" hint="По ai_usage за 60 дней (шаги tts и pronounce, только удачные вызовы). Библиотека и пробы — вызовы без семьи, живой синтез — с семьёй.">
+      <Section id="cost" title="5. Цена" hint="За 60 дней, только удачные вызовы. Библиотека и пробы — вызовы без семьи, живой синтез — с семьёй.">
         {cost ? (
           <Card>
             <ul className="flex flex-col gap-1">
               <li>
                 Библиотека и пробы: <b>{fmtUsd(cost.libraryUsd)}</b> за {cost.libraryCalls} вызовов
-                {cost.libraryEstimateUsd !== null ? ` · оценка по длительности дублей (${Math.round(cost.librarySeconds)} с): ${fmtUsd(cost.libraryEstimateUsd)}` : ""}
+                {cost.libraryEstimateUsd !== null ? ` · оценка по длительности записей (${Math.round(cost.librarySeconds)} с): ${fmtUsd(cost.libraryEstimateUsd)}` : ""}
               </li>
               <li>
                 Живой синтез и ударения: <b>{fmtUsd(cost.liveUsd)}</b> за {cost.liveCalls} вызовов у {cost.families} семей
@@ -598,7 +613,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                 все живые: <b>{cost.perInterviewMaxUsd === null ? "—" : fmtUsd(cost.perInterviewMaxUsd)}</b>
               </li>
             </ul>
-            <p className="mt-2 text-sm text-muted">Цены моделей — lib/ai/config.ts (PRICING). Gemini в /admin/ai отмечен бесплатным — цена 0.</p>
+            <p className="mt-2 text-sm text-muted">Бесплатная часть Gemini считается по цене 0.</p>
           </Card>
         ) : (
           <p className="text-muted">База не настроена — расхода нет.</p>

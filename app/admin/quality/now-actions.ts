@@ -171,7 +171,7 @@ export async function bankDecisionAction(fd: FormData): Promise<void> {
       ...(UUID.test(linkId) && isQualityPair(pair) ? { link_id: linkId, pair } : {}),
       title: str(fd, "title").slice(0, 200),
     };
-    const how = await decideBank(digestRepo().repo, card, choice === "archive" ? "accepted" : "rejected", new Date().toISOString(), choice === "archive" ? (archived ? "текст в архив" : "не текст банка") : "текст оставлен");
+    const how = await decideBank(digestRepo().repo, card, choice === "archive" ? "accepted" : "rejected", new Date().toISOString(), choice === "archive" ? (archived ? "текст в архив" : "не текст примеров") : "текст оставлен");
     if (how === "legacy") await checkStore().store.keepOriginal(itemId);
   }
   if (choice === "archive")

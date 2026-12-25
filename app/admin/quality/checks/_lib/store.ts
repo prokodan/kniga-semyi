@@ -102,7 +102,7 @@ async function qualityMaterials(pair: ReviewPair): Promise<Material[] | null> {
     const run = r.run_id ? runs.get(r.run_id) : undefined;
     const text = run?.kind === "text" ? texts.get(run.ref_id) : undefined;
     const personaId = run?.kind === "persona" ? run.ref_id : (text?.persona_id ?? "");
-    const persona = personas.get(personaId) ?? "банк";
+    const persona = personas.get(personaId) ?? "примеры";
     // #465: подсказки к словам — из словаря этой семьи / личности; риски пары — в режим «слова»
     const bio = bios.get(personaId) ?? "";
     const focus = asFocus(r.focus_terms, r.out_text, to, risks, familyDictionary(bio));
@@ -115,7 +115,7 @@ async function qualityMaterials(pair: ReviewPair): Promise<Material[] | null> {
       id: `quality:${r.id}`,
       pair,
       origin: "quality",
-      originLabel: run?.kind === "persona" ? "банк · прогон личности" : "банк · текст",
+      originLabel: run?.kind === "persona" ? "примеры · прогон личности" : "примеры · текст",
       title,
       persona,
       tags: [...tags, `персонаж: ${persona}`],

@@ -54,7 +54,7 @@ export function PlayQueue({ items }: { items: QueueItem[] }) {
     setPlaying(false);
   }
 
-  if (!playable.length) return <p className="text-sm text-muted">Слушать подряд пока нечего: у показанных фраз нет готовых дублей.</p>;
+  if (!playable.length) return <p className="text-sm text-muted">Слушать подряд пока нечего: у показанных фраз нет готовых вариантов.</p>;
 
   return (
     <div className="flex flex-col gap-2 rounded-card border border-line bg-paper p-3" data-play-queue={playable.length}>
@@ -88,7 +88,7 @@ export function PlayQueue({ items }: { items: QueueItem[] }) {
       </div>
       <p className="text-sm text-muted" role="status" data-queue-at={at}>
         Фраза {at + 1} из {playable.length}
-        {items.length > playable.length ? ` (без готового дубля: ${items.length - playable.length} — пропускаются)` : ""}
+        {items.length > playable.length ? ` (без готового варианта: ${items.length - playable.length} — пропускаются)` : ""}
         {cur ? (
           <>
             : <span className="text-ink">{cur.text}</span>{" "}

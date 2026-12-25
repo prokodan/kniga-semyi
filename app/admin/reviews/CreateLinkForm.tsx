@@ -45,7 +45,7 @@ export function CreateLinkForm({ sets }: { sets: SetOption[] }) {
           Что проверяем
           <select name="mode" className={inputCls} value={mode} onChange={(e) => setMode(e.target.value as "texts" | "questions")}>
             <option value="texts">Тексты глав (оригинал | перевод)</option>
-            <option value="questions">Вопросы банка</option>
+            <option value="questions">Вопросы интервью</option>
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm">
@@ -80,7 +80,7 @@ export function CreateLinkForm({ sets }: { sets: SetOption[] }) {
         <div className="flex flex-col gap-2 rounded-card border border-jade bg-paper p-3 text-sm" data-testid="review-new-link">
           <p>
             Ссылка для {state.label} ({state.pair}, текстов: {state.items}). Покажется <b>один раз</b> — скопируйте и отправьте носителю лично
-            (не в общие чаты, не в PR).
+            (не в общие чаты).
           </p>
           <a href={state.url} className="break-all text-seal underline" target="_blank" rel="noreferrer noopener">
             {state.url}
