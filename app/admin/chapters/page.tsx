@@ -1,4 +1,4 @@
-// /admin/chapters — главы сборщика книги 2.0 (#447, флаг book_assembler): что собрано, что отклонено проверками и почему,
+// /admin/chapters — «Проверка глав и сказок» (3А: сюда же переехали «Сказки», ./Tales.tsx). Главы сборщика книги 2.0 (#447, флаг book_assembler): что собрано, что отклонено проверками и почему,
 // и «пробелы» — пустые must-пункты костяка раздела (их закроет интервью, 2c). Только команда: вход — наш ADMIN_PIN.
 // Токенов семей здесь нет — статус, оценки и замечания проверок.
 // Волна 3a: «Уровень книги» (противоречия между главами, слова семьи без значения, связки) и проверка главы человеком —
@@ -34,12 +34,13 @@ import { isLab, isAdminConfigured } from "../ai/_lib/session";
 import { familyOptions, type FamilyOption } from "./_lib/assemble-now";
 import { assembleNowAction, reviewChapterAction } from "./actions";
 import { BookPlus } from "./BookPlus";
+import { Tales } from "./Tales";
 
 /** Столько семей (последних по главам) показываем в блоке «Уровень книги» — у каждой свои запросы к базе. */
 const LEVEL_FAMILIES = 12;
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Главы · админка · Книга семьи", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Проверка глав и сказок · админка · Книга семьи", robots: { index: false, follow: false } };
 
 type Tone = "ok" | "near" | "over" | "off" | "info";
 const STATUS: Record<BookChapter["status"], { label: string; tone: Tone }> = {
@@ -110,15 +111,12 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 text-ink">
-      <h1 className="text-xl font-semibold">Главы сборщика</h1>
+      <h1 className="text-xl font-semibold">Проверка глав и сказок</h1>
       <p className="text-sm text-muted">
         Глава = раздел карты жизни одним связным текстом. Собирается через ~10 минут после готовой истории. Порог «Голоса» —{" "}
         {pct(VOICE_MIN)}, «Связности» — {COHERENCE_MIN}. Готовую главу семья видит на своей странице и в PDF (#464); отклонённую —
         историями. Показ решает сравнение «глава против рассказов» (ОТК), а «Связность» — только подсказка, где чинить.
       </p>
-      <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm">
-        ← Пульт
-      </Link>
       <Link href="/admin/chapters/relayout" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm">
         Пересборка готовых книг по списку: было и стало →
       </Link>
@@ -393,6 +391,8 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
           );
         })}
       </Section>
+
+      <Tales />
     </main>
   );
 }

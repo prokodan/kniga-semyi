@@ -10,7 +10,7 @@ import { SuperShell, one, type Search } from "../_ui/SuperShell";
 import { addStaffAction, setStaffActiveAction, setStaffRoleAction } from "./actions";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Сотрудники · суперадминка · Книга семьи", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Сотрудники · админка · Книга семьи", robots: { index: false, follow: false } };
 
 const ROLE_HINT: Record<(typeof STAFF_ROLES)[number], string> = {
   superadmin: "всё; содержимое семьи — только break-glass",
@@ -51,7 +51,7 @@ export default async function StaffPage({ searchParams }: { searchParams: Search
   const bootstrap = !(await staffHasSuperadmin());
 
   return (
-    <SuperShell title="Сотрудники и роли" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title="Сотрудники" ok={one(sp.ok)} err={one(sp.err)}>
       {!store ? <Notice tone="err">Хранилище суперадминки не настроено (нужен DATABASE_URL).</Notice> : null}
       {loadErr ? <Notice tone="err">Не удалось прочитать сотрудников: {loadErr}</Notice> : null}
       {!staffLoginOn() ? <Notice tone="err">Вход кодом на почту выключен (нужны флаг accounts_v1, AUTH_PEPPER и ACCOUNT_KEY) — сотрудники не смогут войти.</Notice> : null}

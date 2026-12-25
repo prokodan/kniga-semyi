@@ -1,6 +1,7 @@
 "use server";
-// #465: действия экрана «Что сделать сейчас» (/admin/quality). Каждое проверяет cookie админа (ADMIN_PIN) и флаг quality_loop.
-// Решения по находкам — только человек: «Принять» / «Отклонить» / «Спросить второго носителя»; предложение (PR) — из принятых.
+// #465, 3А: действия проверки перевода: ссылка в одно нажатие («Задания носителям»), решения по замечаниям («Решить»), примеры, где непонятен
+// оригинал («Примеры для проверки»). Каждое проверяет право и флаг quality_loop. Принимает, отклоняет и собирает правку только суперадмин (А-2).
+// Решения по находкам — только человек: «Принять» / «Отклонить» / «Спросить второго носителя»; правка собирается из принятых.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requestOrigin } from "@/lib/book/chapter";
@@ -16,10 +17,14 @@ import { isLab } from "../ai/_lib/session";
 import { CheckLinkError, checkStore, createCheckLink, loadMaterials } from "./checks/_lib/store";
 import { fitsKind } from "./checks/_lib/materials";
 import { canDispatch, digestRepo, dispatchPropose } from "./findings/_lib/store";
+import { NO_DISPATCH } from "./_lib/texts";
 import { qualityRepo } from "./_lib/store";
-import { NO_RIGHT } from "../_lib/texts";
+import { NO_RIGHT, ONLY_SUPER, QUALITY_OFF as OFF } from "../_lib/texts";
+import { allowed } from "@/lib/authz/server";
 
-const PATH = "/admin/quality";
+const LIST = { path: "/admin/languages/decisions", keep: "view=list&" };
+const BANK = { path: "/admin/quality/bank", keep: "" };
+type Page = typeof LIST;
 const UUID = /^[0-9a-f-]{36}$/i;
 
 const str = (fd: FormData, k: string) => {
@@ -27,14 +32,20 @@ const str = (fd: FormData, k: string) => {
   return typeof v === "string" ? v.trim() : "";
 };
 
-function back(msg: string, tone: "ok" | "err" = "ok", anchor = ""): never {
-  revalidatePath(PATH);
-  redirect(`${PATH}?tone=${tone}&msg=${encodeURIComponent(msg.slice(0, 300))}${anchor ? `#${anchor}` : ""}`);
+function back(to: Page, msg: string, tone: "ok" | "err" = "ok", anchor = ""): never {
+  revalidatePath(to.path);
+  redirect(`${to.path}?${to.keep}tone=${tone}&msg=${encodeURIComponent(msg.slice(0, 300))}${anchor ? `#${anchor}` : ""}`);
 }
 
-async function guard(): Promise<void> {
+async function guard(to: Page): Promise<void> {
   if (!(await isLab())) redirect("/admin");
-  if (!flag("quality_loop")) back("Контур качества выключен (флаг quality_loop).", "err");
+  if (!flag("quality_loop")) back(to, OFF, "err");
+}
+
+/** Решения по замечаниям — только суперадмин: из них собирается правка для живых семей. */
+async function decider(): Promise<void> {
+  await guard(LIST);
+  if (!(await allowed("staff", { action: "platform_manage" }))) back(LIST, ONLY_SUPER, "err");
 }
 
 // ---------------- пресет ссылки ----------------
@@ -46,9 +57,9 @@ export type PresetState =
 
 export async function presetLinkAction(_prev: PresetState, fd: FormData): Promise<PresetState> {
   if (!(await isLab())) return { kind: "err", message: NO_RIGHT };
-  if (!flag("quality_loop")) return { kind: "err", message: "Контур качества включается флагом quality_loop (превью / staging)." };
+  if (!flag("quality_loop")) return { kind: "err", message: OFF };
   const preset = presetById(str(fd, "preset"));
-  if (!preset) return { kind: "err", message: "Нет такого пресета." };
+  if (!preset) return { kind: "err", message: "Такой ссылки нет. Обновите страницу." };
   try {
     const { materials } = await loadMaterials(preset.pair);
     // реже выдававшиеся — первыми: сколько раз материал уже был в ссылках (по item_ref)
@@ -57,11 +68,11 @@ export async function presetLinkAction(_prev: PresetState, fd: FormData): Promis
     for (const l of (await store.links()).slice(0, 30)) for (const i of (await store.bundle(l)).items) if (i.item_ref) shown.set(i.item_ref, (shown.get(i.item_ref) ?? 0) + 1);
     const pool = materials.filter((m) => fitsKind(m, "text")).map((m) => ({ ...m, shown: m.seed.item_ref ? (shown.get(m.seed.item_ref) ?? 0) : 0 }));
     const picked = pickPreset(pool, presetItems(preset));
-    if (!picked.length) return { kind: "err", message: "Нет годных текстов банка для этой пары — «Банк» → «Прогнать»." };
+    if (!picked.length) return { kind: "err", message: "Для этого языка нет готовых текстов. Откройте «Примеры для проверки» и нажмите «Прогнать»." };
     const r = await createCheckLink({ pair: preset.pair, kind: "text", uiLang: preset.ui, reviewer: str(fd, "reviewer"), days: 14, ids: picked.map((m) => m.id) });
     const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
     const url = `${origin}/review/${r.token}`;
-    revalidatePath(PATH);
+    revalidatePath("/admin/reviews");
     return {
       kind: "ok",
       url,
@@ -74,7 +85,7 @@ export async function presetLinkAction(_prev: PresetState, fd: FormData): Promis
   } catch (e) {
     if (e instanceof CheckLinkError) return { kind: "err", message: e.message };
     console.error("[admin/quality] пресет ссылки:", e instanceof Error ? e.message : e);
-    return { kind: "err", message: "Не удалось создать ссылку — попробуйте ещё раз." };
+    return { kind: "err", message: "Не удалось создать ссылку. Попробуйте ещё раз." };
   }
 }
 
@@ -82,47 +93,47 @@ export async function presetLinkAction(_prev: PresetState, fd: FormData): Promis
 
 const VERDICTS: Record<string, DecisionVerdict> = { accept: "accepted", reject: "rejected", second: "second", undo: "rejected" };
 const DONE: Record<DecisionVerdict, string> = {
-  accepted: "Принято — войдёт в следующее предложение (PR) и в золотой набор eval.",
-  rejected: "Отклонено — в предложения не попадёт.",
-  second: "Спросим второго носителя — слово войдёт в режим «слова» следующей ссылки.",
+  accepted: "Принято — войдёт в следующую правку и в образцы для проверок.",
+  rejected: "Отклонено — в правки не попадёт.",
+  second: "Спросим второго носителя — слово войдёт в следующую ссылку «слова».",
 };
 
 export async function decideAction(fd: FormData): Promise<void> {
-  await guard();
+  await decider();
   const id = str(fd, "id");
   const v = str(fd, "verdict");
-  if (!UUID.test(id)) back("Нет такой находки.", "err");
+  if (!UUID.test(id)) back(LIST, "Нет такого замечания.", "err");
   const { repo } = digestRepo();
   const [f] = await repo.findings({ ids: [id] });
-  if (!f) back("Нет такой находки.", "err");
+  if (!f) back(LIST, "Нет такого замечания.", "err");
   if (v === "reopen") {
-    // «Вернуть к решению»: снять решение (и скрытие), находка снова в «Решить»
+    // «Вернуть к решению»: снять решение (и скрытие), замечание снова ждёт решения
     await repo.updateFinding(id, undecide(f));
-    back("Находка снова ждёт решения.", "ok", "decide");
+    back(LIST, "Замечание снова ждёт решения.", "ok", "decide");
   }
   const verdict = VERDICTS[v];
-  if (!verdict) back("Неизвестное решение.", "err");
-  if (f.proposal_id) back("Находка уже в предложении — решайте во вкладке «Изменения».", "err");
+  if (!verdict) back(LIST, "Неизвестное решение.", "err");
+  if (f.proposal_id) back(LIST, "Замечание уже в правке. Решайте на странице «Правки перед выпуском».", "err");
   const patch = decide(f, verdict, new Date().toISOString(), str(fd, "note"));
   await repo.updateFinding(id, patch);
-  back(DONE[verdict], "ok", "decide");
+  back(LIST, DONE[verdict], "ok", "decide");
 }
 
 export async function proposeAcceptedAction(fd: FormData): Promise<void> {
-  await guard();
+  await decider();
   const pair = str(fd, "pair");
   const { repo } = digestRepo();
   const accepted = (await repo.findings({ pair, statuses: OPEN_STATUSES })).filter((f) => !f.proposal_id && f.component !== BANK_COMPONENT && isAccepted(f));
-  if (!accepted.length) back("Принятых находок нет — сначала «Принять».", "err");
+  if (!accepted.length) back(LIST, "Принятых замечаний нет. Сначала нажмите «Принять».", "err");
   const ids = accepted.map((f) => f.id);
-  if (!canDispatch()) back(`Нет GITHUB_TOKEN — Actions → quality-propose вручную: pair ${pair}, ids ${ids.join(",")}`, "err");
+  if (!canDispatch()) back(LIST, NO_DISPATCH, "err");
   try {
     await dispatchPropose(pair, "", "button", ids);
   } catch (e) {
     console.error("[admin/quality] quality-propose:", e instanceof Error ? e.message : e);
-    back(`GitHub не принял запуск — Actions → quality-propose вручную: pair ${pair}, ids ${ids.join(",")}`, "err");
+    back(LIST, NO_DISPATCH, "err");
   }
-  back(`Предложение ${pair} из ${ids.length} принятых строится — PR quality/${pair}-… появится через 2–4 минуты во вкладке «Изменения».`);
+  back(LIST, `Правка собирается, принятых замечаний в ней: ${ids.length}. Появится через 2–4 минуты на странице «Правки перед выпуском».`);
 }
 
 // ---------------- банк ----------------
@@ -135,12 +146,12 @@ async function textIdOfItem(itemRef: string): Promise<string | null> {
 }
 
 export async function bankDecisionAction(fd: FormData): Promise<void> {
-  await guard();
+  await guard(BANK);
   const itemId = str(fd, "item");
   const itemRef = str(fd, "ref");
   const textId = str(fd, "text");
   const choice = str(fd, "choice");
-  if (itemId && !UUID.test(itemId)) back("Нет такого текста.", "err");
+  if (itemId && !UUID.test(itemId)) back(BANK, "Нет такого текста.", "err");
   let archived = false;
   if (choice === "archive") {
     const id = UUID.test(textId) ? textId : UUID.test(itemRef) ? await textIdOfItem(itemRef) : null;
@@ -163,6 +174,6 @@ export async function bankDecisionAction(fd: FormData): Promise<void> {
     if (how === "legacy") await checkStore().store.keepOriginal(itemId);
   }
   if (choice === "archive")
-    back(archived ? "Текст банка — в архив: носителям больше не выдаём." : "Это не текст банка (набор eval / демо) — отметили как решённое.", "ok", "bank");
-  back("Оставили текст — отметка снята.", "ok", "bank");
+    back(BANK, archived ? "Текст в архиве: носителям больше не выдаём." : "Это постоянный текст, в архив он не уходит. Отметили как решённое.", "ok", "bank");
+  back(BANK, "Оставили текст — отметка снята.", "ok", "bank");
 }

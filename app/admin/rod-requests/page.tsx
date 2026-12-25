@@ -28,9 +28,6 @@ export default async function RodRequestsPage({ searchParams }: { searchParams: 
           <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
           <h1 className="font-serif text-2xl">Просьбы «уберите меня»</h1>
         </div>
-        <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4">
-          ← Пульт
-        </Link>
       </header>
       {sp.ok ? <Notice tone="ok">{sp.ok}</Notice> : null}
       {sp.err ? <Notice tone="err">{sp.err}</Notice> : null}

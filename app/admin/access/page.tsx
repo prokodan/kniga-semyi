@@ -16,7 +16,7 @@ import { SuperShell, one, type Search } from "../_ui/SuperShell";
 import { approveGrantAction, closeGrantAction, requestGrantAction } from "./actions";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Доступ к семье · суперадминка · Книга семьи", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Открыть данные семьи · админка · Книга семьи", robots: { index: false, follow: false } };
 
 const CLOSE_RU: Record<string, string> = { manual: "закрыт вручную", expired: "закрыт по сроку", rejected: "отклонён", cancelled: "отменён автором" };
 
@@ -49,7 +49,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Searc
   const reason = (c: string) => REASON_RU[c as ReasonCode] ?? c;
 
   return (
-    <SuperShell title="Доступ к семье" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title="Открыть данные семьи" ok={one(sp.ok)} err={one(sp.err)}>
       <Notice tone="info">
         Содержимое семьи (имя, ссылки, тексты) — только по break-glass: запрос с причиной → подтверждение другим суперадмином → {GRANT_MINUTES} мин.
         Если суперадмин один — он подтверждает сам не раньше чем через {SOLO_DELAY_MINUTES} мин, тревога в бот уходит сразу. Каждый шаг виден

@@ -1,13 +1,11 @@
-// /admin/tales — «Сказка 2.0»: план сказки и результат проверки кода (#614, флаг tales_v2). Только команда: вход — наш
-// ADMIN_PIN. Семье план не показываем. Сказка пишется в два вызова: план (шаг ИИ tale_plan: герои-звери, одна цель, три
+// Раздел «Сказки» страницы «Проверка глав и сказок» (3А, была /admin/tales): план сказки и результат проверки кода (#614, флаг
+// tales_v2). Только команда: право проверяет страница. Семье план не показываем. Сказка пишется в два вызова: план (шаг ИИ tale_plan: герои-звери, одна цель, три
 // препятствия, десять шагов с историями-опорами) → проверка кодом (lib/tale/plan.ts) → текст строго по плану (tale_v2).
 // Здесь видно: цель, препятствия, шаги с опорами и чертой рассказчика, нарушения каждой попытки плана. Пометка 🔴 — план
 // не прошёл проверку и после повтора: сказка написана по лучшему из двух (покупку не блокируем) — её стоит прочитать.
 // А1е (принцип приватности №1): семья — псевдонимом; название, план (герои, шаги, опоры — из жизни семьи) и тексты
 // нарушений — только у демо и семей, раскрытых «Показать данные семьи» в /admin/families. Числа и статусы — у всех.
-import type { Metadata } from "next";
-import Link from "next/link";
-import { redirect } from "next/navigation";
+import "server-only";
 import { Badge, Card, fmtTime, Notice, Section } from "@/components/admin/ui";
 import { BLOCKS } from "@/content/questions/blocks";
 import { adminLookup } from "@/lib/db/admin";
@@ -15,10 +13,6 @@ import { flag } from "@/lib/flags";
 import { canSeeFamily, familyTitle, HIDDEN_TEXT } from "@/lib/privacy/label";
 import { adminTalePlans, type AdminTalePlan } from "@/lib/tale";
 import { adminPrivacyFor, LOG_FAILED_NOTE } from "../_lib/reads";
-import { isLab, isAdminConfigured } from "../ai/_lib/session";
-
-export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Сказки · админка · Книга семьи", robots: { index: false, follow: false } };
 
 const NEXT_RU = {
   plan: "придумывается сюжет",
@@ -40,8 +34,7 @@ const CODE_RU: Record<string, string> = {
 const blockRu = (b: string | null) => BLOCKS.find((x) => x.id === b)?.ru ?? "—";
 const tau = (n: number | null) => (n === null ? "—" : n.toFixed(2));
 
-export default async function TalesPage() {
-  if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
+export async function Tales() {
   let tales: AdminTalePlan[] = [];
   let error: string | null = null;
   const names = new Map<string, string>();
@@ -63,18 +56,11 @@ export default async function TalesPage() {
   const passed = withPlan.filter((t) => t.plan!.passed).length;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 text-ink">
-      <h1 className="text-xl font-semibold">Сказки 2.0: план и проверка</h1>
-      <p className="text-sm text-muted">
-        Сказка пишется в два вызова: план → проверка кодом → текст строго по плану (флаг <code className="font-mono">tales_v2</code>:{" "}
-        {flag("tales_v2") ? "включён в этом окружении" : "здесь выключен — только семьям из «Семьи»"}). Код проверяет: опоры шагов не идут
-        по порядку жизни (разделы и годы), нет чисел из жизни, настоящих мест и дат, каждая опора — существующая история семьи. Не
-        прошёл — один повтор с замечанием; снова не прошёл — сказка пишется по лучшему из двух планов с пометкой 🔴. Текст код проверяет
-        так же (числа, даты, настоящие имена и места, трудные темы) — тоже с одним повтором. Семья план не видит.
-      </p>
-      <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm">
-        ← Пульт
-      </Link>
+    <Section
+      id="tales"
+      title="Сказки: сюжет и проверка"
+      hint={`Сказка пишется в два вызова: сюжет → проверка кодом → текст строго по сюжету${flag("tales_v2") ? "" : " (на этом сайте выключено: только семьям, которым включено отдельно)"}. Код проверяет: опоры шагов не идут по порядку жизни, нет чисел из жизни, настоящих мест и дат, каждая опора взята из истории семьи. Не прошло — один повтор с замечанием; снова не прошло — сказка пишется по лучшему из двух с пометкой 🔴. Семья сюжета не видит.`}
+    >
       {privacy.logFailed ? <Notice tone="err">{LOG_FAILED_NOTE}</Notice> : null}
       {error ? <Notice tone="err">Не удалось прочитать сказки: {error}</Notice> : null}
       {!error && tales.length === 0 ? <Notice tone="info">«Сказок 2.0» пока нет.</Notice> : null}
@@ -84,7 +70,6 @@ export default async function TalesPage() {
         </p>
       ) : null}
 
-      <Section title="Последние сказки" hint="Новые сверху. У сказок, написанных до #614, плана нет.">
         {tales.map((t) => {
           const seen = openIds.has(t.familyId);
           return (
@@ -135,8 +120,7 @@ export default async function TalesPage() {
           </Card>
           );
         })}
-      </Section>
-    </main>
+    </Section>
   );
 }
 

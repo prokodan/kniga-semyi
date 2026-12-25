@@ -1,4 +1,4 @@
-// #355 (docs/v2/QUALITY_LOOP.md §3.4, §5.4–5.5): вкладка «Изменения» — предложения правок (PR quality/<пара>-<дата>)
+// «Правки перед выпуском» (#355, docs/v2/QUALITY_LOOP.md §3.4, §5.4–5.5; раздел «Языки», 3А). ?view=past — прошлые (./Past.tsx). Собранные правки (PR quality/<пара>-<дата>)
 // с таблицей «было / стало» по eval этой пары, ссылками на PR и находки, кнопками «Слить в прод» (= слить PR squash через
 // GitHub API — вопрос перед действием, только суперадмин, при зелёных ci + e2e + flag-line + eval без 🔴) и «Отклонить»
 // (причина → комментарий в PR, PR закрывается). Авто-слияния нет — одобряет человек (решение Данила).
@@ -12,11 +12,12 @@ import { PAIR_RU, QUALITY_PAIRS, isQualityPair, type QualityPair } from "@/lib/q
 import { approveAction, rejectAction } from "./actions";
 import { EvalTable } from "./_lib/EvalTable";
 import { RejectForm } from "./_lib/RejectForm";
+import { Past } from "./Past";
 import { loadProposals, mergeToken, prInfo, reviewsOf, type FindingBrief } from "./_lib/store";
 
 export const dynamic = "force-dynamic";
 
-type Search = Promise<{ pair?: string; id?: string; msg?: string; tone?: string }>;
+type Search = Promise<{ pair?: string; id?: string; msg?: string; tone?: string; view?: string }>;
 
 const OPEN = ["draft", "eval", "ready"];
 const chip = "inline-flex items-center rounded-button border border-line bg-paper px-2 py-0.5 text-xs text-ink-soft";
@@ -72,13 +73,13 @@ function ProposalCard({
           <Badge tone={p.status === "ready" ? (v.red ? "over" : "ok") : "near"}>{PROPOSAL_RU[p.status]}</Badge>
           {p.pr_url ? (
             <a href={p.pr_url} className="text-sm underline" data-testid="proposal-pr">
-              PR #{p.pr_number}
+              Правка №{p.pr_number}
             </a>
           ) : (
-            <span className="text-sm text-muted">PR ещё не открыт</span>
+            <span className="text-sm text-muted">ещё собирается</span>
           )}
-          <Link href={`/admin/quality/findings?pair=${p.pair}&all=1`} className="text-sm underline">
-            Находки
+          <Link href={`/admin/languages/decisions?view=list&pair=${p.pair}&all=1`} className="text-sm underline">
+            Замечания
           </Link>
           <span className="text-xs text-muted">
             {fmtTime(p.created_at)} · {p.branch ?? "ветки нет"}
@@ -87,7 +88,7 @@ function ProposalCard({
 
         <div className="flex flex-col gap-1">
           <p className="text-sm text-ink-soft">
-            По {reviews || "—"} {reviews % 10 === 1 && reviews % 100 !== 11 ? "отзыву" : "отзывам"} · находок {p.findings.length} ·{" "}
+            По {reviews || "—"} {reviews % 10 === 1 && reviews % 100 !== 11 ? "отзыву" : "отзывам"} · замечаний {p.findings.length} ·{" "}
             {p.components.map((c) => COMPONENT_RU[c as keyof typeof COMPONENT_RU] ?? c).join(", ") || "—"}
           </p>
           {fs.length ? (
@@ -117,15 +118,15 @@ function ProposalCard({
             <Notice tone="err">🔴 {v.reasons.join("; ")}</Notice>
           ) : (
             <p className="text-sm">
-              Итог eval по паре: лучше <b>{v.better}</b>, хуже <b>{v.worse}</b>
-              {v.worse ? " — посмотрите строки «хуже» перед одобрением" : ""}.
+              Итог проверок пары: лучше <b>{v.better}</b>, хуже <b>{v.worse}</b>
+              {v.worse ? " — посмотрите строки «хуже» перед выпуском" : ""}.
             </p>
           )
         ) : null}
 
         {p.pr_number ? (
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-muted">Проверки PR:</span>
+            <span className="text-muted">Проверки сайта:</span>
             <CheckChips checks={checks} />
           </div>
         ) : null}
@@ -169,8 +170,39 @@ function ProposalCard({
   );
 }
 
+function Head({ view }: { view: "open" | "past" }) {
+  const views = [
+    { key: "open", href: "/admin/quality/changes", label: "Ждут выпуска" },
+    { key: "past", href: "/admin/quality/changes?view=past", label: "Прошлые" },
+  ] as const;
+  return (
+    <header className="flex flex-col gap-3 border-b border-line pb-3">
+      <h1 className="font-serif text-2xl">Правки перед выпуском</h1>
+      <nav className="flex flex-wrap gap-2 text-sm" aria-label="Какие правки">
+        {views.map((v) => (
+          <Link
+            key={v.key}
+            href={v.href}
+            aria-current={v.key === view ? "page" : undefined}
+            className={`press flex min-h-12 items-center rounded-button border px-4 ${v.key === view ? "border-jade bg-paper font-medium text-jade" : "border-line bg-paper"}`}
+          >
+            {v.label}
+          </Link>
+        ))}
+      </nav>
+    </header>
+  );
+}
+
 export default async function QualityChangesPage({ searchParams }: { searchParams: Search }) {
   const sp = await searchParams;
+  if (sp.view === "past")
+    return (
+      <>
+        <Head view="past" />
+        <Past sp={sp} />
+      </>
+    );
   const pair: QualityPair | undefined = isQualityPair(sp.pair) ? sp.pair : undefined;
   let proposals: QualityProposal[] = [];
   let findings = new Map<string, FindingBrief>();
@@ -184,15 +216,16 @@ export default async function QualityChangesPage({ searchParams }: { searchParam
   }
   const hasToken = Boolean(mergeToken());
   const canDecide = await allowed("staff", { action: "platform_manage" });
-  // PR и проверки — только у открытых предложений с PR (≤ 10 запросов к GitHub параллельно)
+  // Проверки — только у открытых правок с PR (≤ 10 запросов к GitHub параллельно)
   const infos = await Promise.all(proposals.map((p) => prInfo(p.pr_number)));
   const href = (p?: QualityPair) => (p ? `/admin/quality/changes?pair=${p}` : "/admin/quality/changes");
 
   return (
     <div className="flex flex-col gap-4" data-testid="quality-changes">
+      <Head view="open" />
       {sp.msg ? <Notice tone={sp.tone === "err" ? "err" : "ok"}>{sp.msg}</Notice> : null}
-      {memory ? <Notice tone="info">База не настроена — предложений нет (локальный режим).</Notice> : null}
-      {failed ? <Notice tone="err">Не удалось прочитать предложения. Прошла ли миграция #354 (workflow migrate)?</Notice> : null}
+      {memory ? <Notice tone="info">База не настроена: правок нет.</Notice> : null}
+      {failed ? <Notice tone="err">Не удалось прочитать правки. Обновите страницу.</Notice> : null}
 
       <nav className="flex flex-wrap gap-2 text-sm" aria-label="Языковая пара">
         {[undefined, ...QUALITY_PAIRS].map((p) => (
@@ -208,26 +241,15 @@ export default async function QualityChangesPage({ searchParams }: { searchParam
       </nav>
 
       <Section
-        title="Изменения"
-        hint={
-          <>
-            Предложения правок из вкладки «Находки»: PR quality/&lt;пара&gt;-&lt;дата&gt; → eval только по этой паре и её золотому
-            набору → «было / стало». «Слить в прод» — только когда все проверки зелёные; само ничего не сливается.
-            Решённые — во вкладке{" "}
-            <Link href="/admin/quality/history" className="underline">
-              «История»
-            </Link>
-            .
-          </>
-        }
+        title="Ждут выпуска"
+        hint="Правки, собранные из принятых замечаний. Каждую проверяем на образцах этой пары и показываем «было / стало». Сами они не выпускаются: «Слить в прод» нажимает суперадмин, когда все проверки зелёные."
       >
         {!hasToken ? (
           <Notice tone="info">
-            На этом окружении нет QUALITY_MERGE_TOKEN — «Слить в прод» и закрытие PR не работают (инструкция для Данила — в issue про
-            токен). «Отклонить» отметит предложение в базе, PR закройте руками.
+            Отсюда выпустить нельзя: сайту не выдан доступ к выпуску. «Отклонить» отметит правку здесь, саму её закройте на GitHub.
           </Notice>
         ) : null}
-        {!proposals.length && !failed ? <p className="text-sm text-muted">Открытых предложений нет — новые появятся из «Находок».</p> : null}
+        {!proposals.length && !failed ? <p className="text-sm text-muted">Собранных правок нет. Новые появятся, когда на странице «Решить» нажмут «Собрать правку».</p> : null}
       </Section>
 
       {proposals.map((p, i) => (
