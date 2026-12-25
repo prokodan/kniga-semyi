@@ -1,0 +1,83 @@
+{
+ "scenario": "Выйти без сети и вошли не той почтой",
+ "file": "n2-vyhod",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга и её владелец",
+   "status": "прошёл",
+   "ms": 909,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-N06 «Выйти» без сети: «Выйти не получилось», человек ещё внутри",
+   "status": "прошёл",
+   "ms": 272,
+   "page": "/account",
+   "shots": [
+    "02-9-n06-vyyti-bez-seti-vyyti-ne-poluchilos.jpg",
+    "02-9-n06-vyyti-bez-seti-vyyti-ne-poluchilos-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-N06 Сеть вернулась: ещё в аккаунте, «Выйти» срабатывает",
+   "status": "упал",
+   "ms": 322,
+   "page": "/login",
+   "shots": [
+    "03-9-n06-set-vernulas-esche-v-akkaunte-vyyt-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "page.goto: Navigation to \"http://localhost:3000/account\" is interrupted by another navigation to \"http://localhost:3000/login?next=%2Faccount\"\nCall log:\n  - navigating to \"http://localhost:3000/account\", waiting until \"load\"\n"
+  },
+  {
+   "n": 4,
+   "title": "Владелец передаёт книгу соавтору",
+   "status": "прошёл",
+   "ms": 2198,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-N08 Приглашение открыто не той почтой: сказано об этом, есть «Войти другой почтой»",
+   "status": "прошёл",
+   "ms": 1066,
+   "page": "/account/transfer/<скрыто>",
+   "shots": [
+    "05-9-n08-priglashenie-otkryto-ne-toy-pochto.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-N08 «Войти другой почтой»: вышли из прежнего, зовут войти",
+   "status": "прошёл",
+   "ms": 125,
+   "page": "/login",
+   "shots": [
+    "06-9-n08-voyti-drugoy-pochtoy-vyshli-iz-pre.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "37d8cc7f"
+ ],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/login?next=%2Faccount. Falling back to browser navigation. TypeError: Load failed"
+ ]
+}
