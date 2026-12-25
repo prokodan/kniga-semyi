@@ -59,13 +59,14 @@ function patch(page: Page, browser: Browser) {
 }
 
 /** Подключить съёмку к файлу. project — имя проекта, под которое написан спек (часть тестов идёт «только на iphone»). */
-export function gotovye(role: string, o: { project?: string; max?: number; serial?: boolean } = {}) {
+export function gotovye(role: string, o: { project?: string; max?: number; serial?: boolean; ownSize?: boolean } = {}) {
   if (!o.serial) test.describe.configure({ mode: "default" });
   test.beforeEach(async ({ page, browser }, info) => {
     if (info.project.name !== (o.project ?? "iphone")) Object.defineProperty(info.project, "name", { value: o.project ?? "iphone", configurable: true, writable: true });
     patch(page, browser);
     const size = deviceUse(DEVICE).viewport;
-    if (size) await page.setViewportSize(size);
+    // ownSize: спек сам перебирает размеры экрана и ждёт на каждом своё — размер устройства стенда их бы сломал
+    if (size && !o.ownSize) await page.setViewportSize(size);
     const osm = new Osm(page, browser, info, info.title, role);
     await osm.watch(page, { hold: false }); // готовые спеки сами знают про «Готово» с отсчётом (#816)
     state = { osm, last: "", shots: 0, max: o.max ?? 14, busy: false };
