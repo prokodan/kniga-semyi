@@ -5,7 +5,8 @@ import { osmotr } from "../stand";
 import { centerLogin } from "../../support";
 
 const text = async (p: Page, sel = "main", n = 350) => (await p.locator(sel).first().innerText()).replace(/\s+/g, " ").slice(0, n);
-const ymd = (d: number) => new Date(Date.now() + d * DAY).toISOString().slice(0, 10);
+// день центра — по Алматы (UTC+5): ночью по UTC ещё «вчера», и сайт такой день не берёт
+const ymd = (d: number) => new Date(Date.now() + 5 * 3_600_000 + d * DAY).toISOString().slice(0, 10);
 
 osmotr("7-78 Вторая книга: причины отказа", { role: "руководитель", timeoutMin: 12 }, async ({ page, osm }) => {
   const c = await center(osm, page, "Вторая");
