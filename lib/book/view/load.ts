@@ -213,15 +213,26 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const own = view.stories.filter((s) => !s.parent_story_id && s.storyteller_id === storyteller?.id);
   const withBook = Boolean(storyteller) && own.length > 0;
 
-  const rawRows = withBook ? await loadChapterRows(family.id).catch(() => [] as BookChapter[]) : [];
-  // В3a (#1495, флаг book_editions): главы веб-книги — по профилю версии (Короткая — 5, как в PDF); без версии — как было
-  const profile = withBook ? await familyProfile({ id: family.id, labs: family.labs, source: family.source }) : null;
-  const [book, level, texts, sp] = await Promise.all([
+  const sec = opts.section && storyteller ? opts.section : null;
+  // П3 (№ 9): всё, что не ждёт друг друга, читаем вместе
+  const [{ rawRows, texts }, profile, loop, manual, voices, book, level, sp, stored] = await Promise.all([
+    (withBook ? loadChapterRows(family.id).catch(() => [] as BookChapter[]) : Promise.resolve([] as BookChapter[])).then(async (rawRows) => ({
+      rawRows,
+      texts: rawRows.length ? await pieceTexts(family.id, rawRows) : new Map<string, string | null>(),
+    })),
+    // В3a (#1495, флаг book_editions): главы веб-книги — по профилю версии (Короткая — 5, как в PDF); без версии — как было
+    withBook ? familyProfile({ id: family.id, labs: family.labs, source: family.source }) : null,
+    // #894: «книга записана» и пропущенное рассказчиком — оглавление («Пропущено рассказчиком»),
+    // «Дополнить рассказ», «Ответить на пропущенное». Сбой — без петли (страница открывается, как раньше).
+    storyteller ? recordLoopView(view, opts.locale).catch(() => null) : null,
+    // Л2c (#1322): ручные правки семьи — у страницы раздела; [Л11a] показ сделанных правок — и без флага
+    sec && storyteller ? sectionManual(family.id, storyteller.id, sec.block) : ({} as Partial<Record<string, unknown>>),
+    caps.showTokens ? voicesOn(family) : false,
     withBook ? getBookView(family.id).catch(() => null) : null,
     !withBook ? null : caps.canDecide ? getBookLevel(family.id) : opts.recipes ? getBookLevel(family.id).catch(() => null) : null,
-    rawRows.length ? pieceTexts(family.id, rawRows) : new Map<string, string | null>(),
     // чат U: правки имён семьи — при показе глав и рассказов
     familySpeller(ctx),
+    withBook && caps.canDecide ? loadDecisions(family.id).catch(() => []) : [],
   ]);
   const rows = sp.active ? rawRows.map((r) => spellChapterRow(r, sp)) : rawRows;
   const loaded: ViewStory[] = view.stories.map((s) => spellStory(texts.has(s.id) ? { ...s, text_ru: texts.get(s.id) ?? null } : s, sp));
@@ -251,9 +262,6 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const anyLang = flagFor("book_any_lang", ctx);
   const showLangs = effectiveBookLangs(family, showLangFlags(ctx));
   const display = bookDisplay(showLangs, true);
-  // Л2c (#1322): ручные правки семьи — у страницы раздела; [Л11a] показ сделанных правок — и без флага
-  const sec = opts.section && storyteller ? opts.section : null;
-  const manual = sec && storyteller ? await sectionManual(family.id, storyteller.id, sec.block) : {};
   const hasManual = Object.values(manual).some((v) => readManual(v).length > 0);
   const input = {
     familyId: family.id,
@@ -274,9 +282,6 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
     listenHref: (storytellerId: string, block: LifeBlock) => chapterListenPath(storytellerId, block),
     ...(profile ? { profile } : {}),
   };
-  // #894: «книга записана» и пропущенное рассказчиком — оглавление («Пропущено рассказчиком»),
-  // «Дополнить рассказ», «Ответить на пропущенное». Сбой — без петли (страница открывается, как раньше).
-  const loop = storyteller ? await recordLoopView(view, opts.locale).catch(() => null) : null;
   // Ф2 (флаг accounts_v1): карточки историй в главе и «есть начало · N историй» в оглавлении
   const ux = flagFor("accounts_v1", ctx);
   const builtView = { ...buildBookView({ ...input, ...(opts.locale ? { locale: opts.locale } : {}), ...(ux ? { ux } : {}), ...(loop ? { skippedBlocks: loop.skippedBlocks, ...(loop.chapters ? { records: loop.chapters } : {}) } : {}) }), ...(loop ? { loop } : {}) };
@@ -289,11 +294,10 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const withRecipes = voiced && caps.showTokens ? { ...named, familyRecipes: { title: RECIPES_TITLE.ru, note: recipesNote(voiced), href: `/f/${encodeURIComponent(token)}/recipes`, count: voiced } } : named;
   // В2b (#1485, флаг book_editions): пункт оглавления «Голоса семьи» — у семьи по её ссылке; флаг выключен — поля нет
   const fvT = makeT(opts.locale ?? "ru");
-  const draft = caps.showTokens && (await voicesOn(family)) ? { ...withRecipes, familyVoices: { title: fvT("fv.fam.title"), note: fvT("fv.fam.hubSub"), href: `/f/${encodeURIComponent(token)}/voices` } } : withRecipes;
+  const draft = voices ? { ...withRecipes, familyVoices: { title: fvT("fv.fam.title"), note: fvT("fv.fam.hubSub"), href: `/f/${encodeURIComponent(token)}/voices` } } : withRecipes;
   if (!level || !caps.canDecide) return draft;
   // «Решения» нумеруют главы так же, как оглавление: среди разделов, где что-то есть
   const blocks = draft.sections.filter((s) => s.status !== "none").map((s) => s.block);
-  const stored = await loadDecisions(family.id).catch(() => []);
   // чат C: «Проверьте слово» — сомнительные места расшифровки
   const words = await loadWordChecks(family.id, stored).catch(() => []);
   // Д8b: рецепты блока — в «Решениях» («Не печатать») и в переводе вместе с прежними
