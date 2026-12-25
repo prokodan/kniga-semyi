@@ -5,7 +5,7 @@ import { insideKeepsTheName, oldLinksWork, publicPagesAreClean } from "./public-
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.90" } });
 
 test("посторонний нигде не видит названия центра: все языки", async ({ request }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(420_000); // 47 страниц × 6 языков
   await publicPagesAreClean(request);
 });
 

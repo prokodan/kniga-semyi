@@ -1,14 +1,11 @@
 // Ф0: живой сайт глазами постороннего — без входа и на всех языках. Общее для e2e/public-names.family.spec.ts (все флаги) и
 // e2e/public-names.prod.spec.ts («как в проде»). Тексты в исходниках сторожит components/site/public-names.test.ts.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { centerNameIn } from "../lib/centers/public-names";
+import { centerAddressIn, centerNameIn } from "../lib/centers/public-names";
 import { LOCALES } from "../lib/i18n/locales";
+import { PUBLIC_PAGES } from "./public-pages";
 import { centerLogin, E2E_ENV } from "./support";
 
-const PAGES = [
-  "/", "/pricing", "/centers", "/centers/start", "/contacts", "/start", "/start?country=KZ", "/login", "/gift", "/take", "/listen/none", "/f/none", "/community/none",
-  "/legal/privacy", "/legal/consent", "/legal/offer", "/legal/refund", "/center", "/kiosk", "/kiosk/connect", "/net-takoy-stranitsy",
-];
 const FILES = ["/robots.txt", "/sitemap.xml", "/site.webmanifest", "/api/health"];
 
 /** Всё, что видит человек, поисковик и предпросмотр ссылки: заголовок вкладки, описания, подписи картинок, текст. Без кода страницы. */
@@ -18,18 +15,19 @@ export async function publicPagesAreClean(request: APIRequestContext): Promise<v
   const bad: string[] = [];
   for (const locale of LOCALES) {
     await test.step(locale, async () => {
-      for (const p of PAGES) {
+      for (const p of PUBLIC_PAGES) {
         const res = await request.get(p, { headers: { cookie: `ui_locale=${locale}`, "accept-language": locale } });
         expect(res.status(), `${p} ${locale}`).toBeLessThan(500);
         const html = await res.text();
         expect(html.length, `${p} ${locale}: страница пустая`).toBeGreaterThan(1000);
-        const hit = centerNameIn(seen(html)) ?? /АКНЦ|알마티 고려인 센터/.exec(html)?.[0]; // второе — и в данных страницы
+        const hit = centerNameIn(seen(html)) ?? centerAddressIn(seen(html)) ?? /АКНЦ|알마티 고려인 센터/.exec(html)?.[0]; // второе — и в данных страницы
         if (hit) bad.push(`${p} (${locale}): «${hit}»`);
       }
     });
   }
   for (const p of FILES) {
-    const hit = centerNameIn(await (await request.get(p)).text());
+    const text = await (await request.get(p)).text();
+    const hit = centerNameIn(text) ?? centerAddressIn(text);
     if (hit) bad.push(`${p}: «${hit}»`);
   }
   expect(bad).toEqual([]);
