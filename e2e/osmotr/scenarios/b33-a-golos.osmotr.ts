@@ -165,9 +165,12 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
       osm.note(`причины: ${flat((await f.locator("option").allInnerTexts()).join(", "))}`);
       await f.locator("select[name=mark]").selectOption({ index: 1 });
       const text = await press(p, f.getByRole("button", { name: /Плохо/ }));
+      // iPhone: ответ пришёл, а страница ещё в «Сохраняем…» — ждём новую; галочку берём из отбора: такое же скрытое поле есть и в формах фраз
+      await p.waitForURL(/[?&](ok|err)=/, { timeout: 30_000 });
+      await idle(p);
       const q = [...new URL(p.url()).searchParams.keys()].join(",");
       osm.note(`${text}; было «${was}», стало «${flat(await p.locator("[data-listen-shown]").innerText()).slice(0, 120)}»; в адресе: ${q}`);
-      osm.note(`галочка «проверить на слух»: ${await p.locator("input[name=ear]").isChecked()}, «худшие сверху»: ${await p.locator("input[name=sort]").isChecked()}`);
+      osm.note(`галочка «проверить на слух»: ${await p.locator("input[type=checkbox][name=ear]").isChecked()}, «худшие сверху»: ${await p.locator("input[type=checkbox][name=sort]").isChecked()}`);
       const n = await db().from("quality_findings").select("id", { count: "exact", head: true }).eq("component", "voice");
       osm.note(`находок «голос»: ${n.count}`);
     }, { page: p });
