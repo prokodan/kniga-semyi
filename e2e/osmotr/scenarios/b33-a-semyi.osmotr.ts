@@ -24,7 +24,11 @@ async function buy(page: Page, token: string, plan: string) {
 }
 const MONEY = "/admin/families?view=money"; // 3А: заявки на возврат — «Деньги → Оплаты и возвраты»
 const PRINT = "/admin/centers/print"; // 3А: заказы семей в печать — «Печать»
-const open = (p: Page, id: string) => p.goto(`/admin/families?lab=${id.slice(0, 8)}`);
+// Карточка дорисовывается после загрузки: раскрытый раньше раздел закрывается, а нажатие уходит в пустоту — ждём конца.
+const open = async (p: Page, id: string) => {
+  await p.goto(`/admin/families?lab=${id.slice(0, 8)}`);
+  await settle(p, 600);
+};
 const card = (p: Page, id: string) => p.locator(`[data-family="${id}"]`);
 
 async function refund(p: Page, id: string, number: string, reason: string, net = false): Promise<string> {
