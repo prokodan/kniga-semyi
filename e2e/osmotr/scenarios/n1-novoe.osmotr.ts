@@ -165,7 +165,7 @@ osmotr("Страница книги: только что сохранённое 
       const title = `Правка ${n}`;
       const r = await page.request.patch(`/api/stories/${s!.id}/edit`, { headers: { "x-family-token": f.token }, data: { title, quote: "", text_ru: `Мы жили у реки. Это ${n} правка, и её видно сразу.` } });
       expect(r.status(), await r.text()).toBe(200);
-      await page.goto(`/chapter/${s!.id}`);
+      await page.goto(`/chapter/${s!.id}?token=${f.token}`);
       await expect(page.locator("body")).toContainText(`Это ${n} правка`);
       await page.goto(`/f/${f.token}/chapter/roots`);
       await expect(page.getByTestId("section-page")).toContainText(title);
@@ -173,10 +173,10 @@ osmotr("Страница книги: только что сохранённое 
   });
   await osm.check("Новый рассказ виден на странице книги без ожидания", async () => {
     await page.goto(`/f/${f.token}`);
-    await expect(page.locator("main")).toContainText("Записано рассказов: 1");
+    await expect(page.locator("main")).toContainText("1 глава (1 рассказ)");
     await readyStories(f, 1, { block: "roots", extra: { title: "Второй рассказ о реке" } });
     osm.note(`/f/ открылась за ${await ms(`/f/${f.token}`)} мс`);
-    await expect(page.locator("main")).toContainText("Записано рассказов: 2");
+    await expect(page.locator("main")).toContainText("1 глава (2 рассказа)");
     await page.goto(`/f/${f.token}/chapter/roots`);
     await expect(page.getByTestId("section-page")).toContainText("Второй рассказ о реке");
   });
