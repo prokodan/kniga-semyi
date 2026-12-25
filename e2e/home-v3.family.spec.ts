@@ -93,6 +93,7 @@ test("главная v3: разделы, «Языки и культуры» — 
 
 test("главная v3: при prefers-reduced-motion ничего не движется, без него — волна и цикл идут", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 }); // высота телефона: на высоком планшете оба раздела видны сразу и сцена идёт с начала
   await page.goto("/");
   await expect(page.getByTestId("home-v3")).toBeVisible();
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
