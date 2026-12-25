@@ -57,15 +57,16 @@ osmotr("Оплата: ответ не пришёл — второй раз пл�
   const f = await newBook(osm, page, { what: "ответ не пришёл" });
   await osm.check("Сервер принял оплату, ответ потерялся", async () => {
     await page.goto(`/checkout/${f.token}?plan=digital-1`);
-    await page.route("**/api/checkout", async (r) => {
-      await r.fetch().catch(() => undefined);
-      await r.abort("connectionreset");
-    });
+    await page.route("**/api/checkout", (r) => void r.fetch().catch(() => undefined)); // сервер всё сделал, браузер ответа не дождётся
+    const sent = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/checkout");
     await expect(async () => {
       await page.getByTestId("checkout-pay").click({ timeout: 2_000 });
-      await expect(page.getByRole("alert").first()).toBeVisible({ timeout: 10_000 });
-    }).toPass({ timeout: 40_000 });
-    await expect(page.getByRole("alert").first()).toContainText("второй раз платить не нужно");
+      await Promise.race([sent, page.waitForTimeout(1_500).then(() => Promise.reject(new Error("ещё не нажалось")))]);
+    }).toPass({ timeout: 30_000 });
+    // 12 секунд — «Дольше обычного», 45 — ждать перестаём
+    await expect(page.locator("main")).toContainText("Дольше обычного", { timeout: 20_000 });
+    const err = page.getByRole("alert").filter({ hasText: "второй раз платить не" });
+    await expect(err).toBeVisible({ timeout: 45_000 });
     await page.unroute("**/api/checkout");
   });
   await osm.check("Заказ один, и страница книги его показывает", async () => {
