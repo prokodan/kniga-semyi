@@ -1,0 +1,49 @@
+{
+ "scenario": "/admin/ai: расход и провайдеры в mock",
+ "file": "b3-1-g14",
+ "role": "оператор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «goto» /admin",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-goto-admin.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /admin/ai",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-goto-admin-ai.jpg",
+    "02-ekran-pered-goto-admin-ai-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/ai",
+   "shots": [
+    "03-konec-gotovogo-testa.jpg",
+    "03-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

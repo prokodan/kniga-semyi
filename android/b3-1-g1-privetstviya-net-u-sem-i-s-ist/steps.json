@@ -1,0 +1,49 @@
+{
+ "scenario": "приветствия нет у семьи с историей; у семьи без labs — есть (чат 2C-7: у всех)",
+ "file": "b3-1-g1",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «goto» /f/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "01-ekran-pered-goto-f.jpg",
+    "01-ekran-pered-goto-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('link', { name: 'Записать первый рассказ' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-link-name-za.jpg",
+    "02-ekran-pered-click-getbyrole-link-name-za-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "03-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

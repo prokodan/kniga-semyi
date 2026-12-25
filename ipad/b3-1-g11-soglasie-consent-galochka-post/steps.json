@@ -1,0 +1,36 @@
+{
+ "scenario": "согласие /consent: галочка, поставленная до гидрации, включает «Продолжить к записи»",
+ "file": "b3-1-g11",
+ "role": "семья",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/consent/<ссылка>",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.waitForLoadState: Timeout 10000ms exceeded."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/consent/<ссылка>",
+   "shots": [
+    "02-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,52 @@
+{
+ "scenario": "цена изменилась на открытом экране: показали новую, без согласия не списали, с согласием — ровно её",
+ "file": "b3-1-g3",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('checkout-pay')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-checkout-p.jpg",
+    "01-ekran-pered-click-getbytestid-checkout-p-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('checkout-pay')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-checkout-p.jpg",
+    "02-ekran-pered-click-getbytestid-checkout-p-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "03-konec-gotovogo-testa.jpg",
+    "03-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 409 (Conflict)"
+ ]
+}

@@ -1,0 +1,79 @@
+{
+ "scenario": "страница раздела: «Глава 1 · Корни» сплошным текстом RU | KZ; отклонённая глава — рассказами",
+ "file": "b3-1-g9",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» locator('#toc-roots a')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "01-ekran-pered-click-locator-toc-roots-a.jpg",
+    "01-ekran-pered-click-locator-toc-roots-a-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('chapter-langs').getByRole('tab', { name: 'Қазақ",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-chapter-la.jpg",
+    "02-ekran-pered-click-getbytestid-chapter-la-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (4): «Апа» 26, «Атам» 26, «Әкем» 26, «Көке» 26"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('chapter-langs').getByRole('tab', { name: 'Русск",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-chapter-la.jpg",
+    "03-ekran-pered-click-getbytestid-chapter-la-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (4): «Апам» 26, «Атам» 26, «Әкем» 26, «Көкем» 26"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /f/…/chapter/childhood",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "04-ekran-pered-goto-f-chapter-childhood.jpg",
+    "04-ekran-pered-goto-f-chapter-childhood-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (4): «Апа» 26, «Атам» 26, «Әкем» 26, «Көке» 26"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/childhood",
+   "shots": [
+    "05-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

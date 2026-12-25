@@ -1,0 +1,27 @@
+{
+ "scenario": "главная v3: при prefers-reduced-motion ничего не движется, без него — волна и цикл идут",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg",
+    "01-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 1\n\n  Array [\n-   \"paused\",\n+   \"running\","
+  }
+ ],
+ "books": [],
+ "site": []
+}

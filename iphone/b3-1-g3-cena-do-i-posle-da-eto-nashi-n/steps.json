@@ -1,0 +1,192 @@
+{
+ "scenario": "цена до и после «Да, это наши»: на экране и в заказе одна сумма",
+ "file": "b3-1-g3",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "01-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-button-name.jpg",
+    "02-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /checkout/…?plan=digital-2",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "03-ekran-pered-goto-checkout-plan-digital-2.jpg",
+    "03-ekran-pered-goto-checkout-plan-digital-2-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByTestId('checkout-pay')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "04-ekran-pered-click-getbytestid-checkout-p.jpg",
+    "04-ekran-pered-click-getbytestid-checkout-p-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /account/rod",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "05-ekran-pered-goto-account-rod.jpg",
+    "05-ekran-pered-goto-account-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('rod-new')",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "/account/rod",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-rod-new.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByTestId('rod-next')",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/account/rod/invite",
+   "shots": [
+    "07-ekran-pered-click-getbytestid-rod-next.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «check» getByTestId('rod-ok')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/rod/invite",
+   "shots": [
+    "08-ekran-pered-check-getbytestid-rod-ok.jpg",
+    "08-ekran-pered-check-getbytestid-rod-ok-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/start",
+   "shots": [
+    "09-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "09-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "10-ekran-pered-click-getbyrole-button-name.jpg",
+    "10-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «goto» /checkout/…?plan=digital-2",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/rod/<токен>",
+   "shots": [
+    "11-ekran-pered-goto-checkout-plan-digital-2.jpg",
+    "11-ekran-pered-goto-checkout-plan-digital-2-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «goto» http://localhost:3000/rod/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "12-ekran-pered-goto-http-localhost-3000-rod.jpg",
+    "12-ekran-pered-goto-http-localhost-3000-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «check» getByTestId('rod-ok')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/rod/<токен>",
+   "shots": [
+    "13-ekran-pered-check-getbytestid-rod-ok.jpg",
+    "13-ekran-pered-check-getbytestid-rod-ok-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «goto» /checkout/…?plan=digital-2",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/rod",
+   "shots": [
+    "14-ekran-pered-goto-checkout-plan-digital-2.jpg",
+    "14-ekran-pered-goto-checkout-plan-digital-2-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/rod",
+   "shots": [
+    "15-konec-gotovogo-testa.jpg",
+    "15-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,27 @@
+{
+ "scenario": "/design-v3: компоненты на тёмном и светлом, медная кнопка, свои шрифты, ≥ 48 px, без прокрутки вбок",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 3,
+   "page": "/design-v3",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg",
+    "01-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toBeHidden() failed\n\nLocator:  getByTestId('site-header-v3').first().getByRole('navigation')\nExpected: hidden\nReceived: visible\nTimeout:  20000ms\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

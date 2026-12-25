@@ -1,0 +1,38 @@
+{
+ "scenario": "голоса семьи: ссылка, согласие, запись, удаление своей записи, права ссылки",
+ "file": "b3-1-g5",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «goto» /f/…/voices",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/voices/<ссылка>",
+   "shots": [
+    "01-ekran-pered-goto-f-voices.jpg",
+    "01-ekran-pered-goto-f-voices-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/f/<ссылка>/voices",
+   "shots": [
+    "02-konec-gotovogo-testa.jpg",
+    "02-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

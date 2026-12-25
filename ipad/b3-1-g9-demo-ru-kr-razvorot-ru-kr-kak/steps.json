@@ -1,0 +1,27 @@
+{
+ "scenario": "демо RU + KR: разворот RU | KR как раньше",
+ "file": "b3-1-g9",
+ "role": "семья",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 0,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg",
+    "01-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('tab', { name: '한국어' })\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

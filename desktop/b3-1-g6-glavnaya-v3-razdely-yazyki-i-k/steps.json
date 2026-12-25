@@ -1,0 +1,27 @@
+{
+ "scenario": "главная v3: разделы, «Языки и культуры» — из реестра, цена — одна строка из каталога",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg",
+    "01-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toHaveAttribute(expected) failed\n\nLocator: getByRole('banner').getByRole('link', { name: 'Создать книгу' })\nExpected: \"/start\"\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}
