@@ -16,6 +16,9 @@ export const PARTII = [
   ["centers_v1", "rod_v1", "rod_discount"],
 ];
 
+/** Вне партий: админка и поддержка, семьи их не видят. Включаются отдельно (docs/FLAGS_LAUNCH.md §8). */
+export const SLUZHEBNYE = ["quality_loop", "review_v2", "support_email_change"];
+
 /** Что включать нельзя: решение Данила, ждёт юриста или не включается списком. */
 export const NELZYA = ["refund_second_book", "regions_v1", "book_native_lang", "consent_v3", "repo_sql", "family_recipe"];
 

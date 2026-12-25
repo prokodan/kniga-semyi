@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { FLAG_NAMES, FLAGS } from "@/lib/flags/registry";
-import { NELZYA, PARTII, PROD, nabor } from "./partii.mjs";
+import { NELZYA, PARTII, PROD, SLUZHEBNYE, nabor } from "./partii.mjs";
 import { plan } from "./plan.mjs";
 
 const all = PARTII.flat();
@@ -18,9 +18,9 @@ const NUZHNO: Record<string, string[]> = {
 
 describe("партии флагов", () => {
   it("имена есть в реестре, без повторов и без запрещённых", () => {
-    for (const n of [...PROD, ...all, ...NELZYA]) expect(FLAG_NAMES as readonly string[], n).toContain(n);
+    for (const n of [...PROD, ...all, ...SLUZHEBNYE, ...NELZYA]) expect(FLAG_NAMES as readonly string[], n).toContain(n);
     expect(new Set([...PROD, ...all]).size).toBe(PROD.length + all.length);
-    for (const n of NELZYA) expect([...PROD, ...all], n).not.toContain(n);
+    for (const n of [...SLUZHEBNYE, ...NELZYA]) expect([...PROD, ...all], n).not.toContain(n);
   });
   it("каждый флаг включается после того, без чего он не работает", () => {
     const on = new Set([...PROD, ...FLAG_NAMES.filter((n) => FLAGS[n].v2plus || FLAGS[n].everyone)]);
@@ -36,7 +36,7 @@ describe("партии флагов", () => {
     expect(() => nabor("партия 9")).toThrow(/партий/);
     const doc = readFileSync("docs/FLAGS_LAUNCH.md", "utf8");
     for (const p of PARTII.slice(0, 4)) expect(doc).toContain(`Строка: \`${p.join(",")}\``);
-    for (const n of PARTII[4]!) expect(doc).toContain(`\`${n}\``);
+    for (const n of [...PARTII[4]!, ...SLUZHEBNYE, ...NELZYA]) expect(doc).toContain(`\`${n}\``);
   });
   it("поле запуска: набор уходит на стенд списком; на staging точных наборов нет", () => {
     expect(plan({ flags: "партия 1" }, ["proba"]).flags).toBe([...PROD, ...PARTII[0]!].join(","));
