@@ -1,0 +1,114 @@
+{
+ "scenario": "Род: передать и удалить книгу из Рода",
+ "file": "b32-rod-drevo",
+ "role": "владелец",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 1394,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дядя вошёл в Род",
+   "status": "прошёл",
+   "ms": 4274,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Соавтор, которому передадут книгу; есть живое приглашение",
+   "status": "прошёл",
+   "ms": 2120,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-38 Письмо о передаче: новый владелец читает про Род",
+   "status": "прошёл",
+   "ms": 761,
+   "page": "/account/transfer/<скрыто>",
+   "shots": [
+    "04-4-38-pis-mo-o-peredache-novyy-vladelec-c.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-38 «Принять книгу»: книга в Роде у нового владельца",
+   "status": "прошёл",
+   "ms": 419,
+   "page": "/account/rod",
+   "shots": [
+    "05-4-38-prinyat-knigu-kniga-v-rode-u-novogo.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-38 Прежний владелец Родом не управляет",
+   "status": "прошёл",
+   "ms": 213,
+   "page": "/account/rod",
+   "shots": [
+    "06-4-38-prezhniy-vladelec-rodom-ne-upravlya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "4-39 Удалить книгу, которая в Роде",
+   "status": "прошёл",
+   "ms": 598,
+   "page": "/account/books/c29dd5aa…",
+   "shots": [
+    "07-4-39-udalit-knigu-kotoraya-v-rode.jpg",
+    "07-4-39-udalit-knigu-kotoraya-v-rode-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "4-39 Пока книга ждёт удаления: древо второй семьи",
+   "status": "прошёл",
+   "ms": 391,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "08-4-39-poka-kniga-zhdet-udaleniya-drevo-vt.jpg",
+    "08-4-39-poka-kniga-zhdet-udaleniya-drevo-vt-ves.jpg"
+   ],
+   "remarks": [
+    "чужие люди ещё видны: true"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "4-39 После удаления людей этой книги у родни нет",
+   "status": "прошёл",
+   "ms": 522,
+   "page": "/account/rod",
+   "shots": [
+    "09-4-39-posle-udaleniya-lyudey-etoy-knigi-u.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "c29dd5aa",
+  "113a4f8d"
+ ],
+ "site": []
+}

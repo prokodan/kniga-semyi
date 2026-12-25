@@ -1,0 +1,79 @@
+{
+ "scenario": "«Как связаны книги» без сети",
+ "file": "b32-dannye",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Две книги",
+   "status": "прошёл",
+   "ms": 773,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-11 «Разъединить» без сети: видно, что не прошло",
+   "status": "прошёл",
+   "ms": 4644,
+   "page": "/account/links",
+   "shots": [
+    "02-11-11-raz-edinit-bez-seti-vidno-chto-ne.jpg",
+    "02-11-11-raz-edinit-bez-seti-vidno-chto-ne-ves.jpg"
+   ],
+   "remarks": [
+    "адрес: http://localhost:3000/account/links",
+    "Язык сайта: Русский ▾ O ← Мои книги КНИГА СЕМЬИ Как связаны книги Если один человек есть в двух ваших книгах, его карточки можно соединить. Тогда книги сложатся в одно древо семьи. Это один человек? Злата Лоскутова, 1994 внучка · из книги «ПР-Родня и аккаунт д"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "11-11 Сеть вернулась: связь цела и действие проходит",
+   "status": "прошёл",
+   "ms": 724,
+   "page": "/account/links",
+   "shots": [
+    "03-11-11-set-vernulas-svyaz-cela-i-deystvie.jpg",
+    "03-11-11-set-vernulas-svyaz-cela-i-deystvie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-11 Род: «Получить ссылку» без сети: видно, что не прошло",
+   "status": "прошёл",
+   "ms": 4389,
+   "page": "/account/rod/invite",
+   "shots": [
+    "04-11-11-rod-poluchit-ssylku-bez-seti-vidno.jpg",
+    "04-11-11-rod-poluchit-ssylku-bez-seti-vidno-ves.jpg"
+   ],
+   "remarks": [
+    "адрес: http://localhost:3000/account/rod/invite?book=45da798e…&person=4e252e8e-c0d0-4be5-8654-da5c66",
+    "Язык сайта: Русский ▾ O ← Ваш Род ШАГ 2 ИЗ 3 Что увидит родня Вы родня через: Лоскутов Фёдор Кузьмич Вы приглашаете родню в свой Род. Когда вы подтвердите новую семью, она увидит имена, годы жизни и родство людей вашего древа, включая живых. Рассказы, голос и "
+   ]
+  },
+  {
+   "n": 5,
+   "title": "11-11 Род: приглашение без сети не создалось",
+   "status": "прошёл",
+   "ms": 20,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "45da798e",
+  "42955b15"
+ ],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}

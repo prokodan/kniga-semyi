@@ -1,0 +1,217 @@
+{
+ "scenario": "Свежий код, новая ссылка, возврат",
+ "file": "b32-kabinet",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 460,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-32 Удалить через 10 минут после входа: «Подтвердите, что это вы»",
+   "status": "прошёл",
+   "ms": 409,
+   "page": "/account/books/6e5f169d…",
+   "shots": [
+    "02-9-32-udalit-cherez-10-minut-posle-vhoda.jpg",
+    "02-9-32-udalit-cherez-10-minut-posle-vhoda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-32 Архив без свежего кода не собирается",
+   "status": "прошёл",
+   "ms": 365,
+   "page": "/account/books/6e5f169d…",
+   "shots": [
+    "03-9-32-arhiv-bez-svezhego-koda-ne-sobiraet.jpg",
+    "03-9-32-arhiv-bez-svezhego-koda-ne-sobiraet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-32 Новая ссылка без свежего кода не выпускается",
+   "status": "прошёл",
+   "ms": 398,
+   "page": "/account/books/6e5f169d…",
+   "shots": [
+    "04-9-32-novaya-ssylka-bez-svezhego-koda-ne.jpg",
+    "04-9-32-novaya-ssylka-bez-svezhego-koda-ne-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-32 Код из письма, «Подтвердить»",
+   "status": "прошёл",
+   "ms": 170,
+   "page": "/account/books/6e5f169d…",
+   "shots": [
+    "05-9-32-kod-iz-pis-ma-podtverdit.jpg",
+    "05-9-32-kod-iz-pis-ma-podtverdit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-33 Без галочки ссылка не меняется",
+   "status": "прошёл",
+   "ms": 1842,
+   "page": "/account/books/6e5f169d…",
+   "shots": [
+    "06-9-33-bez-galochki-ssylka-ne-menyaetsya.jpg",
+    "06-9-33-bez-galochki-ssylka-ne-menyaetsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-33 «Выпустить новую ссылку»",
+   "status": "прошёл",
+   "ms": 99,
+   "page": "/account/books/6e5f169d…",
+   "shots": [
+    "07-9-33-vypustit-novuyu-ssylku.jpg",
+    "07-9-33-vypustit-novuyu-ssylku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "9-33 «Скопировать ссылку»",
+   "status": "прошёл",
+   "ms": 532,
+   "page": "/account/books/6e5f169d…",
+   "shots": [
+    "08-9-33-skopirovat-ssylku.jpg",
+    "08-9-33-skopirovat-ssylku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "9-33 11-49 Старая ссылка: «Эта ссылка устарела»",
+   "status": "прошёл",
+   "ms": 129,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "09-9-33-11-49-staraya-ssylka-eta-ssylka-ust.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "9-N09 11-49 Старая ссылка: «Войти почтой» и адрес поддержки, на который можно нажать",
+   "status": "упал",
+   "ms": 20003,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "10-9-n09-11-49-staraya-ssylka-voyti-pochtoy-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toHaveAttribute(expected) failed\n\nLocator: getByRole('link', { name: 'Войти почтой' })\nExpected pattern: /^\\/login/\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 11,
+   "title": "9-33 Новая открывает книгу",
+   "status": "прошёл",
+   "ms": 100,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "11-9-33-novaya-otkryvaet-knigu.jpg",
+    "11-9-33-novaya-otkryvaet-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "9-33 Владельцу ушло письмо о новой ссылке",
+   "status": "прошёл",
+   "ms": 1501,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "9-34 Заказ: «Запросить возврат», правило 14 дней",
+   "status": "прошёл",
+   "ms": 401,
+   "page": "/account/books/6e5f169d…",
+   "shots": [
+    "13-9-34-zakaz-zaprosit-vozvrat-pravilo-14-d.jpg",
+    "13-9-34-zakaz-zaprosit-vozvrat-pravilo-14-d-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "9-34 Без причины: понятный отказ",
+   "status": "прошёл",
+   "ms": 121,
+   "page": "/account/books/6e5f169d…",
+   "shots": [
+    "14-9-34-bez-prichiny-ponyatnyy-otkaz.jpg",
+    "14-9-34-bez-prichiny-ponyatnyy-otkaz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "9-34 Заявка отправлена, у заказа пометка",
+   "status": "прошёл",
+   "ms": 454,
+   "page": "/account/books/6e5f169d…",
+   "shots": [
+    "15-9-34-zayavka-otpravlena-u-zakaza-pometka.jpg",
+    "15-9-34-zayavka-otpravlena-u-zakaza-pometka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "9-47 В журнале видно сотрудника: кто, когда, зачем",
+   "status": "прошёл",
+   "ms": 322,
+   "page": "/account/books/6e5f169d…",
+   "shots": [
+    "16-9-47-v-zhurnale-vidno-sotrudnika-kto-kog.jpg",
+    "16-9-47-v-zhurnale-vidno-sotrudnika-kto-kog-ves.jpg"
+   ],
+   "remarks": [
+    "до сотрудника: Журнал доступа Здесь видно каждый раз, когда сотрудник сервиса открывал вашу книгу или что-то в ней менял: когда, кто по роли и зачем. Без вашего обращения мы книгу не открываем. Тут же — кто и когда ",
+    "25 декабря в 18:59 Администратор сервиса открыл данные книги (имена, ссылки, тексты) на 60 минут — с подтверждением (книга целиком) Причина: просьба семьи 25 декабря в 18:59 Администратор сервиса выпустил новую ссылку на книгу (книга целиком) Причина: просьба семьи"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "9-51 Чек на почту: второй раз сразу нельзя",
+   "status": "прошёл",
+   "ms": 657,
+   "page": "/account/orders",
+   "shots": [
+    "17-9-51-chek-na-pochtu-vtoroy-raz-srazu-nel.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "6e5f169d"
+ ],
+ "site": [
+  "ошибка страницы: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+ ]
+}

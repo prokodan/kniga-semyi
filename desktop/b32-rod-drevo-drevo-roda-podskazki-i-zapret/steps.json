@@ -1,0 +1,167 @@
+{
+ "scenario": "Древо Рода: подсказки и запрет",
+ "file": "b32-rod-drevo",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 757,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дядя вошёл в Род",
+   "status": "прошёл",
+   "ms": 2612,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "4-26 «Уточнить…»: форма подсказки",
+   "status": "прошёл",
+   "ms": 875,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-4-26-utochnit-forma-podskazki.jpg",
+    "03-4-26-utochnit-forma-podskazki-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-26 «Подсказку отправили.»",
+   "status": "прошёл",
+   "ms": 971,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-4-26-podskazku-otpravili.jpg",
+    "04-4-26-podskazku-otpravili-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-26 У владельца: «Родня подсказывает»",
+   "status": "прошёл",
+   "ms": 99,
+   "page": "/account/rod",
+   "shots": [
+    "05-4-26-u-vladel-ca-rodnya-podskazyvaet.jpg",
+    "05-4-26-u-vladel-ca-rodnya-podskazyvaet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-26 «Принять» открывает карточку с подсказкой",
+   "status": "прошёл",
+   "ms": 547,
+   "page": "/f/<ссылка>/tree",
+   "shots": [
+    "06-4-26-prinyat-otkryvaet-kartochku-s-podsk.jpg",
+    "06-4-26-prinyat-otkryvaet-kartochku-s-podsk-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "4-26 «Готово, учли»: «Спасибо, подсказку учли.»",
+   "status": "прошёл",
+   "ms": 90,
+   "page": "/f/<ссылка>/tree",
+   "shots": [
+    "07-4-26-gotovo-uchli-spasibo-podskazku-uchl.jpg",
+    "07-4-26-gotovo-uchli-spasibo-podskazku-uchl-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "4-27 «Отклонить»",
+   "status": "прошёл",
+   "ms": 1491,
+   "page": "/account/rod",
+   "shots": [
+    "08-4-27-otklonit.jpg",
+    "08-4-27-otklonit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "4-27 «Не получать от этой семьи»",
+   "status": "прошёл",
+   "ms": 1437,
+   "page": "/account/rod",
+   "shots": [
+    "09-4-27-ne-poluchat-ot-etoy-sem-i.jpg",
+    "09-4-27-ne-poluchat-ot-etoy-sem-i-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "4-27 Та семья видит «не принимает подсказки»",
+   "status": "прошёл",
+   "ms": 882,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "10-4-27-ta-sem-ya-vidit-ne-prinimaet-podska.jpg",
+    "10-4-27-ta-sem-ya-vidit-ne-prinimaet-podska-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "4-27 «Снова получать»",
+   "status": "прошёл",
+   "ms": 985,
+   "page": "/account/rod",
+   "shots": [
+    "11-4-27-snova-poluchat.jpg",
+    "11-4-27-snova-poluchat-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "4-27 После десяти неразобранных: та же фраза",
+   "status": "прошёл",
+   "ms": 903,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "12-4-27-posle-desyati-nerazobrannyh-ta-zhe.jpg",
+    "12-4-27-posle-desyati-nerazobrannyh-ta-zhe-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "4-26 Десять подсказок на «Ваш Род»",
+   "status": "прошёл",
+   "ms": 106,
+   "page": "/account/rod",
+   "shots": [
+    "13-4-26-desyat-podskazok-na-vash-rod.jpg",
+    "13-4-26-desyat-podskazok-na-vash-rod-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "37a2eafb",
+  "80129138"
+ ],
+ "site": []
+}

@@ -1,0 +1,298 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.128:3000
+[32m[1m✓[22m[39m Ready in 126ms
+[32m[1m✓[22m[39m Running next.config.ts took 49ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 1024 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 961 мс
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[mail] console login_code h:0336d395
+[mail] console login_code h:<код>
+[mail] console owner_claimed h:04994822
+[mail] console owner_claimed h:0336d395
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[sql] область links: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[mail] console login_code h:6272746a
+[mail] console owner_claimed h:6272746a
+[mail] console login_code h:<код>
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[mail] console owner_transfer_ask h:77138046
+[mail] console deletion_scheduled h:04994822
+[cabinet] удаление c5c64639 запланировано (владелец) на 2027-01-01
+[mail] console owner_transfer_ask h:77138046
+[mail] console lc_welcome h:6272746a
+[mail] console lc_welcome h:0336d395
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 4/4 (mail.lifecycle×3, auth.cleanup×1); повтор 0, dead 0
+[mail] console owner_transfer_ask h:77138046
+[mail] console owner_transferred h:0336d395
+[mail] console owner_transferred h:77138046
+[cabinet] удаление c5c64639 отменено
+[mail] console deletion_scheduled h:04994822
+[cabinet] удаление c5c64639 запланировано (владелец) на 2027-01-01
+[cabinet] удаление c5c64639: удалена, ключей 1, файлов 2
+[jobs] удаление книг: к удалению 1, удалено 1, частично 0; архивов убрано 0
+[tick] расписание: —; выполнено 1/1 (families.deletion_due×1); повтор 0, dead 0
+[sql] область admin: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[mail] console login_code h:acaba8cd
+[mail] console owner_claimed h:acaba8cd
+[mail] console lc_welcome h:acaba8cd
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 2/2 (mail.lifecycle×2); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[mail] console lc_first_chapter h:acaba8cd
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[mail] console login_code h:7e2f6fe9
+[mail] console owner_claimed h:7e2f6fe9
+[tick] расписание: —; выполнено 2/2 (mail.lifecycle×2); повтор 0, dead 0
+[mail] console lc_inactive h:7e2f6fe9
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[mail] console lc_inactive h:7e2f6fe9
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[mail] console lc_inactive h:7e2f6fe9
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[mail] console lc_book_ready h:acaba8cd
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[mail] console login_code h:2f11c7c9
+[mail] console owner_claimed h:2f11c7c9
+[mail] console login_code h:07468c55
+[mail] console owner_claimed h:07468c55
+[sql] область tree: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[mail] console login_code h:939bb90c
+[promo] бронь: код 6704648f, кампания 5db432ad, скидка 14900 ₸
+[mail] console owner_claimed h:939bb90c
+[promo] активирован: код 6704648f, кампания 5db432ad, скидка 14900 ₸
+[mail] console receipt h:07468c55
+[mail] console login_code h:2212b0f5
+[mail] console owner_claimed h:2212b0f5
+[mail] console login_code h:d0f42856
+[mail] console owner_claimed h:d0f42856
+[mail] console login_code h:9ac91188
+[mail] console owner_claimed h:9ac91188
+[mail] console login_code h:255cc530
+[mail] console owner_claimed h:255cc530
+[mail] console login_code h:48797e6b
+[mail] console owner_claimed h:48797e6b
+[mail] console login_code h:d9cd1705
+[mail] console owner_claimed h:d9cd1705
+[mail] console login_code h:7e626120
+[mail] console owner_claimed h:7e626120
+[mail] console login_code h:69ef5ecc
+[mail] console owner_claimed h:69ef5ecc
+[mail] console login_code h:f249f68a
+[mail] console owner_claimed h:f249f68a
+[mail] console login_code h:e980acad
+[mail] console owner_claimed h:e980acad
+[mail] console login_code h:b83134a5
+[mail] console owner_claimed h:b83134a5
+[mail] console login_code h:4aaa39e8
+[mail] console login_code h:cff5193b
+[mail] console owner_claimed h:cff5193b
+[mail] console owner_transfer_ask h:4aaa39e8
+[mail] console owner_transferred h:e980acad
+[mail] console owner_transferred h:4aaa39e8
+[mail] console login_code h:bf1a1725
+[mail] console owner_claimed h:bf1a1725
+[mail] console lc_first_chapter h:2f11c7c9
+[mail] console lc_welcome h:2212b0f5
+[mail] console lc_welcome h:939bb90c
+[mail] console lc_welcome h:07468c55
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:d0f42856
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:255cc530
+[mail] console lc_welcome h:9ac91188
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:48797e6b
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:7e626120
+[mail] console lc_welcome h:d9cd1705
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:4aaa39e8
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:f249f68a
+[mail] console lc_welcome h:69ef5ecc
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:cff5193b
+[mail] console lc_welcome h:b83134a5
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:bf1a1725
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console rod_notice h:9ac91188
+[mail] console rod_notice h:2f11c7c9
+[mail] console rod_notice h:939bb90c
+[mail] console rod_notice h:2212b0f5
+[mail] console rod_notice h:d0f42856
+[mail] console rod_notice h:255cc530
+[mail] console rod_notice h:255cc530
+[mail] console rod_notice h:d9cd1705
+[mail] console rod_notice h:b83134a5
+[mail] console rod_notice h:b83134a5
+[mail] console rod_notice h:cff5193b
+[jobs] письма Рода: отправлено 11, отказ 0, позже 0
+[tick] расписание: —; выполнено 17/17 (mail.lifecycle×16, rod.notify×1); повтор 0, dead 0
+[mail] console deletion_scheduled h:4aaa39e8
+[cabinet] удаление 2ea9c6d9 запланировано (владелец) на 2027-01-01
+[tick] расписание: —; выполнено 1/1 (rod.notify×1); повтор 0, dead 0
+[mail] console rod_reminder h:cff5193b
+[jobs] письма Рода: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/1 (rod.notify×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (rod.notify×1); повтор 0, dead 0
+[mail] console rod_reminder h:cff5193b
+[jobs] письма Рода: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/1 (rod.notify×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (rod.notify×1); повтор 0, dead 0
+[mail] console rod_notice h:cff5193b
+[mail] console rod_notice h:bf1a1725
+[jobs] письма Рода: отправлено 2, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/1 (rod.notify×1); повтор 0, dead 0
+[mail] console rod_notice h:bf1a1725
+[jobs] письма Рода: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/1 (rod.notify×1); повтор 0, dead 0
+[mail] console login_code h:8573c818
+[mail] console owner_claimed h:8573c818
+[mail] console login_code h:dd58f6a4
+[mail] console owner_claimed h:dd58f6a4
+[mail] console login_code h:d100ab06
+[mail] console login_code h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[spelling] a423ae45: «во всех книгах» — оставили как есть (TakenError)
+[mail] console login_code h:b35ff4d5
+[mail] console owner_claimed h:b35ff4d5
+[mail] console owner_claimed h:b35ff4d5
+[mail] console owner_claimed h:b35ff4d5
+[book] 57fea06c…: 1 глав (рассказов 1), 5 стр., 52 КБ, 220 мс
+[book] d6f73126…: 1 глав (рассказов 1), 5 стр., 49 КБ, 121 мс
+[family-pdf] 57fea06c: книг в древе 2, 6 стр., 55 КБ
+[book] 57fea06c…: 1 глав (рассказов 1), 5 стр., 52 КБ, 186 мс
+[mail] console login_code h:f30a54b3
+[mail] console login_code h:4eaa7e24
+[mail] console login_code h:be6f9862
+[mail] console owner_claimed h:be6f9862
+[mail] console owner_claimed h:be6f9862
+[mail] console login_code h:412f4d4c
+[mail] console login_code h:a6564d1b
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console owner_claimed h:e09d11d8
+[mail] console login_code h:7d6832c6
+[mail] console login_code h:e4094cdc
+[mail] console login_code h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_transfer_ask h:e4094cdc
+[mail] console owner_transferred h:be6f9862
+[mail] console owner_transferred h:e4094cdc
+[mail] console owner_claimed h:40b9f03a
+[spelling] 421798c7: «во всех книгах» — оставили как есть (TakenError)
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a
+[mail] console owner_claimed h:40b9f03a

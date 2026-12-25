@@ -1,0 +1,169 @@
+{
+ "scenario": "Удалить книгу",
+ "file": "b32-kabinet",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 1702,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Соседняя книга",
+   "status": "прошёл",
+   "ms": 823,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-42 Без галочки не удаляет",
+   "status": "прошёл",
+   "ms": 1357,
+   "page": "/account/books/420f0e89…",
+   "shots": [
+    "03-9-42-bez-galochki-ne-udalyaet.jpg",
+    "03-9-42-bez-galochki-ne-udalyaet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-42 «Удалить книгу»: удаление назначено",
+   "status": "прошёл",
+   "ms": 482,
+   "page": "/account/books/420f0e89…",
+   "shots": [
+    "04-9-42-udalit-knigu-udalenie-naznacheno.jpg",
+    "04-9-42-udalit-knigu-udalenie-naznacheno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-42 По ссылке семьи: «Книга удаляется»",
+   "status": "прошёл",
+   "ms": 154,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "05-9-42-po-ssylke-sem-i-kniga-udalyaetsya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-42 «Я владелец — войти и отменить»",
+   "status": "прошёл",
+   "ms": 73,
+   "page": "/login",
+   "shots": [
+    "06-9-42-ya-vladelec-voyti-i-otmenit.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-43 Письмо «Книга будет удалена»",
+   "status": "прошёл",
+   "ms": 1503,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "9-42 «Отменить удаление»: книга открывается",
+   "status": "прошёл",
+   "ms": 502,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "08-9-42-otmenit-udalenie-kniga-otkryvaetsya.jpg",
+    "08-9-42-otmenit-udalenie-kniga-otkryvaetsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "9-44 Книга в типографии: удалить нельзя, сказано почему",
+   "status": "прошёл",
+   "ms": 288,
+   "page": "/account/books/420f0e89…",
+   "shots": [
+    "09-9-44-kniga-v-tipografii-udalit-nel-zya-s.jpg",
+    "09-9-44-kniga-v-tipografii-udalit-nel-zya-s-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "9-34 Книга в типографии: возврат закрыт, сказано почему",
+   "status": "прошёл",
+   "ms": 6,
+   "page": "/account/books/420f0e89…",
+   "shots": [
+    "10-9-34-kniga-v-tipografii-vozvrat-zakryt-s.jpg",
+    "10-9-34-kniga-v-tipografii-vozvrat-zakryt-s-ves.jpg"
+   ],
+   "remarks": [
+    "Эта книга уже в типографии, поэтому вернуть деньги за печать нельзя. Если книга придёт с браком — напишите нам: перепечатаем или вернём деньги."
+   ]
+  },
+  {
+   "n": 11,
+   "title": "9-44 Демо-книга: удаление недоступно, сказано почему",
+   "status": "прошёл",
+   "ms": 236,
+   "page": "/account/books/a108fef0…",
+   "shots": [
+    "11-9-44-demo-kniga-udalenie-nedostupno-skaz.jpg",
+    "11-9-44-demo-kniga-udalenie-nedostupno-skaz-ves.jpg"
+   ],
+   "remarks": [
+    "Удаление книги\n\nЭто демонстрационная книга — её удалить нельзя."
+   ]
+  },
+  {
+   "n": 12,
+   "title": "9-43 Через 7 дней книга стёрта, соседняя цела",
+   "status": "прошёл",
+   "ms": 745,
+   "page": "/account",
+   "shots": [
+    "12-9-43-cherez-7-dney-kniga-sterta-sosednya.jpg",
+    "12-9-43-cherez-7-dney-kniga-sterta-sosednya-ves.jpg"
+   ],
+   "remarks": [
+    "{\"due\":1,\"held\":0,\"deleted\":1,\"partial\":0,\"exportsCleared\":0}"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "9-43 Старая ссылка после удаления",
+   "status": "прошёл",
+   "ms": 64,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "13-9-43-staraya-ssylka-posle-udaleniya.jpg"
+   ],
+   "remarks": [
+    "Ссылка не открылась Похоже, ссылка на книгу неполная или в ней опечатка. Откройте её ещё раз из сообщения — целиком, вместе с длинным кодом в конце. Если книги "
+   ]
+  }
+ ],
+ "books": [
+  "420f0e89",
+  "a108fef0"
+ ],
+ "site": []
+}

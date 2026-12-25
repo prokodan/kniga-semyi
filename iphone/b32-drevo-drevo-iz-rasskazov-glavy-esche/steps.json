@@ -1,0 +1,25 @@
+{
+ "scenario": "Древо: из рассказов — главы, «Ещё в рассказах», родство",
+ "file": "b32-drevo",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга с людьми",
+   "status": "прошёл",
+   "ms": 915,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "83a32b7b"
+ ],
+ "site": []
+}
