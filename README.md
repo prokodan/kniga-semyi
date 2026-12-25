@@ -1,0 +1,31 @@
+# Осмотр: всё прошло
+
+- **Прогон:** https://github.com/prokodan/kniga-semyi/actions/runs/51852797042
+- **Место:** mock
+- **Версия продукта:** 2230b6d
+- **Сценарии с ветки:** z6/f10-progon-partiy
+- **Сценарий × устройство:** 1, прошло 1, не прошло 0
+
+## Все шаги
+
+### ✅ /start: лист «Книга для внуков» — 1 / 2 касания и превью разворота — iPhone, вертикально
+
+Роль: владелец · папка `iphone/n1-start-start-list-kniga-dlya-vnukov-1`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByTestId('start-fit-change') | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbytestid-start-fit](iphone/n1-start-start-list-kniga-dlya-vnukov-1/01-ekran-pered-click-getbytestid-start-fit.jpg) [01-ekran-pered-click-getbytestid-start-fit-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/01-ekran-pered-click-getbytestid-start-fit-ves.jpg) |  |
+| 2 | Экран перед «click» getByTestId('start-row-book-change') | ✅ прошёл | 0.0 с | [02-ekran-pered-click-getbytestid-start-row](iphone/n1-start-start-list-kniga-dlya-vnukov-1/02-ekran-pered-click-getbytestid-start-row.jpg) [02-ekran-pered-click-getbytestid-start-row-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/02-ekran-pered-click-getbytestid-start-row-ves.jpg) |  |
+| 3 | Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-ru') | ✅ прошёл | 0.0 с | [03-ekran-pered-click-getbytestid-sheet-book](iphone/n1-start-start-list-kniga-dlya-vnukov-1/03-ekran-pered-click-getbytestid-sheet-book.jpg) [03-ekran-pered-click-getbytestid-sheet-book-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/03-ekran-pered-click-getbytestid-sheet-book-ves.jpg) |  |
+| 4 | Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-kk') | ✅ прошёл | 0.0 с | [04-ekran-pered-click-getbytestid-sheet-book](iphone/n1-start-start-list-kniga-dlya-vnukov-1/04-ekran-pered-click-getbytestid-sheet-book.jpg) [04-ekran-pered-click-getbytestid-sheet-book-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/04-ekran-pered-click-getbytestid-sheet-book-ves.jpg) |  |
+| 5 | Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-ru') | ✅ прошёл | 0.0 с | [05-ekran-pered-click-getbytestid-sheet-book](iphone/n1-start-start-list-kniga-dlya-vnukov-1/05-ekran-pered-click-getbytestid-sheet-book.jpg) [05-ekran-pered-click-getbytestid-sheet-book-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/05-ekran-pered-click-getbytestid-sheet-book-ves.jpg) |  |
+| 6 | Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-ru') | ✅ прошёл | 0.0 с | [06-ekran-pered-click-getbytestid-sheet-book](iphone/n1-start-start-list-kniga-dlya-vnukov-1/06-ekran-pered-click-getbytestid-sheet-book.jpg) [06-ekran-pered-click-getbytestid-sheet-book-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/06-ekran-pered-click-getbytestid-sheet-book-ves.jpg) |  |
+| 7 | Экран перед «click» getByTestId('sheet-book-done') | ✅ прошёл | 0.0 с | [07-ekran-pered-click-getbytestid-sheet-book](iphone/n1-start-start-list-kniga-dlya-vnukov-1/07-ekran-pered-click-getbytestid-sheet-book.jpg) [07-ekran-pered-click-getbytestid-sheet-book-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/07-ekran-pered-click-getbytestid-sheet-book-ves.jpg) |  |
+| 8 | Экран перед «click» getByTestId('start-fit-change') | ✅ прошёл | 0.0 с | [08-ekran-pered-click-getbytestid-start-fit](iphone/n1-start-start-list-kniga-dlya-vnukov-1/08-ekran-pered-click-getbytestid-start-fit.jpg) [08-ekran-pered-click-getbytestid-start-fit-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/08-ekran-pered-click-getbytestid-start-fit-ves.jpg) |  |
+| 9 | Экран перед «click» getByTestId('start-row-book-change') | ✅ прошёл | 0.0 с | [09-ekran-pered-click-getbytestid-start-row](iphone/n1-start-start-list-kniga-dlya-vnukov-1/09-ekran-pered-click-getbytestid-start-row.jpg) [09-ekran-pered-click-getbytestid-start-row-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/09-ekran-pered-click-getbytestid-start-row-ves.jpg) |  |
+| 10 | Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-ru') | ✅ прошёл | 0.0 с | [10-ekran-pered-click-getbytestid-sheet-book](iphone/n1-start-start-list-kniga-dlya-vnukov-1/10-ekran-pered-click-getbytestid-sheet-book.jpg) [10-ekran-pered-click-getbytestid-sheet-book-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/10-ekran-pered-click-getbytestid-sheet-book-ves.jpg) |  |
+| 11 | Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-kk') | ✅ прошёл | 0.0 с | [11-ekran-pered-click-getbytestid-sheet-book](iphone/n1-start-start-list-kniga-dlya-vnukov-1/11-ekran-pered-click-getbytestid-sheet-book.jpg) [11-ekran-pered-click-getbytestid-sheet-book-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/11-ekran-pered-click-getbytestid-sheet-book-ves.jpg) |  |
+| 12 | Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-ru') | ✅ прошёл | 0.0 с | [12-ekran-pered-click-getbytestid-sheet-book](iphone/n1-start-start-list-kniga-dlya-vnukov-1/12-ekran-pered-click-getbytestid-sheet-book.jpg) [12-ekran-pered-click-getbytestid-sheet-book-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/12-ekran-pered-click-getbytestid-sheet-book-ves.jpg) |  |
+| 13 | Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-ru') | ✅ прошёл | 0.0 с | [13-ekran-pered-click-getbytestid-sheet-book](iphone/n1-start-start-list-kniga-dlya-vnukov-1/13-ekran-pered-click-getbytestid-sheet-book.jpg) [13-ekran-pered-click-getbytestid-sheet-book-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/13-ekran-pered-click-getbytestid-sheet-book-ves.jpg) |  |
+| 14 | Экран перед «click» getByTestId('sheet-book-done') | ✅ прошёл | 0.0 с | [14-ekran-pered-click-getbytestid-sheet-book](iphone/n1-start-start-list-kniga-dlya-vnukov-1/14-ekran-pered-click-getbytestid-sheet-book.jpg) [14-ekran-pered-click-getbytestid-sheet-book-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/14-ekran-pered-click-getbytestid-sheet-book-ves.jpg) |  |
+| 15 | Конец готового теста | ✅ прошёл | 0.0 с | [15-konec-gotovogo-testa](iphone/n1-start-start-list-kniga-dlya-vnukov-1/15-konec-gotovogo-testa.jpg) [15-konec-gotovogo-testa-ves](iphone/n1-start-start-list-kniga-dlya-vnukov-1/15-konec-gotovogo-testa-ves.jpg) |  |
