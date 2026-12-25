@@ -1,5 +1,5 @@
 // Б1 (#1877): стенд осмотра — разбор полей запуска, секреты в тексте, QR на картинке, сводка и сам workflow.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import QRCode from "qrcode";
@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import catalog from "./devices.json";
 import { LIVE_WORD, plan } from "./plan.mjs";
+import { CHATS, NABORY, compare, mark, readChat, readFirst } from "./progon.mjs";
 import { findQr } from "./qr";
 import { leaks, redact, redactDeep } from "./secrets";
 import { collect, render, totals } from "./svod.mjs";
@@ -152,5 +153,47 @@ describe("workflow", () => {
   it("поля запуска не подставляются в текст команд — только через env", () => {
     const runs = yml.split("\n").filter((l) => /\$\{\{\s*(inputs|github\.event\.inputs)\./.test(l));
     for (const l of runs) expect(l, l).toMatch(/^run-name:|^\s+(group|IN_\w+|OSM_\w+|E2E_MODE|FLAGS_ON|if):|^\s+\w[\w-]*: \$\{\{/);
+  });
+});
+
+describe("повторный прогон (ПР0): docs/qa/progon-2", () => {
+  const was = readFirst();
+  const chats = Object.keys(CHATS) as (keyof typeof CHATS)[];
+  const files = readdirSync("e2e/osmotr/scenarios").filter((x) => x.endsWith(".osmotr.ts")).map((x) => x.replace(".osmotr.ts", ""));
+  it("725 прежних строк — каждая один раз, у своего чата, первый результат тот же", () => {
+    const seen = new Map<string, string>();
+    for (const c of chats)
+      for (const [id, r] of readChat(c).old) {
+        expect(seen.has(id), `${id} дважды`).toBe(false);
+        expect(CHATS[c].areas, `${id} у чата ${c}`).toContain(Number(id.split("-")[0]));
+        expect(mark(r.was), id).toBe(mark(was.get(id)));
+        seen.set(id, r.was);
+      }
+    expect(seen.size).toBe(725);
+    expect([...was.keys()].filter((id) => !seen.has(id))).toEqual([]);
+    const n = { "✅": 0, "❌": 0, "—": 0 } as Record<string, number>;
+    for (const r of seen.values()) n[mark(r)] = (n[mark(r)] ?? 0) + 1;
+    expect(n).toEqual({ "✅": 598, "❌": 101, "—": 26 });
+  });
+  it("«Чем гнать» называет сценарии, которые есть; «Стало» понятно", () => {
+    for (const c of chats) {
+      const t = readChat(c);
+      for (const [id, r] of [...t.old, ...t.fresh]) {
+        for (const m of (r.run ?? "").matchAll(/`((?:b3|b32|b33|b5|b7|n1|n2|n3|a1)-[\w-]+)`/g)) expect(files, `${id}: ${m[1]}`).toContain(m[1]);
+        expect(["✅", "❌", "—", "не пройдено"], id).toContain(mark(r.now));
+        if (mark(r.now) === "❌") expect(r.now, `${id}: нужен номер issue`).toMatch(/#\d+/);
+      }
+      expect(compare(t.old, t.fresh).bad.filter((x) => /непонятно/.test(x))).toEqual([]);
+    }
+  });
+  it("каждый сценарий, кроме живого ИИ, — ровно в одном наборе, и стенд такой запуск принимает", () => {
+    const got: string[] = [];
+    for (const c of chats)
+      for (const n of NABORY[c]) {
+        const p = plan({ scenarios: n.scenarios, devices: n.devices, parts: String(n.parts) }, files);
+        expect(p.place).toBe("mock");
+        if (!n.again) got.push(...n.scenarios.split(","));
+      }
+    expect([...got].sort()).toEqual(files.filter((f) => !f.includes("live")).sort());
   });
 });

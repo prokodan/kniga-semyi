@@ -1,0 +1,12 @@
+export type Chat = "semya" | "rodnya" | "centr";
+export type Row = { was: string; now: string; run: string | undefined; text: string };
+export type Nabor = { scenarios: string; devices: string; parts: number; flags?: string; again?: boolean; day?: boolean };
+export type Table = { old: Map<string, Row>; fresh: Map<string, Row> };
+export const CHATS: Record<Chat, { title: string; areas: number[] }>;
+export const NABORY: Record<Chat, Nabor[]>;
+export function mark(result: string | undefined): "✅" | "❌" | "—" | "не пройдено" | "непонятно";
+export function first(md: string): Map<string, string>;
+export function table(md: string): Table;
+export function compare(old: Map<string, Row>, fresh: Map<string, Row>): { pairs: Record<string, number>; added: Record<string, number>; bad: string[] };
+export function readChat(chat: string): Table;
+export function readFirst(): Map<string, string>;
