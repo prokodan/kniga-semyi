@@ -1,0 +1,58 @@
+{
+ "scenario": "П-23 Вторая книга со скидкой: возврат из заявки",
+ "file": "b33-a-semyi",
+ "role": "владелец, PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Вторая книга за 11 920 ₸",
+   "status": "прошёл",
+   "ms": 720,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-vtoraya-kniga-za-11-920.jpg",
+    "01-vtoraya-kniga-za-11-920-ves.jpg"
+   ],
+   "remarks": [
+    "№ 6 paid 0/11920; права: book.standard"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "П-23 Без отметки «Скидку проверил» возврат не уходит",
+   "status": "прошёл",
+   "ms": 360,
+   "page": "/admin/families",
+   "shots": [
+    "02-p-23-bez-otmetki-skidku-proveril-vozvrat.jpg"
+   ],
+   "remarks": [
+    "Вернуть 11 920 ₸"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "П-23 С отметкой: деньги за вычетом, заявка ушла",
+   "status": "прошёл",
+   "ms": 1743,
+   "page": "/admin/families",
+   "shots": [
+    "03-p-23-s-otmetkoy-den-gi-za-vychetom-zayav.jpg"
+   ],
+   "remarks": [
+    "Заказ № 5: возвращено 11920 ₸ из 14900 ₸, удержана скидка второй книги, права сняты",
+    "первая: № 5 refunded 11920/14900; права: прав нет; вторая: № 6 paid 0/11920; права: book.standard"
+   ]
+  }
+ ],
+ "books": [
+  "3e4bd22f",
+  "1a75799a"
+ ],
+ "site": []
+}
