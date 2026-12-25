@@ -1,0 +1,110 @@
+{
+ "scenario": "Две книги без семейного древа и Рода",
+ "file": "b32-bez-roda",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Первая книга",
+   "status": "прошёл",
+   "ms": 2143,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Вторая книга",
+   "status": "прошёл",
+   "ms": 164,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-47 4-41 «Мои книги»: ни «Как связаны книги», ни Рода",
+   "status": "прошёл",
+   "ms": 175,
+   "page": "/account",
+   "shots": [
+    "03-3-47-4-41-moi-knigi-ni-kak-svyazany-knig.jpg",
+    "03-3-47-4-41-moi-knigi-ni-kak-svyazany-knig-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "3-47 4-41 Древо: одна книга, без переключателя",
+   "status": "прошёл",
+   "ms": 295,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-3-47-4-41-drevo-odna-kniga-bez-pereklyuc.jpg",
+    "04-3-47-4-41-drevo-odna-kniga-bez-pereklyuc-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "3-47 4-41 Древо, старый адрес ?layer=family: одна книга, без переключателя",
+   "status": "прошёл",
+   "ms": 226,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "05-3-47-4-41-drevo-staryy-adres-layer-famil.jpg",
+    "05-3-47-4-41-drevo-staryy-adres-layer-famil-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "3-47 4-41 Древо, старый адрес ?layer=rod: одна книга, без переключателя",
+   "status": "прошёл",
+   "ms": 242,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "06-3-47-4-41-drevo-staryy-adres-layer-rod-o.jpg",
+    "06-3-47-4-41-drevo-staryy-adres-layer-rod-o-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "3-47 4-41 «Как связаны книги» и страницы Рода: страницы нет",
+   "status": "прошёл",
+   "ms": 498,
+   "page": "/rod/<токен>",
+   "shots": [
+    "07-3-47-4-41-kak-svyazany-knigi-i-stranicy.jpg"
+   ],
+   "remarks": [
+    "/account/links 404 · /account/rod 404 · /account/rod/invite 404 · /account/rod/confirm 404 · /account/rod/anchor 404 · /account/rod/add 404 · /account/rod/manage 404 · /rod/… 404"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "4-41 Старт со ссылкой Рода: обычный",
+   "status": "прошёл",
+   "ms": 136,
+   "page": "/start",
+   "shots": [
+    "08-4-41-start-so-ssylkoy-roda-obychnyy.jpg",
+    "08-4-41-start-so-ssylkoy-roda-obychnyy-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "b833b7a0",
+  "5181e98d"
+ ],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}
