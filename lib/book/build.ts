@@ -44,7 +44,7 @@ import { hasNativeRows, showLangFlags } from "./show-langs";
 import { nativeOriginal, withStoryTexts, type StoryTextRow } from "./texts";
 import { orphanPieces, orphanStories, type OrphanStory } from "./pieces";
 import { bookNarrators } from "./narrators";
-import type { NarratorGender } from "./narrator";
+import { narratorGender, type NarratorGender } from "./narrator";
 import { isPolished } from "./assemble/polish";
 import { literaryLine } from "./literary";
 import { bookProgress, buildStalled, type BookProgress } from "./progress";
@@ -125,6 +125,10 @@ async function entityGender(repo: BookRepo, familyId: string, entityId: string |
   return g === "f" || g === "m" ? g : null;
 }
 
+/** #2014: пол рассказчика для книги — его рассказы раньше автоматики древа; рассказы спорят — null, книга пишет нейтрально. */
+const toldGender = (entity: NarratorGender, stories: readonly Story[], id: string | undefined): NarratorGender =>
+  narratorGender({ storyteller: null, entity, answers: stories.filter((s) => s.storyteller_id === id).map((s) => s.text_ru), name: null });
+
 /** Для lib/book/background.ts (А2д): те же чтения и запись books, что у buildBook. */
 export async function loadSource(familyId: string): Promise<BookSource | null> {
   const repo = bookRepoOrNull(); // А3-5: область book (Kysely при repo_sql, иначе supabase-js)
@@ -153,12 +157,13 @@ export async function loadSource(familyId: string): Promise<BookSource | null> {
   const texts = await repo.storyTexts(list.map((s) => s.id));
   const f = fam.value as Family;
   const storyteller: Storyteller | null = st.value;
+  const told = list.map((s) => withStoryTexts(s, texts));
   return {
     family: { id: f.id, name: f.name, book_langs: f.book_langs, labs: f.labs, source: f.source, culture_packs: f.culture_packs },
     storyteller,
-    stories: list.map((s) => withStoryTexts(s, texts)),
+    stories: told,
     texts,
-    entityGender: storyteller?.gender ? null : await entityGender(repo, f.id, storyteller?.entity_id),
+    entityGender: storyteller?.gender ? null : toldGender(await entityGender(repo, f.id, storyteller?.entity_id), told, storyteller?.id),
   };
 }
 

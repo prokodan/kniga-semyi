@@ -197,6 +197,8 @@ export function treeForBook(model: TreeModel, langs: readonly string[], opts: { 
 
   return {
     ...(opts.family ? { asOf: opts.family.asOf } : {}),
+    // #2013: «поправлено семьёй» — только если семья ставила или правила кого-то на древе
+    ...(opts.source && (opts.source.relations.some((r) => r.source === "family") || opts.source.entities.some((e) => e.kind === "person" && e.source === "family")) ? { edited: true as const } : {}),
     core: {
       rows,
       narrator,

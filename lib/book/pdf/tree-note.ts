@@ -34,3 +34,24 @@ export const SIBLINGS_ROW: Readonly<Record<BookLang, string>> = { ru: "Брат�
 
 /** Заголовок страницы ветви */
 export const branchTitle = (b: { name: string; rest?: boolean }, lang: BookLang = "ru"): string => (b.rest ? REST[lang] : BRANCH[lang](b.name));
+
+/** Подпись под древом одной книги. */
+const TREE_NOTE: Readonly<Record<BookLang, string>> = {
+  ru: "Древо собрано из рассказов книги и поправлено семьёй.",
+  kk: "Шежіре кітаптағы әңгімелерден құралып, отбасы түзеткен.",
+  ko: "이 가계도는 책 속 이야기로 만들고 가족이 바로잡았습니다.",
+  en: "The tree was built from the stories in this book and checked by the family.",
+  uk: "Родовід складено з розповідей книги й виправлено родиною.",
+  tr: "Soy ağacı bu kitaptaki hikâyelerden oluşturuldu ve aile tarafından düzeltildi.",
+};
+
+/** #2013: семья древо не правила — и подпись этого не говорит. */
+const TREE_NOTE_AUTO: Readonly<Record<BookLang, string>> = {
+  ru: "Древо собрано из рассказов книги.",
+  kk: "Шежіре кітаптағы әңгімелерден құралған.",
+  ko: "이 가계도는 책 속 이야기로 만들었습니다.",
+  en: "The tree was built from the stories in this book.",
+  uk: "Родовід складено з розповідей книги.",
+  tr: "Soy ağacı bu kitaptaki hikâyelerden oluşturuldu.",
+};
+export const treeNote = (tree: { edited?: true }, lang: BookLang): string => (tree.edited ? TREE_NOTE : TREE_NOTE_AUTO)[lang];

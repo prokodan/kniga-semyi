@@ -14,7 +14,7 @@ import type { ChapterPiece } from "../chapters";
 import { chapterVoiceCaption, voiceCaption, type NarratorGender } from "../narrator";
 import { FAMILY_KO, FAMILY_RU } from "./fonts";
 import { COLOR, PAGE, TYPE } from "./theme";
-import { branchTitle, familyTreeNote } from "./tree-note";
+import { branchTitle, familyTreeNote, treeNote } from "./tree-note";
 
 /** Номера страниц глав: заполняется на первом проходе, используется в оглавлении на втором. */
 export type PageMap = Record<string, number>;
@@ -580,7 +580,7 @@ function TreeCorePage({ tree, second, pages }: { tree: BookTree; second: SecondL
       {core.looseGrandchildren.length > 0 && (
         <Text style={{ fontSize: 6.5, color: COLOR.inkSoft, textAlign: "center", marginTop: 8 }}>{`Внуки: ${core.looseGrandchildren.join(", ")}`}</Text>
       )}
-      <Text style={{ fontSize: 7, color: COLOR.muted, marginTop: 10, textAlign: "center" }}>{tree.asOf ? familyTreeNote(tree.asOf, "ru") : "Древо собрано из рассказов книги и поправлено семьёй."}</Text>
+      <Text style={{ fontSize: 7, color: COLOR.muted, marginTop: 10, textAlign: "center" }}>{tree.asOf ? familyTreeNote(tree.asOf, "ru") : treeNote(tree, "ru")}</Text>
     </View>
   );
 }
