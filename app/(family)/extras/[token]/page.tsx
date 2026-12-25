@@ -108,7 +108,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
         justBought={justBought}
         justPaid={sp.paid === "1"}
         little={Boolean(little?.access?.open)}
-        langs={extraBookLangs(view.family).map((l) => LANG_UI[l].name)}
+        langs={extraBookLangs(view.family).map((l) => phrase(locale, LANG_UI[l].name))}
         audiobook={audiobook}
         ownerPays={ownerPays}
         v3={v3}

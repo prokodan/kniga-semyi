@@ -228,7 +228,8 @@ export function RecordFlow(props: {
   // Л4c: вопросы по-корейски — корейская строка под вопросом повторила бы сам вопрос
   const showKo = (props.showKo ?? true) && props.askLang !== "ko";
   // Л3b (#1327): раздел на языке интерфейса (i18n_v1); нет названия на нём (старая сессия) — по-русски, как было
-  const blockName = (b: BlockTitleView) => (locale !== "ru" ? b[locale] : undefined) || b.ru;
+  // Ф2 (#2113): банк семьи без корейских слоёв стирает `ko` названия (второй строки там нет) — для корейского экрана берём из карты жизни
+  const blockName = (b: BlockTitleView) => (locale !== "ru" ? b[locale] || BLOCKS.find((x) => x.ru === b.ru)?.[locale] : undefined) || b.ru;
   const koTail = (b: BlockTitleView) => showKo && locale !== "ko" && b.ko;
   const storageKey = `ks:interview:${storyteller.id}`;
 

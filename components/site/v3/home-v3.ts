@@ -97,7 +97,7 @@ const CHILDHOOD = BLOCKS.findIndex((b) => b.id === "childhood");
 
 /** Сцены «Как это работает»: настоящий вопрос банка о детстве, ответ-образец, разворот RU | 한국어 с номером и названием раздела. */
 export const HOW_SAMPLE = {
-  question: GENERAL_QUESTIONS.find((q) => q.id === "childhood-01")?.text.ru ?? "",
+  question: GENERAL_QUESTIONS.find((q) => q.id === "childhood-01")?.text ?? { ru: "" },
   words: "Осенью мы приехали в Уштобе. Мама первым делом посадила во дворе перец.".split(" "), // i18n-ok: образец
   chapterNo: CHILDHOOD + 1,
   blockRu: BLOCKS[CHILDHOOD]?.ru ?? "",

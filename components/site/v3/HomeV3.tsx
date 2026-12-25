@@ -16,7 +16,7 @@ import { flag } from "@/lib/flags";
 import type { FlagName } from "@/lib/flags/registry";
 import { formatKzt } from "@/lib/payments/plans";
 import { getT } from "@/lib/i18n/server";
-import type { Key } from "@/lib/i18n/translate";
+import { makeT, type Key } from "@/lib/i18n/translate";
 import { faqJsonLd } from "../Faq";
 import { faqItems } from "../Landing";
 import { HERO_QUOTES, HOW_SAMPLE, langRows, spokenNames } from "./home-v3";
@@ -84,7 +84,7 @@ function DarkCard({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, connect = false }: Props) {
-  const { t } = await getT();
+  const { t, locale } = await getT();
   const faq = faqItems(t);
   const on = (name: FlagName) => flag(name);
   const rows = langRows(on);
@@ -184,7 +184,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
                   <div className={`${s.wave} ${s.sceneWave}`}>
                     <Bars delays={STAGE_BARS} tone="stage" />
                   </div>
-                  <p className="text-base text-on-dark-muted">{t("v3home.how.question", { q: HOW_SAMPLE.question })}</p>
+                  <p className="text-base text-on-dark-muted">{t("v3home.how.question", { q: HOW_SAMPLE.question[locale] ?? HOW_SAMPLE.question.ru })}</p>
                 </div>
                 <div className={`${s.scene} ${s.scene2}`}>
                   <p lang="ru" className={`${s.words} font-display text-3xl leading-snug font-semibold sm:text-4xl`}>
@@ -201,7 +201,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
                 </div>
                 <div className={s.spreadScene}>
                   <div lang="ru" className={`${s.page} ${s.pageLeft} bg-paper text-walnut`}>
-                    <span className={`${s.pageKicker} text-seal`}>{t("v3home.how.chapter", { n: String(HOW_SAMPLE.chapterNo), block: HOW_SAMPLE.blockRu })}</span>
+                    <span className={`${s.pageKicker} text-seal`}>{makeT("ru")("v3home.how.chapter", { n: String(HOW_SAMPLE.chapterNo), block: HOW_SAMPLE.blockRu })}</span>
                     <span className={`${s.pageTitle} font-display font-bold`}>{HOW_SAMPLE.titleRu}</span>
                     <span className={`${s.pageText} font-display text-ink-soft`}>{HOW_SAMPLE.textRu}</span>
                   </div>

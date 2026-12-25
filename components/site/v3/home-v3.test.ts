@@ -7,6 +7,7 @@ import type { FlagName } from "@/lib/flags/registry";
 import { canBook, canTell, LANG_CODES, LANGUAGES, languagesFor, layerStatus, uiLocales, type LangCode } from "@/lib/i18n/languages";
 import { bookLangAllowed } from "@/lib/pipeline/langs";
 import { DEFAULT_PRICES, defaultPriceBook, SKUS } from "@/lib/payments/catalog";
+import { LOCALES } from "@/lib/i18n/locales";
 import { chipStatus, HERO_QUOTES, HOW_SAMPLE, langRows, minBookKzt, PART_LAYER, spokenNames } from "./home-v3";
 
 const ROOT = join(__dirname, "../../..");
@@ -114,7 +115,7 @@ describe("цена на главной — из каталога", () => {
 
 describe("образцы и прежние действия главной", () => {
   it("вопрос — настоящий из банка, номер и название главы — из блоков карты жизни", () => {
-    expect(HOW_SAMPLE.question.length).toBeGreaterThan(5);
+    for (const l of LOCALES) expect(HOW_SAMPLE.question[l]?.length, l).toBeGreaterThan(5); // Ф2: на языке страницы
     expect(HOW_SAMPLE.chapterNo).toBe(2);
     expect(HOW_SAMPLE.blockRu).toBe("Детство");
     expect(HERO_QUOTES.map((q) => q.lang)).toEqual(["ru", "kk", "ko"]);
