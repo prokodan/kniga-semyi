@@ -116,4 +116,7 @@ export class CopiedRegionIndex implements RegionIndexStore {
   async move(): Promise<boolean> {
     throw new Error("region_index: переезд — только глобальная часть (А6), не выкладка региона");
   }
+  async moveAccounts(): Promise<void> {
+    throw new Error("region_index: переезд — только глобальная часть (А6), не выкладка региона");
+  }
 }

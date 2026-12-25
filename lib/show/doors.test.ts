@@ -59,6 +59,7 @@ const FLAG_ONLY: [RegExp, string][] = [
   [/^lib\/db\//, "хранилища: читать ли строки центров; права решены до них"],
   [/^lib\/authz\/server\.ts$/, "сами проверки прав: дальше спрашивают centerOpen и centerForMe"],
   [/^lib\/centers\/(shown|row|members|memory-rows|second-book|lock|title|support|events|print-price)\.ts$/, "данные центра; где решается доступ — рядом centerOpen, centerForMe или newRules"],
+  [/^(lib\/centers\/moved\.ts|app\/kiosk\/moved\/route\.ts)$/, "#1819: куда уехал центр; открыт ли он там — решает centerOpen нового региона"],
   [/^lib\/centers\/kiosk\/(tablet|connect)\.ts$/, "проверки планшета: дальше спрашивают centerOpen"],
   [/^lib\/centers\/jobs\/[\w-]+\.ts$/, "фоновые задания: список с причинами ниже"],
   [/^lib\/community\/server\.ts$/, "скидка общины: дальше спрашивает centerOpen"],

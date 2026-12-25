@@ -1,5 +1,6 @@
 // /center — кабинет АКНЦ (I9): вход по PIN центра (CENTER_PIN, А1е — отдельно от ADMIN_PIN), счётчики «всего / сегодня».
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { getT } from "@/lib/i18n/server";
 import { Notice } from "@/components/admin/ui";
 import { PinForm } from "@/components/center/PinForm";
@@ -15,6 +16,7 @@ import { cabinetEntry } from "@/lib/centers/gate";
 import { cabinetShown, cabinetV3 } from "@/lib/centers/look";
 import { CenterHome } from "@/components/center/desk/Home";
 import { CenterLogin } from "@/components/center/desk/Login";
+import { movedCabinetUrl } from "@/lib/centers/moved";
 import { centerMeta } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +35,11 @@ export default async function CenterPage({ searchParams }: { searchParams: Searc
   // Ц2 (centers_v1): вход по почте и сводка сотрудника; общий PIN АКНЦ — прежняя сводка ниже
   if (shown) {
     const entry = await cabinetEntry();
-    if (!entry) return <CenterLogin />;
+    if (!entry) {
+      const url = await movedCabinetUrl(); // #1819: центр этого сотрудника теперь в другом регионе
+      if (url) redirect(url);
+      return <CenterLogin />;
+    }
     if (entry.actor.role !== "org_admin") return <CenterHome {...entry} />;
   } else if (!isCenterConfigured()) {
     return (

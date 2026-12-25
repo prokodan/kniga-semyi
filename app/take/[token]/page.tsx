@@ -3,7 +3,7 @@
 // открывают ссылки сами; книгу забирает только нажатие вошедшего человека.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { LogoutButton } from "@/app/account/_ui/LogoutButton";
@@ -12,6 +12,7 @@ import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { authService, currentAccount } from "@/lib/auth/server";
 import { markOpened, NAME_MAX, openTake, type TakeState } from "@/lib/centers/handover";
+import { movedLinkUrl } from "@/lib/centers/moved";
 import { centersForMe } from "@/lib/centers/shown";
 import { requireHandoverStore } from "@/lib/db/centers/handover";
 import { getT } from "@/lib/i18n/server";
@@ -34,6 +35,10 @@ export default async function TakePage({ params, searchParams }: { params: Promi
   const { r } = await searchParams;
   const [me, { t }] = await Promise.all([currentAccount(), getT()]);
   const { state, view } = await openTake(token, me?.accountId ?? null);
+  if (state === "gone") {
+    const url = await movedLinkUrl("org_handovers", token, `/take/${token}`); // #1819: центр теперь в другом регионе
+    if (url) redirect(url);
+  }
   const email = me ? ((await me.service.maskedEmail(me.accountId).catch(() => null)) ?? "—") : null;
 
   if (isOver(state) || !view) {
