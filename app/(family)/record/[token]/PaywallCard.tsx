@@ -15,6 +15,7 @@ import type { EditionCard } from "@/components/edition/edition-view";
 import { REC_V3 } from "@/components/recorder/record-v3";
 import { useT } from "@/lib/i18n/client";
 import { useShareBook } from "../../_ui/ShareLink";
+import { sectionChapterHref } from "./chapter-unit";
 
 export interface PaywallCardProps {
   token: string;
@@ -30,6 +31,11 @@ export interface OwnerPaysInfo {
   masked: string | null;
   /** Название книги — для «Отправить семье»; null — кнопки нет: владельцу напишет письмо «Корни готовы» (mail_lifecycle) */
   shareTitle: string | null;
+  /**
+   * П1 (#2064, флаг narrator_link): глава записана — сразу этот экран («на сегодня всё» и кнопка к самой главе), без промежуточного
+   * «Глава записана → Следующий вопрос»; над вопросом нет «Выбрать книгу». Не задано — как было.
+   */
+  finish?: boolean;
 }
 
 const OwnerPaysContext = createContext<OwnerPaysInfo | null>(null);
@@ -38,6 +44,9 @@ const OwnerPaysContext = createContext<OwnerPaysInfo | null>(null);
 export function OwnerPaysWall({ info, children }: { info: OwnerPaysInfo | null; children: ReactNode }) {
   return <OwnerPaysContext.Provider value={info}>{children}</OwnerPaysContext.Provider>;
 }
+
+/** П1: рассказчик книги с владельцем и флаг narrator_link — экрану записи (RecordFlow): где не предлагать книгу и что показать в конце. */
+export const useNarratorFinish = (): boolean => useContext(OwnerPaysContext)?.finish === true;
 
 export function PaywallCard({ token, text, cards, v3 = false }: PaywallCardProps) {
   const { t: tr } = useT();
@@ -92,8 +101,13 @@ function OwnerPaysCard({ token, owner, v3 }: { token: string; owner: OwnerPaysIn
         {tr("record.paywall.title")}
       </h2>
       <p className={v3 ? REC_V3.text : "text-elder text-ink"}>{tr("record.paywall.thanks")}</p>
+      {owner.finish && (
+        <p className={v3 ? REC_V3.text : "text-elder text-ink"} data-testid="paywall-today">
+          {tr("record.paywall.today")}
+        </p>
+      )}
       <p className={v3 ? REC_V3.text : "text-elder text-ink"}>{tr("owner.pays", { masked: owner.masked ? ` — ${owner.masked}` : "" })}</p>
-      <Link href={`/f/${token}`} className={primary}>
+      <Link href={owner.finish ? sectionChapterHref(token, "roots") : `/f/${token}`} className={primary}>
         {tr("record.paywall.see")}
       </Link>
       {owner.shareTitle !== null && (

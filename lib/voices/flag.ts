@@ -18,6 +18,11 @@ export function voicesFlag(f: FamilyCtx): boolean {
   return flagFor("book_editions", { familyId: f.id, labs: f.labs ?? null, source: f.source });
 }
 
+/** П1 (#2064, флаг kin_one_screen): «Голоса семьи» и «Внуки спрашивают» — один экран и одна строка в оглавлении книги. */
+export function kinWithVoices(f: FamilyCtx): boolean {
+  return flagFor("kin_one_screen", { familyId: f.id, labs: f.labs ?? null, source: f.source });
+}
+
 /** Сколько голосов можно на книгу: 0 — голоса семье не положены (флаг выключен, версия не «Полная», сбой чтения прав). */
 export async function voiceLimit(f: FamilyCtx): Promise<number> {
   if (!voicesFlag(f)) return 0;

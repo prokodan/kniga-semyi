@@ -39,6 +39,7 @@ import { makeT } from "@/lib/i18n/translate";
 import { EditionProgress } from "../../_ui/EditionProgress";
 import { BookHubPage } from "./BookHubPage";
 import { BookLangs } from "./BookLangs";
+import { hubKinRows } from "./kin/hub-row";
 import FamilyPage from "./page";
 
 type El = ReactElement<{ children?: unknown; notices?: unknown }> | null;
@@ -99,6 +100,36 @@ describe("#1898: «Внуки спрашивают» — в оглавлении
       expect(on).toContain('href="/f/tok/kin"');
       expect(on).toContain(kin.note);
       expect(html(h(Hub, base))).not.toContain("toc-kin");
+    });
+  }
+});
+
+describe("П1 (флаг kin_one_screen): голоса и вопросы внуков — одной строкой", () => {
+  const voices = { title: "Голоса семьи", note: "", href: "/f/tok/voices" };
+  const view = {
+    familyId: "f1", familyName: "Книга", langs: ["ru"], ko: false, storyteller: null, sections: [], recipes: [], voices: 0, decisions: null, loop: null, familyRecipes: null,
+    progress: { covered: [], stories: 0, bookCount: 0 },
+    familyVoices: voices,
+    hrefs: { hub: "/f/tok", section: () => "" },
+  } as unknown as BookView;
+  const kin = { title: "Внуки спрашивают", note: "н", href: "/f/tok/kin" };
+
+  it("флаг выключен или открыто только одно — всё как было", () => {
+    expect(hubKinRows(view, kin, false, makeT("ru"))).toEqual({ view, kin });
+    expect(hubKinRows(view, null, true, makeT("ru"))).toEqual({ view, kin: null });
+    const bare = { ...view, familyVoices: null } as unknown as BookView;
+    expect(hubKinRows(bare, kin, true, makeT("ru"))).toEqual({ view: bare, kin });
+  });
+  for (const [name, Hub] of [["прежний вид", BookHub], ["v3", BookHubV3]] as const) {
+    it(`${name}: одна строка «Голоса и вопросы внуков» → экран голосов, «Внуки спрашивают» отдельно нет`, () => {
+      for (const locale of LOCALES) {
+        const rows = hubKinRows(view, kin, true, makeT(locale));
+        const on = html(h(Hub, { view: rows.view, kin: rows.kin, caps: capabilitiesFor("family"), top: null, bottom: null, locale }), locale);
+        expect(on, locale).toContain(makeT(locale)("fv.fam.both").replace(/'/g, "&#x27;"));
+        expect(on).toContain('href="/f/tok/voices"');
+        expect(on).not.toContain("toc-kin");
+        expect(on).not.toContain('href="/f/tok/kin"');
+      }
     });
   }
 });
