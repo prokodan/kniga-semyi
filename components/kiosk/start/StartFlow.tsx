@@ -4,6 +4,7 @@
 // после последнего ответа, одним запросом (create); на «Нет» о записи не создаётся ничего. «Кому будет книга?» здесь не спрашиваем
 // (решение 25.12): книга — «пока в центре», поменять можно в кабинете и при передаче.
 import { useState, type ReactNode } from "react";
+import { SlowNote } from "@/components/ui/form";
 import { legalHref } from "@/components/legal/PolicyLink";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dict/ru";
@@ -159,6 +160,7 @@ export function StartFlow({ elderName, create, onReady, onCancel, v3 = false }: 
           {t("cb.start.saving")}
         </p>
       ) : null}
+      <SlowNote busy={busy} className={c.text} />
       {error && screen !== null ? (
         <button type="button" onClick={() => void save(screen)} className={c.go} data-testid="start-retry">
           {t("cb.start.retry")}

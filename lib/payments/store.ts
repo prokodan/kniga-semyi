@@ -161,6 +161,9 @@ export interface PaidTotals {
 
 /** #2035: orders.refund_request_reason — оплата пришла, когда семьи уже нет: прав нет, деньги вернуть (заявка в админке). */
 export const FAMILY_DELETED = "family_deleted";
+/** #2052: оплачен, но книгу по нему не печатаем — только вернуть деньги: семьи нет (#2035) или заказ оплачен вторым разом (S3d). */
+export const NO_PRINT_REASONS = ["duplicate", FAMILY_DELETED] as const;
+export const refundOnly = (o: { refund_request_reason?: string | null }): boolean => (NO_PRINT_REASONS as readonly string[]).includes(o.refund_request_reason ?? "");
 
 export interface PaymentsStore {
   /** Действующие строки прайса региона «*» на момент at (по SKU — последняя valid_from ≤ at). */
@@ -179,7 +182,7 @@ export interface PaymentsStore {
    * null — заказ не оплачен или отметка уже другая.
    */
   setPrintStage(id: string, from: readonly (PrintStage | null)[], to: PrintStage, at: string): Promise<OrderRow | null>;
-  /** S3d (#1015): оплаченные заказы печати, где оператору есть что отметить (не отправленные), старые первыми — админка. */
+  /** S3d (#1015): оплаченные заказы печати, где оператору есть что отметить (не отправленные), старые первыми — админка. #2052: без NO_PRINT_REASONS. */
   printQueue(limit: number): Promise<OrderRow[]>;
   getOrder(id: string): Promise<OrderRow | null>;
   orderByProviderRef(provider: string, ref: string): Promise<OrderRow | null>;
@@ -378,7 +381,7 @@ export class MemoryPaymentsStore implements PaymentsStore {
   async printQueue(limit: number) {
     return structuredClone(
       this.orders
-        .filter((o) => isPaidStatus(o.status) && o.print_stage !== "shipped" && o.items.some((l) => l.sku.startsWith("book.print.")))
+        .filter((o) => isPaidStatus(o.status) && o.print_stage !== "shipped" && !refundOnly(o) && o.items.some((l) => l.sku.startsWith("book.print.")))
         .sort((a, b) => ((a.paid_at ?? a.created_at) < (b.paid_at ?? b.created_at) ? -1 : 1))
         .slice(0, limit),
     );
