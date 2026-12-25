@@ -1,0 +1,298 @@
+# Осмотр: есть упавшие шаги
+
+- **Прогон:** https://github.com/prokodan/kniga-semyi/actions/runs/51775942763
+- **Место:** mock
+- **Версия продукта:** 12462d5
+- **Сценарии с ветки:** z6/pr0-progon
+- **Сценарий × устройство:** 19, прошло 18, не прошло 1
+
+## Не прошло
+
+| Сценарий | Устройство | Шаг | Что случилось | Снимок |
+| --- | --- | --- | --- | --- |
+| полки → книга → разворот → «‹» «›» → «О рассказчике» → назад к полкам | ipad-land | 4. Готовый тест упал | Error: по одной странице — только телефон в портрете expect(received).toBe(expected) // Object.is equality Expected: true Received: false | ipad-land/b33-g-k-archive-polki-kniga-razvorot-o-rasskaz/04-gotovyy-test-upal-upal.jpg |
+
+## Все шаги
+
+### ✅ «Показ»: свои книги с согласием, касание не прерывает, выход — по коду; отозвали — книга исчезла — iPad, горизонтально
+
+Роль: планшет · папка `ipad-land/b33-g-k-show-pokaz-svoi-knigi-s-soglasiem-k`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByTestId('kiosk-home-show') | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbytestid-kiosk-home](ipad-land/b33-g-k-show-pokaz-svoi-knigi-s-soglasiem-k/01-ekran-pered-click-getbytestid-kiosk-home.jpg) |  |
+| 2 | Экран перед «click» locator('[data-show2]') | ✅ прошёл | 0.0 с | [02-ekran-pered-click-locator-data-show2](ipad-land/b33-g-k-show-pokaz-svoi-knigi-s-soglasiem-k/02-ekran-pered-click-locator-data-show2.jpg) |  |
+| 3 | Экран перед «click» getByTestId('kiosk-mode-exit') | ✅ прошёл | 0.0 с | [03-ekran-pered-click-getbytestid-kiosk-mode](ipad-land/b33-g-k-show-pokaz-svoi-knigi-s-soglasiem-k/03-ekran-pered-click-getbytestid-kiosk-mode.jpg) |  |
+| 4 | Экран перед «goto» /kiosk | ✅ прошёл | 0.0 с | [04-ekran-pered-goto-kiosk](ipad-land/b33-g-k-show-pokaz-svoi-knigi-s-soglasiem-k/04-ekran-pered-goto-kiosk.jpg) |  |
+| 5 | Конец готового теста | ✅ прошёл | 0.0 с | [05-konec-gotovogo-testa](ipad-land/b33-g-k-show-pokaz-svoi-knigi-s-soglasiem-k/05-konec-gotovogo-testa.jpg) |  |
+
+### ✅ «Чтение»: книгу листают; без касаний — вопрос и полка; отозвали — книга закрылась — iPad, горизонтально
+
+Роль: планшет · папка `ipad-land/b33-g-k-show-chtenie-knigu-listayut-bez-kas`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» locator('button[data-shelf-book="b5ed94f6-61fb-434f-a833-fc9 | ✅ прошёл | 0.0 с | [01-ekran-pered-click-locator-button-data-sh](ipad-land/b33-g-k-show-chtenie-knigu-listayut-bez-kas/01-ekran-pered-click-locator-button-data-sh.jpg) |  |
+| 2 | Экран перед «click» getByRole('button', { name: 'Да, читаю' }) | ✅ прошёл | 0.0 с | [02-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-show-chtenie-knigu-listayut-bez-kas/02-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 3 | Экран перед «goto» /kiosk/read?tempo=0.1 | ✅ прошёл | 0.0 с | [03-ekran-pered-goto-kiosk-read-tempo-0-1](ipad-land/b33-g-k-show-chtenie-knigu-listayut-bez-kas/03-ekran-pered-goto-kiosk-read-tempo-0-1.jpg) |  |
+| 4 | Экран перед «click» locator('button[data-shelf-book="68f52fea-89b3-4704-992b-209 | ✅ прошёл | 0.0 с | [04-ekran-pered-click-locator-button-data-sh](ipad-land/b33-g-k-show-chtenie-knigu-listayut-bez-kas/04-ekran-pered-click-locator-button-data-sh.jpg) |  |
+| 5 | Конец готового теста | ✅ прошёл | 0.0 с | [05-konec-gotovogo-testa](ipad-land/b33-g-k-show-chtenie-knigu-listayut-bez-kas/05-konec-gotovogo-testa.jpg) |  |
+
+### ✅ без «да» книгу не создаёт и прямой запрос; без планшета — вход закрыт — iPad, горизонтально
+
+Роль: волонтёр · папка `ipad-land/b33-g-k-start-bez-da-knigu-ne-sozdaet-i-prya`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Конец готового теста | ✅ прошёл | 0.0 с | [01-konec-gotovogo-testa](ipad-land/b33-g-k-start-bez-da-knigu-ne-sozdaet-i-prya/01-konec-gotovogo-testa.jpg) |  |
+
+### ✅ в архиве — есть; на карточке старейшины и в «Показе 2.0» — нет — iPad, горизонтально
+
+Роль: PIN-киоск · папка `ipad-land/b33-g-k-v3-v-arhive-est-na-kartochke-star`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти' }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-v3-v-arhive-est-na-kartochke-star/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Экран перед «goto» /kiosk/archive?idle=1 | ✅ прошёл | 0.0 с | [02-ekran-pered-goto-kiosk-archive-idle-1](ipad-land/b33-g-k-v3-v-arhive-est-na-kartochke-star/02-ekran-pered-goto-kiosk-archive-idle-1.jpg) |  |
+| 3 | Экран перед «goto» /kiosk/new?country=KZ&idle=1 | ✅ прошёл | 0.0 с | [03-ekran-pered-goto-kiosk-new-country-kz-id](ipad-land/b33-g-k-v3-v-arhive-est-na-kartochke-star/03-ekran-pered-goto-kiosk-new-country-kz-id.jpg) [03-ekran-pered-goto-kiosk-new-country-kz-id-ves](ipad-land/b33-g-k-v3-v-arhive-est-na-kartochke-star/03-ekran-pered-goto-kiosk-new-country-kz-id-ves.jpg) |  |
+| 4 | Экран перед «goto» /kiosk/archive/show2?idle=1&tempo=0.1 | ✅ прошёл | 0.0 с | [04-ekran-pered-goto-kiosk-archive-show2-idl](ipad-land/b33-g-k-v3-v-arhive-est-na-kartochke-star/04-ekran-pered-goto-kiosk-archive-show2-idl.jpg) [04-ekran-pered-goto-kiosk-archive-show2-idl-ves](ipad-land/b33-g-k-v3-v-arhive-est-na-kartochke-star/04-ekran-pered-goto-kiosk-archive-show2-idl-ves.jpg) |  |
+| 5 | Конец готового теста | ✅ прошёл | 0.0 с | [05-konec-gotovogo-testa](ipad-land/b33-g-k-v3-v-arhive-est-na-kartochke-star/05-konec-gotovogo-testa.jpg) |  |
+
+### ✅ заставка без анимации — iPad, горизонтально
+
+Роль: PIN-киоск · папка `ipad-land/b33-g-k-v3-zastavka-bez-animacii`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти' }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-v3-zastavka-bez-animacii/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Экран перед «goto» /kiosk/queue?idle=1 | ✅ прошёл | 0.0 с | [02-ekran-pered-goto-kiosk-queue-idle-1](ipad-land/b33-g-k-v3-zastavka-bez-animacii/02-ekran-pered-goto-kiosk-queue-idle-1.jpg) |  |
+| 3 | Конец готового теста | ✅ прошёл | 0.0 с | [03-konec-gotovogo-testa](ipad-land/b33-g-k-v3-zastavka-bez-animacii/03-konec-gotovogo-testa.jpg) |  |
+
+### ✅ кабинет центра: PIN, набранный до гидрации, включает «Войти» — iPad, горизонтально
+
+Роль: PIN-киоск · папка `ipad-land/b33-g-k-pin-kabinet-centra-pin-nabrannyy-d`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти', exact: true }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-pin-kabinet-centra-pin-nabrannyy-d/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Конец готового теста | ✅ прошёл | 0.0 с | [02-konec-gotovogo-testa](ipad-land/b33-g-k-pin-kabinet-centra-pin-nabrannyy-d/02-konec-gotovogo-testa.jpg) [02-konec-gotovogo-testa-ves](ipad-land/b33-g-k-pin-kabinet-centra-pin-nabrannyy-d/02-konec-gotovogo-testa-ves.jpg) |  |
+
+### ✅ киоск на телефоне: вопрос вырос уже во время записи — «Готово» на экране; прокрутил человек — место не меняем — iPad, горизонтально
+
+Роль: волонтёр · папка `ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти' }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Экран перед «click» getByRole('link', { name: '+ Новый старейшина' }) | ✅ прошёл | 0.0 с | [02-ekran-pered-click-getbyrole-link-name-no](ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros/02-ekran-pered-click-getbyrole-link-name-no.jpg) |  |
+| 3 | Экран перед «click» getByTestId('kiosk-country-next') | ✅ прошёл | 0.0 с | [03-ekran-pered-click-getbytestid-kiosk-coun](ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros/03-ekran-pered-click-getbytestid-kiosk-coun.jpg) |  |
+| 4 | Экран перед «click» getByRole('button', { name: '+ Я новый волонтёр' }) | ✅ прошёл | 0.0 с | [04-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros/04-ekran-pered-click-getbyrole-button-name.jpg) [04-ekran-pered-click-getbyrole-button-name-ves](ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros/04-ekran-pered-click-getbyrole-button-name-ves.jpg) |  |
+| 5 | Экран перед «click» getByRole('button', { name: 'Дальше — согласие и запись' }) | ✅ прошёл | 0.0 с | [05-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros/05-ekran-pered-click-getbyrole-button-name.jpg) [05-ekran-pered-click-getbyrole-button-name-ves](ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros/05-ekran-pered-click-getbyrole-button-name-ves.jpg) |  |
+| 6 | Экран перед «check» getByRole('checkbox', { name: /рассказ записывается/ }) | ✅ прошёл | 0.0 с | [06-ekran-pered-check-getbyrole-checkbox-nam](ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros/06-ekran-pered-check-getbyrole-checkbox-nam.jpg) |  |
+| 7 | Экран перед «click» getByRole('button', { name: 'Дальше — к вопросам' }) | ✅ прошёл | 0.0 с | [07-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros/07-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 8 | Экран перед «click» getByTestId('record-start') | ✅ прошёл | 0.0 с | [08-ekran-pered-click-getbytestid-record-sta](ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros/08-ekran-pered-click-getbytestid-record-sta.jpg) |  |
+| 9 | Конец готового теста | ✅ прошёл | 0.0 с | [09-konec-gotovogo-testa](ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros/09-konec-gotovogo-testa.jpg) [09-konec-gotovogo-testa-ves](ipad-land/b33-g-k-question-kiosk-na-telefone-vopros-vyros/09-konec-gotovogo-testa-ves.jpg) |  |
+
+### ✅ киоск: вопрос виден целиком во всех состояниях записи — очень длинный — iPad, горизонтально
+
+Роль: волонтёр · папка `ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти' }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Экран перед «click» getByRole('link', { name: '+ Новый старейшина' }) | ✅ прошёл | 0.0 с | [02-ekran-pered-click-getbyrole-link-name-no](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/02-ekran-pered-click-getbyrole-link-name-no.jpg) [02-ekran-pered-click-getbyrole-link-name-no-ves](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/02-ekran-pered-click-getbyrole-link-name-no-ves.jpg) |  |
+| 3 | Экран перед «click» getByTestId('kiosk-country-next') | ✅ прошёл | 0.0 с | [03-ekran-pered-click-getbytestid-kiosk-coun](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/03-ekran-pered-click-getbytestid-kiosk-coun.jpg) |  |
+| 4 | Экран перед «click» getByRole('button', { name: '+ Я новый волонтёр' }) | ✅ прошёл | 0.0 с | [04-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/04-ekran-pered-click-getbyrole-button-name.jpg) [04-ekran-pered-click-getbyrole-button-name-ves](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/04-ekran-pered-click-getbyrole-button-name-ves.jpg) |  |
+| 5 | Экран перед «click» getByRole('button', { name: 'Дальше — согласие и запись' }) | ✅ прошёл | 0.0 с | [05-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/05-ekran-pered-click-getbyrole-button-name.jpg) [05-ekran-pered-click-getbyrole-button-name-ves](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/05-ekran-pered-click-getbyrole-button-name-ves.jpg) |  |
+| 6 | Экран перед «check» getByRole('checkbox', { name: /рассказ записывается/ }) | ✅ прошёл | 0.0 с | [06-ekran-pered-check-getbyrole-checkbox-nam](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/06-ekran-pered-check-getbyrole-checkbox-nam.jpg) |  |
+| 7 | Экран перед «click» getByRole('button', { name: 'Дальше — к вопросам' }) | ✅ прошёл | 0.0 с | [07-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/07-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 8 | Экран перед «click» getByTestId('record-start') | ✅ прошёл | 0.0 с | [08-ekran-pered-click-getbytestid-record-sta](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/08-ekran-pered-click-getbytestid-record-sta.jpg) [08-ekran-pered-click-getbytestid-record-sta-ves](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/08-ekran-pered-click-getbytestid-record-sta-ves.jpg) |  |
+| 9 | Экран перед «click» getByTestId('record-pause') | ✅ прошёл | 0.0 с | [09-ekran-pered-click-getbytestid-record-pau](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/09-ekran-pered-click-getbytestid-record-pau.jpg) [09-ekran-pered-click-getbytestid-record-pau-ves](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/09-ekran-pered-click-getbytestid-record-pau-ves.jpg) |  |
+| 10 | Экран перед «click» getByTestId('record-done') | ✅ прошёл | 0.0 с | [10-ekran-pered-click-getbytestid-record-don](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/10-ekran-pered-click-getbytestid-record-don.jpg) [10-ekran-pered-click-getbytestid-record-don-ves](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/10-ekran-pered-click-getbytestid-record-don-ves.jpg) |  |
+| 11 | Конец готового теста | ✅ прошёл | 0.0 с | [11-konec-gotovogo-testa](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/11-konec-gotovogo-testa.jpg) [11-konec-gotovogo-testa-ves](ipad-land/b33-g-k-question-kiosk-vopros-viden-celikom-vo/11-konec-gotovogo-testa-ves.jpg) |  |
+
+### ✅ киоск: PIN → старейшина → согласие → запись → очередь — iPad, горизонтально
+
+Роль: PIN-киоск · папка `ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти' }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Экран перед «click» getByRole('link', { name: '+ Новый старейшина' }) | ✅ прошёл | 0.0 с | [02-ekran-pered-click-getbyrole-link-name-no](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/02-ekran-pered-click-getbyrole-link-name-no.jpg) |  |
+| 3 | Экран перед «click» getByRole('button', { name: 'Дальше — согласие и запись' }) | ✅ прошёл | 0.0 с | [03-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/03-ekran-pered-click-getbyrole-button-name.jpg) [03-ekran-pered-click-getbyrole-button-name-ves](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/03-ekran-pered-click-getbyrole-button-name-ves.jpg) |  |
+| 4 | Экран перед «check» getByRole('checkbox', { name: /передать записи в архив АКНЦ/ | ✅ прошёл | 0.0 с | [04-ekran-pered-check-getbyrole-checkbox-nam](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/04-ekran-pered-check-getbyrole-checkbox-nam.jpg) |  |
+| 5 | Экран перед «click» getByRole('button', { name: 'Дальше — к вопросам' }) | ✅ прошёл | 0.0 с | [05-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/05-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 6 | Экран перед «click» getByRole('button', { name: 'Начать запись' }) | ✅ прошёл | 0.0 с | [06-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/06-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 7 | Экран перед «click» getByRole('button', { name: 'Готово' }) | ✅ прошёл | 0.0 с | [07-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/07-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 8 | Экран перед «click» getByRole('button', { name: 'Сохранить рассказ' }) | ✅ прошёл | 0.0 с | [08-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/08-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 9 | Экран перед «click» getByRole('button', { name: 'Завершить' }) | ✅ прошёл | 0.0 с | [09-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/09-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 10 | Экран перед «click» getByRole('link', { name: 'Очередь дня' }) | ✅ прошёл | 0.0 с | [10-ekran-pered-click-getbyrole-link-name-oc](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/10-ekran-pered-click-getbyrole-link-name-oc.jpg) |  |
+| 11 | Конец готового теста | ✅ прошёл | 0.0 с | [11-konec-gotovogo-testa](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/11-konec-gotovogo-testa.jpg) [11-konec-gotovogo-testa-ves](ipad-land/b33-g-k-old-kiosk-pin-stareyshina-soglasie/11-konec-gotovogo-testa-ves.jpg) |  |
+
+### ✅ киоск: PIN, набранный до гидрации, включает «Войти» — iPad, горизонтально
+
+Роль: PIN-киоск · папка `ipad-land/b33-g-k-pin-kiosk-pin-nabrannyy-do-gidraci`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти', exact: true }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-pin-kiosk-pin-nabrannyy-do-gidraci/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Конец готового теста | ✅ прошёл | 0.0 с | [02-konec-gotovogo-testa](ipad-land/b33-g-k-pin-kiosk-pin-nabrannyy-do-gidraci/02-konec-gotovogo-testa.jpg) [02-konec-gotovogo-testa-ves](ipad-land/b33-g-k-pin-kiosk-pin-nabrannyy-do-gidraci/02-konec-gotovogo-testa-ves.jpg) |  |
+
+### ✅ клавиша в самый миг появления заставки не теряется — iPad, горизонтально
+
+Роль: PIN-киоск · папка `ipad-land/b33-g-k-v3-klavisha-v-samyy-mig-poyavleni`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти' }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-v3-klavisha-v-samyy-mig-poyavleni/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Экран перед «goto» /kiosk/archive?idle=3 | ✅ прошёл | 0.0 с | [02-ekran-pered-goto-kiosk-archive-idle-3](ipad-land/b33-g-k-v3-klavisha-v-samyy-mig-poyavleni/02-ekran-pered-goto-kiosk-archive-idle-3.jpg) |  |
+| 3 | Конец готового теста | ✅ прошёл | 0.0 с | [03-konec-gotovogo-testa](ipad-land/b33-g-k-v3-klavisha-v-samyy-mig-poyavleni/03-konec-gotovogo-testa.jpg) [03-konec-gotovogo-testa-ves](ipad-land/b33-g-k-v3-klavisha-v-samyy-mig-poyavleni/03-konec-gotovogo-testa-ves.jpg) |  |
+
+### ✅ планшет центра: подключение, код, запись, конец дня, пауза, отключение — iPad, горизонтально
+
+Роль: волонтёр · папка `ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByTestId('auth-send') | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbytestid-auth-send](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/01-ekran-pered-click-getbytestid-auth-send.jpg) |  |
+| 2 | Экран перед «goto» /center/volunteers | ✅ прошёл | 0.0 с | [02-ekran-pered-goto-center-volunteers](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/02-ekran-pered-goto-center-volunteers.jpg) |  |
+| 3 | Экран перед «click» getByRole('button', { name: 'Добавить волонтёра' }) | ✅ прошёл | 0.0 с | [03-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/03-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 4 | Экран перед «goto» /center/tablets | ✅ прошёл | 0.0 с | [04-ekran-pered-goto-center-tablets](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/04-ekran-pered-goto-center-tablets.jpg) [04-ekran-pered-goto-center-tablets-ves](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/04-ekran-pered-goto-center-tablets-ves.jpg) |  |
+| 5 | Экран перед «click» getByRole('button', { name: 'Добавить планшет' }) | ✅ прошёл | 0.0 с | [05-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/05-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 6 | Экран перед «click» getByTestId('kiosk-connect') | ✅ прошёл | 0.0 с | [06-ekran-pered-click-getbytestid-kiosk-conn](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/06-ekran-pered-click-getbytestid-kiosk-conn.jpg) |  |
+| 7 | Экран перед «click» getByRole('button', { name: 'Подключить' }) | ✅ прошёл | 0.0 с | [07-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/07-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 8 | Экран перед «click» getByRole('button', { name: 'Начать' }) | ✅ прошёл | 0.0 с | [08-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/08-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 9 | Экран перед «click» getByTestId('kiosk-langs').getByRole('button', { name: 'Қаза | ✅ прошёл | 0.0 с | [09-ekran-pered-click-getbytestid-kiosk-lang](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/09-ekran-pered-click-getbytestid-kiosk-lang.jpg) |  |
+| 10 | Экран перед «click» getByTestId('kiosk-langs').getByRole('button', { name: 'Русс | ✅ прошёл | 0.0 с | [10-ekran-pered-click-getbytestid-kiosk-lang](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/10-ekran-pered-click-getbytestid-kiosk-lang.jpg) |  |
+| 11 | Экран перед «goto» /kiosk/queue | ✅ прошёл | 0.0 с | [11-ekran-pered-goto-kiosk-queue](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/11-ekran-pered-goto-kiosk-queue.jpg) |  |
+| 12 | Экран перед «goto» /kiosk/new | ✅ прошёл | 0.0 с | [12-ekran-pered-goto-kiosk-new](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/12-ekran-pered-goto-kiosk-new.jpg) |  |
+| 13 | Экран перед «click» getByTestId('kiosk-home-record') | ✅ прошёл | 0.0 с | [13-ekran-pered-click-getbytestid-kiosk-home](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/13-ekran-pered-click-getbytestid-kiosk-home.jpg) |  |
+| 14 | Экран перед «click» getByTestId('kiosk-code-go') | ✅ прошёл | 0.0 с | [14-ekran-pered-click-getbytestid-kiosk-code](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/14-ekran-pered-click-getbytestid-kiosk-code.jpg) |  |
+| 15 | Экран перед «click» getByTestId('kiosk-code-go') | ✅ прошёл | 0.0 с | [15-ekran-pered-click-getbytestid-kiosk-code](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/15-ekran-pered-click-getbytestid-kiosk-code.jpg) [15-ekran-pered-click-getbytestid-kiosk-code-ves](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/15-ekran-pered-click-getbytestid-kiosk-code-ves.jpg) |  |
+| 16 | Экран перед «goto» /kiosk | ✅ прошёл | 0.0 с | [16-ekran-pered-goto-kiosk](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/16-ekran-pered-goto-kiosk.jpg) |  |
+| 17 | Экран перед «goto» /kiosk/session/901b69f7… | ✅ прошёл | 0.0 с | [17-ekran-pered-goto-kiosk-session-901b69f7](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/17-ekran-pered-goto-kiosk-session-901b69f7.jpg) |  |
+| 18 | Экран перед «check» getByRole('checkbox').first() | ✅ прошёл | 0.0 с | [18-ekran-pered-check-getbyrole-checkbox-fir](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/18-ekran-pered-check-getbyrole-checkbox-fir.jpg) |  |
+| 19 | Экран перед «click» getByTestId('kiosk-consent-next') | ✅ прошёл | 0.0 с | [19-ekran-pered-click-getbytestid-kiosk-cons](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/19-ekran-pered-click-getbytestid-kiosk-cons.jpg) |  |
+| 20 | Экран перед «click» getByRole('button', { name: 'Начать запись' }) | ✅ прошёл | 0.0 с | [20-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/20-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 21 | Экран перед «click» getByRole('button', { name: 'Готово' }) | ✅ прошёл | 0.0 с | [21-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/21-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 22 | Экран перед «click» getByRole('button', { name: 'Сохранить рассказ' }) | ✅ прошёл | 0.0 с | [22-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/22-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 23 | Экран перед «click» getByRole('button', { name: 'Начать запись' }) | ✅ прошёл | 0.0 с | [23-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/23-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 24 | Экран перед «click» getByRole('button', { name: 'Готово' }) | ✅ прошёл | 0.0 с | [24-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/24-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 25 | Экран перед «click» getByTestId('kiosk-finish') | ✅ прошёл | 0.0 с | [25-ekran-pered-click-getbytestid-kiosk-fini](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/25-ekran-pered-click-getbytestid-kiosk-fini.jpg) |  |
+| 26 | Экран перед «click» getByTestId('kiosk-done-close') | ✅ прошёл | 0.0 с | [26-ekran-pered-click-getbytestid-kiosk-done](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/26-ekran-pered-click-getbytestid-kiosk-done.jpg) |  |
+| 27 | Экран перед «click» getByTestId('kiosk-end-day') | ✅ прошёл | 0.0 с | [27-ekran-pered-click-getbytestid-kiosk-end](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/27-ekran-pered-click-getbytestid-kiosk-end.jpg) |  |
+| 28 | Экран перед «click» getByTestId('kiosk-end-day-yes') | ✅ прошёл | 0.0 с | [28-ekran-pered-click-getbytestid-kiosk-end](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/28-ekran-pered-click-getbytestid-kiosk-end.jpg) |  |
+| 29 | Экран перед «click» getByTestId('kiosk-home-record') | ✅ прошёл | 0.0 с | [29-ekran-pered-click-getbytestid-kiosk-home](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/29-ekran-pered-click-getbytestid-kiosk-home.jpg) |  |
+| 30 | Экран перед «click» getByTestId('kiosk-code-go') | ✅ прошёл | 0.0 с | [30-ekran-pered-click-getbytestid-kiosk-code](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/30-ekran-pered-click-getbytestid-kiosk-code.jpg) |  |
+| 31 | Экран перед «click» getByTestId('kiosk-code-go') | ✅ прошёл | 0.0 с | [31-ekran-pered-click-getbytestid-kiosk-code](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/31-ekran-pered-click-getbytestid-kiosk-code.jpg) [31-ekran-pered-click-getbytestid-kiosk-code-ves](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/31-ekran-pered-click-getbytestid-kiosk-code-ves.jpg) |  |
+| 32 | Экран перед «click» getByTestId('kiosk-code-go') | ✅ прошёл | 0.0 с | [32-ekran-pered-click-getbytestid-kiosk-code](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/32-ekran-pered-click-getbytestid-kiosk-code.jpg) [32-ekran-pered-click-getbytestid-kiosk-code-ves](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/32-ekran-pered-click-getbytestid-kiosk-code-ves.jpg) |  |
+| 33 | Экран перед «click» getByTestId('kiosk-code-go') | ✅ прошёл | 0.0 с | [33-ekran-pered-click-getbytestid-kiosk-code](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/33-ekran-pered-click-getbytestid-kiosk-code.jpg) [33-ekran-pered-click-getbytestid-kiosk-code-ves](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/33-ekran-pered-click-getbytestid-kiosk-code-ves.jpg) |  |
+| 34 | Экран перед «click» getByTestId('kiosk-code-go') | ✅ прошёл | 0.0 с | [34-ekran-pered-click-getbytestid-kiosk-code](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/34-ekran-pered-click-getbytestid-kiosk-code.jpg) [34-ekran-pered-click-getbytestid-kiosk-code-ves](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/34-ekran-pered-click-getbytestid-kiosk-code-ves.jpg) |  |
+| 35 | Экран перед «reload» [object Object] | ✅ прошёл | 0.0 с | [35-ekran-pered-reload-object-object](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/35-ekran-pered-reload-object-object.jpg) |  |
+| 36 | Экран перед «goto» /center/tablets | ✅ прошёл | 0.0 с | [36-ekran-pered-goto-center-tablets](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/36-ekran-pered-goto-center-tablets.jpg) |  |
+| 37 | Экран перед «click» getByTestId('tablet-list').locator('li').filter({ hasText: ' | ✅ прошёл | 0.0 с | [37-ekran-pered-click-getbytestid-tablet-lis](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/37-ekran-pered-click-getbytestid-tablet-lis.jpg) [37-ekran-pered-click-getbytestid-tablet-lis-ves](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/37-ekran-pered-click-getbytestid-tablet-lis-ves.jpg) |  |
+| 38 | Экран перед «click» getByTestId('tablet-list').locator('li').filter({ hasText: ' | ✅ прошёл | 0.0 с | [38-ekran-pered-click-getbytestid-tablet-lis](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/38-ekran-pered-click-getbytestid-tablet-lis.jpg) [38-ekran-pered-click-getbytestid-tablet-lis-ves](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/38-ekran-pered-click-getbytestid-tablet-lis-ves.jpg) |  |
+| 39 | Экран перед «goto» /kiosk | ✅ прошёл | 0.0 с | [39-ekran-pered-goto-kiosk](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/39-ekran-pered-goto-kiosk.jpg) |  |
+| 40 | Конец готового теста | ✅ прошёл | 0.0 с | [40-konec-gotovogo-testa](ipad-land/b33-g-k-tablet-planshet-centra-podklyuchenie/40-konec-gotovogo-testa.jpg) |  |
+
+Сайт сообщал:
+- консоль: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)
+- консоль: Failed to load resource: the server responded with a status of 429 (Too Many Requests)
+
+### ✅ показ 2.0: полка → зум → листание → назад к полке; касание — выход в архив — iPad, горизонтально
+
+Роль: PIN-киоск · папка `ipad-land/b33-g-k-show2-pokaz-2-0-polka-zum-listanie-n`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти' }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-show2-pokaz-2-0-polka-zum-listanie-n/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Экран перед «goto» /kiosk/archive | ✅ прошёл | 0.0 с | [02-ekran-pered-goto-kiosk-archive](ipad-land/b33-g-k-show2-pokaz-2-0-polka-zum-listanie-n/02-ekran-pered-goto-kiosk-archive.jpg) |  |
+| 3 | Экран перед «click» getByRole('link', { name: /Показ 2\.0/ }) | ✅ прошёл | 0.0 с | [03-ekran-pered-click-getbyrole-link-name-po](ipad-land/b33-g-k-show2-pokaz-2-0-polka-zum-listanie-n/03-ekran-pered-click-getbyrole-link-name-po.jpg) [03-ekran-pered-click-getbyrole-link-name-po-ves](ipad-land/b33-g-k-show2-pokaz-2-0-polka-zum-listanie-n/03-ekran-pered-click-getbyrole-link-name-po-ves.jpg) |  |
+| 4 | Экран перед «goto» /kiosk/archive/show2?book=00000000-0000-4000-8000-0000077610 | ✅ прошёл | 0.0 с | [04-ekran-pered-goto-kiosk-archive-show2-boo](ipad-land/b33-g-k-show2-pokaz-2-0-polka-zum-listanie-n/04-ekran-pered-goto-kiosk-archive-show2-boo.jpg) |  |
+| 5 | Экран перед «click» locator('[data-show2]') | ✅ прошёл | 0.0 с | [05-ekran-pered-click-locator-data-show2](ipad-land/b33-g-k-show2-pokaz-2-0-polka-zum-listanie-n/05-ekran-pered-click-locator-data-show2.jpg) |  |
+| 6 | Конец готового теста | ✅ прошёл | 0.0 с | [06-konec-gotovogo-testa](ipad-land/b33-g-k-show2-pokaz-2-0-polka-zum-listanie-n/06-konec-gotovogo-testa.jpg) [06-konec-gotovogo-testa-ves](ipad-land/b33-g-k-show2-pokaz-2-0-polka-zum-listanie-n/06-konec-gotovogo-testa-ves.jpg) |  |
+
+### ✅ показ 2.0: чужая книга не попадает в показ — ни на полку, ни в HTML, ни по ?book= — iPad, горизонтально
+
+Роль: PIN-киоск · папка `ipad-land/b33-g-k-show2-pokaz-2-0-chuzhaya-kniga-ne-po`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти' }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-show2-pokaz-2-0-chuzhaya-kniga-ne-po/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Экран перед «goto» /kiosk/archive/show2?book=00000000-0000-4000-8000-0000077610 | ✅ прошёл | 0.0 с | [02-ekran-pered-goto-kiosk-archive-show2-boo](ipad-land/b33-g-k-show2-pokaz-2-0-chuzhaya-kniga-ne-po/02-ekran-pered-goto-kiosk-archive-show2-boo.jpg) |  |
+| 3 | Экран перед «goto» /kiosk/archive/show2?book=00000000-0000-4000-8000-0000077610 | ✅ прошёл | 0.0 с | [03-ekran-pered-goto-kiosk-archive-show2-boo](ipad-land/b33-g-k-show2-pokaz-2-0-chuzhaya-kniga-ne-po/03-ekran-pered-goto-kiosk-archive-show2-boo.jpg) |  |
+| 4 | Экран перед «goto» /kiosk/archive/show2?book=00000000-0000-4000-8000-0000077610 | ✅ прошёл | 0.0 с | [04-ekran-pered-goto-kiosk-archive-show2-boo](ipad-land/b33-g-k-show2-pokaz-2-0-chuzhaya-kniga-ne-po/04-ekran-pered-goto-kiosk-archive-show2-boo.jpg) |  |
+| 5 | Конец готового теста | ✅ прошёл | 0.0 с | [05-konec-gotovogo-testa](ipad-land/b33-g-k-show2-pokaz-2-0-chuzhaya-kniga-ne-po/05-konec-gotovogo-testa.jpg) |  |
+
+### ✅ показ 2.0: prefers-reduced-motion — без зума и перелистывания, затуханием — iPad, горизонтально
+
+Роль: PIN-киоск · папка `ipad-land/b33-g-k-show2-pokaz-2-0-prefers-reduced-moti`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти' }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-show2-pokaz-2-0-prefers-reduced-moti/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Экран перед «goto» /kiosk/archive/show2?book=00000000-0000-4000-8000-0000077610 | ✅ прошёл | 0.0 с | [02-ekran-pered-goto-kiosk-archive-show2-boo](ipad-land/b33-g-k-show2-pokaz-2-0-prefers-reduced-moti/02-ekran-pered-goto-kiosk-archive-show2-boo.jpg) |  |
+| 3 | Конец готового теста | ✅ прошёл | 0.0 с | [03-konec-gotovogo-testa](ipad-land/b33-g-k-show2-pokaz-2-0-prefers-reduced-moti/03-konec-gotovogo-testa.jpg) |  |
+
+### ❌ полки → книга → разворот → «‹» «›» → «О рассказчике» → назад к полкам — iPad, горизонтально
+
+Роль: PIN-киоск · папка `ipad-land/b33-g-k-archive-polki-kniga-razvorot-o-rasskaz`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти' }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-archive-polki-kniga-razvorot-o-rasskaz/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Экран перед «goto» /kiosk/archive?tempo=0.3 | ✅ прошёл | 0.0 с | [02-ekran-pered-goto-kiosk-archive-tempo-0-3](ipad-land/b33-g-k-archive-polki-kniga-razvorot-o-rasskaz/02-ekran-pered-goto-kiosk-archive-tempo-0-3.jpg) [02-ekran-pered-goto-kiosk-archive-tempo-0-3-ves](ipad-land/b33-g-k-archive-polki-kniga-razvorot-o-rasskaz/02-ekran-pered-goto-kiosk-archive-tempo-0-3-ves.jpg) |  |
+| 3 | Экран перед «click» locator('[data-shelf-book="00000000-0000-4000-8000-000007762 | ✅ прошёл | 0.0 с | [03-ekran-pered-click-locator-data-shelf-boo](ipad-land/b33-g-k-archive-polki-kniga-razvorot-o-rasskaz/03-ekran-pered-click-locator-data-shelf-boo.jpg) [03-ekran-pered-click-locator-data-shelf-boo-ves](ipad-land/b33-g-k-archive-polki-kniga-razvorot-o-rasskaz/03-ekran-pered-click-locator-data-shelf-boo-ves.jpg) |  |
+| 4 | Готовый тест упал | ❌ упал | 0.0 с | [04-gotovyy-test-upal-upal](ipad-land/b33-g-k-archive-polki-kniga-razvorot-o-rasskaz/04-gotovyy-test-upal-upal.jpg) [04-gotovyy-test-upal-upal-ves](ipad-land/b33-g-k-archive-polki-kniga-razvorot-o-rasskaz/04-gotovyy-test-upal-upal-ves.jpg) |  |
+
+### ✅ полки с панелью «Расскажите свою историю» → читалка → список → «Показ 2.0» — iPad, горизонтально
+
+Роль: PIN-киоск · папка `ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти' }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Экран перед «click» getByRole('link', { name: 'Архив', exact: true }) | ✅ прошёл | 0.0 с | [02-ekran-pered-click-getbyrole-link-name-ar](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/02-ekran-pered-click-getbyrole-link-name-ar.jpg) |  |
+| 3 | Экран перед «goto» /kiosk/archive?tempo=0.1 | ✅ прошёл | 0.0 с | [03-ekran-pered-goto-kiosk-archive-tempo-0-1](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/03-ekran-pered-goto-kiosk-archive-tempo-0-1.jpg) [03-ekran-pered-goto-kiosk-archive-tempo-0-1-ves](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/03-ekran-pered-goto-kiosk-archive-tempo-0-1-ves.jpg) |  |
+| 4 | Экран перед «click» getByTestId('kiosk-shelf-book').first() | ✅ прошёл | 0.0 с | [04-ekran-pered-click-getbytestid-kiosk-shel](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/04-ekran-pered-click-getbytestid-kiosk-shel.jpg) [04-ekran-pered-click-getbytestid-kiosk-shel-ves](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/04-ekran-pered-click-getbytestid-kiosk-shel-ves.jpg) |  |
+| 5 | Экран перед «click» getByRole('button', { name: /Назад к полкам/ }) | ✅ прошёл | 0.0 с | [05-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/05-ekran-pered-click-getbyrole-button-name.jpg) [05-ekran-pered-click-getbyrole-button-name-ves](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/05-ekran-pered-click-getbyrole-button-name-ves.jpg) |  |
+| 6 | Экран перед «goto» /kiosk/archive?classic=1 | ✅ прошёл | 0.0 с | [06-ekran-pered-goto-kiosk-archive-classic-1](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/06-ekran-pered-goto-kiosk-archive-classic-1.jpg) [06-ekran-pered-goto-kiosk-archive-classic-1-ves](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/06-ekran-pered-goto-kiosk-archive-classic-1-ves.jpg) |  |
+| 7 | Экран перед «goto» /kiosk/archive/show2?tempo=0.1 | ✅ прошёл | 0.0 с | [07-ekran-pered-goto-kiosk-archive-show2-tem](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/07-ekran-pered-goto-kiosk-archive-show2-tem.jpg) [07-ekran-pered-goto-kiosk-archive-show2-tem-ves](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/07-ekran-pered-goto-kiosk-archive-show2-tem-ves.jpg) |  |
+| 8 | Экран перед «click» getByRole('button', { name: '✕ Выйти' }) | ✅ прошёл | 0.0 с | [08-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/08-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 9 | Конец готового теста | ✅ прошёл | 0.0 с | [09-konec-gotovogo-testa](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/09-konec-gotovogo-testa.jpg) [09-konec-gotovogo-testa-ves](ipad-land/b33-g-k-v3-polki-s-panel-yu-rasskazhite-s/09-konec-gotovogo-testa-ves.jpg) |  |
+
+### ✅ Согласия: книга появляется только после последнего ответа — iPad, горизонтально
+
+Роль: волонтёр · папка `ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByTestId('kiosk-new-person') | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbytestid-kiosk-new](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/01-ekran-pered-click-getbytestid-kiosk-new.jpg) |  |
+| 2 | Экран перед «click» getByRole('button', { name: 'Дальше', exact: true }) | ✅ прошёл | 0.0 с | [02-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/02-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 3 | Экран перед «click» getByTestId('start-no') | ✅ прошёл | 0.0 с | [03-ekran-pered-click-getbytestid-start-no](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/03-ekran-pered-click-getbytestid-start-no.jpg) |  |
+| 4 | Экран перед «click» getByTestId('start-home') | ✅ прошёл | 0.0 с | [04-ekran-pered-click-getbytestid-start-home](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/04-ekran-pered-click-getbytestid-start-home.jpg) |  |
+| 5 | Экран перед «click» getByTestId('kiosk-new-person') | ✅ прошёл | 0.0 с | [05-ekran-pered-click-getbytestid-kiosk-new](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/05-ekran-pered-click-getbytestid-kiosk-new.jpg) |  |
+| 6 | Экран перед «click» getByRole('button', { name: 'Дальше', exact: true }) | ✅ прошёл | 0.0 с | [06-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/06-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 7 | Экран перед «click» getByTestId('start-back') | ✅ прошёл | 0.0 с | [07-ekran-pered-click-getbytestid-start-back](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/07-ekran-pered-click-getbytestid-start-back.jpg) |  |
+| 8 | Экран перед «click» getByRole('button', { name: 'Дальше', exact: true }) | ✅ прошёл | 0.0 с | [08-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/08-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 9 | Экран перед «click» getByTestId('start-yes') | ✅ прошёл | 0.0 с | [09-ekran-pered-click-getbytestid-start-yes](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/09-ekran-pered-click-getbytestid-start-yes.jpg) |  |
+| 10 | Экран перед «click» getByTestId('start-yes') | ✅ прошёл | 0.0 с | [10-ekran-pered-click-getbytestid-start-yes](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/10-ekran-pered-click-getbytestid-start-yes.jpg) |  |
+| 11 | Экран перед «click» getByTestId('start-no') | ✅ прошёл | 0.0 с | [11-ekran-pered-click-getbytestid-start-no](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/11-ekran-pered-click-getbytestid-start-no.jpg) |  |
+| 12 | Экран перед «goto» /kiosk/new | ✅ прошёл | 0.0 с | [12-ekran-pered-goto-kiosk-new](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/12-ekran-pered-goto-kiosk-new.jpg) |  |
+| 13 | Экран перед «click» getByTestId('kiosk-country-next') | ✅ прошёл | 0.0 с | [13-ekran-pered-click-getbytestid-kiosk-coun](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/13-ekran-pered-click-getbytestid-kiosk-coun.jpg) |  |
+| 14 | Экран перед «click» locator('main form button[type="submit"]').last() | ✅ прошёл | 0.0 с | [14-ekran-pered-click-locator-main-form-butt](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/14-ekran-pered-click-locator-main-form-butt.jpg) |  |
+| 15 | Конец готового теста | ✅ прошёл | 0.0 с | [15-konec-gotovogo-testa](ipad-land/b33-g-k-start-soglasiya-kniga-poyavlyaetsya/15-konec-gotovogo-testa.jpg) |  |
+
+Сайт сообщал:
+- ошибка страницы: ResizeObserver loop completed with undelivered notifications.
+
+### ✅ memoroots на тёмном, медленная анимация; касание — заставка уходит, экран тот же — iPad, горизонтально
+
+Роль: PIN-киоск · папка `ipad-land/b33-g-k-v3-memoroots-na-temnom-medlennaya`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Экран перед «click» getByRole('button', { name: 'Войти' }) | ✅ прошёл | 0.0 с | [01-ekran-pered-click-getbyrole-button-name](ipad-land/b33-g-k-v3-memoroots-na-temnom-medlennaya/01-ekran-pered-click-getbyrole-button-name.jpg) |  |
+| 2 | Экран перед «goto» /kiosk/queue?idle=2 | ✅ прошёл | 0.0 с | [02-ekran-pered-goto-kiosk-queue-idle-2](ipad-land/b33-g-k-v3-memoroots-na-temnom-medlennaya/02-ekran-pered-goto-kiosk-queue-idle-2.jpg) |  |
+| 3 | Экран перед «click» getByTestId('kiosk-idle') | ✅ прошёл | 0.0 с | [03-ekran-pered-click-getbytestid-kiosk-idle](ipad-land/b33-g-k-v3-memoroots-na-temnom-medlennaya/03-ekran-pered-click-getbytestid-kiosk-idle.jpg) |  |
+| 4 | Конец готового теста | ✅ прошёл | 0.0 с | [04-konec-gotovogo-testa](ipad-land/b33-g-k-v3-memoroots-na-temnom-medlennaya/04-konec-gotovogo-testa.jpg) |  |
