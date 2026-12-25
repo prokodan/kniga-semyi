@@ -140,8 +140,9 @@ export function planPrune(input: PruneInput): PrunePlan {
       row.chosen !== null && row.chosen !== undefined ? "chosen" : !takes.some((c) => c?.status === "ready" && passedCheck(lang, c)) ? "noClean" : !usable(clip) || !passedCheck(lang, clip) ? "notUsable" : null;
     return { row, lang, ref, best, clip, why };
   });
-  // «не трогать» действует на фразу целиком: на строки того же имени и на все её дубли без строки
-  const guardedRef = new Map(info.filter((r) => r.why).map((r) => [r.ref, r.why!]));
+  // «не трогать» действует на фразу целиком: на строки того же имени и на все её дубли без строки. Обратно — нет: у строки прежнего
+  // текста чистого дубля может не быть, но сама фраза (нынешний текст) чистый дубль имеет — её лишние дубли убираем, а ту строку нет
+  const guardedRef = new Map(info.filter((r) => r.why && (r.why === "chosen" || known.has(r.row.text_key))).map((r) => [r.ref, r.why!]));
   const guardedText = new Set<string>();
   const referenced = new Set(input.rows.flatMap((r) => r.takes));
   const rowTexts = new Set(input.rows.map((r) => r.text_key));

@@ -94,14 +94,18 @@ describe("[Р-Ф1] план уборки", () => {
     expect(p.items.map((i) => i.hash)).toEqual([t[1]!.hash]);
   });
 
-  it("строка старого текста той же фразы защищена, если саму фразу трогать нельзя", () => {
-    const now = [clip("Новый", { check_status: "fail" }), clip("Новый", { check_status: "fail" })];
-    const was = [clip("Старый"), clip("Старый")];
-    const p = planPrune(input([row("Новый", now, { ref: "kk:q1" }), row("Старый", was, { ref: "kk:q1" })], [...now, ...was], ["Новый"]));
-    // имя фразы в коде — её текст (помощник input), поэтому задаём ref строки явно
-    expect(p.items.map((i) => i.hash)).toEqual([was[1]!.hash]);
-    const i = input([row("Новый", now, { ref: "kk:q1" }), row("Старый", was, { ref: "kk:q1" })], [...now, ...was], ["Новый"]);
-    expect(planPrune({ ...i, texts: [{ key: textKey("Новый"), ref: "kk:q1", lang: "kk" }] }).items).toEqual([]);
+  it("нынешний текст без чистого дубля защищает и строку прежнего текста; обратно — нет", () => {
+    const texts = [{ key: textKey("Новый"), ref: "kk:q1", lang: "kk" }];
+    const ok = (t: string) => [clip(t), clip(t)];
+    const bad = (t: string) => [clip(t, { check_status: null }), clip(t, { check_status: "fail" })];
+    const plan = (now: PruneClip[], was: PruneClip[], chosen: number | null = null) =>
+      planPrune({ ...input([row("Новый", now, { ref: "kk:q1" }), row("Старый", was, { ref: "kk:q1", chosen })], [...now, ...was]), texts });
+    expect(plan(bad("Новый"), ok("Старый")).items).toEqual([]);
+    const now = ok("Новый");
+    const p = plan(now, bad("Старый"));
+    expect(p.items.map((i) => i.hash)).toEqual([now[1]!.hash]);
+    expect(p.untouched.map((u) => [u.why, u.ref])).toEqual([["noClean", "kk:q1"]]);
+    expect(plan(ok("Новый"), ok("Старый"), 0).items).toEqual([]);
   });
 
   it("лучший дубль без файла или со старой обработкой: ничего не удаляем", () => {
