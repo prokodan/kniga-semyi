@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 /** Одно и то же для любой ссылки: превью в мессенджере не выдаёт ни центра, ни того, действует ли она. */
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("ce.join.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("ce.join.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 export default async function JoinPage({ params }: { params: Promise<{ token: string }> }) {

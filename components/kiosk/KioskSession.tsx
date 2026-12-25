@@ -16,6 +16,7 @@ import type { InterviewProgressView } from "@/app/(family)/_ui/progress-line";
 import { ListenLabel } from "@/app/(family)/_ui/ListenLabel";
 import {
   canSpeak,
+  setSpeechLang,
   speak,
   speakAck,
   stopSpeaking,
@@ -31,7 +32,8 @@ import {
 } from "@/app/(family)/_ui/speak";
 import { spokenOfAnswer } from "@/components/recorder/voice-sync";
 import { WaitSkip } from "@/app/(family)/_ui/WaitSkip";
-import { QuestionLines, useQuestionLine } from "@/app/(family)/record/[token]/question-line";
+import { spokenPrompt } from "@/app/(family)/record/[token]/kk-voice";
+import { QuestionLines, useQuestionLine, type LineLang } from "@/app/(family)/record/[token]/question-line";
 import { ConsentCheck } from "@/components/legal/ConsentCheck";
 import { agreesWord } from "@/lib/consent/rules";
 import { AppHeader } from "@/components/ui/AppHeader";
@@ -45,16 +47,24 @@ import { ASK_FIT, useAskFit } from "@/components/recorder/ask-fit";
 import { tabletDraft } from "@/lib/centers/kiosk/pass";
 import { useT } from "@/lib/i18n/client";
 import type { Key, Vars } from "@/lib/i18n/translate";
+import { errorText } from "@/lib/net-error";
+import type { TabletAsk } from "@/lib/centers/kiosk/ask";
+import { CenterConsent } from "./center/CenterConsent";
 import { Done } from "./center/Done";
+
+/** Название раздела: движок отдаёт его на языках сайта (как экрану записи семьи) */
+type BlockTitleView = { ru: string; ko: string; kk?: string; en?: string; uk?: string; tr?: string };
 
 interface QuestionView {
   id: string;
   block: LifeBlock;
-  blockTitle: { ru: string; ko: string };
+  blockTitle: BlockTitleView;
   ru: string;
   ko: string;
   /** #485: вопрос прозвучал формулировкой, корейская строка — перевод вопроса банка по смыслу */
   koGist?: boolean;
+  /** #1840: вопрос банка по-казахски — строка под вопросом на планшете центра */
+  kk?: string;
   /** #553: вопрос звучит формулировкой — экран просит её перевод и заменяет им строку «≈» */
   formulated?: boolean;
 }
@@ -113,15 +123,20 @@ export interface KioskSessionProps {
    * Ц4 (флаг centers_v1): планшет центра. Ссылки семьи здесь нет (token — «tablet:<книга>»), слова — на языке старейшины, согласия спрошены
    * при начале книги, недоговорённая запись остаётся на планшете, экран «Готово» — свой.
    */
-  center?: { orgId: string; plan: BookPlan };
+  center?: { orgId: string; plan: BookPlan; ask: TabletAsk };
 }
 
 export function KioskSession(props: KioskSessionProps) {
   const org = useCenterName();
-  const { t: tr } = useT();
+  const { t: tr, locale } = useT();
   const { center } = props;
   /** Слова: общий PIN — прежние русские, планшет центра — на языке, который выбрал старейшина. */
   const say = (ru: string, key: Key, vars?: Vars) => (center ? tr(key, vars) : ru);
+  // #1840: вопросы, голос и подписи — на языке старейшины; общий PIN (ask нет) — по-русски с корейской строкой, как был
+  const ask = center?.ask;
+  const lineLangs: readonly LineLang[] = ask ? ask.lines : KIOSK_LINE_LANGS;
+  const blockName = (b: BlockTitleView) => (center && locale !== "ru" ? b[locale] : undefined) || b.ru;
+  const koTail = (b: BlockTitleView) => (ask ? (ask.lines.includes("ko") && locale !== "ko" ? b.ko : "") : b.ko);
   const { token, familyId, storyteller } = props;
   const postJson = usePostJson(); // Л11c (#1459): ошибки загрузки — на языке киоска (провайдер ru), не браузера планшета
   useQuestionVoice(true, token); // #572: вопрос звучит хорошим голосом (аудио с сервера)
@@ -270,9 +285,17 @@ export function KioskSession(props: KioskSessionProps) {
   }, [phase, startInterview]);
 
   useEffect(() => () => stopSpeaking(), []);
+  const askLang = ask?.askLang;
+  useEffect(() => {
+    if (!askLang) return;
+    setSpeechLang(askLang);
+    return () => setSpeechLang("ru");
+  }, [askLang]);
 
   // #169: каждый новый вопрос озвучивается сам, один раз (ключ — текст). Не стартовал за ~1 с — «▶ Прослушать вопрос».
-  const questionText = current && phase === "ask" ? [current.bridge, current.prompt].filter(Boolean).join(" ") : null;
+  const voiced = current ? spokenPrompt({ kind: current.kind, prompt: current.prompt, kk: current.question.kk }, ask?.kkVoice) : null;
+  const canVoice = !ask?.textOnly; // у языка нет голоса — вопрос только текстом
+  const questionText = current && phase === "ask" && canVoice ? [current.bridge, voiced].filter(Boolean).join(" ") : null;
   const questionBridge = current && phase === "ask" ? (current.bridge ?? null) : null; // #593: мостик — отдельным запросом
   const speech = useSpeechState();
   const speechBlocked = Boolean(questionText) && speech.status === "blocked" && speech.text === questionText;
@@ -287,7 +310,7 @@ export function KioskSession(props: KioskSessionProps) {
     question: current?.question ?? null,
     prompt: current?.prompt ?? null,
     active: phase === "ask" && current?.kind === "question",
-    langs: KIOSK_LINE_LANGS,
+    langs: lineLangs,
   });
 
   async function toggleArchive(next: boolean) {
@@ -297,7 +320,7 @@ export function KioskSession(props: KioskSessionProps) {
       await kioskPost(`/api/kiosk/families/${familyId}/archive`, { consent: next });
     } catch (e) {
       setArchive(!next);
-      setArchiveError(e instanceof Error ? e.message : "Не сохранилось. Нажмите ещё раз.");
+      setArchiveError(errorText(e, tr("ki.err.net"), "Не сохранилось. Нажмите ещё раз."));
     }
   }
 
@@ -310,7 +333,7 @@ export function KioskSession(props: KioskSessionProps) {
       await postJson("/api/consent/agree", token, { storytellerId: storyteller.id, agree: true });
       setPhase("loading");
     } catch (e) {
-      setError(e instanceof Error ? e.message : say("Не сохранилось. Нажмите ещё раз.", "ki.err"));
+      setError(errorText(e, tr("ki.err.net"), say("Не сохранилось. Нажмите ещё раз.", "ki.err")));
     } finally {
       setAgreeBusy(false);
     }
@@ -404,7 +427,7 @@ export function KioskSession(props: KioskSessionProps) {
     if (!current) return;
     const late = lateCheck();
     stopSpeaking();
-    speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
+    if (canVoice) speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
     const prev = current;
     // #677 D: у записи частями ранние части уже на сервере — ждём только последнюю
@@ -459,8 +482,8 @@ export function KioskSession(props: KioskSessionProps) {
   }
 
   function listen() {
-    if (!current || recording) return;
-    speak([current.bridge, current.prompt].filter(Boolean).join(" "), { bridge: current.bridge });
+    if (!current || recording || !canVoice) return;
+    speak([current.bridge, voiced].filter(Boolean).join(" "), { bridge: current.bridge });
   }
 
   function finish() {
@@ -501,7 +524,7 @@ export function KioskSession(props: KioskSessionProps) {
         {phase === "ask" && current && (
           <div className={`shrink-0 ${KV3_TEXT}`}>
             <InterviewProgress
-              current={{ block: current.question.block, title: current.question.blockTitle.ru }}
+              current={{ block: current.question.block, title: blockName(current.question.blockTitle) }}
               progress={current.progress}
               kind={current.kind}
               large
@@ -524,9 +547,13 @@ export function KioskSession(props: KioskSessionProps) {
                   </>
                 )}
               </p>
-              <div className={`${KV3.paper} ${KV3_CONSENT}`}>
-                <ConsentCheck checked={agreed} onChange={setAgreed} from={`/kiosk/session/${familyId}`} screen gender={storyteller.gender} />
-              </div>
+              {center ? (
+                <CenterConsent checked={agreed} onChange={setAgreed} from={`/kiosk/session/${familyId}`} />
+              ) : (
+                <div className={`${KV3.paper} ${KV3_CONSENT}`}>
+                  <ConsentCheck checked={agreed} onChange={setAgreed} from={`/kiosk/session/${familyId}`} screen gender={storyteller.gender} />
+                </div>
+              )}
             </section>
             <section className="flex min-h-0 flex-col justify-center gap-6">
               <button data-testid="kiosk-consent-next" type="button" onClick={() => void agreeConsent()} disabled={!agreed || agreeBusy} className={KV3.primary}>
@@ -583,14 +610,14 @@ export function KioskSession(props: KioskSessionProps) {
           <div className={`grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.25fr_1fr] lg:grid-rows-[1fr_auto] lg:gap-x-10 lg:gap-y-4 ${ASK_FIT.kiosk}`}>
             <section className="flex min-h-0 flex-col gap-4 lg:col-start-1 lg:row-start-1" data-ask="question">
               <p className={KV3.eyebrow}>
-                {current.question.blockTitle.ru}
-                {current.question.blockTitle.ko && <span lang="ko"> · {current.question.blockTitle.ko}</span>}
+                {blockName(current.question.blockTitle)}
+                {koTail(current.question.blockTitle) && <span lang="ko"> · {current.question.blockTitle.ko}</span>}
               </p>
               {(message || current.bridge) && <p className="text-elder text-on-dark italic">{message ?? current.bridge}</p>}
               <h1 className="font-display text-4xl leading-tight font-bold break-words text-paper">{current.prompt}</h1>
               {/* #553: вопрос звучит формулировкой — сначала «≈» и вопрос банка, потом перевод самой формулировки */}
-              {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={KIOSK_LINE_LANGS} className="text-elder text-on-dark-muted" />}
-              {canSpeak() && (
+              {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={lineLangs} className="text-elder text-on-dark-muted" />}
+              {canSpeak() && canVoice && (
                 <button
                   data-testid="kiosk-listen"
                   type="button"

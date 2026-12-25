@@ -109,3 +109,15 @@ export function toShowBooks(families: readonly ShowFamily[], kinds: ReadonlyMap<
     ];
   });
 }
+
+/** Сколько обложек берёт заставка: на широком экране в ряд встаёт шесть. */
+export const IDLE_COVERS = 6;
+
+/** #1840: книги «Показа» → обложки заставки: случайные, без глав и цитат. */
+export function pickCovers(books: readonly ShowBook[], random: () => number = Math.random): ShowBook[] {
+  return books
+    .map((b) => ({ b, k: random() }))
+    .sort((x, y) => x.k - y.k)
+    .slice(0, IDLE_COVERS)
+    .map(({ b }) => ({ ...b, chapters: [] }));
+}

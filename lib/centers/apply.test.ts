@@ -27,7 +27,7 @@ const fake = () => {
     confirm: vi.fn(async () => "ok" as const),
     decline: vi.fn(async () => "ok" as const),
   };
-  return { got, store: store as unknown as ApplyStore & typeof store, mail: vi.fn(async () => undefined as never) };
+  return { got, store: store as unknown as ApplyStore & typeof store, mail: vi.fn(async () => undefined as never), alert: vi.fn(async () => true) };
 };
 
 beforeEach(() => {
@@ -51,6 +51,7 @@ describe("заявка", () => {
     expect(openContact({ id: a.id, contact_enc: a.contactEnc })).toEqual({ name: "Айгуль Примерова", phone: "+7 700 000 00 00", lang: "ko" });
     expect(openContact({ id: "cother00000001", contact_enc: a.contactEnc })).toBeNull(); // шифртекст не перенести в чужой центр
     expect(f.mail).toHaveBeenCalledWith("person@example.org", expect.objectContaining({ kind: "center_received" }), "ko");
+    expect(f.alert.mock.calls).toEqual([[]]); // #991: команде — строка в бот, в неё нечего передать
   });
 
   it("Россия: сервер отказывает без хранилища и без письма", async () => {
@@ -58,6 +59,7 @@ describe("заявка", () => {
     expect(await applyCenter(form({ country: "RU" }), who, f)).toEqual({ ok: false, error: "closed" });
     expect(f.store.submit).not.toHaveBeenCalled();
     expect(f.mail).not.toHaveBeenCalled();
+    expect(f.alert).not.toHaveBeenCalled();
   });
 
   it.each([

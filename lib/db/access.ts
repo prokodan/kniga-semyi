@@ -11,7 +11,7 @@ import { sqlFamilyRef, sqlRegionDefaults } from "./family/sql";
 import { readRegionDefaults } from "./regions";
 import { sqlFor } from "./sql";
 import { supabaseFamilyRef } from "./family/supabase";
-import { AccessError, isTokenShape, packsToWrite, type AudioKind, type FamilyStore, type FamilyView, type NewFamily, type NewStory, type StorySummary } from "./family/types";
+import { AccessError, isTokenShape, langsToWrite, packsToWrite, type AudioKind, type FamilyStore, type FamilyView, type NewFamily, type NewStory, type StorySummary } from "./family/types";
 import { DEFAULT_DATA_REGION, defaultRegionFor, defaultsMap } from "@/lib/regions";
 import { assertCountryOpen, countryGateOn } from "@/lib/regions/country-gate-server";
 import { getDbOrNull, routedRegion } from "./index";
@@ -112,7 +112,7 @@ export class MemoryFamilyStore implements FamilyStore {
       archive_consent: false,
       is_demo: false,
       culture_packs: packsToWrite(input),
-      ...(input.langs ? { book_langs: [...input.langs.book_langs] } : {}),
+      ...langsToWrite(input).family,
       ...(input.labs?.length ? { labs: [...input.labs] } : {}),
       ...(input.region ? { region: input.region } : {}),
       // А2г: регион данных — по стране; в памяти таблицы region_defaults нет, поэтому всегда регион по умолчанию
@@ -129,7 +129,7 @@ export class MemoryFamilyStore implements FamilyStore {
       photo_url: input.photo ? `${family.id}/${id}.jpg` : null,
       consent_audio_url: null,
       consent_at: null,
-      ...(input.langs ? { spoken_langs: [...input.langs.spoken_langs] } : {}),
+      ...langsToWrite(input).storyteller,
       created_at: now,
       updated_at: now,
     };

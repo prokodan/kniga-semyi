@@ -48,6 +48,7 @@ interface Made {
   rights(familyId: string): Promise<number>;
   paid(bookId: string): Promise<{ paid: string; first_chapter_at: string | null }>;
   remove(familyId: string): Promise<void>;
+  booksNamed(name: string): Promise<number>;
 }
 
 function memory(): Made {
@@ -68,6 +69,7 @@ function memory(): Made {
     has: async (f, sku) => grants.some((g) => g.family_id === f && g.sku === sku && !g.off),
     revoke: async (f) => grants.filter((g) => g.family_id === f).forEach((g) => (g.off = true)),
     linkOrg: async () => undefined,
+    families: () => families,
   });
   return {
     center,
@@ -86,6 +88,7 @@ function memory(): Made {
     rights: async (f) => grants.filter((g) => g.family_id === f && !g.off).length,
     paid: async (id) => center.rows.get(id)!,
     remove: (f) => center.detachDeleted(f),
+    booksNamed: async (name) => [...families.families.values()].filter((f) => f.name === name).length,
   };
 }
 
@@ -110,6 +113,7 @@ function kysely(): Made {
     rights: async (f) => (await pg.query("select 1 from entitlements where family_id = $1 and revoked_at is null", [f])).rows.length,
     paid: async (id) => (await pg.query<{ paid: string; first_chapter_at: string | null }>("select paid, first_chapter_at from org_books where id = $1", [id])).rows[0]!,
     remove: async (f) => void (await new SqlFamilyDeleteRows(db).deleteFamily(f, false)),
+    booksNamed: async (name) => (await pg.query("select 1 from families where name = $1", [name])).rows.length,
   };
 }
 
@@ -401,9 +405,10 @@ describe.each([
     const [org, other] = [await m.org(), await m.org()];
     const [x, y] = [link(), link()];
     expect(await m.money.newCommunity(org, x, manager)).toBe("ok");
-    const family = await m.center.createBook(other, book({ origin: "kiosk", pay: "family", ownerId: await m.account() })); // любая книга с семьёй
-    const f = family.book.family_id!;
-    await m.money.joinCommunity(x.id, f, org);
+    const started = await m.money.startCommunity(x.id, org, book().family);
+    const f = started.family.id;
+    expect(started.family).toMatchObject({ source: "family", access_token: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(started.storyteller.family_id).toBe(f);
     expect(await m.money.communityOf(f)).toEqual({ orgId: org, name: `Центр ${org}` });
     expect(await m.money.newCommunity(org, y, manager)).toBe("ok");
     expect((await m.money.links(org)).map((l) => [l.id, l.status]).sort()).toEqual([[x.id, "revoked"], [y.id, "created"]].sort());
@@ -413,6 +418,12 @@ describe.each([
     expect(await m.money.closeCommunity(org, manager)).toBe(true);
     expect(await m.money.closeCommunity(org, manager)).toBe(false);
     expect(await m.money.communityOf(uuid())).toBeNull();
+  });
+
+  it("#1849: ссылка общины не записалась — книги тоже нет", async () => {
+    const name = `Книга ${uuid()}`;
+    await expect(m.money.startCommunity(uuid(), "!", { ...book().family, name })).rejects.toThrow();
+    expect(await m.booksNamed(name)).toBe(0);
   });
 
   // ── Ц9: допы книги, которая у центра (§9) ──

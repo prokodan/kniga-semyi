@@ -40,8 +40,8 @@ describe("refreshOnline", () => {
 
 describe("сторож: текст ошибки браузера не выводим", () => {
   const ROOT = path.resolve(__dirname, "..");
-  /** Админка и киоск — волна 3; в TaleBook своя ошибка с нашим текстом (CallError) */
-  const LATER = ["app/admin/", "components/admin/", "app/kiosk/", "components/kiosk/", "components/tale/TaleBook.tsx"];
+  /** Админка — волна 3А; в TaleBook своя ошибка с нашим текстом (CallError) */
+  const LATER = ["app/admin/", "components/admin/", "components/tale/TaleBook.tsx"];
   const files = (dir: string): string[] =>
     readdirSync(path.join(ROOT, dir)).flatMap((n) => {
       const f = `${dir}/${n}`;

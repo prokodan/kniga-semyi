@@ -31,6 +31,12 @@ vi.mock("@/app/api/sessions/route", () => ({
   },
 }));
 
+const letters = vi.hoisted(() => [] as { org: string; kind: string; vars?: Readonly<Record<string, string>> }[]);
+vi.mock("@/lib/centers/mail-account", async (real) => ({
+  ...(await real<object>()),
+  mailManagers: async (org: { id: string }, p: { kind: string; vars?: Readonly<Record<string, string>> }) => letters.push({ org: org.id, kind: p.kind, ...(p.vars ? { vars: p.vars } : {}) }),
+}));
+
 import KioskNewPage from "@/app/kiosk/new/page";
 import KioskSessionPage from "@/app/kiosk/session/[id]/page";
 import KioskShowPage from "@/app/kiosk/show/page";
@@ -38,6 +44,7 @@ import KioskArchivePage from "@/app/kiosk/archive/page";
 import { TABLET_COOKIE } from "@/lib/centers/cookies";
 import { createBookIn } from "@/lib/centers/create";
 import { AKNC } from "@/lib/centers/ids";
+import { dayStart } from "@/lib/centers/kiosk/day";
 import { nightJobs } from "@/lib/centers/jobs/night";
 import { codeKey, newTabletCode, tabletCodeHmac, volunteerCodeHmac } from "@/lib/centers/kiosk/codes";
 import { tabletPass } from "@/lib/centers/kiosk/pass";
@@ -51,9 +58,12 @@ import { DELETE as endDay, POST as openDay } from "../day/route";
 import { POST as login } from "../login/route";
 import { POST as setMode } from "../mode/route";
 import { GET as alive } from "../show/alive/route";
+import { GET as covers } from "../show/covers/route";
 import { POST as relay } from "../tablet/do/[...path]/route";
 import { POST as pair } from "../tablet/pair/route";
 import { DELETE as dropBook, GET as ping, POST as takeBook } from "../tablet/route";
+import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
+import type { SpokenLang, Story } from "@/lib/types";
 import { kioskEntry } from "./session";
 import { getKioskStore } from "./store";
 
@@ -76,9 +86,9 @@ async function connect(org: string) {
   await memoryTabletStore()!.addTabletCode(org, newCode(code));
   return json(await pair(req({ code: `${code.slice(0, 4).toLowerCase()} ${code.slice(4)}` })));
 }
-async function book(org: string, screen = true) {
+async function book(org: string, screen = true, spokenLangs?: SpokenLang[]) {
   const made = await createBookIn(memoryCenterStore()!, org, {
-    family: { name: "Семья Выдуманных", gift_date: null, contact: null, photo: null, storyteller: { name: "Анна Выдуманная", name_ko: null, birth_year: 1940, birth_place: "Город" } },
+    family: { name: "Семья Выдуманных", gift_date: null, contact: null, photo: null, storyteller: { name: "Анна Выдуманная", name_ko: null, birth_year: 1940, birth_place: "Город" }, ...(spokenLangs ? { spokenLangs } : {}) },
     origin: "kiosk",
     actor: { kind: "tablet" },
     show: { staff: true, screen },
@@ -128,6 +138,32 @@ describe("подключение и код волонтёра", () => {
     expect(await enter("4829")).toMatchObject({ status: 429, error: "paused" });
   });
 
+  it("#1840 (У5): больше 20 неверных кодов за день — одно письмо руководителям, на следующий день счёт с нуля", async () => {
+    letters.length = 0;
+    const noon = (days: number) => dayStart(new Date(Date.now() + days * 86_400_000), "Asia/Almaty").getTime() + 9 * 3_600_000;
+    const days = [noon(1), noon(2)];
+    vi.useFakeTimers({ now: days[0]!, toFake: ["Date"] });
+    try {
+      await volunteer(B, "Лямбда", "9513");
+      await connect(B);
+      const pauses = async (at: number, n: number) => {
+        for (let p = 0; p < n; p++) {
+          vi.setSystemTime(at + p * 16 * 60_000);
+          for (let i = 0; i < 5; i++) await enter("0000");
+          expect(await enter("0000")).toMatchObject({ status: 429 }); // во время паузы ошибки не считаются и писем нет
+        }
+      };
+      await pauses(days[0]!, 4);
+      expect(letters).toEqual([]);
+      await pauses(days[0]! + 2 * 3_600_000, 3);
+      expect(letters).toEqual([{ org: B, kind: "bad_codes", vars: { n: "25" } }]);
+      await pauses(days[1]!, 4);
+      expect(letters).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 20_000);
+
   it("без кода — ни очереди, ни записи: только экран кода; «Завершить день» спрашивает код снова", async () => {
     await volunteer(A, "Дельта", "5173");
     await connect(A);
@@ -172,6 +208,28 @@ describe("«Показ» и «Чтение»", () => {
     await memoryCenterStore()!.setShow(A, yes.family.id, { staff: true, screen: false, by: "center_off", actor: boss });
     expect(await ids()).not.toContain(yes.family.id);
     expect((await alive()).headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("#1840: обложки заставки — те же книги, что в «Показе», без текстов глав; согласие отозвали — обложки нет", async () => {
+    const [yes, no, foreign] = [await book(A), await book(A, false), await book(B)];
+    const stories = (getFamilyStore() as unknown as MemoryFamilyStore).stories;
+    for (const b of [yes, no, foreign])
+      stories.set(`s-${b.family.id}`, { id: `s-${b.family.id}`, family_id: b.family.id, storyteller_id: b.storyteller.id, block: "roots", title: "Глава", text_ru: "Выдуманный текст главы.", status: "ready", parent_story_id: null, created_at: "2026-12-01T10:00:00Z" } as unknown as Story);
+    await connect(A);
+    const shown = async () => {
+      const r = await json(await covers());
+      expect(r.status).toBe(200);
+      expect(JSON.stringify(r)).not.toContain("Выдуманный текст");
+      return (r.books as { id: string }[]).map((b) => b.id);
+    };
+    const first = await shown();
+    expect(first).toContain(yes.family.id);
+    expect(first).not.toContain(no.family.id);
+    expect(first).not.toContain(foreign.family.id);
+    await memoryCenterStore()!.setShow(A, yes.family.id, { staff: true, screen: false, by: "center_off", actor: boss });
+    expect(await shown()).not.toContain(yes.family.id);
+    jar.clear();
+    expect((await covers()).status).toBe(401);
   });
 
   it("общий PIN АКНЦ: из «Показа» к записи — только PIN ещё раз", async () => {
@@ -220,6 +278,24 @@ describe("запись без ссылки семьи", () => {
 
     expect((await dropBook()).status).toBe(200);
     expect((await call(mine.family.id)).status).toBe(401);
+  });
+
+  it("#1840: вопросы звучат на языке рассказа, корейская строка — только у книги с корейским; общий PIN АКНЦ — как раньше", async () => {
+    vi.stubEnv("FLAGS_ON", `${ENV.FLAGS_ON},spoken_en,interview_lang_full`);
+    const ask = async (id: string) => {
+      const el = JSON.stringify(await page(id), (k, v: unknown) => (k === "type" || k === "_owner" ? undefined : v));
+      return /"ask":(\{.*?\})/.exec(el)?.[1] ?? null;
+    };
+    await volunteer(A, "Каппа", "7316");
+    await connect(A);
+    await enter("7316");
+    expect(await ask((await book(A)).family.id)).toBe('{"lines":[]}');
+    expect(await ask((await book(A, true, ["en"])).family.id)).toBe('{"askLang":"en","lines":[]}');
+    vi.stubEnv("FLAGS_ON", ENV.FLAGS_ON);
+    expect(await ask((await book(A, true, ["en"])).family.id)).toBe('{"lines":[]}');
+    jar.clear();
+    await login(req({ pin: "4321" }));
+    expect(await ask((await book(AKNC)).family.id)).toBeNull();
   });
 
   it("после 03:00 начатую книгу дописать можно, новую — только по коду; ночью день закрывается, «Показ» идёт дальше", async () => {

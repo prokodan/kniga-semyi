@@ -13,6 +13,7 @@ import { TodayPeople } from "@/components/kiosk/start/TodayPeople";
 import { KioskBrandV3 } from "@/components/kiosk/BrandV3";
 import { DOT, KV3, type Tone } from "@/components/kiosk/v3";
 import { designV3 } from "@/lib/flags/preview";
+import { dayStart, knownZone } from "@/lib/centers/kiosk/day";
 import { eldersForTablet } from "@/lib/centers/elders";
 import { tabletEntry } from "@/lib/centers/start";
 import { orgTitle } from "@/lib/centers/title";
@@ -64,13 +65,15 @@ export default async function KioskQueuePage() {
   const org = await orgTitle(orgId);
   const store = getKioskStore();
   const tablet = await tabletEntry();
-  const [items, volunteerId] = await Promise.all([store.queue(orgId, kioskDayStart()), tablet ? tablet.volunteerId : currentVolunteerId()]); // планшет: чей код открыл день
+  // #1993: у планшета центра «сегодня» — по его часам, у входа по PIN — по Алматы, как было
+  const since = tablet ? dayStart(new Date(), tablet.org.tz) : kioskDayStart();
+  const [items, volunteerId] = await Promise.all([store.queue(orgId, since), tablet ? tablet.volunteerId : currentVolunteerId()]); // планшет: чей код открыл день
   const volunteer = volunteerId ? await store.getVolunteer(orgId, volunteerId) : null;
   const today = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "long", timeZone: "Asia/Almaty" });
 
   if (tablet) {
     const elders = (await eldersForTablet(orgId).catch(() => [])).map(({ id, name }) => ({ id, name })); // на экран очереди — только имена
-    return <TodayPeople center={org.name} now={new Date().toISOString()} volunteer={volunteer?.name ?? null} elders={elders} items={items} v3={await designV3()} />;
+    return <TodayPeople center={org.name} now={new Date().toISOString()} tz={knownZone(tablet.org.tz)} volunteer={volunteer?.name ?? null} elders={elders} items={items} v3={await designV3()} />;
   }
 
   // Д4a (флаг design_v3): тёмный экран v3 — те же вкладки, кнопки и порядок, строки очереди карточками на орехе

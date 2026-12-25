@@ -102,7 +102,6 @@ osmotr("Планшет: переходы и кнопки", { role: "волонт
     await k.getByTestId("kiosk-country-next").click();
     await k.locator('input[name="name"]').fill("Б7 Вымышленный Николай");
     await k.locator('main form button[type="submit"]').last().click();
-    await k.getByTestId("start-plan-later").click();
     await k.getByTestId("start-record").getByTestId("start-yes").click();
     await k.getByTestId("start-staff").getByTestId("start-yes").click();
     await k.getByTestId("start-screen").waitFor();

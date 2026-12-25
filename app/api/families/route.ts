@@ -20,12 +20,11 @@ import { currentAccount } from "@/lib/auth/server";
 import { reportServerError } from "@/lib/observability/server";
 import { apiT } from "@/app/api/_lib/t";
 import { linkNewBook } from "@/lib/tree/family-layer";
-import { createBookIn } from "@/lib/centers/create";
+import { createBookIn, createCommunityBook } from "@/lib/centers/create";
 import { entryLink, forgetLink, isLinkKind } from "@/lib/centers/entry";
 import { AKNC, AKNC_LEGACY_REF } from "@/lib/centers/ids";
 import { centersOn } from "@/lib/centers/on";
 import { CenterBookError, requireCenterStore } from "@/lib/db/centers";
-import { requireMoneyStore } from "@/lib/db/centers/money";
 
 export const dynamic = "force-dynamic";
 
@@ -192,13 +191,11 @@ export async function POST(req: Request) {
       });
       if (made.repeated) throw new Error("gift: book not created");
       created = made;
+    } else if (link) {
+      // Ц7: скидка общины записана у книги — в оплате она подставится сама, даже если ссылку потом выключат
+      created = await createCommunityBook({ id: link.link.id, ref: link.link.org_id === AKNC ? AKNC_LEGACY_REF : link.link.org_id }, card);
     } else created = await getFamilyStore().createFamily(card);
     const { family, storyteller } = created;
-    // Ц7: скидка общины записана у книги — в оплате она подставится сама, даже если ссылку потом выключат
-    if (link && linkKind === "community") {
-      const ref = link.link.org_id === AKNC ? AKNC_LEGACY_REF : link.link.org_id;
-      await requireMoneyStore().joinCommunity(link.link.id, family.id, ref);
-    }
     // #997 (payments_v2): книга «для ещё одного родственника» — привязать к плательщику по его ссылке (/start?from=<ссылка>);
     // чужая / неверная ссылка и сбой книгу не мешают создать — просто без связи
     const payer = get("payer")?.trim();

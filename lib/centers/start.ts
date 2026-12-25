@@ -7,8 +7,11 @@ import "server-only";
 import { orgVisit, type OrgEntry } from "@/lib/authz/server";
 import { legalVersions } from "@/lib/consent/docs";
 import type { ElderAnswers } from "@/lib/db/api/kiosk/core";
-import { BOOK_PLANS, type BookPlan } from "@/lib/types";
+import { flag } from "@/lib/flags";
+import { spokenLangsOf, spokenOnFrom } from "@/lib/interview/start-choices";
+import { BOOK_PLANS, type BookPlan, type SpokenLang } from "@/lib/types";
 import { eventActor } from "./events";
+import { kioskBrand } from "./kiosk/brand";
 
 export interface TabletEntry extends OrgEntry {
   volunteerId: string;
@@ -27,15 +30,25 @@ const isPlan = (v: string | undefined): v is BookPlan => (BOOK_PLANS as readonly
 const yesNo = (v: string | undefined): boolean | null => (v === "yes" ? true : v === "no" ? false : null);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Ответы из запроса. «Да» на запись — первым: без него остальное не смотрим. Молчание о показе — не «нет», а «не спросили». */
+/** Ответы из запроса. «Да» на запись — первым: без него остальное не смотрим. Молчание о показе — не «нет», а «не спросили».
+ *  «Кому книга» планшет не спрашивает (решение 25.12): нет ответа — «пока в центре». Страница, открытая до обновления, ответ ещё пришлёт. */
 export function readAnswers(e: TabletEntry, get: (k: string) => string | undefined): ElderAnswers | AnswersError {
   if (get("consent") !== "yes") return "consent_required";
-  const plan = get("plan");
+  const plan = get("plan") ?? "center";
   const staff = yesNo(get("showStaff"));
   const screen = yesNo(get("showScreen"));
   if (!isPlan(plan) || staff === null || screen === null) return "answers_required";
   const elderId = get("elderId");
   return { plan, show: { staff, screen }, consent: { method: "screen", ...legalVersions() }, elderId: elderId && UUID.test(elderId) ? elderId : null, actor: eventActor(e.actor) };
+}
+
+/**
+ * #1840: вопросы — на языке, который старейшина выбрал на экране: правило то же, что у /start (реестр языков и флаги spoken_*). Экран
+ * русский или язык рассказа закрыт — null: решает умолчание книги центра (lib/db/centers/book-defaults.ts), у АКНЦ — русский и корё мар.
+ */
+export async function screenSpoken(orgId: string): Promise<SpokenLang[] | null> {
+  const { locale } = await kioskBrand(orgId);
+  return locale === "ru" ? null : spokenLangsOf(locale, spokenOnFrom((f) => flag(f)));
 }
 
 /** Idempotency-Key: любая короткая строка браузера; чужое и пустое — без ключа. */

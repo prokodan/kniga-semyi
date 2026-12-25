@@ -9,8 +9,7 @@ import { familyForAction } from "@/lib/authz/server";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { langsDbRepo } from "@/lib/db/api";
 import { flagFor } from "@/lib/source-flag";
-import { spokenOnFrom } from "@/lib/interview/start-choices";
-import { spokenLangsOf } from "./question-lang";
+import { spokenLangsOf, spokenOnFrom } from "@/lib/interview/start-choices";
 
 export type SetQuestionLangResult = { ok: true } | { ok: false; reason: "forbidden" | "off" | "bad_choice" | "failed" };
 

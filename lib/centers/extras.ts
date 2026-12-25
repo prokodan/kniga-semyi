@@ -5,7 +5,7 @@ import "server-only";
 // После передачи книги центр сюда не попадает — допы покупает семья обычной покупкой.
 import { consentText } from "@/app/(family)/consent/[token]/text";
 import { kickTranslations, saveLangConsent, writeBookLangs } from "@/app/api/families/[token]/langs/change";
-import { confirm as confirmAudiobook, get as getAudiobook } from "@/lib/audiobook";
+import { confirm as confirmAudiobook, get as getAudiobook, retry as retryAudiobook, retryable } from "@/lib/audiobook";
 import { markBookOutdated } from "@/lib/book/build";
 import { loadBookCompletion } from "@/lib/book/complete-db";
 import { familyById } from "@/lib/book/view/load";
@@ -77,6 +77,10 @@ export async function loadExtras(familyId: string, staffOn: boolean): Promise<Bo
   const audioRows = has(AUDIOBOOK_SKU) ? await import("@/lib/audiobook").then((ab) => ab.status(familyId)).catch(() => []) : [];
   const taleRow = has(TALE_SKU) ? await import("@/lib/tale/access").then((a) => a.getTaleAccess(familyId, "tale2")) : null;
 
+  // #1859: рассказов мало — сразу «откроется, когда», а не «за доплату»: тот же порог, что у сказки
+  const taleSold = paymentsV2() && taleBaseOn(ctx, "tale2");
+  const taleOpen = taleSold && staffOn && !has(TALE_SKU) && Boolean((await getTaleView(familyId, "tale2", { token: family.access_token })).threshold?.open);
+
   const forStaff = (s: ExtraState): ExtraState => (s === "off" || staffOn ? s : "family");
   return {
     view,
@@ -87,7 +91,7 @@ export async function loadExtras(familyId: string, staffOn: boolean): Promise<Bo
     busy,
     states: {
       little: forStaff(!taleBaseOn(ctx, "little") ? "off" : book.complete ? "open" : "early"),
-      tale: forStaff(!paymentsV2() || !taleBaseOn(ctx, "tale2") ? "off" : has(TALE_SKU) ? (taleRow ? "open" : "paid") : "offer"),
+      tale: forStaff(!taleSold ? "off" : has(TALE_SKU) ? (taleRow ? "open" : "paid") : taleOpen ? "offer" : busy ? "busy" : "early"),
       audio: forStaff(!paymentsV2() || !audiobookOn(family) ? "off" : has(AUDIOBOOK_SKU) ? (audioRows.some((r) => r.status !== "awaiting_payment") ? "open" : "paid") : book.complete ? "offer" : "early"),
       lang: !langOn || addable.length === 0 ? (langs.length > 1 && langOn ? "open" : "off") : busy ? "busy" : !langsLocked(stories) ? "early" : paidLangs.length ? "paid" : "offer",
     },
@@ -119,8 +123,6 @@ export async function takeExtra(orgId: string, book: Pick<BookItem, "familyId" |
   if (state === "open" && i.kind !== "lang") return "ok";
 
   if (i.kind === "tale") {
-    const tale = await getTaleView(book.familyId, "tale2", { token: x.token });
-    if (state === "offer" && !tale.threshold?.open) return x.busy ? "busy" : "early";
     return spend(orgId, { familyId: book.familyId, unit: "tale", sku: TALE_SKU }, actor, async () => void (await grantTaleAccess(book.familyId, "tale2", "purchase", null)));
   }
   if (i.kind === "audio") {
@@ -174,4 +176,14 @@ export async function startNarration(book: Pick<BookItem, "familyId" | "status" 
   if (!row || row.track !== "A") return "closed";
   if (row.status === "awaiting_confirm") await confirmAudiobook(book.familyId, id, { origin });
   return "started";
+}
+
+/** #1859: «Повторить» после сбоя сборки — бесплатно, как у семьи. Дорожку диктора без проверки сначала снова проверяет центр. */
+export async function retryNarration(book: Pick<BookItem, "familyId" | "status" | "hasOwner" | "demo" | "staffOn">, id: string, origin: string): Promise<ExtraNote> {
+  if (!extrasOpen(book) || !book.staffOn) return "closed";
+  const row = await getAudiobook(book.familyId, id).catch(() => null);
+  if (!row) return "closed";
+  if (row.status !== "failed") return "retried"; // нажали второй раз: повтор уже идёт
+  if (!retryable(row)) return "closed";
+  return (await retryAudiobook(book.familyId, id, { origin })).status === "awaiting_confirm" ? "check" : "retried";
 }
