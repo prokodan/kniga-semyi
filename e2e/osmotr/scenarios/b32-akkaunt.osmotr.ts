@@ -268,8 +268,9 @@ osmotr("Отписка из письма", { role: "владелец", timeoutMi
     await g.goto(`/api/mail/unsubscribe?t=${t}`);
     await expect(g.getByText(/Ссылка устарела/).first()).toBeVisible();
   }, { page: g });
-  await osm.check("9-18 «Открыть кабинет»", async () => {
-    await g.getByRole("link", { name: /кабинет/i }).first().click();
+  await osm.check("9-18 Кнопка в кабинет: с новым меню «Открыть настройки»", async () => {
+    // #1933: напоминания живут в «Настройках», туда страница и ведёт
+    await g.getByTestId("mail-unsubscribed").getByRole("link", { name: /кабинет|настройки/i }).click();
     await expect(g).toHaveURL(/\/login|\/account/);
   }, { page: g });
 });
