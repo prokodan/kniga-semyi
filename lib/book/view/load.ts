@@ -241,7 +241,10 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const base = caps.showTokens ? familyHrefs(token) : NO_HREFS;
   const centerHrefs = opts.audience === "center" ? { ...base, tree: `/center/tree/${encodeURIComponent(family.id)}` } : base;
   // Ф2 (флаг payments_v2): плитка «Тариф и покупки» вместо «Допы»
-  const hrefs = caps.showTokens && paymentsV2() ? { ...centerHrefs, purchases: `/checkout/${encodeURIComponent(token)}/plan` } : centerHrefs;
+  // П1 (флаг pay_one_screen): сразу на экран оплаты; у кого книга уже куплена, того он сам отправит в «Тариф и покупки» —
+  // так страница книги не спрашивает базу о покупках лишний раз
+  const buy = `/checkout/${encodeURIComponent(token)}${flagFor("pay_one_screen", ctx) ? "?from=book" : "/plan"}`;
+  const hrefs = caps.showTokens && paymentsV2() ? { ...centerHrefs, purchases: buy } : centerHrefs;
   // Л2c: книга на любом языке — языки от реестра, основной первым. [Л11a] #1466: показ — без проверки book_any_lang
   // (showLangFlags): книга kk | en и докупленный третий язык видны и после отката; прежние пары — прежним путём (anyView).
   // Флаг решает только правку абзацев семьёй (edit ниже).

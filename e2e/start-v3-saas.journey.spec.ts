@@ -5,7 +5,7 @@
 // «Корни», «Ещё язык — 4 900 ₸»), карточка ≤ трети экрана на 390 px, кнопки ≥ 48 px, без анимаций при reduced-motion,
 // контракт формы (скрытые packs / spoken / book) и что кнопки описи /start на месте; книга создаётся.
 import { expect, test, type Page } from "@playwright/test";
-import { agreeConsent } from "./support";
+import { agreeConsent, openStartCard } from "./support";
 
 const PHONE = { width: 390, height: 844 } as const;
 const TABLET = { width: 768, height: 1024 } as const;
@@ -25,6 +25,7 @@ test("Л1c: общая ссылка — карточка, листы, контр
   test.skip(!(await startV3On(page)), "start_v3 выключен на этом сайте (e2e/env.ts) — новый путь гоняет второй сайт");
   await page.setViewportSize(PHONE);
   await page.goto("/start?country=KZ");
+  await openStartCard(page);
 
   const card = page.getByTestId("start-card");
   await expect(card).toBeVisible();
@@ -125,6 +126,7 @@ test("Л1c: ссылка АКНЦ — корё-сарам, рассказ по-�
   test.skip(!(await startV3On(page)), "start_v3 выключен на этом сайте");
   await page.setViewportSize(PHONE);
   await page.goto("/start?country=KZ&pack=koryo");
+  await openStartCard(page);
   await expect(page.getByTestId("start-row-spoken-value")).toHaveText("по-русски, иногда на корё мар");
   await expect(page.getByTestId("start-row-book-value")).toHaveText("русский и корейский");
   await expect(page.getByTestId("start-row-packs-value")).toHaveText("Корё-сарам");
@@ -140,6 +142,7 @@ test("Л1c: prefers-reduced-motion — лист без анимации", async 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize(PHONE);
   await page.goto("/start?country=KZ");
+  await openStartCard(page);
   await page.getByTestId("start-row-book-change").click();
   const dialog = page.getByTestId("sheet-book").getByRole("dialog");
   await expect(dialog).toBeVisible();

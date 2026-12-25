@@ -23,6 +23,7 @@ import interview_kin from "./interview_kin";
 import interview_lang_full from "./interview_lang_full";
 import jobs_heavy from "./jobs_heavy";
 import jobs_v2 from "./jobs_v2";
+import kin_one_screen from "./kin_one_screen";
 import kin_phrases from "./kin_phrases";
 import kiosk_archive_v2 from "./kiosk_archive_v2";
 import kiosk_show_v2 from "./kiosk_show_v2";
@@ -32,6 +33,8 @@ import lang_kk from "./lang_kk";
 import lang_live from "./lang_live";
 import lang_tr from "./lang_tr";
 import mail_lifecycle from "./mail_lifecycle";
+import narrator_link from "./narrator_link";
+import pay_one_screen from "./pay_one_screen";
 import payments_v2 from "./payments_v2";
 import poll_backoff from "./poll_backoff";
 import price_recheck from "./price_recheck";
@@ -51,6 +54,7 @@ import spoken_mixed from "./spoken_mixed";
 import spoken_tr from "./spoken_tr";
 import spoken_uk from "./spoken_uk";
 import staff_v1 from "./staff_v1";
+import start_short from "./start_short";
 import start_v3 from "./start_v3";
 import steps_forward from "./steps_forward";
 import tale_names from "./tale_names";
@@ -83,6 +87,7 @@ export const DEFS = {
   interview_lang_full,
   jobs_heavy,
   jobs_v2,
+  kin_one_screen,
   kin_phrases,
   kiosk_archive_v2,
   kiosk_show_v2,
@@ -92,6 +97,8 @@ export const DEFS = {
   lang_live,
   lang_tr,
   mail_lifecycle,
+  narrator_link,
+  pay_one_screen,
   payments_v2,
   poll_backoff,
   price_recheck,
@@ -111,6 +118,7 @@ export const DEFS = {
   spoken_tr,
   spoken_uk,
   staff_v1,
+  start_short,
   start_v3,
   steps_forward,
   tale_names,

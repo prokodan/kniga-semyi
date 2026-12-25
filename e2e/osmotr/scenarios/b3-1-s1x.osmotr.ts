@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { spineFor } from "@/content/questions/spine";
 import { E2E_ENV } from "../../env";
-import { agreeConsent, audioFile, continueAfterChapter, reloadUntil, SAVED_ANY, SAVED_WAIT, skipOwnerEmail } from "../../support";
+import { agreeConsent, audioFile, continueAfterChapter, openStartMore, reloadUntil, SAVED_ANY, SAVED_WAIT, skipOwnerEmail } from "../../support";
 import { chapters, db, ENGLISH, labs, member, mic, must, newBook, readyStories, seen, type Family } from "../b31";
 import { expect, osmotr, type Osm } from "../stand";
 
@@ -144,6 +144,7 @@ osmotr("1-10 1-13 1-15 Новая карточка /start: согласие, п�
   await osm.step("Заполнил имя, год и название", async () => {
     await openStart(page);
     await fillStart(page, osm, "старт", who);
+    await openStartMore(page);
     await page.getByLabel("Год рождения").fill("1948");
     await skipOwnerEmail(page);
   });

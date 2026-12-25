@@ -45,7 +45,9 @@ import { AddLangSheet } from "@/components/lang/AddLangSheet";
 import { addLangView } from "@/components/lang/add-lang";
 import { familyForAction, payGate } from "@/lib/authz/server";
 import { kinOn } from "@/lib/db/kin";
+import { kinWithVoices } from "@/lib/voices/flag";
 import { LANG_EXTRA_KZT } from "@/lib/payments";
+import { hubKinRows } from "./kin/hub-row";
 import { PaidCard } from "./PaidCard";
 import { StorytellerPhoto } from "./StorytellerPhoto";
 import { audiobookRows } from "@/components/audiobook/server";
@@ -155,6 +157,8 @@ export async function BookHubPage({
   const canPay = !readOnly && (await payGate(token, family.id)).ok;
   // #1898: «Внуки спрашивают» — строкой у оглавления, рядом с «Голосами семьи» (условие — как у карточки в «Переплёте»)
   const kin = (await kinOn(family)) && (await familyForAction(token, "kin_manage").catch(() => null)) ? { title: t("kin.manage.card"), note: t("kin.manage.cardNote"), href: `/f/${token}/kin` } : null;
+  // П1 (#2064, флаг kin_one_screen): голоса и вопросы внуков — одной строкой, на одном экране
+  const rows = hubKinRows(view, kin, kinWithVoices(family), t);
   const showLangs = familyShowLangs(family);
   const locked = langsLocked(fv.stories);
   // перевод «Рецепта семьи» на второй язык книги — своей функцией после ответа страницы (как прежняя страница)
@@ -164,6 +168,8 @@ export async function BookHubPage({
   }
   const st = view.storyteller;
   const { progress } = view;
+  // П1 (#2064, флаг narrator_link): ссылка рассказчику — сразу к вопросам, родным — на книгу
+  const narratorLink = Boolean(storyteller) && flagFor("narrator_link", ctx);
   const secondBookHref = secondBookPayer ? `/start?from=${encodeURIComponent(token)}` : "/start";
 
   const top = (
@@ -178,7 +184,7 @@ export async function BookHubPage({
         <section id="invite" className={c.created}>
           <h2 className={c.createdTitle}>{t("book.created")}</h2>
           <p className={c.soft}>{t("book.created.text")}</p>
-          <ShareLink token={token} title={family.name} />
+          <ShareLink token={token} title={family.name} narrator={narratorLink} />
         </section>
       )}
       {askNext && <NextBook familyId={family.id} name={storyteller?.name ?? family.name} href={secondBookHref} discountPct={secondBookOffer ? SECOND_BOOK_PCT : null} />}
@@ -297,7 +303,7 @@ export async function BookHubPage({
       {!isNew && !readOnly && (
         <section id="invite" className={c.invite}>
           <p className={c.soft}>{t("book.invite")}</p>
-          <ShareLink token={token} title={family.name} />
+          <ShareLink token={token} title={family.name} narrator={narratorLink} />
         </section>
       )}
       <PolicyFooter from={`/f/${token}`} label={t("policy.link")} />
@@ -306,9 +312,9 @@ export async function BookHubPage({
 
   // #1206 (багфикс, без флага): читатель — без плиток «Пригласить родных» и покупок (components/book/hub-tiles.ts)
   return v3 ? (
-    <BookHubV3 view={view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} kin={kin} />
+    <BookHubV3 view={rows.view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} kin={rows.kin} />
   ) : (
-    <BookHub view={view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} kin={kin} />
+    <BookHub view={rows.view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} kin={rows.kin} />
   );
 }
 

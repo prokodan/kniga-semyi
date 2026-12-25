@@ -4,9 +4,11 @@ import { chapterListenPath, legacyListenSecret, listenPath } from "@/lib/book/qr
 import { ownBook } from "@/lib/tree/fixtures/two-books";
 import { FEDOR } from "../b32-rod";
 import { addMember, newCenter } from "../../centers-support";
+import { openStartMore } from "../../support";
 import { fastMicrophone } from "../../long-record.mic";
 import { ANGL, akk, db, eshche, glava, type Kniga, list, must, rows, setEst, setiNet, uchastnik, ushlo, vidno, vladelec } from "../b32-support";
 import { expect, osmotr, type Osm } from "../stand";
+import { expectVoiceLocked, voiceNext } from "../../voice-next";
 
 const proshlo = () => new Date(Date.now() - 60_000).toISOString();
 const vsyo = async (page: Page) => (await page.locator("body").innerText()).replace(/\s+/g, " ").trim();
@@ -49,6 +51,7 @@ osmotr("Старт: пусто, вернулись, двойное нажати�
     await page.getByLabel(IMYA).fill("Вымышленная Мария");
     await page.getByLabel(NAZV).fill("Б3-2 год");
     await soglasie(page);
+    await openStartMore(page);
     for (const y of ["1800", "2099"]) {
       await page.locator('input[name="birthYear"]').fill(y);
       await sozdat(page).click();
@@ -60,6 +63,7 @@ osmotr("Старт: пусто, вернулись, двойное нажати�
   await osm.check("11-20 Обновили страницу: введённое на месте", async () => {
     await forma(page);
     await page.getByLabel(IMYA).fill("Вымышленный Пётр");
+    await openStartMore(page);
     await page.locator('input[name="birthYear"]').fill("1941");
     await page.getByLabel(NAZV).fill("Б3-2 черновик");
     await page.waitForTimeout(700);
@@ -285,15 +289,15 @@ osmotr("Родные: вопрос и голос", { role: "родной по с
     await p.getByTestId("voice-name").fill("Пётр");
     await p.getByTestId("voice-relation").selectOption({ index: 1 });
     await p.getByTestId("voice-agree").check();
-    await p.getByTestId("voice-next").click();
+    await voiceNext(p);
     await expect(p.getByTestId("voice-record")).toBeVisible();
   };
   await osm.check("11-47 Голос: пустая форма — понятный отказ", async () => {
     await page.goto(r2.path);
-    await page.getByTestId("voice-next").click();
+    await voiceNext(page);
     await page.waitForTimeout(800);
     await slova(page, osm);
-    await expect(page.getByTestId("voice-record")).toHaveCount(0);
+    await expectVoiceLocked(page);
   });
   await osm.check("11-47 Голос короче пяти секунд: понятный отказ", async () => {
     await fastMicrophone(page, 1);

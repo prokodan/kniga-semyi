@@ -49,7 +49,7 @@ import { createLeaveOnce } from "./leave-once";
 import { spokenPrompt } from "./kk-voice";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 import { RecipeInvite } from "./RecipeInvite";
-import { PaywallCard } from "./PaywallCard";
+import { PaywallCard, useNarratorFinish } from "./PaywallCard";
 import { StoryLocale } from "./StoryLocale";
 import type { Locale } from "@/lib/i18n/locales";
 import type { EditionCard } from "@/components/edition/edition-view";
@@ -252,6 +252,7 @@ export function RecordFlow(props: {
   const [chapter, setChapter] = useState<{ unit: ChapterUnit; then: () => void; last: boolean } | null>(null);
   // #446: бесплатная глава записана, книга не выбрана — экран с кнопкой на демо-оплату
   const [paywall, setPaywall] = useState<string | null>(null);
+  const finishHere = useNarratorFinish();
 
   const session = useRef<string | null>(null); // null — идём по банку сами
   const targetOnce = useRef<RecordTarget | undefined>(props.target); // #894: выбор семьи — только для первого старта
@@ -370,6 +371,8 @@ export function RecordFlow(props: {
           { type: r.type, pause: r.type === "nextQuestion" ? r.pause : false, block: r.type === "blockDone" ? (r.block ?? prev.question.block) : undefined, blockTitle: r.type === "blockDone" ? (r.blockTitle ?? prev.question.blockTitle) : undefined },
           { token, t: trRef.current },
         );
+        // П1 (флаг narrator_link): дальше бесплатной главы платит владелец — рассказчику сразу «Глава записана, на сегодня всё»
+        if (unit && finishHere && r.type === "blockDone" && r.paywall) return applyNow(r, prev);
         if (unit) {
           stopSpeaking();
           setMessage(null);
@@ -383,7 +386,7 @@ export function RecordFlow(props: {
       if (spoken) return void voiceSyncGate(spoken.text, spoken.bridge).then(() => applyNow(r, prev));
       applyNow(r, prev);
     },
-    [applyNow, token],
+    [applyNow, finishHere, token],
   );
 
   const sessionCall = useCallback(
@@ -779,7 +782,7 @@ export function RecordFlow(props: {
           {phase === "ask" && current && (
             <div className={ASK_FIT.body}>
               <div className={ASK_FIT.left}>
-              {current.offer && current.kind === "question" && (
+              {current.offer && !finishHere && current.kind === "question" && (
                 <aside className={REC_V3.card} aria-label={tr("record.offer.aria")}>
                   <p className={REC_V3.text}>{current.offer}</p>
                   <Link href={`/checkout/${token}?from=record`} className={REC_V3.secondary}>
@@ -931,7 +934,7 @@ export function RecordFlow(props: {
       {phase === "ask" && current && (
         <div className={ASK_FIT.body}>
           <div className={ASK_FIT.left}>
-          {current.offer && current.kind === "question" && (
+          {current.offer && !finishHere && current.kind === "question" && (
             <aside className={cardCls("paper", "md", "flex flex-col gap-3")} aria-label={tr("record.offer.aria")}>
               <p className="text-ink">{current.offer}</p>
               <Link href={`/checkout/${token}?from=record`} className={buttonCls("secondary", "md", "font-semibold text-seal", "border-seal")}>

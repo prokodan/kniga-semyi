@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { ContinueRecording } from "./ContinueRecording";
 import { buttonCls, MAIN } from "@/components/ui/Button";
@@ -86,6 +86,7 @@ export function CheckoutForm({
   refundNote = false,
   korean = true,
   v3 = false,
+  compact = false,
 }: {
   /** Д3c: флаг design_v3 — вид v3; поля, кнопки и поток оплаты те же */
   v3?: boolean;
@@ -127,6 +128,11 @@ export function CheckoutForm({
   refundNote?: boolean;
   /** #1918: корейские подписи — только у книги с корейским (как страница семьи, #304) */
   korean?: boolean;
+  /**
+   * П1 (#2064, флаг pay_one_screen): книга ещё не куплена — на экране версии и оплата; печать, коды, подарок и «скоро» свёрнуты,
+   * дополнения — ссылкой. Цены, расчёт и запрос на оплату те же. Нет — экран как раньше.
+   */
+  compact?: boolean;
 }) {
   const c = v3 ? V3 : LEGACY;
   const { t, locale } = useT();
@@ -400,102 +406,56 @@ export function CheckoutForm({
     );
   }
 
-  return (
-    <div className="flex flex-col gap-6">
-      {GROUPS.map((g) => {
-        const list = plans.filter((p) => p.product === g.product);
-        const choose = (id: string) => {
-          setPlanId(id);
-          idemKey.current = null;
-        };
-        return (
-          <fieldset key={g.product} className="flex flex-col gap-3">
-            <legend className={c.legend}>
-              {phrase(locale, g.title)}
-              {korean && <span className={c.legendKo} lang="ko">{` ${g.titleKo}`}</span>}
-            </legend>
-            {editions && g.product === "digital" ? (
-              <EditionCompare mode="radio" v3={v3} cards={at ? pricedEditionCards(editions.cards, { book: at.book, owned: at.owned ?? [], paidBooks: at.paidBooks, rod, community: at.community }) : editions.cards} selected={planId} onSelect={choose} />
-            ) : v3 ? (
-              <PlanCardsV3 product={g.product} plans={list} planId={planId} onChoose={choose} price={(p) => (at ? planPrice(p.id, at) : null)} korean={korean} />
-            ) : (
-              list.map((p) => {
-                const active = p.id === planId;
-                const price = at ? planPrice(p.id, at) : null;
-                return (
-                  <label
-                    key={p.id}
-                    className={`press flex min-h-14 cursor-pointer items-start gap-3 rounded-card border p-4 ${
-                      active ? "border-seal bg-paper-deep" : "border-line bg-paper"
-                    }`}
-                  >
-                    <input type="radio" name="plan" value={p.id} checked={active} onChange={() => choose(p.id)} className="mt-1 size-5 accent-seal" />
-                    <span className="flex flex-1 flex-col gap-1">
-                      <span className="flex items-baseline justify-between gap-3">
-                        <span className="font-semibold">{phrase(locale, p.title)}</span>
-                        <CardPrice plan={p} price={price} className="font-serif text-xl whitespace-nowrap" soft="text-ink-soft" />
-                      </span>
-                      <PriceNote price={price} className="text-sm text-jade" />
-                      {korean && (
-                        <span className="text-sm text-muted" lang="ko">
-                          {p.titleKo}
-                        </span>
-                      )}
-                      <span className="text-sm text-ink-soft">{phrase(locale, p.note)}</span>
+  const group = (g: (typeof GROUPS)[number]) => {
+    const list = plans.filter((p) => p.product === g.product);
+    const choose = (id: string) => {
+      setPlanId(id);
+      idemKey.current = null;
+    };
+    return (
+      <fieldset className="flex flex-col gap-3">
+        <legend className={c.legend}>
+          {phrase(locale, g.title)}
+          {korean && <span className={c.legendKo} lang="ko">{` ${g.titleKo}`}</span>}
+        </legend>
+        {editions && g.product === "digital" ? (
+          <EditionCompare mode="radio" v3={v3} cards={at ? pricedEditionCards(editions.cards, { book: at.book, owned: at.owned ?? [], paidBooks: at.paidBooks, rod, community: at.community }) : editions.cards} selected={planId} onSelect={choose} />
+        ) : v3 ? (
+          <PlanCardsV3 product={g.product} plans={list} planId={planId} onChoose={choose} price={(p) => (at ? planPrice(p.id, at) : null)} korean={korean} />
+        ) : (
+          list.map((p) => {
+            const active = p.id === planId;
+            const price = at ? planPrice(p.id, at) : null;
+            return (
+              <label
+                key={p.id}
+                className={`press flex min-h-14 cursor-pointer items-start gap-3 rounded-card border p-4 ${
+                  active ? "border-seal bg-paper-deep" : "border-line bg-paper"
+                }`}
+              >
+                <input type="radio" name="plan" value={p.id} checked={active} onChange={() => choose(p.id)} className="mt-1 size-5 accent-seal" />
+                <span className="flex flex-1 flex-col gap-1">
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="font-semibold">{phrase(locale, p.title)}</span>
+                    <CardPrice plan={p} price={price} className="font-serif text-xl whitespace-nowrap" soft="text-ink-soft" />
+                  </span>
+                  <PriceNote price={price} className="text-sm text-jade" />
+                  {korean && (
+                    <span className="text-sm text-muted" lang="ko">
+                      {p.titleKo}
                     </span>
-                  </label>
-                );
-              })
-            )}
-          </fieldset>
-        );
-      })}
-
-      {printed && <DeliveryFields value={delivery} onChange={setDelivery} bad={badDelivery} v3={v3} />}
-
-      {extras.length > 0 && (
-        <fieldset className="flex flex-col gap-3">
-          <legend className={c.legend}>{t("pay.extras")}</legend>
-          {extras.map((e) => (
-            <label key={e.id} className={c.extra}>
-              <input
-                type="checkbox"
-                checked={chosen.includes(e.id)}
-                onChange={(ev) => setChosen((c) => (ev.target.checked ? [...c, e.id] : c.filter((x) => x !== e.id)))}
-                className={c.checkbox}
-              />
-              <span className="flex flex-1 flex-col gap-1">
-                <span className="flex items-baseline justify-between gap-3">
-                  <span className="font-semibold">{phrase(locale, e.title)}</span>
-                  <span className="whitespace-nowrap text-jade">{e.priceKzt > 0 ? formatKzt(e.priceKzt) : t("pay.free")}</span>
+                  )}
+                  <span className="text-sm text-ink-soft">{phrase(locale, p.note)}</span>
                 </span>
-                {korean && (
-                  <span className="text-sm text-muted" lang="ko">
-                    {e.titleKo}
-                  </span>
-                )}
-                <span className="text-sm text-ink-soft">{phrase(locale, e.note)}</span>
-                {e.later && (
-                  <span data-testid="extra-later" className="text-sm font-semibold text-ink">
-                    {e.later}
-                  </span>
-                )}
-              </span>
-            </label>
-          ))}
-        </fieldset>
-      )}
-
-      {v2?.gift && (
-        <section className={c.item} aria-label={t("pay.giftAria")}>
-          <span className="flex items-baseline justify-between gap-3">
-            <span className="font-semibold">{v2.gift.title}</span>
-            <span className="whitespace-nowrap text-jade">{t("pay.free")}</span>
-          </span>
-          <span className="text-sm text-ink-soft">{v2.gift.note}</span>
-        </section>
-      )}
-
+              </label>
+            );
+          })
+        )}
+      </fieldset>
+    );
+  };
+  const codes = (
+    <>
       {v2 && (
         <div ref={codeRow} className="flex flex-col gap-2">
           <label id="code-title" htmlFor="community-code" className={c.codeLabel}>
@@ -532,7 +492,7 @@ export function CheckoutForm({
         <div ref={promoRow}>
         <PromoRow
           c={c}
-          open={promoOpen}
+          open={promoOpen || compact}
           onOpen={() => setPromoOpen(true)}
           code={promoCode}
           onCode={(v) => {
@@ -550,7 +510,23 @@ export function CheckoutForm({
         />
         </div>
       )}
-
+    </>
+  );
+  const gift = (
+    <>
+      {v2?.gift && (
+        <section className={c.item} aria-label={t("pay.giftAria")}>
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="font-semibold">{v2.gift.title}</span>
+            <span className="whitespace-nowrap text-jade">{t("pay.free")}</span>
+          </span>
+          <span className="text-sm text-ink-soft">{v2.gift.note}</span>
+        </section>
+      )}
+    </>
+  );
+  const later = (
+    <>
       {soon.length > 0 && (
         <section aria-labelledby="soon-title" className="flex flex-col gap-3">
           <h2 id="soon-title" className={c.h2}>
@@ -587,6 +563,81 @@ export function CheckoutForm({
             ))}
           </ul>
         </section>
+      )}
+    </>
+  );
+  const printFrom = compact ? Math.min(...plans.filter((p) => p.product === "print").map((p) => (at ? (planPrice(p.id, at)?.payKzt ?? p.priceKzt) : p.priceKzt))) : Infinity;
+
+  return (
+    <div className="flex flex-col gap-6">
+      {GROUPS.map((g) =>
+        compact && g.product === "print" ? (
+          Number.isFinite(printFrom) ? (
+            <Fold key={g.product} id="print" title={t("pay.one.print", { price: formatKzt(printFrom) })} open={printed} v3={v3}>
+              {group(g)}
+            </Fold>
+          ) : null
+        ) : (
+          <Fragment key={g.product}>{group(g)}</Fragment>
+        ),
+      )}
+
+      {printed && <DeliveryFields value={delivery} onChange={setDelivery} bad={badDelivery} v3={v3} />}
+
+      {extras.length > 0 && (
+        <fieldset className="flex flex-col gap-3">
+          <legend className={c.legend}>{t("pay.extras")}</legend>
+          {extras.map((e) => (
+            <label key={e.id} className={c.extra}>
+              <input
+                type="checkbox"
+                checked={chosen.includes(e.id)}
+                onChange={(ev) => setChosen((c) => (ev.target.checked ? [...c, e.id] : c.filter((x) => x !== e.id)))}
+                className={c.checkbox}
+              />
+              <span className="flex flex-1 flex-col gap-1">
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="font-semibold">{phrase(locale, e.title)}</span>
+                  <span className="whitespace-nowrap text-jade">{e.priceKzt > 0 ? formatKzt(e.priceKzt) : t("pay.free")}</span>
+                </span>
+                {korean && (
+                  <span className="text-sm text-muted" lang="ko">
+                    {e.titleKo}
+                  </span>
+                )}
+                <span className="text-sm text-ink-soft">{phrase(locale, e.note)}</span>
+                {e.later && (
+                  <span data-testid="extra-later" className="text-sm font-semibold text-ink">
+                    {e.later}
+                  </span>
+                )}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      {compact ? (
+        <>
+          <Fold id="codes" title={t(promo ? "pay.one.code" : "pay.community.label")} open={Boolean(initialCommunity || promo?.initial)} v3={v3}>
+            {codes}
+          </Fold>
+          {v2?.gift || soon.length ? (
+            <Fold id="more" title={t("pay.one.more")} v3={v3}>
+              {gift}
+              {later}
+            </Fold>
+          ) : null}
+          <Link href={`/checkout/${encodeURIComponent(token)}/plan`} data-testid="checkout-extras" className="inline-flex min-h-12 items-center text-ink-soft underline underline-offset-4">
+            {t("pay.one.extras")}
+          </Link>
+        </>
+      ) : (
+        <>
+          {gift}
+          {codes}
+          {later}
+        </>
       )}
 
       <div className={c.bar}>
@@ -654,6 +705,18 @@ export function CheckoutForm({
         )}
       </div>
     </div>
+  );
+}
+
+/** П1: свёрнутая часть экрана — обычный <details>: открывается и до загрузки скриптов, поля внутри живут, даже когда свёрнуто. */
+function Fold({ id, title, open = false, v3, children }: { id: string; title: string; open?: boolean; v3: boolean; children: ReactNode }) {
+  // как открыли в первый раз — дальше решает человек: перерисовка формы блок не закрывает
+  const [start] = useState(open);
+  return (
+    <details open={start} data-testid={`checkout-fold-${id}`} className={v3 ? "rounded-card-v3 border border-line bg-paper px-5" : "rounded-card border border-line bg-paper px-4"}>
+      <summary className="min-h-12 cursor-pointer py-3 font-semibold text-ink">{title}</summary>
+      <div className="flex flex-col gap-6 pt-2 pb-5">{children}</div>
+    </details>
   );
 }
 
