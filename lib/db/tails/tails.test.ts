@@ -50,6 +50,35 @@ function consentContract(name: string, make: () => Promise<{ s: ConsentStore; fa
 consentContract("память", async () => ({ s: new MemoryConsentStore(), family: async () => crypto.randomUUID() }));
 consentContract("Kysely", async () => ({ s: new SqlConsentStore(db), family }));
 
+describe("SqlConsentStore: второе согласие (#1715)", () => {
+  it("дано и отозвано — отдельные строки; отозвать согласие на запись база не даёт", async () => {
+    const s = new SqlConsentStore(db);
+    const f = await family();
+    const base = { family_id: f, storyteller_id: null, policy_version: "1", consent_version: "3.0" };
+    expect(await s.add({ ...base, method: "start" })).toMatchObject({ kind: "recording", action: "given" });
+    await nextMillisecond();
+    await s.add({ ...base, kind: "cross_border", method: "screen" });
+    await nextMillisecond();
+    expect(await s.add({ ...base, kind: "cross_border", action: "withdrawn", method: "cabinet" })).toMatchObject({ action: "withdrawn" });
+    expect((await s.list(f)).map((r) => [r.kind, r.action])).toEqual([["recording", "given"], ["cross_border", "given"], ["cross_border", "withdrawn"]]);
+    await expect(s.add({ ...base, kind: "recording", action: "withdrawn", method: "cabinet" })).rejects.toThrow(/сохранение согласия/);
+  });
+
+  it("колонки action ещё нет (выкладка раньше migrate) — согласия читаются и пишутся как раньше", async () => {
+    const old = await migratedPglite();
+    try {
+      await old.exec("alter table family_consents drop constraint family_consents_action_check; alter table family_consents drop column action;");
+      const odb = pgliteDb(old).db;
+      const f = (await odb.insertInto("families").values({ name: "Семья-тест" }).returning("id").executeTakeFirstOrThrow()).id;
+      const s = new SqlConsentStore(odb);
+      await s.add({ family_id: f, storyteller_id: null, policy_version: "1", consent_version: "1", method: "start" });
+      expect(await s.list(f)).toMatchObject([{ kind: "recording", action: "given" }]);
+    } finally {
+      await old.close();
+    }
+  }, 60_000);
+});
+
 describe("SqlConsentStore: ошибки", () => {
   it("несуществующая семья (внешний ключ) — «сохранение согласия: …»", async () => {
     await expect(new SqlConsentStore(db).add({ family_id: crypto.randomUUID(), storyteller_id: null, policy_version: "v1", consent_version: "v1", method: "start" })).rejects.toThrow(/^сохранение согласия: /);

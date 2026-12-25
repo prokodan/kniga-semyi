@@ -4,7 +4,8 @@
 // eu — без ограничений: поведение ровно как до С2 (`null` → роутер ничего не фильтрует).
 // kz1 — все сегодняшние провайдеры зарубежные: передача им — трансграничная (закон РК № 94-V, ст. 16), нужно отдельное
 // согласие семьи (docs/legal/consent-v3-draft.md). Поэтому по умолчанию ЗАКРЫТО; открывает Данил после юриста —
-// переменная региона `AI_CROSS_BORDER=consent-v3`. Любое другое значение — закрыто.
+// переменная региона `AI_CROSS_BORDER=consent-v3`. Любое другое значение — закрыто. Переменная открывает регион, а не
+// семью: каждой семье нужна ещё своя галочка, и отзыв закрывает её сразу (#1715: familyConsentBar, lib/consent/cross-border.ts).
 // ru1 — только провайдеры в РФ; их в коде ещё нет, поэтому закрыто всегда.
 // Заглушка (mock) данных никуда не отправляет — разрешена везде.
 import { regionEnv, regionInfo, type RegionId } from "@/lib/regions";
@@ -77,4 +78,16 @@ export function aiPolicyState(region: RegionId, src: Env = process.env): AiPolic
   const p = REGION_AI_POLICY[region];
   if (!p) return "any";
   return p.crossBorder.length && regionEnv(regionInfo(region)!, "AI_CROSS_BORDER", src) === CROSS_BORDER_CONSENT ? CROSS_BORDER_CONSENT : "closed";
+}
+
+/** #1715: в этом регионе ИИ — зарубежный: без второго согласия семьи её данные туда не идут, а книга сюда не переезжает. */
+export const needsCrossBorder = (region: string): boolean => Boolean(regionInfo(region) && REGION_AI_POLICY[region as RegionId]?.crossBorder.length);
+
+/** Согласие семьи для роутера: null — можно. consentOf — что решила семья (lib/consent). Вызов без семьи в таком регионе закрыт. */
+export function familyConsentBar(consentOf: (familyId: string) => Promise<"none" | "given" | "withdrawn">): (familyId: string | undefined) => Promise<string | null> {
+  return async (familyId) => {
+    if (!familyId) return "передача за рубеж закрыта (вызов без семьи)";
+    const s = await consentOf(familyId);
+    return s === "given" ? null : `передача за рубеж закрыта (${s === "withdrawn" ? "семья отозвала согласие" : "нет согласия семьи"})`;
+  };
 }
