@@ -28,6 +28,8 @@ import { familyEditionState } from "../../_ui/edition-server";
 import { editionCards } from "@/components/edition/edition-view";
 import { pricedEditionCards } from "@/lib/payments/shop";
 import { BOOK_ITEM, rodScreen } from "@/lib/payments/rod/server";
+import { getTaleView } from "@/lib/tale";
+import { thresholdVars } from "@/lib/tale/types";
 import type { Locale } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 
@@ -75,6 +77,12 @@ export default async function CheckoutPage({
   const paid = offer
     ? offer.paid && { title: offer.paid.title, amountKzt: offer.paid.amountKzt }
     : legacyPaid && { title: planOfOrder(legacyPaid)?.fullTitle ?? t("pay.fallbackBook"), amountKzt: legacyPaid.amount_kzt };
+
+  // #1901 (старый путь): «Сказка для внуков» — та же «Сказка»: уже есть — не предлагаем, материала мало — говорим до оплаты, когда откроется
+  const tale = !v2 && flagFor("tales_v2", { familyId: view.family.id, labs: view.family.labs, source: view.family.source }) ? await getTaleView(view.family.id, "tale2").catch(() => null) : null;
+  const extras = EXTRA_OPTIONS.filter((e) => !(e.id === "tale" && (tale?.access?.open || tale?.access?.paid))).map((e) =>
+    e.id === "tale" && tale?.threshold && !tale.threshold.open ? { ...e, later: t("api.tale.threshold", thresholdVars(tale.threshold)) } : e,
+  );
 
   // Л1f (флаг promo_v1): «Есть промокод?»; код из ?promo= или ссылки /checkout/promo/<код> подставлен (проверяет сервер)
   const promo = offer && promoOn({ familyId: view.family.id, labs: view.family.labs }) ? { initial: promoFromInput(sp.promo) ?? (await promoFromCookie()) ?? undefined, giftHref: `/checkout/${token}/gift` } : null;
@@ -147,7 +155,7 @@ export default async function CheckoutPage({
           {...(korean ? {} : { korean })}
         />
       ) : (
-        <CheckoutForm v3={v3} token={token} plans={plansForLangs(PLANS, familyBookLangs(view.family).length)} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(korean ? {} : { korean })} {...(recordHref ? { recordHref, voice: true } : {})} />
+        <CheckoutForm v3={v3} token={token} plans={plansForLangs(PLANS, familyBookLangs(view.family).length)} extras={extras} soon={SOON_EXTRAS} {...(korean ? {} : { korean })} {...(recordHref ? { recordHref, voice: true } : {})} />
       )}
 
       {/* S3a: цена центра (B2B) — только org_prices по договору, на странице семьи не показывается */}

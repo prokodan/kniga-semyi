@@ -77,6 +77,8 @@ export interface ExtraOption {
   titleKo: string;
   note: string;
   priceKzt: number;
+  /** #1901: когда откроется — говорим до оплаты, если материала пока мало (готовая фраза на языке интерфейса) */
+  later?: string;
 }
 
 /** Допы, которые семья выбирает на экране оплаты. */

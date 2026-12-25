@@ -127,6 +127,8 @@ export function buyTale2(familyId: string, expectKzt?: number, from: BuyFrom | n
       return open(await grantTaleAccess(familyId, "tale2", "purchase", null));
     }
     if (have) return open(have);
+    // #1901: доп «Сказка для внуков» уже оплачен вместе с книгой — второго заказа нет
+    if (await taleExtraPaid(familyId)) return open(await grantTaleAccess(familyId, "tale2", "order", null));
     const pay = await checkoutTale2Demo(saveTaleOrder, { familyId });
     return open(await grantTaleAccess(familyId, "tale2", "purchase", pay.orderId));
   })();

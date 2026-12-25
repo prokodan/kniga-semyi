@@ -66,6 +66,7 @@ export const tale: Partial<Record<keyof typeof RU, string>> = {
   "tale.extras.done": "рәсімделген",
   "tale.extras.tale2Blurb": "4–5 жастағы балаларға: өз аң-кейіпкерлері мен өз әлемі бар, сюжетте әңгімешінің жолы сезіліп тұрады. 10 бет, мұқаба және тағылым.",
   "tale.extras.needMore": "Кітапта {sections} бөлімнен {need} әңгіме болғанда рәсімдеуге болады (қазір — {have}).",
+  "tale.extras.paidLater": "Ертегі кітаппен бірге төленді.",
   "tale.extras.more": "Ертегі туралы толығырақ",
   "tale.extras.bookFallback": "Кітап",
   "tale.extras.title": "Қосымшалар",

@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { formatKzt } from "@/lib/payments/plans";
-import { TALE_COVER_PAGE, TALE_MIN_STORIES, type TaleKind, type TaleLang, type TalePageView, type TaleText, type TaleView } from "@/lib/tale/types";
+import { TALE_COVER_PAGE, TALE_MIN_STORIES, thresholdVars, type TaleKind, type TaleLang, type TalePageView, type TaleText, type TaleView } from "@/lib/tale/types";
 import { taleLook } from "./tale-look";
 import { dedication, GiftLocked, TaleFontFaces, taleFontFamily, TaleFor, TaleLangs, TaleLocked, Tale2Advice, TaleRewrite } from "./TaleBase";
 
@@ -294,6 +294,10 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
           <TaleLocked token={token} threshold={locked} complete={access?.book.complete ?? false} v3={v3} />
         ) : giftLocked ? (
           <GiftLocked book={giftLocked.book} v3={v3} />
+        ) : toBuy?.paid && tale.threshold ? (
+          <p data-testid="tale-paid-later" className="text-elder">
+            {tt("tale.extras.paidLater")} {tt("api.tale.threshold", thresholdVars(tale.threshold))}
+          </p>
         ) : toBuy && buyHref ? (
           <>
             {!toBuy.book.complete ? <Tale2Advice token={token} leftText={toBuy.book.leftText} v3={v3} /> : null}

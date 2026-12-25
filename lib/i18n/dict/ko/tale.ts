@@ -66,6 +66,7 @@ export const tale: Partial<Record<keyof typeof RU, string>> = {
   "tale.extras.done": "구매 완료",
   "tale.extras.tale2Blurb": "4~5세 아이에게: 동물 주인공과 나만의 세계, 줄거리에서 이야기하신 분의 길이 어렴풋이 보여요. 10쪽, 표지, 교훈이 있어요.",
   "tale.extras.needMore": "책에 {sections}개 부분에서 이야기가 {need}편 모이면 구매할 수 있어요 (지금은 {have}편).",
+  "tale.extras.paidLater": "동화는 책과 함께 결제되었어요.",
   "tale.extras.more": "동화 자세히 보기",
   "tale.extras.bookFallback": "책",
   "tale.extras.title": "부가 서비스",

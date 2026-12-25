@@ -475,6 +475,11 @@ export function CheckoutForm({
                   </span>
                 )}
                 <span className="text-sm text-ink-soft">{phrase(locale, e.note)}</span>
+                {e.later && (
+                  <span data-testid="extra-later" className="text-sm font-semibold text-ink">
+                    {e.later}
+                  </span>
+                )}
               </span>
             </label>
           ))}

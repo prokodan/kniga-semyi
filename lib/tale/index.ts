@@ -98,6 +98,7 @@ import {
   type TaleText,
   type TaleLang,
   type TaleThreshold,
+  thresholdVars,
   type TaleView,
 } from "./types";
 
@@ -459,6 +460,11 @@ async function accessOf(familyId: string, src: TaleSource, kind: TaleKind, curre
     // S1а (флаг payments_v2): открыта, если право tale2 действует (возврат закрывает); цена — из prices
     const open = await tale2Paid(familyId, Boolean(row));
     const priceKzt = paymentsV2() ? ((await loadPriceBook(serverPayments().store)).amounts["extra.tale2"] ?? TALE2_EXTRA_KZT) : TALE2_EXTRA_KZT;
+    // #1901 (старый путь оплаты): доп «Сказка для внуков», оплаченный с книгой, — это она и есть: порог набран — открыта, нет — «оплачена, откроется, когда…»
+    if (!open && !paymentsV2() && (await taleExtraPaid(familyId))) {
+      const ready = thresholdOf(src).open;
+      return { view: { open: ready, source: ready ? "order" : null, rewritesLeft, book: bookView, priceKzt, ...(ready ? {} : { paid: true as const }) }, grantAs: ready ? "order" : null };
+    }
     return { view: { open, source: open && row ? row.source : null, rewritesLeft, book: bookView, priceKzt }, grantAs: null };
   }
   if (row) return { view: { open: true, source: row.source, rewritesLeft, book: bookView }, grantAs: null };
@@ -841,8 +847,6 @@ export async function buyTale(familyId: string, viewer: TaleViewer = {}, expectK
 export function thresholdMessage(t: TaleThreshold): string {
   return translate("ru", "api.tale.threshold", thresholdVars(t));
 }
-const thresholdVars = (t: TaleThreshold): Vars => ({ needStories: t.needStories, needSections: t.needSections, stories: t.stories, sections: t.sections });
-
 /** Написать текст сказки (шаг tale / tale_v2). again — новая версия мимо кэша, старые картинки удаляются. */
 export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): Promise<TaleView> {
   const kind = opts.kind ?? "little";
