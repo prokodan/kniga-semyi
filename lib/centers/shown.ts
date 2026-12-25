@@ -12,6 +12,7 @@ import { authService, currentAccount } from "@/lib/auth/server";
 import { deskStore } from "@/lib/db/centers/desk";
 import { showNow } from "@/lib/show/server";
 import { inList, openTo } from "@/lib/show/state";
+import { centerAway } from "./moved";
 import { newRules } from "./old-cabinet";
 import { AKNC } from "./ids";
 import { centersOn } from "./on";
@@ -34,6 +35,7 @@ export const centersForMe = cache(async (): Promise<boolean> => {
 
 export const centerOpen = cache(async (orgId: string): Promise<boolean> => {
   if (!centersOn()) return false;
+  if (await centerAway(orgId)) return false; // #1819: центр переезжает или уже в другом регионе — здесь он не работает
   if (orgId === AKNC) return newRules(true, AKNC);
   const r = await showNow();
   if (r.centers) return true;

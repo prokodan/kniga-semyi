@@ -3,7 +3,8 @@
 // Флаг regions_v1: выключен — переезд не запрашивается и задание не берётся (маршрутизация читала бы eu).
 import { can, type Actor } from "@/lib/authz";
 import { familyCounts, familyExists } from "@/lib/db/move/rows";
-import { centerKeeps } from "./center";
+import { centerKeeps, centerLeft } from "./center";
+import type { DbOrTx } from "@/lib/db/sql/core";
 import { liveKeyProblem } from "./keys";
 import type { MoveRow } from "@/lib/db/move/store";
 import { MOVE_TABLES } from "@/lib/db/move/tables";
@@ -75,15 +76,19 @@ export function toStatus(m: MoveRow, now: number): MoveStatus {
   };
 }
 
+/** База региона; регион недоступен — null. */
+function dbOf(d: MoveDeps, region: string): DbOrTx | null {
+  try {
+    return d.region(region).db;
+  } catch {
+    return null;
+  }
+}
+
 /** К1 (#1819): книга у центра. Её регион сейчас недоступен — ответит preflight (там же своя причина). */
 async function centerHolds(d: MoveDeps, familyId: string, from: string): Promise<boolean> {
-  let db;
-  try {
-    db = d.region(from).db;
-  } catch {
-    return false;
-  }
-  return centerKeeps(d, db, familyId);
+  const db = dbOf(d, from);
+  return db !== null && centerKeeps(d, db, familyId);
 }
 
 /** Где семья сейчас: family_index, строки нет — eu (всё созданное до индекса физически в eu). */
@@ -91,12 +96,17 @@ async function currentRegion(d: MoveDeps, familyId: string): Promise<string> {
   return (await d.index.family(familyId))?.region ?? "eu";
 }
 
+/** #1819: книгу везёт переезд её центра (./center-move.ts) — «не чаще раза в 30 дней» и «одну не возвращаем» не про него. */
+interface WithCenter {
+  center?: boolean;
+}
+
 /**
  * Запросить переезд семьи в регион toRegion. actor — кто (владелец со свежим кодом, поддержка — через system-задачу
  * workflow; права — can(actor, move)); requestCode — код причины без текста (owner_request, support, …). Активный переезд
  * уже есть — его статус (created: false). Асинхронно: работа — заданиями очереди.
  */
-export async function requestFamilyMove(d: StartDeps, familyId: string, toRegion: string, actor: Actor, requestCode: string): Promise<MoveAnswer> {
+export async function requestFamilyMove(d: StartDeps, familyId: string, toRegion: string, actor: Actor, requestCode: string, o: WithCenter = {}): Promise<MoveAnswer> {
   const F = familyId.toLowerCase();
   if (!d.routing()) return refuse("preflight:flag");
   if (!UUID.test(F)) return refuse("preflight:no_family");
@@ -111,7 +121,7 @@ export async function requestFamilyMove(d: StartDeps, familyId: string, toRegion
   if (from === toRegion) return refuse("preflight:same_region");
   if (await centerHolds(d, F, from)) return refuse("preflight:center");
   const last = await d.moves.lastSwitchedAt(F);
-  if (last && d.now() - Date.parse(last) < MOVE_COOLDOWN_MS) return refuse("preflight:cooldown");
+  if (!o.center && last && d.now() - Date.parse(last) < MOVE_COOLDOWN_MS) return refuse("preflight:cooldown");
   const row = await d.moves.create({ familyId: F, from, to: toRegion, actorKind: actor.kind, requestCode });
   if (!row) {
     const again = await d.moves.active(F);
@@ -127,13 +137,16 @@ export async function requestFamilyMove(d: StartDeps, familyId: string, toRegion
  * Отменить переезд (откат, ADR 0001 §4.3) — пока старая копия есть и уничтожение не началось: книга возвращается со всем,
  * что записали после переезда (копия обратно → сверка → указатель назад), копия в новом регионе уничтожается.
  */
-export async function requestRollback(d: StartDeps, familyId: string, actor: Actor, requestCode: string): Promise<MoveAnswer> {
+export async function requestRollback(d: StartDeps, familyId: string, actor: Actor, requestCode: string, o: WithCenter = {}): Promise<MoveAnswer> {
   const F = familyId.toLowerCase();
   if (!d.routing()) return refuse("preflight:flag");
   if (!REQUEST_CODE_RE.test(requestCode)) return refuse("preflight:request_code");
   if (can(actor, { action: "move", family: { id: F } }) !== "ok") return refuse("preflight:actor");
   const m = await d.moves.active(F);
   if (!m || !toStatus(m, d.now()).canRollback) return refuse("rollback:not_possible");
+  // #1819: книга уехала вместе с центром — вернуть её одну значит оставить без центра
+  const old = o.center ? null : dbOf(d, m.from);
+  if (old && (await centerLeft(d, old, F))) return refuse("rollback:center");
   // #1748: откат начинается с уборки прежней копии — если ключ в новом регионе не открывается, она единственная читаемая
   try {
     if (await liveKeyProblem(d.region(m.from).keys, d.region(m.to).keys, F)) return refuse("rollback:key");

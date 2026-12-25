@@ -41,7 +41,7 @@ import type { DbOrTx } from "@/lib/db/sql/core";
 import type { ObjectStore } from "@/lib/db/storage/types";
 import { AccountMoveError, accountMerges, digestOpts, hasEmails, prepareRows, touchesAccounts, verifyEmails } from "./accounts";
 import { copyFile, familyManifest, fileKey, fileSha, folderCount, removeFiles } from "./files";
-import { centerKeeps } from "./center";
+import { bringCenterBook, centerKeeps, centerLeaves } from "./center";
 import { destroyKey, KeyConflictError, liveKeyProblem, transferFamilyKey, type RegionKeys } from "./keys";
 import { rodHere, rodLeft, rodPark } from "./rod";
 import { DRAIN_MAX_MS, GRACE_MS, KEY_RECHECK_MS, MOVE_MAX_MS, short, VERIFY_ATTEMPTS, type MoveCursor, type MoveReport, type MoveState, type MoveStep } from "./types";
@@ -175,6 +175,8 @@ async function preflight(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   if (!(await familyExists(s.src.db, F))) throw new MoveFail("preflight:no_family");
   // К1 (#1819): пока переезд ждал очереди, владелец мог исчезнуть — книга снова у центра
   if (await centerKeeps(d, s.src.db, F)) throw new MoveFail("preflight:center");
+  // #1819: центр переезжает целиком — его книга едет только туда, где его уже ждут
+  if (!m.rollback && !(await centerLeaves(d, s.src.db, s.dst.db, F))) throw new MoveFail("preflight:center");
   // А6-2 (#1114 п. 4): связанные книги в другом регионе не блокируют переезд — связь уйдёт в глобальный индекс плательщиков
   const linked = await linkedFamilies(s.src.db, F);
   if ((await presentIds(s.dst.db, "families", linked)).length < linked.length && !d.payers?.hmac(F)) throw new MoveFail("preflight:payer_index");
@@ -384,7 +386,12 @@ async function doSwitch(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   const tokenHmacs = [...(await tokenHashes(src.db, F)), ...(await relativeLinkHmacs(src.db, F, tokenConfig().pepper))];
   await linkPayers(d, m, src, dst, srcId, dstId);
   await rodPark(src.db, F); // Р5е: Род ждёт книгу здесь; не вышло — переезд не переключается, abort вернёт всё как было
-  if (d.centers?.() && !m.rollback) await keepCenterRow(src.db, F); // #1879
+  if (d.centers?.() && !m.rollback) {
+    await keepCenterRow(src.db, F); // #1879
+    // #1819: переезд центра отменили, пока книга ехала, — она остаётся с центром; не отменили — встаёт в приёмнике сразу книгой центра
+    if ((await d.index.family(F))?.region !== dstId && (await centerKeeps(d, src.db, F))) throw new MoveFail("preflight:center");
+    if (!(await bringCenterBook(d, src.db, dst.db, F))) throw new MoveFail("preflight:center");
+  }
   let cur = await d.index.family(F);
   if (!cur) {
     await d.index.putFamily(F, srcId); // семья до индекса — физически в источнике
