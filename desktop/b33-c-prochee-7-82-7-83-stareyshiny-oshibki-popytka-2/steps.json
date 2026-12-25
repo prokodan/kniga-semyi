@@ -1,0 +1,125 @@
+{
+ "scenario": "7-82, 7-83 Старейшины: ошибки, перенос, удаление, статусы",
+ "file": "b33-c-prochee",
+ "role": "руководитель, сотрудник, система",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пустой список",
+   "status": "прошёл",
+   "ms": 84,
+   "page": "/center/elders",
+   "shots": [
+    "01-pustoy-spisok.jpg",
+    "01-pustoy-spisok-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-82 Без отметки о согласии",
+   "status": "прошёл",
+   "ms": 348,
+   "page": "/center/elders",
+   "shots": [
+    "02-7-82-bez-otmetki-o-soglasii.jpg",
+    "02-7-82-bez-otmetki-o-soglasii-ves.jpg"
+   ],
+   "remarks": [
+    "заметка need_yes: «Спросите человека и поставьте галочку: без неё имя и телефон не записываем.»; имя осталось в поле: true"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "7-82 Неверный телефон",
+   "status": "прошёл",
+   "ms": 324,
+   "page": "/center/elders",
+   "shots": [
+    "03-7-82-nevernyy-telefon.jpg",
+    "03-7-82-nevernyy-telefon-ves.jpg"
+   ],
+   "remarks": [
+    "заметка bad_phone: «Проверьте телефон: в нём должно быть от 5 до 15 цифр.»; имя осталось в поле: true"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "7-82 Прошедший день",
+   "status": "прошёл",
+   "ms": 333,
+   "page": "/center/elders",
+   "shots": [
+    "04-7-82-proshedshiy-den.jpg",
+    "04-7-82-proshedshiy-den-ves.jpg"
+   ],
+   "remarks": [
+    "заметка bad_day: «Выберите день: сегодня или позже, не дальше года.»; имя осталось в поле: true"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "7-82 Верная запись",
+   "status": "упал",
+   "ms": 369,
+   "page": "/center/elders",
+   "shots": [
+    "05-7-82-vernaya-zapis-upal.jpg",
+    "05-7-82-vernaya-zapis-upal-ves.jpg"
+   ],
+   "remarks": [
+    "заметка bad_day: «Выберите день: сегодня или позже, не дальше года.»; имя осталось в поле: true"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: \"added\"\nReceived: \"bad_day\""
+  },
+  {
+   "n": 6,
+   "title": "7-82 Планшет видит только имя",
+   "status": "упал",
+   "ms": 20152,
+   "page": "/kiosk/queue",
+   "shots": [
+    "06-7-82-planshet-vidit-tol-ko-imya-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByTestId('kiosk-expected')\nExpected substring: \"Гостев\"\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 7,
+   "title": "7-83 «Перенести» на другой день",
+   "status": "упал",
+   "ms": 455012,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for getByTestId('elder-row').locator('details').first().locator('summary')\n"
+  },
+  {
+   "n": 8,
+   "title": "7-83 «Не пришёл» и «Записан»",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 9,
+   "title": "7-83 «Удалить» → «Да, удалить»",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}

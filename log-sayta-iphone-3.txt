@@ -1,0 +1,109 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.181:3000
+[32m[1m✓[22m[39m Ready in 95ms
+[32m[1m✓[22m[39m Running next.config.ts took 38ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 740 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 662 мс
+[sql] область centers: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[mail] console login_code h:f326c98f
+[mail] console login_code h:ce7d29f2
+[mail] console login_code h:2b250f5c
+[sql] область voice: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[mail] console login_code h:6b3b0b32
+[sql] область tree: Kysely (unknown)
+[mail] console login_code h:e8a370ba
+[mail] console login_code h:eede32f0
+[sql] область tale: Kysely (unknown)
+[mail] console login_code h:c42244df
+[mail] console login_code h:99bd90b9
+[mail] console center_mail h:c42244df
+[mail] console center_mail h:c42244df
+[mail] console login_code h:3ba1a303
+[mail] console login_code h:75464cce
+[mail] console center_mail h:3ba1a303
+[mail] console center_mail h:3ba1a303
+[mail] console center_mail h:3ba1a303
+[mail] console login_code h:62bc6fab
+[mail] console login_code h:a96e44d1
+[tick] расписание: —; выполнено 1/1 (centers.night×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (centers.night×1); повтор 0, dead 0
+[mail] console login_code h:cea37de9
+[mail] console login_code h:dbe9b77a
+[mail] console login_code h:48049a64
+[sql] область community: Kysely (unknown)
+[mail] console login_code h:cc7a63ab
+[mail] console login_code h:cebaef38
+[mail] console login_code h:731e1d59
+[mail] console center_mail h:731e1d59
+[mail] console login_code h:06876b55
+[mail] console center_mail h:06876b55
+[mail] console login_code h:5791bce6
+[mail] console center_mail h:5791bce6
+[mail] console login_code h:a27261fd
+[mail] console center_mail h:5791bce6
+[mail] console center_mail h:5791bce6
+[mail] console center_mail h:5791bce6
+[mail] console login_code h:db74c218
+[mail] console login_code h:4aac522d
+[mail] console login_code h:4aac522d
+[mail] console login_code h:48bef6fa
+[mail] console owner_claimed h:48bef6fa
+[mail] console login_code h:48bef6fa
+[show2] книг: 2 (демо 2), глав: 19
+[mail] console login_code h:b49bee4c
+[mail] console login_code h:<код>
+[show2] книг: 2 (демо 2), глав: 19

@@ -1,0 +1,82 @@
+{
+ "scenario": "7-25, 7-26 Чужой центр и ручки без права",
+ "file": "b33-c-lyudi",
+ "role": "руководитель, сотрудник",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "В центре Б: вопрос, счёт и карточка",
+   "status": "прошёл",
+   "ms": 3042,
+   "page": "/center/balance",
+   "shots": [
+    "01-v-centre-b-vopros-schet-i-kartochka.jpg",
+    "01-v-centre-b-vopros-schet-i-kartochka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Руководителю А чужие адреса закрыты",
+   "status": "прошёл",
+   "ms": 1101,
+   "page": "/center/print/new",
+   "shots": [
+    "02-rukovoditelyu-a-chuzhie-adresa-zakryty.jpg"
+   ],
+   "remarks": [
+    "/center/books/<книга>: 404; /center/tree/<книга>: 404; /center/books/<книга>/handover: 404; /center/books/<книга>/second: 404; /center/books/<книга>/extras/audio: 404; /center/books/<книга>/erase: 404; /center/help/<id>: 404; /center/print/new?book=<книга>: 200; /api/center/invoices/<id>/pdf: 404; /api/center/handover/<книга>: 404"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Подставить чужой центр в cookie: остаётся свой",
+   "status": "прошёл",
+   "ms": 131,
+   "page": "/center",
+   "shots": [
+    "03-podstavit-chuzhoy-centr-v-cookie-ostaets.jpg",
+    "03-podstavit-chuzhoy-centr-v-cookie-ostaets-ves.jpg"
+   ],
+   "remarks": [
+    "cookie с центром: нет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Ручки: гость, сотрудник, руководитель",
+   "status": "прошёл",
+   "ms": 1004,
+   "page": "/center",
+   "shots": [
+    "04-ruchki-gost-sotrudnik-rukovoditel.jpg",
+    "04-ruchki-gost-sotrudnik-rukovoditel-ves.jpg"
+   ],
+   "remarks": [
+    "/api/center/summary: гость 401, сотрудник 200, руководитель 200; /api/center/stats: гость 401, сотрудник 200, руководитель 200; /api/center/volunteers: гость 401, сотрудник 200, руководитель 200; /api/center/invoices/<id>/pdf: гость 401, сотрудник 403, руководитель 200; /api/center/handover/<id>: гость 401, сотрудник 200, руководитель 200; /api/center/invoices/<id>/pdf: гость 401, сотрудник 403, руководитель 404"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "7-24 Планшет центра кабинет не открывает",
+   "status": "прошёл",
+   "ms": 253,
+   "page": "/center",
+   "shots": [
+    "05-7-24-planshet-centra-kabinet-ne-otkryvae.jpg"
+   ],
+   "remarks": [
+    "ручки с планшета: 401, 401, 401"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

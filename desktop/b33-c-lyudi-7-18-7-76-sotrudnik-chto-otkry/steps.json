@@ -1,0 +1,120 @@
+{
+ "scenario": "7-18, 7-76 Сотрудник: что открыто и что закрыто",
+ "file": "b33-c-lyudi",
+ "role": "сотрудник",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Сводка глазами сотрудника",
+   "status": "прошёл",
+   "ms": 51,
+   "page": "/center",
+   "shots": [
+    "01-svodka-glazami-sotrudnika.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Закрытые разделы по прямому адресу",
+   "status": "прошёл",
+   "ms": 967,
+   "page": "/center/books/47e0cb5a…/erase",
+   "shots": [
+    "02-zakrytye-razdely-po-pryamomu-adresu.jpg"
+   ],
+   "remarks": [
+    "/center: 200; /center/books: 200; /center/elders: 200; /center/archive: 200; /center/volunteers: 200; /center/tablets: 404; /center/links: 404; /center/balance: 404; /center/print: 404; /center/stats: 200; /center/help: 200; /center/settings: 404; /center/settings/brand: 404; /center/settings/people: 404; /center/settings/log: 404; /center/settings/leave: 404; /center/books/47e0cb5a…/erase: 404"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Сотрудник: Книги",
+   "status": "прошёл",
+   "ms": 42,
+   "page": "/center/books",
+   "shots": [
+    "03-sotrudnik-knigi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Сотрудник: Старейшины",
+   "status": "прошёл",
+   "ms": 33,
+   "page": "/center/elders",
+   "shots": [
+    "04-sotrudnik-stareyshiny.jpg",
+    "04-sotrudnik-stareyshiny-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Сотрудник: Архив",
+   "status": "прошёл",
+   "ms": 51,
+   "page": "/center/archive",
+   "shots": [
+    "05-sotrudnik-arhiv.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Сотрудник: Волонтёры",
+   "status": "прошёл",
+   "ms": 49,
+   "page": "/center/volunteers",
+   "shots": [
+    "06-sotrudnik-volontery.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Сотрудник: Статистика",
+   "status": "прошёл",
+   "ms": 47,
+   "page": "/center/stats",
+   "shots": [
+    "07-sotrudnik-statistika.jpg",
+    "07-sotrudnik-statistika-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Сотрудник: Помощь",
+   "status": "прошёл",
+   "ms": 34,
+   "page": "/center/help",
+   "shots": [
+    "08-sotrudnik-pomosch.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Карточка книги у сотрудника: удаления нет",
+   "status": "прошёл",
+   "ms": 95,
+   "page": "/center/books/47e0cb5a…",
+   "shots": [
+    "09-kartochka-knigi-u-sotrudnika-udaleniya-n.jpg",
+    "09-kartochka-knigi-u-sotrudnika-udaleniya-n-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

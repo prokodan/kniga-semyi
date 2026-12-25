@@ -1,0 +1,224 @@
+{
+ "scenario": "7-88, 7-89, 7-106 Планшеты, волонтёры, ночь",
+ "file": "b33-c-prochee",
+ "role": "руководитель, сотрудник, система",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "7-88 Планшетов нет",
+   "status": "прошёл",
+   "ms": 75,
+   "page": "/center/tablets",
+   "shots": [
+    "01-7-88-planshetov-net.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-88 «Добавить планшет»: код",
+   "status": "прошёл",
+   "ms": 75,
+   "page": "/center/tablets",
+   "shots": [
+    "02-7-88-dobavit-planshet-kod.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "7-88 Код старше 10 минут не подходит",
+   "status": "прошёл",
+   "ms": 2825,
+   "page": "/kiosk/connect",
+   "shots": [
+    "03-7-88-kod-starshe-10-minut-ne-podhodit.jpg"
+   ],
+   "remarks": [
+    "· Планшет центра Введите код из кабинета центра Код показывает сотрудник центра в кабинете: «Планшеты» → «Добавить планшет» Код не подошёл. Проверьте цифры или попросите новый Подключить Назад"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "7-88 Планшет подключён",
+   "status": "прошёл",
+   "ms": 77,
+   "page": "/center/tablets",
+   "shots": [
+    "04-7-88-planshet-podklyuchen.jpg"
+   ],
+   "remarks": [
+    "Зал Давно не выходил на связь Был на связи: 26 декабря в 04:17 · Волонтёр: Волонтёр 46216 Отключить"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "7-88 Планшеты сотруднику",
+   "status": "прошёл",
+   "ms": 119,
+   "page": "/center/tablets",
+   "shots": [
+    "05-7-88-planshety-sotrudniku.jpg"
+   ],
+   "remarks": [
+    "404: КНИГА СЕМЬИ Такой страницы нет Возможно, ссылка неполная или страница уже переехала. Ничего не потерялось — рассказы вашей семьи на месте. Откройте книгу или вернитесь на главную. На главную"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "7-89 «Добавить волонтёра»: код один раз",
+   "status": "прошёл",
+   "ms": 400,
+   "page": "/center/volunteers",
+   "shots": [
+    "06-7-89-dobavit-volontera-kod-odin-raz.jpg",
+    "06-7-89-dobavit-volontera-kod-odin-raz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "7-89 После обновления кода не видно",
+   "status": "прошёл",
+   "ms": 115,
+   "page": "/center/volunteers",
+   "shots": [
+    "07-7-89-posle-obnovleniya-koda-ne-vidno.jpg"
+   ],
+   "remarks": [
+    "четыре цифры подряд в списке: нет",
+    "Волонтёр 46216 Код ещё не выдан Выдать код Выключить Пример Помощник Код выдан 26 декабря Сменить код Выключить"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "7-89 Код волонтёра на планшете",
+   "status": "прошёл",
+   "ms": 3204,
+   "page": "/kiosk/queue",
+   "shots": [
+    "08-7-89-kod-volontera-na-planshete.jpg"
+   ],
+   "remarks": [
+    "код: пустил"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "7-89 «Сменить код»: старый не подходит",
+   "status": "прошёл",
+   "ms": 7907,
+   "page": "/center/volunteers",
+   "shots": [
+    "09-7-89-smenit-kod-staryy-ne-podhodit.jpg",
+    "09-7-89-smenit-kod-staryy-ne-podhodit-ves.jpg"
+   ],
+   "remarks": [
+    "старый код: не пустил; новый: пустил"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "7-89 «Выключить»: код не подходит",
+   "status": "прошёл",
+   "ms": 3980,
+   "page": "/center/volunteers",
+   "shots": [
+    "10-7-89-vyklyuchit-kod-ne-podhodit.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Вопрос перед выключением",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/volunteers",
+   "shots": [
+    "11-vopros-pered-vyklyucheniem.jpg",
+    "11-vopros-pered-vyklyucheniem-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "7-89 «Включить и выдать код»",
+   "status": "прошёл",
+   "ms": 382,
+   "page": "/center/volunteers",
+   "shots": [
+    "12-7-89-vklyuchit-i-vydat-kod.jpg",
+    "12-7-89-vklyuchit-i-vydat-kod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "7-106 Ночь: забытый день закрыт",
+   "status": "прошёл",
+   "ms": 85,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "{\"closed\":1,\"recording\":0}",
+    "закрыл: night"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "7-106 Ночью идёт запись: день не прерван",
+   "status": "прошёл",
+   "ms": 46,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "{\"closed\":0,\"recording\":1}",
+    "день закрыт: false"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "7-88 «Отключить» → «Да, отключить»",
+   "status": "прошёл",
+   "ms": 1218,
+   "page": "/center/tablets",
+   "shots": [
+    "15-7-88-otklyuchit-da-otklyuchit.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Вопрос перед отключением",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/tablets",
+   "shots": [
+    "16-vopros-pered-otklyucheniem.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Отключённый планшет",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "17-otklyuchennyy-planshet.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)",
+  "консоль: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+ ]
+}

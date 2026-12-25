@@ -1,0 +1,156 @@
+{
+ "scenario": "7-52, 7-53, 7-54 Ссылка общины и цены семьи",
+ "file": "b33-c-dengi",
+ "role": "руководитель, ссылка, владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Выпустить ссылку общины",
+   "status": "прошёл",
+   "ms": 408,
+   "page": "/center/links",
+   "shots": [
+    "01-vypustit-ssylku-obschiny.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-52 «Скопировать» и «Скачать QR-код»",
+   "status": "прошёл",
+   "ms": 66,
+   "page": "/center/links",
+   "shots": [
+    "02-7-52-skopirovat-i-skachat-qr-kod.jpg"
+   ],
+   "remarks": [
+    "файл QR: qr.svg; в ссылке SVG 2863 знаков, целый: true"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Страница общины",
+   "status": "прошёл",
+   "ms": 92,
+   "page": "/community/<скрыто>",
+   "shots": [
+    "03-stranica-obschiny.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Человек начинает книгу",
+   "status": "прошёл",
+   "ms": 2637,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-chelovek-nachinaet-knigu.jpg",
+    "04-chelovek-nachinaet-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "7-54 Цены по ссылке общины",
+   "status": "прошёл",
+   "ms": 575,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "05-7-54-ceny-po-ssylke-obschiny.jpg",
+    "05-7-54-ceny-po-ssylke-obschiny-ves.jpg"
+   ],
+   "remarks": [
+    "digital-2: 12 665 ₸; print-1: 33 915 ₸; gift-1: 12 665 ₸; set-1: 12 665 ₸"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "7-54 Выбор плана",
+   "status": "прошёл",
+   "ms": 62,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "06-7-54-vybor-plana.jpg",
+    "06-7-54-vybor-plana-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "7-52 Центр видит только число",
+   "status": "прошёл",
+   "ms": 71,
+   "page": "/center/links",
+   "shots": [
+    "07-7-52-centr-vidit-tol-ko-chislo.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "7-53 «Выпустить новую ссылку»: старая не работает",
+   "status": "прошёл",
+   "ms": 539,
+   "page": "/center/links",
+   "shots": [
+    "08-7-53-vypustit-novuyu-ssylku-staraya-ne-r.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "7-53 «Выключить ссылку»: скидка начатой книги остаётся",
+   "status": "прошёл",
+   "ms": 536,
+   "page": "/center/links",
+   "shots": [
+    "09-7-53-vyklyuchit-ssylku-skidka-nachatoy-k.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "7-54 Книга, переданная центром: цены",
+   "status": "прошёл",
+   "ms": 1943,
+   "page": "/center/books/07d46b25…/handover",
+   "shots": [
+    "10-7-54-kniga-peredannaya-centrom-ceny.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "7-67 Книга теперь у семьи",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "11-7-67-kniga-teper-u-sem-i.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Книга центра в «Моих книгах»",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/07d46b25…",
+   "shots": [
+    "12-kniga-centra-v-moih-knigah.jpg",
+    "12-kniga-centra-v-moih-knigah-ves.jpg"
+   ],
+   "remarks": [
+    "ссылок на оплату в кабинете: 0"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
