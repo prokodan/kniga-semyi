@@ -1,0 +1,83 @@
+{
+ "scenario": "#593: отклик сразу после ответа; живой синтез готовится 6 с (iPhone 390×844) — фраза-ожидание, затем синтез; браузер молчит",
+ "file": "b3-1-g12",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /admin/voice",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-goto-admin-voice.jpg",
+    "02-ekran-pered-goto-admin-voice-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByText('Запасной способ: генерировать из этой вкладки')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/voice",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.screenshot: Timeout 30000ms exceeded."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByRole('button', { name: /Озвучить все фразы/ })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/voice",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.screenshot: Timeout 30000ms exceeded."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /start?country=KZ&pack=koryo",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/voice",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.screenshot: Timeout 30000ms exceeded."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 1,
+   "page": "/admin/voice",
+   "shots": [
+    "06-gotovyy-test-upal-upal.jpg",
+    "06-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Test timeout of 480000ms exceeded."
+  }
+ ],
+ "books": [],
+ "site": []
+}
