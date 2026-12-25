@@ -37,6 +37,7 @@ export const centersHandover = {
   "ch.take.mine.title": "Книга теперь ваша",
   "ch.take.mine.title.many": "Книги теперь ваши",
   "ch.take.mine.lead": "Правите и показываете её только вы. Центр «{center}» больше не может ничего изменить",
+  "ch.take.mine.lead.many": "Правите и показываете их только вы. Центр «{center}» больше не может ничего изменить",
   "ch.take.open": "Открыть книгу",
   "ch.take.open.of": "Открыть книгу: {name}",
   "ch.take.show.title": "Показывать книгу в центре «{center}»?",

@@ -30,7 +30,7 @@ export class SqlCenterBooksStore implements CenterBooksStore {
     const ids = () => own().select("families.id");
     // Колонки перечислены поимённо: названий глав, текстов и адресов записи в этом списке нет (§4.6)
     const [families, rows, tellers, stories, owners, waiting, asked] = await Promise.all([
-      own().select(["families.id", "families.is_demo", "families.archive_consent", "families.created_at"]).execute(),
+      own().select(["families.id", "families.is_demo", "families.archive_consent", "families.created_at", "families.deletion_scheduled_at"]).execute(),
       this.db.selectFrom("org_books").select(BOOK_COLS).where("org_id", "=", orgId).where("family_id", "in", ids()).execute(),
       this.db.selectFrom("storytellers").select(["id", "family_id", "name"]).where("family_id", "in", ids()).orderBy("created_at").orderBy("id").execute(),
       this.db.selectFrom("stories").select(["family_id", "storyteller_id", "question_id", "block", "status", "parent_story_id", "created_at"]).where("family_id", "in", ids()).execute(),
@@ -71,6 +71,7 @@ export class SqlCenterBooksStore implements CenterBooksStore {
           hasOwner: owned.has(f.id),
           handoverWaiting: Boolean(row && waits.has(row.id)),
           asked: Boolean(row && asks.has(row.id)),
+          deletionAt: f.deletion_scheduled_at,
           createdAt: row?.created_at ?? f.created_at,
           lastAt: own.reduce((at, s) => (s.created_at > at ? s.created_at : at), f.created_at),
         };

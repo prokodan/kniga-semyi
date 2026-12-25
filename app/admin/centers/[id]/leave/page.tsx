@@ -84,7 +84,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <Section title={`Центр закрывается ${day(plan.endsAt, org.tz)}`} hint={`Осталось передать книг: ${left}.`}>
           {plan.undoUntil ? (
             <ActionForm action={undoLeaveAction} className="flex flex-col gap-3" data-testid="admin-leave-undo">
-              <p>Отменить можно до {day(plan.undoUntil, org.tz)}. Прежние подарочные ссылки и счета не вернутся.</p>
+              <p>Отменить можно до {day(plan.undoUntil, org.tz)} Прежние подарочные ссылки и счета не вернутся.</p>
               <Why id={id} />
               <SubmitButton className={btnGhostCls}>
                 Отменить закрытие

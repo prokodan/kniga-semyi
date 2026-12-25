@@ -31,6 +31,8 @@ export interface CenterListRow {
   handoverWaiting: boolean;
   /** Просьба без ответа */
   asked: boolean;
+  /** Когда запросили удаление книги; null — не удаляется */
+  deletionAt: string | null;
   createdAt: string;
   /** Последняя глава; нет глав — день, когда книгу начали */
   lastAt: string;

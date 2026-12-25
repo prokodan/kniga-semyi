@@ -37,6 +37,7 @@ export const centersHandover: Record<keyof typeof RU, string> = {
   "ch.take.mine.title": "Книга тепер ваша",
   "ch.take.mine.title.many": "Книги тепер ваші",
   "ch.take.mine.lead": "Редагуєте й показуєте її лише ви. Центр «{center}» більше не може нічого змінити",
+  "ch.take.mine.lead.many": "Редагуєте й показуєте їх лише ви. Центр «{center}» більше не може нічого змінити",
   "ch.take.open": "Відкрити книгу",
   "ch.take.open.of": "Відкрити книгу: {name}",
   "ch.take.show.title": "Показувати книгу в центрі «{center}»?",

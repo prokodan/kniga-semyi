@@ -87,7 +87,8 @@ export interface MoneyStore {
   invoices(orgId: string): Promise<OrgInvoiceRow[]>;
   invoice(orgId: string, id: string): Promise<OrgInvoiceRow | null>;
   /** null — центр не работает или ключ занят чужим счётом. А2: по книге с доплатой (lines[].bookId) счёт уже есть — вернётся он. */
-  createInvoice(orgId: string, i: NewInvoice, actor: CenterActor): Promise<OrgInvoiceRow | null>;
+  /** repeat — такой счёт уже был (тот же ключ или та же книга): вернули его, нового нет */
+  createInvoice(orgId: string, i: NewInvoice, actor: CenterActor): Promise<(OrgInvoiceRow & { repeat?: true }) | null>;
   /** Отменить можно только счёт, который ждёт оплаты. */
   cancelInvoice(orgId: string, id: string, actor: CenterActor): Promise<boolean>;
 

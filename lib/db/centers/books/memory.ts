@@ -2,6 +2,7 @@ import "server-only";
 // Ц5: список книг, просьбы о доступе и старейшины в памяти процесса — запуск без базы, тесты и e2e. Контракт — ./types.ts, двойник —
 // ./sql.ts. Строки книг, журнал и старейшины — те же, что у MemoryCenterStore.
 import { AKNC, isOrgId } from "@/lib/centers/ids";
+import { deletionScheduledAt } from "@/lib/db/cabinet";
 import type { BookPlan, Family, OrgBookRow, OrgElderRow, Story, Storyteller } from "@/lib/types";
 import type { MemoryCenterStore } from "../memory";
 import type { CenterActor } from "../types";
@@ -47,6 +48,7 @@ export class MemoryCenterBooksStore implements CenterBooksStore {
     const rows = await this.center.rowsOf(ids);
     const tellers = [...this.deps.tellers()].sort((a, b) => a.created_at.localeCompare(b.created_at));
     const stories = [...this.deps.stories()];
+    const doomed = new Map(await Promise.all(ids.map(async (id) => [id, await deletionScheduledAt(id)] as const))); // в памяти удаления нет, метка живёт в базе
     return ids
       .map((id): CenterListRow => {
         const f = this.deps.family(id)!;
@@ -63,6 +65,7 @@ export class MemoryCenterBooksStore implements CenterBooksStore {
           hasOwner: this.deps.ownerOf(id) !== null,
           handoverWaiting: Boolean(row && [...this.center.handovers.values()].some((h) => h.status === "waiting" && h.book_ids.includes(row.id))),
           asked: Boolean(row && this.requests.some((r) => r.org_book_id === row.id && !r.answer)),
+          deletionAt: doomed.get(id) ?? null,
           createdAt: row?.created_at ?? f.created_at,
           lastAt: own.reduce((last, s) => (s.created_at > last ? s.created_at : last), f.created_at),
         };

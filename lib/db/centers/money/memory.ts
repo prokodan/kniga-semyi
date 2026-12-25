@@ -94,9 +94,9 @@ export class MemoryMoneyStore implements MoneyStore {
     if (!this.active(orgId)) return null;
     const forBook = i.lines.find((l) => l.bookId)?.bookId;
     const has = forBook && [...this.center.invoices.values()].find((x) => x.org_id === orgId && x.status !== "cancelled" && x.lines.some((l) => l.bookId === forBook));
-    if (has) return this.invoiceRow(has);
+    if (has) return { ...this.invoiceRow(has), repeat: true as const };
     const before = [...this.center.invoices.values()].find((x) => x.idem === i.idem);
-    if (before) return before.org_id === orgId ? this.invoiceRow(before) : null;
+    if (before) return before.org_id === orgId ? { ...this.invoiceRow(before), repeat: true as const } : null;
     const row = {
       id: crypto.randomUUID(),
       org_id: orgId,

@@ -10,10 +10,12 @@ import { env } from "@/lib/env";
 import { recordingAllowed } from "@/lib/consent";
 import { KV3 } from "@/components/kiosk/v3";
 import { designV3 } from "@/lib/flags/preview";
+import { getT } from "@/lib/i18n/server";
 import { flagFor } from "@/lib/source-flag";
 import { BookGate } from "@/components/kiosk/center/BookGate";
 import { tabletAsk } from "@/lib/centers/kiosk/ask";
 import { tabletPass } from "@/lib/centers/kiosk/pass";
+import { dayStart } from "@/lib/centers/kiosk/day";
 import { kioskNow } from "@/lib/centers/kiosk/tablet";
 import { centerStore } from "@/lib/db/centers";
 
@@ -35,6 +37,19 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
   const orgId = await requireKiosk("kiosk", id);
   const store = getKioskStore();
   const view = await store.getElder(orgId, id);
+  if ((!view || !view.storyteller) && (await kioskNow()).kind === "tablet") {
+    // #1941: книгу забрала семья — она цела, просто пишет её теперь семья. Имени и рассказов на экране нет, чужому центру — «не найдена»
+    const away = (await centerStore()?.book(orgId, id))?.custody === "family";
+    const { t } = await getT();
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-3xl flex-col items-center justify-center gap-6 px-8 text-center" data-testid={away ? "kiosk-book-away" : "kiosk-book-none"}>
+        <p className={KV3.h1Sm}>{t(away ? "ki.book.away" : "ki.book.none")}</p>
+        <Link href="/kiosk/queue" className={KV3.secondary}>
+          {t("ki.book.queue")}
+        </Link>
+      </main>
+    );
+  }
   if (!view || !view.storyteller) {
     if (await designV3()) {
       return (
@@ -72,9 +87,12 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
 
   if ((await kioskNow()).kind === "tablet") {
     const plan = (await centerStore()?.book(orgId, view.family.id))?.plan ?? "center";
+    // #1937: после перезагрузки счётчик продолжается, а не начинается с нуля; сутки — по часам центра
+    const today = dayStart(new Date(), (await centerStore()?.org(orgId))?.tz ?? "UTC").toISOString();
+    const savedToday = mine.filter((s) => new Date(s.created_at).toISOString() >= today).length;
     return (
       <BookGate familyId={view.family.id}>
-        <KioskSession {...shared} token={tabletPass(view.family.id)} familyUrl="" familyQrSvg="" v3 center={{ orgId, plan, ask: await tabletAsk(view.family, st.spoken_langs) }} autoSend={flagFor("send_on_done", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source })} />
+        <KioskSession {...shared} savedToday={savedToday} token={tabletPass(view.family.id)} familyUrl="" familyQrSvg="" v3 center={{ orgId, plan, ask: await tabletAsk(view.family, st.spoken_langs) }} autoSend={flagFor("send_on_done", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source })} />
       </BookGate>
     );
   }

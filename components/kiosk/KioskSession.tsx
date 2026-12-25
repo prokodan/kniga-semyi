@@ -126,6 +126,8 @@ export interface KioskSessionProps {
    * при начале книги, недоговорённая запись остаётся на планшете, экран «Готово» — свой.
    */
   center?: { orgId: string; plan: BookPlan; ask: TabletAsk };
+  /** #1937: сколько рассказов этого человека уже записано сегодня — счётчик на экране начинается с этого числа */
+  savedToday?: number;
   /**
    * #816 (флаг send_on_done): «Готово» само отправляет рассказ через 10 секунд — только планшет центра. На киоске с общим PIN записи
    * на планшете не остаются (чужая не должна всплыть у следующего старейшины), закрытая вкладка потеряла бы рассказ — там как раньше.
@@ -161,7 +163,7 @@ export function KioskSession(props: KioskSessionProps) {
   const [error, setError] = useState<string | null>(null);
   const [take, setTake] = useState(0);
   const recording = useSpeechBlocked(); // #100: идёт запись — «Озвучить» недоступна
-  const [count, setCount] = useState(0);
+  const [count, setCount] = useState(props.savedToday ?? 0);
   const [agreed, setAgreed] = useState(false);
   const [agreeBusy, setAgreeBusy] = useState(false);
 

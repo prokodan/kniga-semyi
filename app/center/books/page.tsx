@@ -14,18 +14,20 @@ import { getT } from "@/lib/i18n/server";
 export const dynamic = "force-dynamic";
 export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getT()).t("ce.nav.books"), robots: { index: false, follow: false } });
 
+// #1953: удаляемая книга стоит только в «Все», с датой: в работе, готовой или ждущей семью она не считается
 const FILTERS: readonly { id: string; label: Key; has: (b: BookItem) => boolean }[] = [
   { id: "all", label: "cb.books.all", has: () => true },
-  { id: "wait", label: "cb.books.wait", has: (b) => b.status === "wait" },
-  { id: "work", label: "cb.books.work", has: (b) => b.status === "recording" },
-  { id: "ready", label: "cb.books.ready", has: (b) => b.status === "ready" },
-  { id: "handover", label: "cb.books.handover", has: (b) => waitsFamily(b) || b.status === "confirm" },
+  { id: "wait", label: "cb.books.wait", has: (b) => !b.eraseOn && b.status === "wait" },
+  { id: "work", label: "cb.books.work", has: (b) => !b.eraseOn && b.status === "recording" },
+  { id: "ready", label: "cb.books.ready", has: (b) => !b.eraseOn && b.status === "ready" },
+  { id: "handover", label: "cb.books.handover", has: (b) => waitsFamily(b) || (!b.eraseOn && b.status === "confirm") },
   { id: "family", label: "cb.books.family", has: (b) => b.status === "family" },
 ];
 
 export default async function CenterBooksPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { org } = await centerPage("org_books");
-  const { t, tp } = await getT();
+  const { t, tp, locale } = await getT();
+  const day = (at: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: org.tz }).format(new Date(at));
   const sp = await searchParams;
   const filter = FILTERS.find((f) => f.id === sp.f) ?? FILTERS[0]!;
 
@@ -70,7 +72,7 @@ export default async function CenterBooksPage({ searchParams }: { searchParams: 
           {shown.length === 0 ? <p className={CV3.empty}>{t("cb.books.empty.filter")}</p> : null}
           <ul className="flex flex-col gap-3" data-testid="books-list">
             {shown.map((b) => (
-              <BookCard key={b.familyId} book={b} t={t} />
+              <BookCard key={b.familyId} book={b} t={t} day={day} />
             ))}
           </ul>
         </>
