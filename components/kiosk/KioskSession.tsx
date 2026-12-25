@@ -48,6 +48,7 @@ import { tabletDraft } from "@/lib/centers/kiosk/pass";
 import { useT } from "@/lib/i18n/client";
 import type { Key, Vars } from "@/lib/i18n/translate";
 import { errorText } from "@/lib/net-error";
+import { FailNote } from "@/components/ui/form";
 import type { TabletAsk } from "@/lib/centers/kiosk/ask";
 import { CenterConsent } from "./center/CenterConsent";
 import { Done } from "./center/Done";
@@ -569,7 +570,7 @@ export function KioskSession(props: KioskSessionProps) {
                 {agreeBusy ? say("Сохраняем…", "ki.rec.saving") : say("Дальше — к вопросам", "ki.rec.next")}
               </button>
               {!agreed && <p className={`${KV3.soft} text-center`}>{say("Поставьте галочку согласия — тогда можно начать запись.", "ki.rec.consent.need")}</p>}
-              {error && <p className={KV3.error}>{error}</p>}
+              {error && <FailNote text={error} className={KV3.error} />}
               {/* Ц4: на планшете центра показ сотрудникам и общий экран спрашивают при начале книги (§4.4) */}
               {!center && (
                 <label className={cardV3("dark", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
@@ -580,7 +581,7 @@ export function KioskSession(props: KioskSessionProps) {
                   </span>
                 </label>
               )}
-              {archiveError && <p className={KV3.error}>{archiveError}</p>}
+              {archiveError && <FailNote text={archiveError} className={KV3.error} />}
             </section>
           </div>
         )}
@@ -638,7 +639,7 @@ export function KioskSession(props: KioskSessionProps) {
                 </button>
               )}
               {current.pause && <p className="text-elder text-copper-light">{say("Можно передохнуть. Тема тяжёлая — нажмите «Вернуться позже».", "ki.rec.pause")}</p>}
-              {error && <p className={KV3.error}>{error}</p>}
+              {error && <FailNote text={error} className={KV3.error} />}
             </section>
             <section className={`flex min-h-0 flex-col justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 ${KV3_RECORDER}`} data-ask="dock">
               <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel={say("Сохранить рассказ", "ki.rec.send")} allowFile={false} draftKey={draftKey} autoSend={Boolean(center && props.autoSend)} onAutoSend={setAutoBusy} sendNowRef={sendNowRef} v3 />
@@ -760,7 +761,7 @@ export function KioskSession(props: KioskSessionProps) {
               {agreeBusy ? "Сохраняем…" : "Дальше — к вопросам"}
             </button>
             {!agreed && <p className="text-center text-ink-soft">Поставьте галочку согласия — тогда можно начать запись.</p>}
-            {error && <p className="text-elder text-danger">{error}</p>}
+            {error && <FailNote text={error} className="text-elder text-danger" />}
             <label className={cardCls("paper", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
               <input type="checkbox" checked={archive} onChange={(e) => void toggleArchive(e.target.checked)} className="size-8 shrink-0 accent-jade" />
               <span>
@@ -768,7 +769,7 @@ export function KioskSession(props: KioskSessionProps) {
                 <span className="block text-base text-muted">Отдельная галочка, по желанию. Можно изменить позже.</span>
               </span>
             </label>
-            {archiveError && <p className="text-danger">{archiveError}</p>}
+            {archiveError && <FailNote text={archiveError} className="text-danger" />}
           </section>
         </div>
       )}
@@ -821,7 +822,7 @@ export function KioskSession(props: KioskSessionProps) {
               </button>
             )}
             {current.pause && <p className="text-elder text-jade">Можно передохнуть. Тема тяжёлая — нажмите «Вернуться позже».</p>}
-            {error && <p className="text-elder text-danger">{error}</p>}
+            {error && <FailNote text={error} className="text-elder text-danger" />}
           </section>
           <section className={`flex min-h-0 flex-col justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 ${kRecorderWrap}`} data-ask="dock">
             <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel="Сохранить рассказ" allowFile={false} />

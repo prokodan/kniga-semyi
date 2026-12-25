@@ -12,7 +12,6 @@ const ROOT = path.resolve(__dirname, "../../..");
 /** Пока со старой разметкой — и почему. Файл переведён — строку удалить: сторож проверяет и это. */
 const LATER: Readonly<Record<string, string>> = {
   "app/(family)/start/BookSetupCard.tsx": "файл открыт в #2070 — следующим PR",
-  "components/recorder/Recorder.tsx": "файл открыт в #2071 и #2068 — следующим PR",
 };
 
 function files(dir: string, ext: RegExp): string[] {

@@ -21,6 +21,7 @@ import type { FamilyRecipe } from "@/lib/book/level/recipe";
 import { recipeSay, recipeText, type RecipeAskLang } from "@/lib/interview/recipe-lang";
 import { useT } from "@/lib/i18n/client";
 import { errorText } from "@/lib/net-error";
+import { FailNote } from "@/components/ui/form";
 import type { T } from "@/lib/i18n/translate";
 import { canSpeak, setBrowserFallback, setSpeechLang, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked } from "../../../_ui/speak";
 
@@ -240,7 +241,7 @@ export function RecipeFlow({
 
   const body = (
     <>
-      {error && <p className={C.error}>{error}</p>}
+      {error && <FailNote text={error} className={C.error} />}
       {!state && !error && <p className={C.soft}>{t("rcp.opening")}</p>}
 
       {/* рецепт ещё не начат — приглашение */}

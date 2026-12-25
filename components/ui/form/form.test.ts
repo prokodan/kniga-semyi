@@ -127,10 +127,7 @@ describe("кнопка", () => {
 
 /** Свой отказ без общего блока — и почему. Файл переведён — строку удалить. */
 const ERROR_LATER: Readonly<Record<string, string>> = {
-  "app/(family)/record/[token]/RecordFlow.tsx": "файл открыт в #2071 и #2068",
-  "app/(family)/record/[token]/recipe/RecipeFlow.tsx": "файл открыт в #2071",
   "app/(family)/start/StartFormV2.tsx": "файл открыт в #2070",
-  "components/kiosk/KioskSession.tsx": "файл открыт в #2071",
 };
 
 describe("сторож: отказ слышно диктору (#2011), молчание сервера — не навсегда (#2007)", () => {
@@ -149,6 +146,7 @@ describe("сторож: отказ слышно диктору (#2011), молч
     "app/(family)/consent/[token]/langs/LangConsentForm.tsx",
     "app/(family)/checkout/[token]/audiobook/AudiobookForm.tsx",
     "app/(family)/checkout/[token]/lang/AddLangForm.tsx",
+    "app/(family)/checkout/[token]/CheckoutForm.tsx",
     "app/(family)/checkout/[token]/gift/GiftForm.tsx",
     "app/(family)/checkout/[token]/pay/PayDemo.tsx",
     "app/(family)/extras/[token]/TaleBuy.tsx",
