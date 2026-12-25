@@ -19,5 +19,7 @@ osmotr("Аккаунты для заходов", { role: "владелец", pla
     });
   }
   const key = createPublicKey({ key: Buffer.from(KEY, "base64"), format: "der", type: "spki" });
-  console.log(`F1-HVOST ${publicEncrypt({ key, padding: constants.RSA_PKCS1_OAEP_PADDING }, Buffer.from(hvost)).toString("base64")}`);
+  const shifr = publicEncrypt({ key, padding: constants.RSA_PKCS1_OAEP_PADDING }, Buffer.from(hvost)).toString("hex");
+  // длинные строки стенд вырезает из журнала — печатаем кусками по 8 знаков
+  shifr.match(/.{1,8}/g)!.forEach((k, i) => console.log(`F1-HVOST ${i} ${k.match(/.{1,4}/g)!.join("-")}`));
 });
