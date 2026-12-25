@@ -10,8 +10,8 @@ export const PROD = [
 /** Партии по порядку включения. */
 export const PARTII = [
   ["country_gate_v1", "interview_kin", "kin_phrases", "tree_order", "tale_names", "price_recheck", "send_on_done"],
-  ["start_v3", "start_short", "account_nav", "steps_forward", "narrator_link", "book_editions", "pay_one_screen", "promo_v1", "mail_lifecycle", "family_recipe_v2", "audiobook_v1"],
-  ["books_nav", "family_tree", "family_names", "kin_one_screen"],
+  ["start_v3", "start_short", "account_nav", "steps_forward", "narrator_link", "book_editions", "kin_one_screen", "pay_one_screen", "promo_v1", "mail_lifecycle", "family_recipe_v2", "audiobook_v1"],
+  ["books_nav", "family_tree", "family_names"],
   ["i18n_v1", "interview_lang_full", "book_any_lang", "lang_tr", "third_lang", "lang_live", "spoken_ko", "spoken_en", "spoken_uk", "spoken_tr", "careful_talk"],
   ["centers_v1", "rod_v1", "rod_discount"],
 ];
