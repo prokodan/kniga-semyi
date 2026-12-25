@@ -8,6 +8,8 @@ import type { Storyteller } from "@/lib/types";
 import { legalVersions } from "./docs";
 import { hasRecordingConsent, type ConsentMethod, type FamilyConsent } from "./rules";
 import { getConsentStore } from "./store";
+import { crossBorderState, CROSS_BORDER_VERSION, crossBorderVersionOk, type CrossBorderState } from "./cross-border";
+import { getVercelEnv } from "@/lib/env";
 
 export { agreesWord, CONSENT_UI, consentCheckbox, hasRecordingConsent, isAgreed, type ConsentGender, type ConsentMethod, type FamilyConsent } from "./rules";
 
@@ -42,4 +44,26 @@ export async function needsConsentScreen(view: FamilyView): Promise<boolean> {
 /** Записать галочку согласия с текущими версиями документов. */
 export async function giveConsent(familyId: string, storytellerId: string | null, method: ConsentMethod): Promise<FamilyConsent> {
   return getConsentStore().add({ family_id: familyId, storyteller_id: storytellerId, method, ...legalVersions() });
+}
+
+/** Настоящий сайт: черновой текст второго согласия здесь не принимаем и не считаем (./cross-border.ts). */
+const realSite = () => getVercelEnv() === "production";
+
+/** #1715: разрешила ли семья передавать данные за рубеж. База не ответила — «нет»: лучше подождать, чем отправить без согласия. */
+export async function crossBorderConsent(familyId: string): Promise<CrossBorderState> {
+  return crossBorderState(await familyConsents(familyId), realSite());
+}
+
+/** Можно ли сейчас показывать и принимать второе согласие: на настоящем сайте — только опубликованный текст. */
+export const crossBorderPublished = (): boolean => crossBorderVersionOk(CROSS_BORDER_VERSION, realSite());
+
+/** Записать второе согласие (за всю семью). Текст ещё черновик, а сайт настоящий — отказ: null. */
+export async function giveCrossBorder(familyId: string, method: ConsentMethod): Promise<FamilyConsent | null> {
+  if (!crossBorderPublished()) return null;
+  return getConsentStore().add({ family_id: familyId, storyteller_id: null, kind: "cross_border", method, policy_version: legalVersions().policy_version, consent_version: CROSS_BORDER_VERSION });
+}
+
+/** Отозвать второе согласие — новой строкой. Отзыв принимаем всегда, что бы ни было с текстом. */
+export async function withdrawCrossBorder(familyId: string, method: ConsentMethod): Promise<FamilyConsent> {
+  return getConsentStore().add({ family_id: familyId, storyteller_id: null, kind: "cross_border", action: "withdrawn", method, policy_version: legalVersions().policy_version, consent_version: CROSS_BORDER_VERSION });
 }

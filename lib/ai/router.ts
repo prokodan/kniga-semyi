@@ -78,6 +78,8 @@ export interface RunOptions {
    * лимита ключа AI Studio). Остальные записи маршрута — пропуск с причиной; ни одной — AiUnavailableError.
    */
   onlyProviders?: readonly string[];
+  /** #1715: во входе — фраза сайта, а не семьи (библиотека голоса): согласие семьи не спрашиваем. */
+  publicText?: boolean;
 }
 
 /**
@@ -105,6 +107,11 @@ export interface RouterDeps {
   loadPrompt?: typeof loadPrompt;
   /** С2 (ADR 0001 §5): политика региона — кому нельзя отправлять данные. Нет (eu) — роутер работает как раньше. */
   policy?: AiPolicyCheck | null;
+  /**
+   * #1715: согласие семьи на передачу за рубеж — почему её данные отправлять нельзя (null — можно). Спрашиваем один раз на
+   * вызов и только там, где есть policy и она пустила провайдера. familyId нет — решает функция (вызов без семьи закрыт).
+   */
+  familyPolicy?: (familyId: string | undefined) => Promise<string | null>;
 }
 
 const DEFAULT_PROVIDER_IMPLS: Record<AiProviderName, AiProvider> = {
@@ -162,11 +169,13 @@ export function createRouter(deps: RouterDeps) {
   }
 
   /** Почему кандидат не подходит прямо сейчас (null — подходит). */
-  async function skipReason(entry: RouteEntry, step: AiStep, ignoreCooldown = false): Promise<string | null> {
+  async function skipReason(entry: RouteEntry, step: AiStep, consent: () => Promise<string | null>, ignoreCooldown = false): Promise<string | null> {
     const impl = providers[entry.provider];
     if (!impl) return "неизвестный провайдер";
     const barred = deps.policy?.(impl);
     if (barred) return barred; // не «остывает» — в последний шанс такой кандидат не попадёт
+    const refused = entry.provider === "mock" ? null : await consent();
+    if (refused) return refused;
     if (!impl.isConfigured()) return "нет ключа";
     if (!impl.supports(step)) return "не умеет шаг";
     const settings = await store.getProviderSettings(entry.provider);
@@ -289,16 +298,19 @@ export function createRouter(deps: RouterDeps) {
       }
     }
 
+    // #1715: согласие семьи читаем один раз на вызов и только если до него дошло
+    let asked: Promise<string | null> | null = null;
+    const consent = (): Promise<string | null> => (asked ??= deps.policy && deps.familyPolicy && !opts.publicText ? deps.familyPolicy(opts.familyId) : Promise.resolve(null));
     // Первый проход — как всегда: остывшие модели пропускаем.
     const allowed: RouteEntry[] = [];
     const cooled: RouteEntry[] = [];
     for (const entry of entries) {
-      const reason = await skipReason(entry, step);
+      const reason = await skipReason(entry, step, consent);
       if (!reason) allowed.push(entry);
       else {
         attempts.push({ provider: entry.provider, model: entry.model, reason });
         // Остывание (после 429 / таймаута на любом шаге) — предпочтение, а не запрет: кандидат на последний шанс.
-        if (reason.startsWith("остывает") && !(await skipReason(entry, step, true))) cooled.push(entry);
+        if (reason.startsWith("остывает") && !(await skipReason(entry, step, consent, true))) cooled.push(entry);
       }
     }
     // #161 #162: все модели шага «остывают» (например, после перегрузки 25.11 — сказка и редактура падали без единого
