@@ -1,0 +1,169 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.0.133.50:3000
+[32m[1m✓[22m[39m Ready in 76ms
+[32m[1m✓[22m[39m Running next.config.ts took 43ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 713 мс
+[book] 0de30000…: 8 глав (рассказов 14), 36 стр., 305 КБ, 632 мс
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[interview] touch: 15 мс, полнота 15 мс, ожидание 0 мс из 700 — успел: записей 0
+[tick] расписание: —; выполнено 0/2; повтор 0, dead 0
+[interview] touch: 15 мс, полнота 17 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 26 мс, полнота 16 мс, ожидание 9 мс из 700 — успел: записей 0
+[interview] touch: 7 мс, полнота 9 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 9 мс, полнота 7 мс, ожидание 1 мс из 700 — успел: записей 0
+[sql] область staff: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[interview] touch: 6 мс, полнота 4 мс, ожидание 1 мс из 700 — успел: записей 0
+[interview] touch: 13 мс, полнота 11 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 4 мс, полнота 6 мс, ожидание 0 мс из 700 — успел: записей 0
+[sql] область voices: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[interview] touch: 11 мс, полнота 12 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 5 мс, полнота 5 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 802fbd8a/roots assemble → checking (next)
+[jobs] глава 802fbd8a/roots judge → checking (next)
+[jobs] глава 802fbd8a/roots polish → checking (next)
+[jobs] глава 802fbd8a/roots polish → ready (next)
+[jobs] глава 802fbd8a/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 802fbd8a/roots — → готово (done)
+[tick] расписание: —; выполнено 6/7 (chapter.refresh×6); повтор 0, dead 0
+[sql] область promo: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[interview] touch: 4 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 53d2acfa/roots assemble → checking (next)
+[jobs] глава 53d2acfa/roots judge → checking (next)
+[jobs] глава 53d2acfa/roots polish → checking (next)
+[jobs] глава 53d2acfa/roots polish → ready (next)
+[jobs] глава 53d2acfa/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 53d2acfa/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[promo] кампания b1de0da2: campaign, pct 20
+[mail] console login_code h:0f9e964f
+[mail] console owner_claimed h:0f9e964f
+[mail] console lc_welcome h:0f9e964f
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] глава 4c3a9239/roots — → нет готовых историй (done)
+[tick] расписание: —; выполнено 2/2 (mail.lifecycle×1, chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 4c3a9239/childhood — → нет готовых историй (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 4c3a9239/work — → нет готовых историй (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 4c3a9239/love — → нет готовых историй (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 4c3a9239/traditions — → нет готовых историй (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[sql] область interview: Kysely (unknown)
+[mail] console login_code h:846f8504
+[mail] console login_code h:5de5c885
+[mail] console owner_claimed h:5de5c885
+[mail] console login_code h:86fb3273
+[mail] console owner_claimed h:86fb3273
+[mail] console login_code h:1f68670a
+[mail] console login_code h:0d177ae0
+[mail] console owner_claimed h:0d177ae0
+[mail] console login_code h:a194cbf8
+[mail] console owner_claimed h:a194cbf8
+[mail] console receipt h:a194cbf8
+[mail] console login_code h:0f946948
+[mail] console owner_claimed h:0f946948
+[mail] console receipt h:0f946948
+[mail] console login_code h:<код>
+[mail] console owner_claimed h:29806700
+[mail] console login_code h:f5022476
+[mail] console owner_claimed h:f5022476
+[mail] console invite h:39f9f618
+[mail] console login_code h:39f9f618
+[mail] console owner_transfer_ask h:39f9f618
+[mail] console login_code h:82cc66c2
+[mail] console owner_transferred h:f5022476
+[mail] console owner_transferred h:39f9f618
+[mail] console account_deleted h:f5022476
+[account] аккаунт удалён владельцем аккаунта (свежий код)
+[mail] console login_code h:e2dd8213
+[mail] console owner_claimed h:e2dd8213
+[cabinet] заявка на возврат: семья 404a9b56, заказ № 15
+[mail] console lc_welcome h:5de5c885
+[mail] console lc_welcome h:0d177ae0
+[mail] console lc_welcome h:86fb3273
+[mail] console lc_welcome h:a194cbf8
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:0f946948
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:39f9f618
+[mail] console lc_welcome h:29806700
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:e2dd8213
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console export_ready h:e2dd8213
+[cabinet] экспорт 404a9b56: файлов 2, 1 КБ
+[tick] расписание: —; выполнено 9/9 (mail.lifecycle×8, family.export×1); повтор 0, dead 0
+[mail] console deletion_scheduled h:e2dd8213
+[cabinet] удаление 404a9b56 запланировано (владелец) на 2027-01-01
+[cabinet] удаление 404a9b56 отменено
+[mail] console login_code h:2b8515d0
+[mail] console owner_claimed h:2b8515d0
+[mail] console link_reissued h:2b8515d0
+[cabinet] ссылка 07b3b1da перевыпущена владельцем (старых отозвано: 1)
+[mail] console login_code h:653f0f25
+[mail] console login_code h:d45bf7bd
+[mail] console owner_claimed h:d45bf7bd
+[mail] console login_code h:4fa6add1
+[mail] console owner_claimed h:4fa6add1
+[mail] console login_code h:3b9ce93f
+[mail] console owner_claimed h:3b9ce93f

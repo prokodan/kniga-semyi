@@ -1,0 +1,27 @@
+{
+ "scenario": "голоса семьи: ссылка, согласие, запись, удаление своей записи, права ссылки",
+ "file": "b3-1-g5",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 2,
+   "page": "/voices/<ссылка>",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg",
+    "01-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toBeVisible() failed\n\nLocator: getByTestId('voice-record')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

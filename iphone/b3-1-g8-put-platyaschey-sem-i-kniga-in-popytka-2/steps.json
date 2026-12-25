@@ -1,0 +1,26 @@
+{
+ "scenario": "путь платящей семьи: книга → интервью → глава → оплаты и допы → вторая книга → кабинет → админка",
+ "file": "b3-1-g8",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 2,
+   "page": "/",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+  }
+ ],
+ "books": [],
+ "site": []
+}
