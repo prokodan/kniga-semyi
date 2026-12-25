@@ -283,11 +283,12 @@ osmotr("2-14 Смена языков до первой главы, закрыт�
     await expect(page.getByRole("radio", { name: /^✓ Русский и казахский/ })).toBeVisible();
     expect(await langsOf(f)).toEqual(["ru", "kk"]);
   });
-  await osm.check("Вопрос записи — с казахской строкой", async () => {
+  await osm.check("Вопросы записи открываются на языке рассказчика", async () => {
     await page.goto(`/record/${f.token}`);
     await expect(h1(page)).toBeVisible({ timeout: 30_000 });
     osm.note(`вопрос: «${(await h1(page).innerText()).trim()}»`);
-    await expect(page.locator('main [lang="kk"]').first(), "строка по-казахски").toBeVisible({ timeout: 10_000 });
+    // казахская строка под вопросом — только у рассказчика, который говорит по-казахски; языки книги её не включают
+    await expect(page.getByTestId("record-lang-chip")).toContainText("русский");
   });
   const [story] = await readyStories(f, 1, { block: "roots" });
   await roots(f, ["ru", "kk"], [story!.id]);

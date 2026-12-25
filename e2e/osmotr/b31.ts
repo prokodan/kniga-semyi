@@ -84,8 +84,15 @@ export async function pay(page: Page, f: Family, plan: string, key = crypto.rand
   expect(res.ok(), await res.text()).toBe(true);
 }
 
+/** Рассказчик: ссылка книги без входа, у которой уже есть владелец (отдельной роли участника у рассказчика нет). */
+export async function narrator(osm: Osm, f: Family): Promise<{ page: Page; token: string }> {
+  const owner = await must<{ account_id: string }[]>("владелец", db().from("family_members").select("account_id").eq("family_id", f.familyId).eq("role", "owner"));
+  if (!owner[0]) throw new Error("у книги нет владельца: заведите её вошедшим (signedIn)");
+  return { page: await osm.person(), token: f.token };
+}
+
 /** Участник книги со входом по почте в своём окне. Возвращает окно и его личную ссылку на книгу. */
-export async function member(osm: Osm, f: Family, role: "owner" | "editor" | "viewer" | "narrator"): Promise<{ page: Page; token: string; email: string }> {
+export async function member(osm: Osm, f: Family, role: "owner" | "editor" | "viewer"): Promise<{ page: Page; token: string; email: string }> {
   const page = await osm.person();
   const email = osm.email(role);
   await osm.login(email, page, "/account");

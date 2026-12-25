@@ -439,7 +439,8 @@ osmotr("7-44, 7-104 Освободить книгу; уборка получат
     const li = page.getByTestId("balance-waiting").locator("li", { has: page.locator("summary") }).first();
     await li.locator("summary").click();
     await li.locator("form button[type=submit]").click();
-    await expect(page.getByText(/освобод|верну/i).first()).toBeVisible();
+    await expect.poll(async () => (await units(c.org))[0], { timeout: 15_000 }).toBe(3);
+    await expect(page.getByTestId("balance-waiting")).toHaveCount(0);
     osm.note(`баланс ${(await units(c.org)).join("/")}, ответ ${new URL(page.url()).search}`);
     expect((await units(c.org))[0]).toBe(3);
   });

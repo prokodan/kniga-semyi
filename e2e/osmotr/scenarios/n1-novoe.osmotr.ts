@@ -1,7 +1,7 @@
 // ПР0: новое поведение волн 1А–3В и П2 у семьи, на которое готового спека нет: ожидание без ИИ, оплата, адрес печати,
 // рассказчик без цен, читатель без правок, ответ сервера, который не пришёл. Строки — docs/qa/progon-2.
 import { DELIVERY } from "../../delivery";
-import { db, member, must, newBook, orders, pay, readyStories, seen, signedIn } from "../b31";
+import { db, member, must, narrator, newBook, orders, pay, readyStories, seen, signedIn } from "../b31";
 import { expect, osmotr } from "../stand";
 
 osmotr("Кончился бюджет ИИ: «Соберём чуть позже»", { role: "семья" }, async ({ page, osm }) => {
@@ -80,7 +80,7 @@ osmotr("Рассказчик и читатель: ни цен, ни чужих �
   const owner = await signedIn(osm);
   const f = await newBook(osm, owner, { what: "роли" });
   const [s] = await readyStories(f, 6);
-  const teller = await member(osm, f, "narrator");
+  const teller = await narrator(osm, f);
   await osm.check("Рассказчик на экране оплаты: «Книгу оформляет владелец», цен нет", async () => {
     for (const path of [`/checkout/${teller.token}`, `/checkout/${teller.token}/plan`, `/extras/${teller.token}`]) {
       await teller.page.goto(path);

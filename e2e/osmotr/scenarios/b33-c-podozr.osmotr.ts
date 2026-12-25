@@ -143,10 +143,13 @@ osmotr("П-08 Начатый подарок старше 90 дней нельз�
   await osm.check("У начатого подарка есть «Отозвать подарок»", async () => {
     await expect(page.getByTestId("gift-revoke")).toHaveCount(1, { timeout: 5000 });
   });
-  await osm.check("Или книгу можно вернуть на странице «Баланс»", async () => {
-    await page.goto("/center/balance");
-    osm.note(`баланс ${(await units(c.org)).join("/")}, блок «ждут первой главы»: ${await page.getByTestId("balance-waiting").count()}`);
-    await expect(page.getByTestId("balance-waiting").locator("details")).toHaveCount(1, { timeout: 5000 });
+  await osm.check("Отозвал подарок: книга вернулась на баланс", async () => {
+    // #1934: начатый подарок отзывают на странице ссылок; блок «Ждут первой главы» на «Балансе» — про книги с планшета
+    const gift = page.locator("[data-gift=started]");
+    await gift.locator("summary").click();
+    await gift.locator("form button[type=submit]").click();
+    await expect.poll(async () => (await units(c.org)).join("/"), { timeout: 15_000 }).toBe("5/0");
+    await expect(page.locator("[data-gift=revoked]")).toHaveCount(1);
   });
 });
 

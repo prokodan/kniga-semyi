@@ -123,7 +123,7 @@ osmotr("2-18 Рассказчик по ссылке не может докупи
   }, { page: p, shot: false });
 });
 
-osmotr("2-25 Абзац главы: пустой возвращает прежний, длинный обрезан", { role: "соавтор", timeoutMin: 5 }, async ({ page, osm }) => {
+osmotr("2-25 Абзац главы: пустой возвращает прежний, длинный не теряется", { role: "соавтор", timeoutMin: 5 }, async ({ page, osm }) => {
   const f = await newBook(osm, page, { what: "абзац два" });
   const [story] = await readyStories(f, 1, { block: "roots" });
   await roots(f, ["ru"], [story!.id]);
@@ -146,9 +146,25 @@ osmotr("2-25 Абзац главы: пустой возвращает прежн
     await page.reload();
     await expect(page.getByTestId("section-page")).toContainText("Утром пахло хлебом.");
   });
-  await osm.check("4 200 знаков обычными словами: сказано, что лишнее не поместилось", async () => {
-    await edit("Долгая история. ".repeat(263).slice(0, 4_200), true);
-    await expect(page.getByTestId("chapter-edit-result")).toContainText(/длинн|4000|4 000/i, { timeout: 2_000 });
+  await osm.check("4 200 знаков: текст остаётся в поле целиком, сказано сократить, «Сохранить» ждёт", async () => {
+    await page.goto(`/f/${f.token}/chapter/roots`);
+    await box.locator("summary").click({ timeout: 15_000 });
+    await page.getByTestId("chapter-para-edit-1").click({ timeout: 15_000 });
+    const area = page.getByTestId("chapter-edit-text");
+    await area.fill("");
+    await area.focus();
+    await page.keyboard.insertText("Долгая история. ".repeat(263).slice(0, 4_199) + "!");
+    expect((await area.inputValue()).length, "лишнее не обрезано молча").toBe(4_200);
+    const long = page.getByTestId("chapter-edit-long");
+    await expect(long).toBeVisible();
+    osm.note(`сообщение: «${(await long.innerText()).trim()}»`);
+    await expect(long).toContainText(/4\s?000/);
+    await expect(page.getByTestId("chapter-edit-save")).toBeDisabled();
+    await area.fill("Коротко и сохранилось.");
+    await page.getByTestId("chapter-edit-save").click();
+    await expect(page.getByTestId("chapter-edit-result")).toBeVisible({ timeout: 15_000 });
+    await page.reload();
+    await expect(page.getByTestId("section-page")).toContainText("Коротко и сохранилось.");
   });
 });
 
