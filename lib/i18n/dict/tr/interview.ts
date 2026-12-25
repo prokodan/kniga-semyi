@@ -29,7 +29,7 @@ export const interview: Record<keyof typeof RU, string> = {
   "rcp.meta": "Aile tarifi · Aile Kitabı",
   "recr.screenOff": "Ekran kapalıyken telefon mikrofonu kapattı. Kaydedebildiklerinizi sakladık — dinleyip gönderin.",
   "recr.noSupport": "Bu tarayıcı ses kaydedemiyor. Ses kaydedicinizdeki kaydı aşağıdaki düğmeyle yükleyin.",
-  "recr.denied": "Mikrofona erişim yok. Adres çubuğunun solundaki simgeye dokunun (Safari’de “aA”), siteye mikrofon izni verin ve tekrar deneyin.",
+  "recr.denied": "Mikrofona erişim yok. Adres çubuğunun solundaki simgeye dokunun (Safari'de “aA”), siteye mikrofon izni verin ve tekrar deneyin.",
   "recr.micFail": "Mikrofon açılamadı. Lütfen tekrar deneyin ya da kaydı dosya olarak yükleyin.",
   "recr.notSaved": "Kayıt saklanamadı. Lütfen tekrar deneyin ya da bir dosya yükleyin.",
   "recr.limit": "{n} dakika doldu — kayıt durduruldu. Devamını bir sonraki hikâye olarak kaydedebilirsiniz.",
