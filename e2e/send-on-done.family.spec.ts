@@ -180,7 +180,7 @@ test("голос родного: «Готово» отправляет само;
     });
     await page.getByTestId("voice-agree").check();
     await expect(auto(page)).toBeVisible();
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __lostAnswer?: number }).__lostAnswer), { timeout: 30_000 }).toBeTruthy();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __lostAnswer?: number }).__lostAnswer), { timeout: 30_000 }).toBe(201);
     await expect(page.getByTestId("record-send")).toBeEnabled({ timeout: 30_000 });
     expect(await voices()).toBe(1);
     await page.getByTestId("record-send").click();
