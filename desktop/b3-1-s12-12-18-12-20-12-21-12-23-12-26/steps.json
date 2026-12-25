@@ -1,0 +1,139 @@
+{
+ "scenario": "12-18 12-20 12-21 12-23 12-26 12-27 12-28 Служебные ручки без секрета и с чужим",
+ "file": "b3-1-s12",
+ "role": "гость",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "12-21 Задания по расписанию: 401 (POST)",
+   "status": "прошёл",
+   "ms": 274,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "все 9 ручек (post): 401, данных в ответе нет"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "12-21 Задания по расписанию: 401 (GET)",
+   "status": "прошёл",
+   "ms": 71,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "все 9 ручек (get): 401, данных в ответе нет"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "12-21 Секрет в адресе не принимается",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "401 {\"error\":\"forbidden\"}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "12-23 Обслуживание файлов и ключей: 401",
+   "status": "прошёл",
+   "ms": 46,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "все 4 ручек (post): 401, данных в ответе нет"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "12-18 Переезд семьи: 401",
+   "status": "прошёл",
+   "ms": 12,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "все 1 ручек (post): 401, данных в ответе нет"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "12-18 Регионы без подписи: отказ",
+   "status": "прошёл",
+   "ms": 11,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "/api/regions/index: 503 {\"error\":\"not_configured\",\"message\":\"REGIONS_SECRET не задан\"}",
+    "/api/regions/peer: 503 {\"error\":\"not_configured\",\"message\":\"REGIONS_SECRET не задан\"}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "12-20 Расход ИИ: чисел без входа нет",
+   "status": "прошёл",
+   "ms": 19,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "summary 404 <!DOCTYPE html><html lang=\"ru\" data-design=\"v3\"><head><meta charSet=\"utf-8\"/><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/><link rel=\"sty | usage POST 503 {\"error\":\"not_configured\"} | usage GET 405 "
+   ]
+  },
+  {
+   "n": 8,
+   "title": "12-26 Бот: без секрета и с выдуманным 401",
+   "status": "прошёл",
+   "ms": 16,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "/api/telegram: 401 {\"ok\":false}",
+    "/api/telegram: 401 {\"ok\":false}",
+    "/api/telegram/notify: 401 {\"ok\":false}",
+    "/api/telegram/notify: 401 {\"ok\":false}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "12-27 Озвучка: без секрета 401, синтез не начат",
+   "status": "прошёл",
+   "ms": 27,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "все 2 ручек (post): 401, данных в ответе нет"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "12-28 Дубль голоса: чужой сайт 403, без входа 401",
+   "status": "прошёл",
+   "ms": 9,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "чужой 403 {\"ok\":false,\"error\":\"forbidden\",\"message\":\"Запрос не со страницы админки.\"} | свой 401 {\"ok\":false,\"error\":\"forbidden\",\"message\":\"Нужен вход в админку.\"}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "12-28 Пустая отметка голоса 200, ошибка браузера 204",
+   "status": "прошёл",
+   "ms": 21,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "отметка 200 {\"ok\":false} | с чужого сайта 200 {\"ok\":false} | ошибка браузера 204 "
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

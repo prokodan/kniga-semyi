@@ -1,0 +1,166 @@
+{
+ "scenario": "6-06 6-07 6-08 6-11 Купил Сказку, снял внука, написал, переписал один раз",
+ "file": "b3-1-s6",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Тариф: сказку можно оформить",
+   "status": "прошёл",
+   "ms": 456,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "01-tarif-skazku-mozhno-oformit.jpg",
+    "01-tarif-skazku-mozhno-oformit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Нажал «Оформить» дважды подряд: одно списание 6 900 ₸",
+   "status": "прошёл",
+   "ms": 230,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "02-nazhal-oformit-dvazhdy-podryad-odno-spis.jpg",
+    "02-nazhal-oformit-dvazhdy-podryad-odno-spis-ves.jpg"
+   ],
+   "remarks": [
+    "заказов: paid 6900"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Страница сказки: кому и финал",
+   "status": "прошёл",
+   "ms": 142,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "03-stranica-skazki-komu-i-final.jpg",
+    "03-stranica-skazki-komu-i-final-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Снял галочку с Тимура",
+   "status": "прошёл",
+   "ms": 54,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "04-snyal-galochku-s-timura.jpg",
+    "04-snyal-galochku-s-timura-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Сказка пишется",
+   "status": "прошёл",
+   "ms": 751,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "05-skazka-pishetsya.jpg",
+    "05-skazka-pishetsya-ves.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ Сохранить книгу ОФОРМЛЕНО · ДЕТЯМ ОТ 4–5 ЛЕТ Сказка Настоящая сказка для детей от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц с картинками на всю страницу, обложка и мораль. Сказка пишется после оформления. Рисуем картинки: 5 из 11 СКАЗКА · 동화 Журавлёнок, который умел ждать Для тебя: Алина Листайте вправо → Обложка Давным-давно у тихой реки жила журавлиная семья. Самым маленьким в ней был Журавлёнок в синем шарфике. Он "
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Сказка готова",
+   "status": "прошёл",
+   "ms": 4016,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "06-skazka-gotova.jpg",
+    "06-skazka-gotova-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "10 страниц, обложка и мораль; посвящение только Алине",
+   "status": "прошёл",
+   "ms": 27,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "07-10-stranic-oblozhka-i-moral-posvyascheni.jpg",
+    "07-10-stranic-oblozhka-i-moral-posvyascheni-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Листаю до страницы 3",
+   "status": "прошёл",
+   "ms": 1112,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "08-listayu-do-stranicy-3.jpg",
+    "08-listayu-do-stranicy-3-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "6-11 Картинка из набора: «Нарисовать свою»",
+   "status": "прошёл",
+   "ms": 6368,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "09-6-11-kartinka-iz-nabora-narisovat-svoyu.jpg",
+    "09-6-11-kartinka-iz-nabora-narisovat-svoyu-ves.jpg"
+   ],
+   "remarks": [
+    "картинок в хранилище: 11"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Переписать: спрашивает «точно?»",
+   "status": "прошёл",
+   "ms": 82,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "10-perepisat-sprashivaet-tochno.jpg",
+    "10-perepisat-sprashivaet-tochno-ves.jpg"
+   ],
+   "remarks": [
+    "ырастешь, эту сказку расскажешь уже ты. 10 / 10 ЧЕМУ УЧИТ ЭТА СКАЗКА Кто умеет ждать и делиться, тот нигде не останется один. Конец ← → Скачать PDF · A5 Скачать PDF · A4 PDF — на выбранном языке. Картинки одни на все языки — меняется только текст. Для кого сказка? Отметьте внуков — сказка обратится к ним по имени Алина Тимур Внуки — из древа семьи, только имена. Нет кого-то? Добавьте в древо. В конце сказать: «эта девочка — твоя бабушка» Поменяли внуков или финал — это попадёт в сказку, если написать её заново. Можно переписать ещё 1 раз — заново и текст, и картинки. Точно написать заново? Эта версия сказки не сохранится. Оставить как есть Да, написать заново ← Сказки и истории К книге семьи"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Подтвердил: сказка переписана, права кончились",
+   "status": "прошёл",
+   "ms": 3259,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "11-podtverdil-skazka-perepisana-prava-konch.jpg",
+    "11-podtverdil-skazka-perepisana-prava-konch-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Второй раз нельзя: «эта версия окончательная», кнопки нет",
+   "status": "прошёл",
+   "ms": 284,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "12-vtoroy-raz-nel-zya-eta-versiya-okonchate.jpg",
+    "12-vtoroy-raz-nel-zya-eta-versiya-okonchate-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

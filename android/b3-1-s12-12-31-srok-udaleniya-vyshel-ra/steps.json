@@ -1,0 +1,94 @@
+{
+ "scenario": "12-31 Срок удаления вышел: рассказы, файлы, ссылка стёрты, заказ остался без имени",
+ "file": "b3-1-s12",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Запланировал удаление в кабинете",
+   "status": "прошёл",
+   "ms": 417,
+   "page": "/account/books/c3bad3e5…",
+   "shots": [
+    "01-zaplaniroval-udalenie-v-kabinete.jpg",
+    "01-zaplaniroval-udalenie-v-kabinete-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Ночное задание удалило книгу",
+   "status": "прошёл",
+   "ms": 107,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "families.deletion_due: done, попыток 1, итог {\"due\":1,\"held\":0,\"deleted\":1,\"partial\":0,\"exportsCleared\":0}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Книга, у которой прошло 6 дней, ещё цела",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Рассказов, глав, ссылок и голоса больше нет",
+   "status": "прошёл",
+   "ms": 21,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "stories 0, storytellers 0, book_chapters 0, books 0, family_tokens 0, family_members 0, family_keys нет таблицы; файлов голоса 0"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Старая ссылка не открывает книгу",
+   "status": "прошёл",
+   "ms": 207,
+   "page": "/account/books/c3bad3e5…",
+   "shots": [
+    "05-staraya-ssylka-ne-otkryvaet-knigu.jpg",
+    "05-staraya-ssylka-ne-otkryvaet-knigu-ves.jpg"
+   ],
+   "remarks": [
+    "200 Ссылка не открылась Похоже, ссылка на книгу неполная или в ней опечатка. Откройте её ещё раз из сообщения — целиком, вместе с длинным кодом в конце. Если книги ещё нет — её можно создать за пару минут. Создать книгу семь"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Заказ остался, имени семьи в нём нет",
+   "status": "прошёл",
+   "ms": 5,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "заказ paid 12900 ₸, семья указана"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "В кабинете книги больше нет, кабинет цел",
+   "status": "прошёл",
+   "ms": 94,
+   "page": "/account",
+   "shots": [
+    "07-v-kabinete-knigi-bol-she-net-kabinet-cel.jpg",
+    "07-v-kabinete-knigi-bol-she-net-kabinet-cel-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

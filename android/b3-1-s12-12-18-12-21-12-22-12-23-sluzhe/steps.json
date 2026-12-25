@@ -1,0 +1,70 @@
+{
+ "scenario": "12-18 12-21 12-22 12-23 Служебные ручки с верным секретом: счёт без записи",
+ "file": "b3-1-s12",
+ "role": "система",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "12-21 Очередь: счёт, тик, пульс",
+   "status": "прошёл",
+   "ms": 242,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "dry 200 {\"ok\":true,\"dry_run\":true,\"queue\":{\"ready\":0,\"delayed\":0,\"running\":0,\"oldestReadyMin\":null,\"deadDay\":0,\"doneDay\":0,\"lastFinishedAt\":null,\"deadKinds\":{}}}",
+    "tick 200 {\"ok\":true,\"done\":17,\"scheduled\":[\"stories.stuck\",\"chapters.due\",\"chapters.queue\",\"centers.night\",\"centers.elders\",\"centers.leave\",\"centers.charge\",\"centers.balance_check\",\"tales.due\",\"ai_cache.purge\",\"payments.reconcile\",\"audiobook.sweep\",\"keys.dek_rotate_sweep\",\"auth.cleanup\",\"mail.lifecycle\",\"rod.notify\",\"bot.alerts\",\"quality.digest\"],\"ran\":17,\"retried\":0,\"deferred\":0,\"dead\":0,\"lost\":0,\"forward",
+    "pulse 200 {\"ok\":false,\"issues\":[{\"key\":\"digest_late\",\"text\":\"Сводка 09:00 не ушла к 09:15 (pg_cron bot-digest)\"}],\"kick_age_min\":null,\"kick_scheduled\":true,\"digest_scheduled\":true,\"digest_late\":true,\"env\":\"development\",\"tick_age_min\":0,\"jobs_ready\":0,\"jobs_dead_day\":0,\"ms\":17}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "12-22 Прежние ручки молчат, ничего дважды",
+   "status": "прошёл",
+   "ms": 207,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "kick: 200 {\"ok\":true,\"skipped\":\"jobs_v2: фон ведёт очередь (/api/cron/tick)\"}",
+    "alerts: 200 {\"ok\":true,\"skipped\":\"jobs_v2: фон ведёт очередь (/api/cron/tick)\"}",
+    "assemble: 200 {\"ok\":true,\"skipped\":\"jobs_v2: фон ведёт очередь (/api/cron/tick)\"}",
+    "tale: 200 {\"ok\":true,\"skipped\":\"jobs_v2: фон ведёт очередь (/api/cron/tick)\"}",
+    "digest: 200 {\"ok\":true,\"skipped\":\"jobs_v2: фон ведёт очередь (/api/cron/tick)\"}",
+    "weekly: 200 {\"ok\":true,\"skipped\":\"jobs_v2: фон ведёт очередь (/api/cron/tick)\"}",
+    "quality-digest: 200 {\"ok\":true,\"skipped\":\"jobs_v2: фон ведёт очередь (/api/cron/tick)\"}",
+    "заданий бота в очереди до вызова: 1"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "12-23 Обслуживание без разрешения на запись: только числа",
+   "status": "прошёл",
+   "ms": 23,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "audio-compat: 200 {\"files\":0,\"notNeeded\":0,\"exists\":0,\"plain\":0,\"need\":0,\"made\":0,\"tooBig\":0,\"failed\":0,\"disabled\":0,\"bytes\":0,\"apply\":false,\"families\":0,\"codes\":{},\"next\":null,\"ms\":2}",
+    "files-reencrypt: 200 {\"families\":0,\"files\":0,\"already\":0,\"plain\":0,\"encrypted\":0,\"skipped\":0,\"failed\":0,\"bytes\":0,\"apply\":false,\"stopped\":false,\"next\":null,\"ms\":1}",
+    "dek-rotate: 200 {\"families\":0,\"noKeys\":0,\"noKey\":0,\"toRotate\":0,\"rotated\":0,\"fresh\":0,\"rotating\":0,\"oldVersions\":0,\"queued\":0,\"failed\":0,\"apply\":false,\"next\":null,\"before\":\"2026-12-25T13:09:02.623Z\",\"ms\":0}",
+    "kek-rotate: 200 {\"total\":3,\"current\":3,\"pending\":0,\"rewrapped\":0,\"failed\":0,\"unknownKek\":0,\"kekId\":\"env-1\",\"next\":null,\"ms\":2}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "12-18 Переезд: без семьи и без региона 400, по умолчанию только план",
+   "status": "прошёл",
+   "ms": 14,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "пусто 400 {\"error\":\"bad_request\",\"message\":\"нужен полный id семьи (uuid)\"} | без региона 400 {\"error\":\"bad_request\",\"message\":\"нужен регион-приёмник (to)\"} | план 200 {\"dryRun\":true,\"plan\":{\"family\":\"bcbd4ff4\",\"from\":\"eu\",\"to\":\"kz\",\"verdict\":\"preflight:target_unknown\",\"rows\":{},\"files\":0,\"tables\":44}}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

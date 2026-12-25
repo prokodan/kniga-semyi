@@ -1,0 +1,98 @@
+{
+ "scenario": "5-28 5-30 5-31 Подарок 100 % для одной из двух книг",
+ "file": "b3-1-s5",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран подарка: выбор книги",
+   "status": "прошёл",
+   "ms": 349,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "01-ekran-podarka-vybor-knigi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Проверил код",
+   "status": "прошёл",
+   "ms": 94,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "02-proveril-kod.jpg",
+    "02-proveril-kod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Активировал",
+   "status": "прошёл",
+   "ms": 141,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "03-aktiviroval.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Заказ 0 ₸ только у выбранной книги",
+   "status": "прошёл",
+   "ms": 18,
+   "page": "/",
+   "shots": [
+    "04-zakaz-0-tol-ko-u-vybrannoy-knigi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "«Покупки»: заказ на 0 ₸",
+   "status": "прошёл",
+   "ms": 114,
+   "page": "/account/orders",
+   "shots": [
+    "05-pokupki-zakaz-na-0.jpg"
+   ],
+   "remarks": [
+    "Язык сайта: Русский ▾ O ← Мои книги КНИГА СЕМЬИ Покупки Все оплаты по книгам, где вы владелец: книга, состав заказа, сумма и чек. Книга «ПР-Семья вторая android 51789532243» Заказ № EU-7 оплачен Оплачен 25 декабря 2026 г. • Цифровая · Стандарт — 14 900 ₸ Скидка: −14 900 ₸ Сумма: 0 ₸ Отправить чек на почту Тариф и покупки книги"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Книга уже есть: подарок не тратится",
+   "status": "прошёл",
+   "ms": 400,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "06-kniga-uzhe-est-podarok-ne-tratitsya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Использованный код не подходит",
+   "status": "прошёл",
+   "ms": 425,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "07-ispol-zovannyy-kod-ne-podhodit.jpg"
+   ],
+   "remarks": [
+    "Код не подошёл"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}

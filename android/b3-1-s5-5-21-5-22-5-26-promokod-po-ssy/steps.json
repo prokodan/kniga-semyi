@@ -1,0 +1,66 @@
+{
+ "scenario": "5-21 5-22 5-26 Промокод по ссылке: 11 920 ₸, второй раз не действует",
+ "file": "b3-1-s5",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Ссылка с кодом ведёт на главную",
+   "status": "прошёл",
+   "ms": 125,
+   "page": "/",
+   "shots": [
+    "01-ssylka-s-kodom-vedet-na-glavnuyu.jpg",
+    "01-ssylka-s-kodom-vedet-na-glavnuyu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Код подставлен: −2 980, к оплате 11 920 ₸",
+   "status": "прошёл",
+   "ms": 232,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "02-kod-podstavlen-2-980-k-oplate-11-920.jpg",
+    "02-kod-podstavlen-2-980-k-oplate-11-920-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Заплатил 11 920 ₸",
+   "status": "прошёл",
+   "ms": 1673,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-zaplatil-11-920.jpg",
+    "03-zaplatil-11-920-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Тот же код на второй книге",
+   "status": "прошёл",
+   "ms": 370,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "04-tot-zhe-kod-na-vtoroy-knige.jpg",
+    "04-tot-zhe-kod-na-vtoroy-knige-ves.jpg"
+   ],
+   "remarks": [
+    "строка: Код не подошёл; итог 31 920 ₸"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}

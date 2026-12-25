@@ -1,0 +1,89 @@
+{
+ "scenario": "12-33 Письма заботы, сказка, аудиокнига, новости Рода — по одному разу; отписка · ещё раз",
+ "file": "b3-1-s12",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Письмо «книга создана» отмечено один раз, повтор молчит",
+   "status": "прошёл",
+   "ms": 110,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "первый раз mail.lifecycle: done, попыток 1, итог {\"sent\":1,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}",
+    "второй раз mail.lifecycle: done, попыток 1, итог {\"sent\":0,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}",
+    "отметки: book_created ×1"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Сказки, аудиокнига, Род: по два запуска без ошибок",
+   "status": "прошёл",
+   "ms": 63,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "1: tales.due: done, попыток 1, итог {\"writing\":0} | audiobook.sweep: done, попыток 1, итог {\"requeued\":0,\"refreshed\":0} | rod.notify: done, попыток 1, итог {\"sent\":0,\"closed\":0,\"cutOff\":false,\"failed\":0,\"overdue\":0,\"regions\":1,\"resumed\":0,\"skipped\":0,\"requests\":0,\"reminders\":0,\"retryLater\":0}",
+    "2: tales.due: done, попыток 1, итог {\"writing\":0} | audiobook.sweep: done, попыток 1, итог {\"requeued\":0,\"refreshed\":0} | rod.notify: done, попыток 1, итог {\"sent\":0,\"closed\":0,\"cutOff\":false,\"failed\":0,\"overdue\":0,\"regions\":1,\"resumed\":0,\"skipped\":0,\"requests\":0,\"reminders\":0,\"retryLater\":0}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Подделанная и старая ссылка отписки не отписывают",
+   "status": "прошёл",
+   "ms": 185,
+   "page": "/mail/unsubscribed",
+   "shots": [
+    "03-poddelannaya-i-staraya-ssylka-otpiski-ne.jpg"
+   ],
+   "remarks": [
+    "старая: КНИГА СЕМЬИ Ссылка устарела Она действует три месяца с письма. Отключить напоминания можно и вручную: войдите в кабинет и выберите «Напоминания о книге». Открыть кабинет",
+    "подделанная: КНИГА СЕМЬИ Ссылка не сработала Возможно, она повреждена. Отключить напоминания можно и вручную: войдите в кабинет и выберите «Напоминания о книге». Открыть кабинет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Проверка ссылки почтовым сканером (HEAD) не отписывает",
+   "status": "прошёл",
+   "ms": 7,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Отписался одним касанием, без входа; второй раз — тоже спокойно",
+   "status": "прошёл",
+   "ms": 101,
+   "page": "/mail/unsubscribed",
+   "shots": [
+    "05-otpisalsya-odnim-kasaniem-bez-vhoda-vtor.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ Напоминания отключены Мы больше не будем напоминать о книге. Письма с кодом входа, чеками и об удалении книги по-прежнему приходят — они нужны для безопасности. Передумаете — включите напоминания в кабинете. Открыть кабинет"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "В кабинете напоминания выключены, их можно вернуть",
+   "status": "прошёл",
+   "ms": 380,
+   "page": "/account/settings",
+   "shots": [
+    "06-v-kabinete-napominaniya-vyklyucheny-ih-m.jpg",
+    "06-v-kabinete-napominaniya-vyklyucheny-ih-m-ves.jpg"
+   ],
+   "remarks": [
+    "Напоминания о книге Иногда мы напоминаем вернуться к книге: когда давно не было новых рассказов и когда готова глава «Корни». Сейчас напоминания отключены. Коды входа, чеки и письма об удалении книги приходят всегда. Включить напоминания"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

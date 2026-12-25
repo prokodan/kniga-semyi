@@ -1,0 +1,101 @@
+{
+ "scenario": "5-23 5-24 П-27 Кривая ссылка промокода и шесть неверных кодов",
+ "file": "b3-1-s5",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Ссылка с кодом NOPE0000",
+   "status": "прошёл",
+   "ms": 532,
+   "page": "/",
+   "shots": [
+    "01-ssylka-s-kodom-nope0000.jpg",
+    "01-ssylka-s-kodom-nope0000-ves.jpg"
+   ],
+   "remarks": [
+    "NOPE0000: 200 → /"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Ссылка с кодом %25",
+   "status": "упал",
+   "ms": 26,
+   "page": "/checkout/promo/%25",
+   "shots": [
+    "02-ssylka-s-kodom-25-upal.jpg"
+   ],
+   "remarks": [
+    "%25: 500 → /checkout/promo/%25"
+   ],
+   "error": "expect(received).toBeLessThan(expected)\n\nExpected: < 500\nReceived:   500"
+  },
+  {
+   "n": 3,
+   "title": "Ссылка с кодом %E0%A4%A",
+   "status": "упал",
+   "ms": 19,
+   "page": "/checkout/promo/%E0%A4%A",
+   "shots": [
+    "03-ssylka-s-kodom-e0-a4-a-upal.jpg"
+   ],
+   "remarks": [
+    "%E0%A4%A: 500 → /checkout/promo/%E0%A4%A"
+   ],
+   "error": "expect(received).toBeLessThan(expected)\n\nExpected: < 500\nReceived:   500"
+  },
+  {
+   "n": 4,
+   "title": "Ссылка с кодом %D0%B7%D0%B8%D0%BC%D0%B0",
+   "status": "прошёл",
+   "ms": 119,
+   "page": "/",
+   "shots": [
+    "04-ssylka-s-kodom-d0-b7-d0-b8-d0-bc-d0-b0.jpg",
+    "04-ssylka-s-kodom-d0-b7-d0-b8-d0-bc-d0-b0-ves.jpg"
+   ],
+   "remarks": [
+    "%D0%B7%D0%B8%D0%BC%D0%B0: 200 → /"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Оплата: цена полная",
+   "status": "прошёл",
+   "ms": 264,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "05-oplata-cena-polnaya.jpg",
+    "05-oplata-cena-polnaya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Шесть неверных кодов: просят подождать",
+   "status": "прошёл",
+   "ms": 9349,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "06-shest-nevernyh-kodov-prosyat-podozhdat.jpg",
+    "06-shest-nevernyh-kodov-prosyat-podozhdat-ves.jpg"
+   ],
+   "remarks": [
+    "Код не подошёл | Код не подошёл | Код не подошёл | Код не подошёл | Слишком много попыток — попробуйте, пожалуйста, через 10 минут | Слишком много попыток — попробуйте, пожалуйста, через 10 минут | Слишком много попыток — попробуйте, пожалуйста, через 10 минут"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "ответ 500: GET /checkout/promo/%25",
+  "консоль: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "ответ 500: GET /checkout/promo/%E0%A4%A",
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}

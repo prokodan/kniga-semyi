@@ -1,0 +1,86 @@
+{
+ "scenario": "12-30 Архив и PDF собираются без открытой вкладки, второй раз не пересобираются",
+ "file": "b3-1-s12",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Попросил архив и закрыл вкладку",
+   "status": "прошёл",
+   "ms": 569,
+   "page": "/",
+   "shots": [
+    "01-poprosil-arhiv-i-zakryl-vkladku.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Архив готов: ссылка в кабинете, внутри ZIP",
+   "status": "прошёл",
+   "ms": 200,
+   "page": "/account/books/99a18fd2…",
+   "shots": [
+    "02-arhiv-gotov-ssylka-v-kabinete-vnutri-zip.jpg",
+    "02-arhiv-gotov-ssylka-v-kabinete-vnutri-zip-ves.jpg"
+   ],
+   "remarks": [
+    "архив 200, 1499 байт"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "PDF: нажал дважды — в очереди одно задание, собран без вкладки",
+   "status": "прошёл",
+   "ms": 333,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "первое 202 {\"state\":\"queued\",\"progress\":{\"active\":true,\"stage\":\"queued\",\"step\":0,\"of\":3,\"pct\":0}} | второе 202 {\"state\":\"queued\",\"progress\":{\"active\":true,\"stage\":\"queued\",\"step\":0,\"of\":3,\"pct\":0}}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "PDF открывается на странице книги",
+   "status": "прошёл",
+   "ms": 136,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "04-pdf-otkryvaetsya-na-stranice-knigi.jpg",
+    "04-pdf-otkryvaetsya-na-stranice-knigi-ves.jpg",
+    "04-pdf-str-01.jpg",
+    "04-pdf-str-02.jpg",
+    "04-pdf-str-03.jpg",
+    "04-pdf-str-04.jpg",
+    "04-pdf-str-05.jpg",
+    "04-pdf-str-06.jpg",
+    "04-pdf-str-07.jpg",
+    "04-pdf-str-08.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ O ← ПР-Семья архив desktop 51789532243 КНИГА СЕМЬИ Вымышленная Мария Книга семьи: ПР-Семья архив desktop 51789532243 Книга готова: 8 стр. формата A5, собрана 25 декабря в 18:08. Готово для книги: 3 главы (4 рассказа). Книга будет п",
+    "PDF 85451 байт",
+    "PDF: страниц 8"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Тот же состав ещё раз: книга осталась прежней, не пересобрана",
+   "status": "прошёл",
+   "ms": 81,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "202 {\"state\":\"queued\",\"progress\":{\"active\":true,\"stage\":\"queued\",\"step\":0,\"of\":3,\"pct\":0}}",
+    "book.pdf: done, попыток 1, итог {\"step\":1} | book.pdf: done, попыток 1, итог {\"step\":2,\"bytes\":85451,\"pages\":8} | book.pdf: done, попыток 1, итог {\"step\":3,\"pages\":8} | book.pdf: done, попыток 1, итог {\"step\":3,\"reused\":1} | book.pdf: done, попыток 1, итог {\"step\":3,\"reused\":1}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

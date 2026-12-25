@@ -1,0 +1,68 @@
+{
+ "scenario": "6-09 Сбой ИИ посреди сказки, «Попробовать ещё раз»",
+ "file": "b3-1-s6",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Сказка не получилась: понятно, что делать",
+   "status": "прошёл",
+   "ms": 157,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "01-skazka-ne-poluchilas-ponyatno-chto-delat.jpg",
+    "01-skazka-ne-poluchilas-ponyatno-chto-delat-ves.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ Сохранить книгу ОФОРМЛЕНО · ДЕТЯМ ОТ 4–5 ЛЕТ Сказка Настоящая сказка для детей от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц с картинками на всю страницу, обложка и мораль. Сказка пишется после оформления. Для кого сказка? Отметьте внуков — сказка обратится к ним по имени Алина Тимур Внуки — из древа семьи, только имена. Нет кого-то? Добавьте в древо. В конце сказать: «эта девочка — твоя бабушка» Попробовать ещё раз Сказка не получилась — нажмите «Попробовать ещё раз». ← Сказки и истории К книге семьи"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Нажал «Попробовать ещё раз»: сказка готова",
+   "status": "прошёл",
+   "ms": 3150,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "02-nazhal-poprobovat-esche-raz-skazka-gotov.jpg",
+    "02-nazhal-poprobovat-esche-raz-skazka-gotov-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Попытка «заново» цела, второй раз не платили",
+   "status": "прошёл",
+   "ms": 11,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "03-popytka-zanovo-cela-vtoroy-raz-ne-platil.jpg",
+    "03-popytka-zanovo-cela-vtoroy-raz-ne-platil-ves.jpg"
+   ],
+   "remarks": [
+    "осталось переписываний: 1"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Сбой при «Написать заново»: прежняя сказка на месте, попытка вернулась",
+   "status": "прошёл",
+   "ms": 315,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "04-sboy-pri-napisat-zanovo-prezhnyaya-skazk.jpg",
+    "04-sboy-pri-napisat-zanovo-prezhnyaya-skazk-ves.jpg"
+   ],
+   "remarks": [
+    "шаг со сбоем: 409 {\"error\":\"not_ready\",\"message\":\"Сказка не получилась — нажмите «Попробовать ещё раз».\"}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
