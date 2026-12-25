@@ -158,3 +158,31 @@ test("аудиокнига: пункты, отмеченные до гидрац
   });
   for (const b of boxes) await expect(b).toBeChecked();
 });
+
+test("#2092 голос родного: имя, «кем приходитесь» и согласие, заполненные до гидрации, открывают запись", async ({ page }) => {
+  const token = await newFamily(page);
+  const h = { "x-family-token": token };
+  const paid = await page.request.post("/api/checkout", { headers: h, data: { plan: "digital-3", extras: [], idempotencyKey: `e2e-voice-early-${Date.now()}` } });
+  expect(paid.ok(), await paid.text()).toBe(true);
+  const link = await page.request.post("/api/voices/link", { headers: h, data: {} });
+  expect(link.status()).toBe(200);
+  const { path } = (await link.json()) as { path: string };
+
+  const name = page.getByTestId("voice-name");
+  const relation = page.getByTestId("voice-relation");
+  const agree = page.getByTestId("voice-agree");
+  const release = await holdScripts(page);
+  try {
+    await page.goto(path, { waitUntil: "commit" });
+    await name.fill("Анна");
+    await relation.selectOption("granddaughter", { force: true });
+    await checkEarly(agree);
+    await expect(page.getByRole("button", { name: "Начать запись" })).toHaveCount(0); // JS задержан — это серверная разметка
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("button", { name: "Начать запись" })).toBeEnabled({ timeout: 20_000 });
+  await expect(name).toHaveValue("Анна");
+  await expect(relation).toHaveValue("granddaughter");
+  await expect(agree).toBeChecked();
+});

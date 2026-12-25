@@ -1,6 +1,6 @@
 // S1б (флаг accounts_v1, Р8): полоска над книгой, открытой по ссылке.
 //   • владельца нет — «Сохраните книгу в аккаунт» → /account/claim/<токен>;
-//   • владелец появился меньше 14 дней назад — «У книги появился владелец: d•••@g•••.com. Это не вы? Напишите нам»;
+//   • владелец появился меньше 14 дней назад — «У книги появился владелец: d•••@g•••.com. Это не вы? Напишите нам» и адрес поддержки (#2086);
 //   • иначе — ничего. Флаг выключен или вход не настроен — ничего (гостевой путь без флага не меняется).
 // Сбой базы не ломает страницу книги: полоски просто нет.
 // Д5b (#1218, флаг design_v3): на хабе v3 — карточка v3 (радиус 20, лён) и основная кнопка медью; тексты, ссылка и data-testid
@@ -11,6 +11,7 @@ import Link from "next/link";
 import { ownerNoticeVisible } from "@/lib/auth/roles";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
 import { designV3 } from "@/lib/flags/preview";
+import { SUPPORT_EMAIL } from "@/lib/mail/layout";
 
 type BannerState = { kind: "claim" } | { kind: "notice"; masked: string | null } | null;
 
@@ -72,9 +73,13 @@ export async function OwnerBanner({ familyId, token }: { familyId: string; token
   }
   return (
     <div className={c.noticeWrap} data-testid="owner-banner-notice">
-      <p className={c.notice}>
-        {t("banner.notice", { masked: s.masked ? `: ${s.masked}` : "" })}
-      </p>
+      <div className={c.notice}>
+        <p>{t("banner.notice", { masked: s.masked ? `: ${s.masked}` : "" })}</p>
+        {/* #2086: «Напишите нам» — сразу куда: полоска живёт 14 дней, искать адрес некогда */}
+        <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex min-h-12 w-fit items-center text-ink underline underline-offset-4">
+          {SUPPORT_EMAIL}
+        </a>
+      </div>
     </div>
   );
 }

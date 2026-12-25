@@ -223,6 +223,18 @@ describe("правка семьи", () => {
     await ed.add(FIXTURE_FAMILY.id, { name: "Isak", role: "son", other: me.id });
   });
 
+  it("#2087: имя стёрли — отказ, ничего не сохранено; «мама» без имени по-прежнему правится с пустым полем", async () => {
+    const { repo, ed, model } = setup();
+    const wife = model().nodes.find((n) => n.label?.ru === "жена")!;
+    const before = structuredClone(repo.src.entities);
+    for (const empty of ["", "   "]) await expect(ed.update(FIXTURE_FAMILY.id, wife.id, { name: empty, birthYear: "1943" })).rejects.toThrow("Напишите имя");
+    expect(repo.src.entities).toEqual(before);
+    const dad = model().nodes.find((n) => n.label?.ru === "папа")!;
+    expect(dad.kinOnly).toBe(true);
+    await ed.update(FIXTURE_FAMILY.id, dad.id, { name: "", birthYear: "1912" });
+    expect(model().nodes.find((n) => n.id === dad.id)?.birthYear).toBe(1912);
+  });
+
   it("неверный год — понятная ошибка", async () => {
     const { ed, model } = setup();
     const me = model().nodes.find((n) => n.isViewer)!;
