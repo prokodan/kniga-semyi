@@ -3,7 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { dictOf } from "../lib/i18n/dicts";
 import { LOCALES, type Locale } from "../lib/i18n/locales";
-import { openSiteMenu } from "./support";
+import { openSiteMenu, startFormReady } from "./support";
 
 /** Длинная строка каждого языка из раздела главной — примета его словаря в файле JS. */
 const mark = (l: Locale) => dictOf(l)!["meta.description"]!;
@@ -13,12 +13,16 @@ function watch(page: Page) {
   const seen = new Set<Locale>();
   const complaints: string[] = [];
   const reading: Promise<void>[] = [];
+  const files = new Set<string>();
   page.on("response", (r) => {
     if (!/\/_next\/static\/.*\.js/.test(r.url())) return;
     reading.push(
       r.text().then(
         (js) => {
-          for (const l of LOCALES) if (js.includes(mark(l))) seen.add(l);
+          for (const l of LOCALES) if (js.includes(mark(l))) {
+            seen.add(l);
+            files.add(r.url());
+          }
         },
         () => {}, // страница ушла раньше, чем файл дочитан
       ),
@@ -27,8 +31,15 @@ function watch(page: Page) {
   page.on("console", (m) => {
     if (m.text().includes("[i18n]")) complaints.push(m.text());
   });
-  return { complaints, langs: async () => (await Promise.all(reading), [...seen].sort()) };
+  return { complaints, files, langs: async () => (await Promise.all(reading), [...seen].sort()) };
 }
+
+/** Сколько раз файл пришёл по сети (из кэша — transferSize 0): ссылка preload и сам загрузчик не должны качать словарь дважды. */
+const downloads = (page: Page, urls: string[]) =>
+  page.evaluate(
+    (all) => (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter((e) => all.includes(e.name) && e.transferSize > 0).length,
+    urls,
+  );
 
 test("каждый из шести языков: страница на своём языке, а из словарей скачан только свой", async ({ browser, baseURL }) => {
   for (const l of LOCALES) {
@@ -40,6 +51,9 @@ test("каждый из шести языков: страница на своё�
     await expect(page.locator("html")).toHaveAttribute("lang", l);
     await expect(page.getByRole("heading", { name: dictOf(l)!["start.title"]! })).toBeVisible();
     await expect.poll(js.langs, { message: l }).toEqual([l]);
+    await startFormReady(page); // форма ожила — словарь уже подключён загрузчиком
+    expect(js.files.size, l).toBe(1);
+    expect(await downloads(page, [...js.files]), `${l}: словарь скачан один раз`).toBe(1);
     expect(js.complaints, l).toEqual([]);
     await ctx.close();
   }
