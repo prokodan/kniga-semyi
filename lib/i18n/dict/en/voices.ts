@@ -65,7 +65,7 @@ export const voices: Record<keyof typeof RU, string> = {
   "fv.fam.meta": "Family voices · Family Book",
   "fv.fam.title": "Family voices",
   "fv.fam.hubSub": "Relatives tell about the storyteller in their own voices",
-  "fv.fam.both": "Grandchildren’s voices and questions",
+  "fv.fam.both": "Grandchildren's voices and questions",
   "fv.fam.bothSub": "Links for relatives: tell a story by voice, ask a question",
   "fv.fam.lead": "Ask your relatives to record 1–2 minutes each about the person the book is about. Their words become the chapter “Family voices”, and a QR code next to each quote opens the living voice.",
   "fv.fam.count": "Voices in the chapter: {n} of {max}",
