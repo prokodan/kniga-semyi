@@ -8,7 +8,7 @@ import type { Locale } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 import { pollDelay } from "@/lib/poll/backoff";
 import { onceVisible, tabHidden } from "@/lib/poll/visibility";
-import { isBudgetWait } from "@/lib/pipeline/wait-mark";
+import { isBudgetWait, isConsentWait } from "@/lib/pipeline/wait-mark";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { releaseFollowup } from "./release";
@@ -141,7 +141,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
             last.current = { ...last.current, updatedAt: v.updatedAt, since: Date.now(), changed: Date.now() };
             setStalled(false);
           } else {
-            if (v.status !== "failed" && v.waiting !== "budget" && Date.now() - last.current.since > STALL_MS) void kick();
+            if (v.status !== "failed" && v.waiting !== "budget" && v.waiting !== "consent" && Date.now() - last.current.since > STALL_MS) void kick();
             if (Date.now() - last.current.changed > SHOW_RESTART_MS) setStalled(true);
           }
         }
@@ -163,6 +163,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
   const current = STORY_PIPELINE.indexOf(view.status);
   const failed = view.status === "failed";
   const waiting = !failed && wait;
+  const consent = !failed && !waiting && (view.waiting === "consent" || isConsentWait(view.error)); // #1715: ждём согласия семьи
   const budget = !failed && !waiting && (view.waiting === "budget" || isBudgetWait(view.error));
 
   // Ф2 (#1450): сообщение сервера — по-русски (statusMessage); на другом языке интерфейса — то же по статусу из словаря.
@@ -173,8 +174,13 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
     <section className={cardCls("deep", "lg", "flex flex-col gap-5")} aria-live="polite">
       <h2 className="font-serif text-2xl">{failed ? t("ch.sw.failedTitle") : t("ch.sw.title")}</h2>
       <p className="text-elder text-ink-soft">
-        {failed ? t("ch.sw.failedText") : waiting ? tp("ch.sw.wait", waiting.minutes) : budget ? t("ch.sw.later") : shownMessage}
+        {failed ? t("ch.sw.failedText") : waiting ? tp("ch.sw.wait", waiting.minutes) : consent ? t("ch.sw.consent") : budget ? t("ch.sw.later") : shownMessage}
       </p>
+      {consent && (
+        <Link href={`/consent/${token}`} className={buttonCls("primary", "lg", `button ${MAIN}`)}>
+          {t("ch.sw.consentOpen")}
+        </Link>
+      )}
       {waiting && (
         <div className={cardCls("paper", "md", "flex flex-col gap-3")} role="status">
           <p className="text-sm text-muted">{t("ch.sw.unanswered")}</p>
@@ -223,7 +229,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
         </ol>
       )}
       {failed && view.error && <p className="text-sm text-muted">{view.error}</p>}
-      {(failed || (stalled && !waiting && !budget)) && (
+      {(failed || (stalled && !waiting && !budget && !consent)) && (
         <button
           type="button"
           disabled={busy}
@@ -239,7 +245,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
           {busy ? t("ch.sw.starting") : t("ch.sw.restart")}
         </button>
       )}
-      {!budget && <p className="text-sm text-muted">{t("ch.sw.usually")}</p>}
+      {!budget && !consent && <p className="text-sm text-muted">{t("ch.sw.usually")}</p>}
     </section>
   );
 }

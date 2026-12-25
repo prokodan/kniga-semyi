@@ -58,6 +58,8 @@ export const chapter: Record<keyof typeof RU, string> = {
   "ch.sw.restart": "Derlemeyi yeniden başlatın",
   "ch.sw.usually": "Genellikle 1–3 dakika sürer. Sayfayı kapatabilirsiniz — bölüm kendiliğinden hazırlanır.",
   "ch.sw.later": "Biraz sonra derleyeceğiz, hiçbir şeye basmanız gerekmiyor",
+  "ch.sw.consent": "Anlatılan kaydedildi. Aile verilerin yurt dışına aktarılmasını onayladığında yazıya dökeceğiz",
+  "ch.sw.consentOpen": "Onayı aç",
   "ch.sw.wait.one": "Ek sorunun yanıtını bekliyoruz — bölümü ~{n} dakika içinde derleyeceğiz",
   "ch.sw.wait.few": "Ek sorunun yanıtını bekliyoruz — bölümü ~{n} dakika içinde derleyeceğiz",
   "ch.sw.wait.many": "Ek sorunun yanıtını bekliyoruz — bölümü ~{n} dakika içinde derleyeceğiz",

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { canWriteHere, payGate } from "@/lib/authz/server";
-import { recordingAllowed } from "@/lib/consent";
+import { crossBorderAsk, crossBorderBlocks, recordingAllowed } from "@/lib/consent";
 import { recordLoopView } from "@/lib/book/view/load";
 import { blockProgress, getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
@@ -91,7 +91,8 @@ export default async function RecordPage({
     );
   }
   const st = view.storyteller;
-  if (!(await recordingAllowed(view, st))) redirect(`/consent/${token}?next=record`);
+  // #1715 (флаг consent_v3): книга хранится в Казахстане — без согласия на передачу за рубеж рассказ не расшифровать, сначала экран согласия
+  if (!(await recordingAllowed(view, st)) || crossBorderBlocks(await crossBorderAsk(view.family))) redirect(`/consent/${token}?next=record`);
   // З1 (решение Данила 20.12, флаг interview_lang_full): экраны рассказчика — приветствие, запись, пропущенное — на языке
   // рассказа (ru, «ru,kk», «ru,koryo» — ru); null — флаг выключен, всё на языке интерфейса, как раньше
   const storyLoc = storyLocaleFor(view);

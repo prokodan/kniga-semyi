@@ -16,7 +16,7 @@ import { isKinAnswer } from "@/content/questions/kin";
 import { DEFAULT_PROVIDERS } from "@/lib/ai/config";
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
-import { errorText, isBudgetRefusal } from "@/lib/ai/error-code";
+import { errorText, isBudgetRefusal, isConsentRefusal } from "@/lib/ai/error-code";
 import { bankForPacks, getQuestionBank, type QuestionBank } from "@/lib/interview/bank";
 import { SETTLED_CHAPTER_MS } from "@/lib/interview/edited";
 import type { BookLang, Story, StoryStatus } from "@/lib/types";
@@ -33,7 +33,7 @@ import { edit } from "./steps/edit";
 import { transcribe } from "./steps/transcribe";
 import { transcribeBook } from "./steps/transcribe-book";
 import { translate } from "./steps/translate";
-import { BUDGET_MESSAGE, BUDGET_WAIT, isBudgetWait, publicError, STORAGE_WAIT } from "./wait-mark";
+import { BUDGET_MESSAGE, BUDGET_WAIT, CONSENT_MESSAGE, CONSENT_WAIT, isBudgetWait, isConsentWait, publicError, STORAGE_WAIT } from "./wait-mark";
 
 export { PIPELINE_STEPS, type PipelineStep } from "./steps/context";
 
@@ -97,8 +97,9 @@ export interface StepResult {
   /**
    * interview — главу собирать рано: интервью ещё на этом вопросе (уточнения), продолжит ручка интервью.
    * budget (#1925) — кончился бюджет ИИ: глава ждёт, продолжит подстраховка раз в час.
+   * consent (#1715) — семья не согласилась на передачу данных за рубеж: рассказ ждёт её решения, так же раз в час.
    */
-  waiting?: "interview" | "budget";
+  waiting?: "interview" | "budget" | "consent";
   status: StoryStatus;
   /** Шаг, выполненный этим вызовом (null — делать было нечего) */
   ran: PipelineStep | null;
@@ -382,6 +383,11 @@ export function createPipeline(deps: PipelineDeps) {
         story = await save(story, { ...e.patch, status: "skipped", error: e.message, step_started_at: null });
         return result(story, step);
       }
+      if (isConsentRefusal(e)) {
+        // #1715: ничего не сломалось — семья не согласилась или передумала. Рассказ цел, продолжим после согласия
+        story = await save(story, { step_started_at: null, error: CONSENT_WAIT });
+        return result(story, step, { queued: true, waiting: "consent", next: step, message: CONSENT_MESSAGE });
+      }
       if (isBudgetRefusal(e)) {
         // #1925: повторять через минуты бессмысленно — деньги появятся завтра или когда поднимут бюджет. Причина в логе — без текстов
         console.warn(`[pipeline] бюджет ИИ, шаг ${step} ${story.id.slice(0, 8)}: ${errorText(e)}`);
@@ -534,15 +540,17 @@ export function createPipeline(deps: PipelineDeps) {
   async function view(storyId: string, opts: { token?: string } = {}) {
     // экран главы опрашивает часто — без плана языков (#231, лишний запрос); готовой главе шаг не нужен
     const s = await load(storyId, opts.token, false);
-    const budget = isBudgetWait(s.error) && s.status !== "ready" && s.status !== "failed";
+    const open = s.status !== "ready" && s.status !== "failed";
+    const budget = open && isBudgetWait(s.error);
+    const consent = open && isConsentWait(s.error);
     return {
       storyId: s.id,
       status: s.status,
       next: s.status === "failed" || s.status === "skipped" || s.status === "ready" ? null : nextStep(s),
       done: s.status === "ready",
-      message: budget ? BUDGET_MESSAGE : STATUS_MESSAGE[s.status],
+      message: consent ? CONSENT_MESSAGE : budget ? BUDGET_MESSAGE : STATUS_MESSAGE[s.status],
       error: publicError(s.error),
-      ...(budget ? { waiting: "budget" as const } : {}),
+      ...(budget || consent ? { waiting: consent ? ("consent" as const) : ("budget" as const) } : {}),
       isFollowup: Boolean(s.parent_story_id),
       parentStoryId: s.parent_story_id,
       questionId: s.question_id,

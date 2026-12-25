@@ -22,6 +22,7 @@ import { loadBookCompletion } from "@/lib/book/complete-db";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { loadBookView } from "@/lib/book/view/load";
 import { skippedButtonText } from "@/lib/book/view/record-status";
+import { crossBorderAsk } from "@/lib/consent";
 import { getFamilyStore, type FamilyView } from "@/lib/db/access";
 import { photoUrls } from "@/lib/db/photos";
 import { flagFor } from "@/lib/source-flag";
@@ -259,6 +260,7 @@ export async function BookHubPage({
       <span className="text-seal">→</span>
     </Link>
   );
+  const abroad = readOnly || !storyteller ? null : await crossBorderAsk(family);
   const bottom = (
     <>
       {audiobook ? (
@@ -312,6 +314,16 @@ export async function BookHubPage({
           <p className={c.soft}>{t("book.invite")}</p>
           <ShareLink token={token} title={family.name} narrator={narratorLink} />
         </section>
+      )}
+      {/* #1715 (флаг consent_v3): второе согласие — дать или отозвать */}
+      {abroad && (
+        <Link href={`/consent/${token}`} className={c.second} data-testid="hub-abroad" data-state={abroad.state}>
+          <span className="flex flex-col">
+            <span className="font-semibold">{t("consent.abroad.title")}</span>
+            <span className={c.cardNote}>{t(`consent.abroad.card.${abroad.state}`)}</span>
+          </span>
+          <span className="text-seal">→</span>
+        </Link>
       )}
       <PolicyFooter from={`/f/${token}`} label={t("policy.link")} />
     </>

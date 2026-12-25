@@ -58,6 +58,8 @@ export const chapter: Record<keyof typeof RU, string> = {
   "ch.sw.restart": "다시 엮기 시작",
   "ch.sw.usually": "보통 1~3분 걸려요. 페이지를 닫으셔도 장은 저절로 엮여요.",
   "ch.sw.later": "조금 뒤에 엮어 드릴게요. 아무것도 누르지 않으셔도 돼요",
+  "ch.sw.consent": "이야기를 저장했어요. 가족이 데이터 해외 전송에 동의하면 글로 옮겨 드릴게요",
+  "ch.sw.consentOpen": "동의 화면 열기",
   "ch.sw.wait.one": "추가 질문의 답을 기다리는 중이에요. 약 {n}분 뒤에 장을 엮을게요",
   "ch.sw.wait.few": "추가 질문의 답을 기다리는 중이에요. 약 {n}분 뒤에 장을 엮을게요",
   "ch.sw.wait.many": "추가 질문의 답을 기다리는 중이에요. 약 {n}분 뒤에 장을 엮을게요",

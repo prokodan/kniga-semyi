@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getT } from "@/lib/i18n/server";
 import { canWriteHere } from "@/lib/authz/server";
-import { recordingAllowed } from "@/lib/consent";
+import { crossBorderAsk, crossBorderBlocks, recordingAllowed } from "@/lib/consent";
 import { getFamilyByToken } from "@/lib/db/access";
 import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { flagFor } from "@/lib/source-flag";
@@ -38,7 +38,8 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
   // читатель книги не записывает — его место на странице книги
   if (!(await canWriteHere(token, view.family.id))) redirect(`/f/${token}`);
   const st = view.storyteller;
-  if (!(await recordingAllowed(view, st))) redirect(`/consent/${token}?next=record`);
+  // #1715 (флаг consent_v3): книга хранится в Казахстане — без согласия на передачу за рубеж рассказ не расшифровать, сначала экран согласия
+  if (!(await recordingAllowed(view, st)) || crossBorderBlocks(await crossBorderAsk(view.family))) redirect(`/consent/${token}?next=record`);
   const v3 = await designV3For(view.family);
   const showKk = flagFor("spoken_kk", ctx) && (st.spoken_langs ?? []).includes("kk");
   // Л4c (#1352): рассказ по-корейски (корё мар целиком, interview_lang_full) — корейские клипы «Рецепта семьи» (ko:recipe-…)

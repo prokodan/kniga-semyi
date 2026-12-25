@@ -7,7 +7,9 @@ import { getKioskStore } from "@/app/api/kiosk/_lib/store";
 import { blockProgress } from "@/lib/db/access";
 import { qrSvg } from "@/lib/book/qr";
 import { env } from "@/lib/env";
-import { recordingAllowed } from "@/lib/consent";
+import { crossBorderAsk, crossBorderBlocks, recordingAllowed } from "@/lib/consent";
+import { CROSS_BORDER_VERSION, isDraftVersion } from "@/lib/consent/cross-border";
+import { CROSS_BORDER_TEXT } from "@/lib/consent/cross-border-text";
 import { KV3 } from "@/components/kiosk/v3";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -76,7 +78,11 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
   const mine = view.stories.filter((s) => s.storyteller_id === st.id && !s.parent_story_id);
   // чат 2C-5: v2+ — единственная версия киоска: согласие галочкой (любого вида — галочка или голосовое — считается)
   const consented = await recordingAllowed(view, st);
+  // #1715 (флаг consent_v3): только книга, которая хранится в Казахстане: без второго согласия её рассказ не расшифровать. Остальных
+  // планшет не спрашивает — киоск прежний, просьба ждёт семью на её экране согласия
+  const abroad = crossBorderBlocks(await crossBorderAsk(view.family)) ? { ...CROSS_BORDER_TEXT, isDraft: isDraftVersion(CROSS_BORDER_VERSION) } : null;
   const shared = {
+    abroad,
     familyId: view.family.id,
     storyteller: { id: st.id, name: st.name, consented, gender: st.gender ?? null },
     archive: view.family.archive_consent,

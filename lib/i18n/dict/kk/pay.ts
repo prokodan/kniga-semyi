@@ -207,6 +207,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.langs.noChapter": "Бірінші тарау әлі жоқ — кітап тілдерін әзірге кітап бетінде жай ғана таңдауға болады",
   "api.consent.tick": "Келісім мәтінінің астындағы «Келісемін» белгісін қойыңыз",
   "api.consent.noStoryteller": "Кітапта әлі әңгімелеуші жоқ",
+  "api.consent.abroadOff": "Бұл келісім қазір қажет емес. Бетті жаңартыңыз.",
   "api.story.needConsent": "Алдымен әңгімелеушінің жазуға келісімі керек",
   "api.story.badPath": "Жазба жолы дұрыс емес",
   "api.story.badParts": "Жазба бөліктері дұрыс емес",

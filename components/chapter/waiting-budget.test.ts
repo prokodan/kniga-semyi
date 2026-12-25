@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/lib/i18n/client";
 import { LOCALES } from "@/lib/i18n/locales";
 import { makeT } from "@/lib/i18n/translate";
-import { BUDGET_MESSAGE, BUDGET_WAIT } from "@/lib/pipeline/wait-mark";
+import { BUDGET_MESSAGE, BUDGET_WAIT, CONSENT_MESSAGE, CONSENT_WAIT } from "@/lib/pipeline/wait-mark";
 import { StoryWaiting } from "./StoryWaiting";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
@@ -31,6 +31,18 @@ describe("экран ожидания: бюджет ИИ (#1925)", () => {
       if (locale !== "ru") expect(t("ch.sw.later")).not.toBe(makeT("ru")("ch.sw.later"));
     }
     expect(makeT("ru")("ch.sw.later")).toBe(BUDGET_MESSAGE);
+  });
+
+  it("#1715: ждём согласия семьи — причина и ссылка на экран согласия, на каждом языке", () => {
+    for (const locale of LOCALES) {
+      const page = html(locale, CONSENT_WAIT);
+      expect(page).toContain(makeT(locale)("ch.sw.consent"));
+      expect(page).toContain('href="/consent/t"');
+      expect(page).not.toContain(makeT(locale)("ch.sw.usually"));
+      expect(page).not.toContain(CONSENT_WAIT);
+      expect(page).not.toContain("<button");
+    }
+    expect(makeT("ru")("ch.sw.consent")).toBe(CONSENT_MESSAGE);
   });
 
   it("обычное ожидание — экран прежний", () => {
