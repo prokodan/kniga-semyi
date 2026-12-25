@@ -37,5 +37,5 @@ export const listen: Record<keyof typeof RU, string> = {
   "listen.partOf": "녹음 {n} / {of}: 이야기와 덧붙인 질문에 대한 답",
   "qr.lead": "카메라를 대면 목소리가 들립니다",
   "qr.open": "목소리 페이지 열기",
-  "qr.download": "슬라이드용 QR 내려받기",
+  "qr.download": "QR 내려받기",
 };

@@ -12,6 +12,7 @@ import Link from "next/link";
 import { tapArea } from "@/components/book/tree-tap";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { useBackSteps } from "@/components/ui/useBackSteps";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
@@ -189,13 +190,21 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
   const [view, setView] = useState<"tree" | "list">("tree");
   const [selected, setSelected] = useState<string | null>(own?.hints.find((h) => h.id === own.openHint)?.personId ?? null);
   const [mode, setMode] = useState<Mode>(selected && caps.canEdit ? "edit" : "view");
+  // #1974: открытая карточка — шаг в истории, «Назад» закрывает её, а не уводит с древа. direct — открыта сразу по ссылке, шага нет
+  const card = useBackSteps<"person">("tree-card");
+  const [direct, setDirect] = useState(selected !== null);
   // #1926: отказ показываем там, где человек нажал: в открытом листе или в форме «Добавить», а не над древом под листом
   const [notice, setNotice] = useState<(TreeOpResult & { add?: boolean }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [rodError, setRodError] = useState<string | null>(null);
   const islands = family?.rod?.islands;
   const everyone = useMemo(() => [model, ...(islands ?? []).map((i) => i.model)].flatMap((m) => [...m.nodes, ...m.hidden, ...m.others]), [model, islands]);
-  const node = everyone.find((n) => n.id === selected) ?? null;
+  const node = (card.step || direct ? everyone.find((n) => n.id === selected) : null) ?? null;
+  const shut = () => {
+    setSelected(null);
+    setDirect(false);
+    return card.rewind();
+  };
 
   const refusal = notice && !notice.ok ? notice : null;
 
@@ -204,8 +213,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
     setNotice({ ...r, add });
     if (r.ok) {
       setMode("view");
-      setSelected(null);
-      router.refresh();
+      void shut().then(() => router.refresh()); // сначала шаг назад: он отменил бы начатое обновление
     }
     return r.ok;
   };
@@ -261,7 +269,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
     setBusy(true);
     try {
       const r = family?.spell ? await family.spell(person, name) : { kind: "forbidden" as const };
-      setSelected(null); // ответ — над древом: под открытым листом его не видно
+      await shut(); // ответ — над древом: под открытым листом его не видно
       if (r.kind !== "ok") return done({ ok: false, message: tt(r.kind === "changed" ? "fam.spell.changed" : "fam.fail") });
       const left = r.left.length ? tt("fam.spell.left", { names: r.left.map((id) => family?.captions[id] ?? "").filter(Boolean).join(", ") }) : null;
       return done({ ok: r.done.length > 0 || !left, message: [r.done.length > 0 || !left ? tt("fam.spell.done", { name }) : null, left].filter(Boolean).join(" ") });
@@ -282,6 +290,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
 
   const open = (id: string, m: Mode = "view") => {
     setSelected(id);
+    if (!card.step && !direct) card.go("person");
     setMode(m);
     setNotice(null);
     setRodError(null);
@@ -328,7 +337,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
           </div>
 
           {view === "tree" ? (
-            <TreeCanvas model={model} photos={photos} showKo={showKo} rowLang={rowLang} selected={selected} onOpen={open} treeBase={links.tree} book={book} opened={opened} focusId={focusId} family={family} dashed={family?.rod?.dashed} />
+            <TreeCanvas model={model} photos={photos} showKo={showKo} rowLang={rowLang} selected={node?.id ?? null} onOpen={open} treeBase={links.tree} book={book} opened={opened} focusId={focusId} family={family} dashed={family?.rod?.dashed} />
           ) : (
             <TreeList model={model} photos={photos} showKo={showKo} rowLang={rowLang} onOpen={open} family={family} />
           )}
@@ -359,7 +368,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
           <h2 className="text-sm tracking-widest text-seal uppercase">{i.title}</h2>
           <p className="text-ink-soft">{tt("rt.island")}</p>
           {view === "tree" ? (
-            <TreeCanvas model={i.model} photos={photos} showKo={showKo} rowLang={rowLang} selected={selected} onOpen={open} treeBase={links.tree} book={book} opened={opened} focusId={focusId} family={family} dashed={i.dashed} />
+            <TreeCanvas model={i.model} photos={photos} showKo={showKo} rowLang={rowLang} selected={node?.id ?? null} onOpen={open} treeBase={links.tree} book={book} opened={opened} focusId={focusId} family={family} dashed={i.dashed} />
           ) : (
             <TreeList model={i.model} photos={photos} showKo={showKo} rowLang={rowLang} onOpen={open} family={family} />
           )}
@@ -404,7 +413,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
       ) : null}
 
       {node && (
-        <Sheet onClose={() => (setSelected(null), setMode("view"), setNotice(null))}>
+        <Sheet onClose={() => (void shut(), setMode("view"), setNotice(null))}>
           <PersonSheet
             key={`${node.id}:${mode}`}
             n={node}

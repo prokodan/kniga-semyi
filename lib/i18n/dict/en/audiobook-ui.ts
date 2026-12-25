@@ -20,7 +20,7 @@ export const audiobookUi: Record<keyof typeof RU, string> = {
   "abu.status.awaiting_confirm.reader": "Waiting for the book owner to check it",
   "abu.status.queued": "In the queue — starting soon",
   "abu.status.building": "Putting it together: {done} of {total} chapters",
-  "abu.status.buildingStart": "Putting it together: preparing the chapters",
+  "abu.status.buildingStart": "Preparing the first chapter",
   "abu.status.ready": "Ready",
   "abu.status.failed": "We couldn't put it together. We're already looking into it and will write to you.",
   "abu.status.slow": "This is taking longer than usual. We're keeping an eye on it — you can close the page, finished chapters will appear here.",

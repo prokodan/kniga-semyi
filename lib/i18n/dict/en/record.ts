@@ -37,6 +37,7 @@ export const record: Record<keyof typeof RU, string> = {
   "record.thanks": "Thank you, {name}!",
   "record.offer.aria": "Continue the book",
   "record.pause": "Take a breather if you need one. If the topic is difficult, tap “Come back later”.",
+  "record.welcomeBack": "Welcome back! We are picking up where you left off.",
   "record.speakBlocked": "The question isn't read aloud while recording",
   "record.listenBlocked": "▶ Listen to the question",
   "record.listenIdle": "🔊 Listen to the question",

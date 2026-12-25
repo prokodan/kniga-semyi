@@ -37,6 +37,7 @@ export const record: Partial<Record<keyof typeof RU, string>> = {
   "record.thanks": "Дякуємо, {name}!",
   "record.offer.aria": "Продовжити книгу",
   "record.pause": "Можна перепочити. Якщо тема важка — натисніть «Повернутися пізніше».",
+  "record.welcomeBack": "З поверненням! Продовжуємо з того місця, де зупинилися.",
   "record.speakBlocked": "Під час запису запитання не озвучується",
   "record.listenBlocked": "▶ Прослухати запитання",
   "record.listenIdle": "🔊 Прослухати запитання",

@@ -36,6 +36,7 @@ export const record = {
   "record.thanks": "Спасибо, {name}!",
   "record.offer.aria": "Продолжить книгу",
   "record.pause": "Можно передохнуть. Если тема тяжёлая — нажмите «Вернуться позже».",
+  "record.welcomeBack": "С возвращением! Продолжаем с того места, где остановились.",
   "record.speakBlocked": "Во время записи вопрос не озвучивается",
   "record.listenBlocked": "▶ Прослушать вопрос",
   "record.listenIdle": "🔊 Прослушать вопрос",

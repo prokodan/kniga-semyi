@@ -4,6 +4,8 @@ import { audiobookChapters, chapterLabel } from "@/lib/audiobook/intro";
 import type { Edition } from "@/content/editions";
 import type { FamilyEntity, StoryFact } from "@/lib/types";
 
+export { mustTick } from "./must-tick";
+
 export interface ConfirmChecklist {
   chapters: string[];
   people: string[];
@@ -35,6 +37,8 @@ const yearOk = (y: unknown): y is number => typeof y === "number" && Number.isIn
 export function buildChecklist(i: {
   edition: Edition | null;
   lang: string;
+  /** #1981: подписи глав, которые прочитает диктор (план дорожки); нет (текст не прочитался) — все главы версии */
+  chapters?: readonly string[] | null;
   entities: readonly Entity[];
   facts: readonly StoryFact[];
   storyteller?: { birth_year?: number | null; death_year?: number | null } | null;
@@ -48,7 +52,7 @@ export function buildChecklist(i: {
     else if (f.type === "date") for (const m of f.value.matchAll(/\b(1[89]\d\d|20\d\d)\b/g)) years.add(Number(m[1]));
   }
   return {
-    chapters: audiobookChapters(i.edition).map((c, n) => chapterLabel(c, i.lang, n + 1)),
+    chapters: i.chapters ? [...i.chapters] : audiobookChapters(i.edition).map((c, n) => chapterLabel(c, i.lang, n + 1)),
     people: sortIn(
       live.filter((e) => e.kind === "person").map((e) => nameIn(e, i.lang)),
       i.lang,

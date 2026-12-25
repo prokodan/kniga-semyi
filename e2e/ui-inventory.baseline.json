@@ -216,7 +216,7 @@
   "chapter@390": [
     "button «Другие способы»",
     "button «Отправить семье»",
-    "link «Скачать QR для слайда» → data:…",
+    "link «Скачать QR» → data:…",
     "link «Словарь имён: одно имя — сразу во всех главах →» → /f/:token/names",
     "link → /draft/:id?token=:token",
     "link → /listen/:id?s=…",
@@ -225,7 +225,7 @@
   "chapter@1280": [
     "button «Другие способы»",
     "button «Отправить семье»",
-    "link «Скачать QR для слайда» → data:…",
+    "link «Скачать QR» → data:…",
     "link «Словарь имён: одно имя — сразу во всех главах →» → /f/:token/names",
     "link → /draft/:id?token=:token",
     "link → /listen/:id?s=…",

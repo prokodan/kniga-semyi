@@ -36,5 +36,5 @@ export const listen = {
   "listen.partOf": "Запись {n} из {of}: рассказ и ответы на уточнения",
   "qr.lead": "Наведите камеру — и услышите голос",
   "qr.open": "Открыть страницу голоса",
-  "qr.download": "Скачать QR для слайда",
+  "qr.download": "Скачать QR",
 } as const;
