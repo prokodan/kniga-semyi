@@ -1,0 +1,87 @@
+{
+ "scenario": "Древо Рода со строгими правилами: живые и дети",
+ "file": "b32-strogo",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 2164,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "4-19 Предупреждение: «живых людей родня не увидит», про детей сказано",
+   "status": "прошёл",
+   "ms": 261,
+   "page": "/account/rod/invite",
+   "shots": [
+    "02-4-19-preduprezhdenie-zhivyh-lyudey-rodny.jpg",
+    "02-4-19-preduprezhdenie-zhivyh-lyudey-rodny-ves.jpg"
+   ],
+   "remarks": [
+    "Вы приглашаете родню в свой Род. Когда вы подтвердите новую семью, она увидит имена, годы жизни и родство людей вашего древа, включая живых. Рассказы, голос и главы останутся только у вас. Отправляйте ссылку лично близкому человеку из вашей семьи или рода. Сейчас правила строже: живых людей родня не увидит. Детей до 18 лет родня не увидит. Понимаю Получить ссылку"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Дядя вошёл в Род",
+   "status": "прошёл",
+   "ms": 3860,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-19 Слой «Род»: живых и детей другой семьи нет, умершие есть",
+   "status": "прошёл",
+   "ms": 487,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-4-19-sloy-rod-zhivyh-i-detey-drugoy-sem.jpg",
+    "04-4-19-sloy-rod-zhivyh-i-detey-drugoy-sem-ves.jpg"
+   ],
+   "remarks": [
+    "умерших ждём 2, живых и детей быть не должно 10; на древе имён 9"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "4-19 Скрытых правилом нет и в коде страницы",
+   "status": "прошёл",
+   "ms": 10,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "05-4-19-skrytyh-pravilom-net-i-v-kode-stran.jpg",
+    "05-4-19-skrytyh-pravilom-net-i-v-kode-stran-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-19 Отметили «умерла, год неизвестен»: родня увидела",
+   "status": "прошёл",
+   "ms": 1510,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "06-4-19-otmetili-umerla-god-neizvesten-rodn.jpg",
+    "06-4-19-otmetili-umerla-god-neizvesten-rodn-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "97ce39f2",
+  "52791733"
+ ],
+ "site": []
+}
