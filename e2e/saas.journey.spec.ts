@@ -681,7 +681,7 @@ test("путь платящей семьи: книга → интервью → 
     await expect(req).toContainText(KZT(6_900));
     await expect(req).toContainText("(демо)");
     await req.locator("summary").click(); // 3А: сначала вопрос с суммой
-    await expect(req).toContainText(`Вернём семье ${KZT(6_900)}`);
+    await expect(req).toContainText(/Вернём семье 6\s900\s₸/);
     await req.getByRole("button", { name: "Да, вернуть деньги" }).click();
     await expect(a.getByText(`Заказ № ${taleOrder}: возврат проведён, права сняты`)).toBeVisible();
     await expect(a.getByTestId("admin-cabinet-queue").locator(`[data-refund-request="${taleOrder}"]`)).toHaveCount(0);

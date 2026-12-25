@@ -269,10 +269,10 @@ test("суперадминка: сотрудники, break-glass до журн�
       await expect(l.getByTestId("admin-who")).toContainText("роль: лаборатория");
       await expect(l.getByTestId("admin-lab")).toContainText("Главы сборщика");
       await expect(l.getByTestId("admin-super")).toHaveCount(0);
+      // #1948: сообщения семей лаборатория не видит — ни в меню, ни по адресу (ниже)
+      await expect(l.getByText("Сообщения о проблемах")).toHaveCount(0);
       await l.goto("/admin/chapters");
       await expect(l).toHaveURL(/\/admin\/chapters$/);
-      // #1948: сообщения семей лаборатория не видит — ни в меню, ни по адресу
-      await expect(l.getByTestId("admin-ops")).not.toContainText("Сообщения о проблемах");
       for (const path of ["/admin/staff", "/admin/access", "/admin/providers", "/admin/feedback"]) {
         await l.goto(path);
         await expect(l).toHaveURL(/\/admin$/);
