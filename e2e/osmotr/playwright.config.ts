@@ -39,7 +39,7 @@ const PARTIYA = process.env.OSM_FLAGS || "";
 const FLAGS_ON = E2E_PROD_MODE ? "none" : PARTIYA ? PARTIYA : FLAG_NAMES.filter((n) => !bez.includes(n)).join(",");
 if (mock && PARTIYA) process.env.FLAGS_ON = FLAGS_ON; // помощники e2e видят тот же набор, что сайт
 // закрытый показ, как в проде: центры и Род видит только список. Сценарий сам ведёт список — у остальных всё открыто
-const POKAZ = names.includes("f10-partii") ? { SHOW_CLOSED: "1" } : {};
+const POKAZ: Record<string, string> = names.includes("f10-partii") ? { SHOW_CLOSED: "1" } : {};
 
 if (names.some((n) => !/^[a-z0-9-]+$/.test(n))) throw new Error("осмотр: имя сценария — латинские буквы, цифры и дефис");
 

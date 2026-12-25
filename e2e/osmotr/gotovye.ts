@@ -85,6 +85,7 @@ const PREZHNIY_START = [
 /** Эти спеки в n1-bez-start берём только ради тестов из списка: остальное в них от /start не зависит и идёт в b3-1-g*. */
 const TOLKO_START = /[\\/](family|(recorder|langs-ui|version|interview-walk|question-voice)\.family)\.spec\.ts$/;
 const APPLE = /^(iphone|ipad)/.test(DEVICE);
+const BEZ_SQL = Boolean(process.env.OSM_FLAGS) && !process.env.OSM_FLAGS!.split(",").includes("repo_sql");
 const BEZ_START = (process.env.OSM_SCENARIOS ?? "").includes("n1-bez-start");
 
 /** Свой предел времени спек считает без съёмки: на длинных страницах админки снимки съедают минуты. Меньше обычного предела стенда не даём. */
@@ -98,7 +99,9 @@ export function gotovye(role: string, o: { project?: string; byFile?: Record<str
   test.beforeEach(async ({ page, browser }, info) => {
     // подсказка про микрофон Safari бывает только у iPhone и iPad: на остальных спек идёт как в CI под «pixel» — без этих шагов
     const own = !APPLE && info.file.includes("interview-resume.family") ? "pixel" : undefined;
-    const project = Object.entries(o.byFile ?? {}).find(([f]) => info.file.includes(f))?.[1] ?? own ?? o.project ?? "iphone";
+    const named = Object.entries(o.byFile ?? {}).find(([f]) => info.file.includes(f))?.[1] ?? own ?? o.project ?? "iphone";
+    // «партия N»: repo_sql выключен, как в проде, — спек «saas» идёт тем же путём, что на втором сайте e2e
+    const project = BEZ_SQL && named === "saas" ? "saas-supabase-js" : named;
     if (info.project.name !== project) Object.defineProperty(info.project, "name", { value: project, configurable: true, writable: true });
     const start = PREZHNIY_START.some((t) => info.title.startsWith(t));
     test.skip(!BEZ_START && start, "прежняя форма /start — сценарий n1-bez-start");
