@@ -14,7 +14,7 @@ import { clientIp } from "../ai/_lib/attempts";
 import { requireActor } from "@/lib/authz/server";
 import { secureCookie } from "../ai/_lib/session";
 import { adminActorId, ipHash } from "../_lib/privacy";
-import { staffHasSuperadmin, staffOn } from "@/lib/staff/server";
+import { breakGlass, currentStaff, staffHasSuperadmin, staffOn } from "@/lib/staff/server";
 
 function back(raw: FormDataEntryValue | null, kind: "ok" | "err", message: string, anchor?: string): never {
   const path = typeof raw === "string" && /^\/admin\/families(\?[^#]*)?$/.test(raw) ? raw : "/admin/families";
@@ -58,10 +58,18 @@ export async function revealFamilyAction(fd: FormData) {
   back(ret, "ok", `Данные семьи ${out.label} открыты на ${REVEAL_MINUTES} мин · запись в журнале доступа · ${alert}`, `family-${out.familyId}`);
 }
 
-/** Закрыть все раскрытия раньше срока. */
+/** Закрыть все раскрытия раньше срока: по запасному PIN — cookie, у сотрудника кодом на почту — его открытые доступы (#1945). */
 export async function hideFamiliesAction(fd: FormData) {
   const jar = await cookies();
   jar.delete({ name: REVEAL_COOKIE, path: "/admin" });
+  const me = await currentStaff();
+  const left = me
+    ? await (async () => (await breakGlass()?.closeMine({ staffId: me.row.id, ipHash: ipHash(clientIp(await headers())) }))?.failed ?? 0)().catch((e: unknown) => {
+        console.error("[admin/families] закрыть доступ:", e instanceof Error ? e.message.slice(0, 80) : "ошибка");
+        return -1;
+      })
+    : 0;
   revalidatePath("/admin/families");
+  if (left !== 0) back(fd.get("return"), "err", "Не получилось закрыть доступ: данные семьи ещё открыты. Нажмите «Скрыть сейчас» ещё раз или закройте его в «Доступ к семье».");
   back(fd.get("return"), "ok", "Данные семей снова скрыты.");
 }

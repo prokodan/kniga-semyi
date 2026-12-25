@@ -1,10 +1,12 @@
-// /admin/ai — админка ИИ: расход, квоты, ошибки, переключатели провайдеров. Вход по ADMIN_PIN.
+// /admin/ai — админка ИИ: расход, квоты, ошибки, переключатели провайдеров. Вход — на /admin.
 import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 import { BookCostSection, CacheCoolingSection, ErrorsSection, QuotaSection, SpendSection } from "@/components/admin/AiReadouts";
 import { ProvidersSection, RoutesSection } from "@/components/admin/AiControls";
-import { btnCls, btnGhostCls, fmtTime, inputCls, Notice } from "@/components/admin/ui";
+import { fmtTime, Notice } from "@/components/admin/ui";
+import { allowed } from "@/lib/authz/server";
 import { getAiMode } from "@/lib/env";
-import { login, logout } from "./actions";
 import { loadAdminData, type AdminData } from "./_lib/data";
 import { isLab, isAdminConfigured } from "./_lib/session";
 
@@ -28,38 +30,10 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Sear
   const err = one(sp.err);
   const at = one(sp.at);
 
-  if (!isAdminConfigured()) {
-    return (
-      <Shell>
-        <Notice tone="info">Админка выключена: задайте ADMIN_PIN в Vercel → Environment Variables и сделайте redeploy.</Notice>
-      </Shell>
-    );
-  }
-
-  if (!(await isLab())) {
-    return (
-      <Shell>
-        {err ? <Notice tone="err">{err}</Notice> : null}
-        <form action={login} className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5">
-          <label className="flex flex-col gap-1">
-            <span className="text-ink-soft">PIN администратора</span>
-            <input
-              className={inputCls}
-              name="pin"
-              type="password"
-              inputMode="numeric"
-              autoComplete="current-password"
-              required
-              autoFocus
-            />
-          </label>
-          <button className={btnCls} type="submit">
-            Войти
-          </button>
-        </form>
-      </Shell>
-    );
-  }
+  // #1947: вход и выход — только на /admin: второй вход здесь пускал мимо проверок, а «Выйти» оставляло вход сотрудника кодом на почту
+  if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
+  // выключить провайдера или шаг может только суперадмин: лаборатория видит состояние, но не кнопку
+  const canSwitch = await allowed("staff", { action: "platform_manage" });
 
   let data: AdminData | null = null;
   let loadError: string | null = null;
@@ -74,11 +48,9 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Sear
   return (
     <Shell
       right={
-        <form action={logout}>
-          <button className={btnGhostCls} type="submit">
-            Выйти
-          </button>
-        </form>
+        <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4">
+          ← Пульт
+        </Link>
       }
     >
       {ok ? <Notice tone="ok">{ok}</Notice> : null}
@@ -110,8 +82,8 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Sear
           <QuotaSection s={data.summary} />
           <CacheCoolingSection s={data.summary} />
           <ErrorsSection s={data.summary} />
-          <ProvidersSection providers={data.providers} />
-          <RoutesSection routes={data.routes} openStep={at?.startsWith("step-") ? at.slice(5) : undefined} />
+          <ProvidersSection providers={data.providers} canSwitch={canSwitch} />
+          <RoutesSection routes={data.routes} canSwitch={canSwitch} openStep={at?.startsWith("step-") ? at.slice(5) : undefined} />
         </>
       ) : null}
     </Shell>

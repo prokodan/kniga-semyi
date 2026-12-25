@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Badge, btnCls, btnGhostCls, Card, fmtTime, Notice } from "@/components/admin/ui";
 import { flag } from "@/lib/flags";
-import { requireActor } from "@/lib/authz/server";
+import { allowed, requireActor } from "@/lib/authz/server";
 import { isAdminConfigured } from "../ai/_lib/session";
 import { loadRequests } from "./_lib/load";
 import { daysLeft, requestView, sortRequests } from "./_lib/view";
@@ -20,6 +20,7 @@ export default async function RodRequestsPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const { rows, broken } = await loadRequests();
   const now = new Date();
+  const canOpen = await allowed("staff", { action: "open_grant" });
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-4 px-4 py-6 sm:px-6">
       <header className="flex min-h-14 items-center justify-between gap-3 border-b border-line pb-3">
@@ -42,7 +43,7 @@ export default async function RodRequestsPage({ searchParams }: { searchParams: 
       {rows.length > 0 ? (
         <ul className="flex flex-col gap-3" data-testid="rod-requests">
           {sortRequests(rows).map((r) => {
-            const v = requestView(r, now);
+            const v = requestView(r, now, { canOpen });
             return (
               <li key={r.id} data-testid="rod-request">
                 <Card>
@@ -55,6 +56,11 @@ export default async function RodRequestsPage({ searchParams }: { searchParams: 
                   </p>
                   <p className="font-semibold">{v.title}</p>
                   <p className="text-ink-soft">{v.hint}</p>
+                  {v.access ? (
+                    <Link href={v.access} className="flex min-h-12 items-center underline">
+                      Открыть «Доступ к семье»
+                    </Link>
+                  ) : null}
                   <p className="text-sm">
                     {r.answered_at ? (
                       <Badge tone="ok">Просившему ответили {fmtTime(r.answered_at)}</Badge>

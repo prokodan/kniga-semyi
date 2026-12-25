@@ -12,6 +12,7 @@ import { appendAccessLog } from "@/lib/db/access-log";
 import { paymentsV2, refundSecondBookOn, serverPayments } from "@/lib/payments/server";
 import { rodCreditFor } from "@/lib/payments/rod/server";
 import { PaymentError } from "@/lib/payments/service";
+import { netPaidKzt } from "@/lib/payments/store";
 import { clientIp } from "../ai/_lib/attempts";
 import { requireActor } from "@/lib/authz/server";
 import { adminActorId, ipHash } from "../_lib/privacy";
@@ -44,6 +45,9 @@ export async function refundOrderAction(fd: FormData) {
   const p = serverPayments();
   const order = await p.getStatus(orderId);
   if (!order) back(ret, "err", "Заказ не найден.");
+  // #1980: в очереди заявок сумма показана до кнопки. Пока страница была открыта, часть могли вернуть — тогда сначала показываем новую
+  const shown = fd.get("left");
+  if (typeof shown === "string" && Number(shown) !== netPaidKzt(order)) back(ret, "err", `Остаток заказа № ${order.number} изменился, возврат не сделан. Проверьте сумму и нажмите ещё раз.`);
   // П2 (#1055): первую книгу возвращаем за вычетом скидки второй — сначала показываем сумму, возврат по отметке
   if (refundSecondBookOn() && amount === undefined && reason === "family_request" && fd.get("net") !== "yes") {
     const plan = await p.refundPlan(order).catch(() => null);

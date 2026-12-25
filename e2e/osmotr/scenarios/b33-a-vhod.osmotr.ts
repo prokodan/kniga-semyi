@@ -1,7 +1,7 @@
 // Б3-3, область 10: вход, меню, доступ, сотрудники, ИИ, провайдеры — 10-02…10-04, 10-08…10-11, 10-13…10-25, 10-27, А-1…А-5.
 // Сотрудники общие на базу задания, поэтому файл идёт по одному тесту и в своём прогоне.
 import { test, type Page } from "@playwright/test";
-import { ago, byPin, db, expect, must, press, says, seen, staffRow, stale, team, where, settle } from "../b33";
+import { ago, byPin, db, expect, must, press, pressAsked, says, seen, staffRow, stale, team, where, settle } from "../b33";
 import { adminLogin } from "../../support";
 import { osmotr } from "../stand";
 
@@ -339,7 +339,7 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
   const prov = s.locator("#provider-openai");
   const act = (name: string, scope = prov) => press(s, scope.getByRole("button", { name, exact: true }));
   await osm.check("10-23 Поставщик: выключить и включить", async () => {
-    osm.note(await act("Выключить"));
+    osm.note(await pressAsked(s, prov, "Выключить", "Да, выключить"));
     await expect(prov).toContainText("выключен");
     osm.note(await act("Включить"));
   }, { page: s });
@@ -365,7 +365,7 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
   };
   await osm.check("10-24 Шаг: выключить и включить", async () => {
     await openIt();
-    osm.note(await act("Выключить шаг", box));
+    osm.note(await pressAsked(s, box, "Выключить шаг", "Да, выключить"));
     await openIt();
     osm.note(await act("Включить шаг", box));
   }, { page: s });
@@ -395,8 +395,10 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
     await li.locator("[name=threshold_pct]").fill("900");
     osm.note(await press(s, li.getByRole("button", { name: "Сохранить квоту" })));
   }, { page: s });
-  await osm.check("10-25 «Выйти» на странице ИИ после входа кодом", async () => {
+  await osm.check("10-25 На странице ИИ своего входа и выхода нет; «Выйти» на /admin после входа кодом", async () => {
     await s.goto("/admin/ai");
+    await expect(s.getByRole("button", { name: "Выйти" })).toHaveCount(0);
+    await s.goto("/admin");
     await s.getByRole("button", { name: "Выйти" }).click();
     await settle(s);
     await s.waitForTimeout(800);
@@ -405,20 +407,17 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
     expect(inside, "«Выйти» не выводит вошедшего кодом на почту").toBe(0);
   }, { page: s });
   const pin = await osm.person();
-  await osm.check("10-25 Своя форма PIN и «Выйти»", async () => {
+  await osm.check("10-25 Гость на странице ИИ попадает на /admin", async () => {
     await pin.goto("/admin/ai");
-    await osm.step("Форма PIN на странице ИИ", async () => undefined, { page: pin });
-    await pin.locator("input[name=pin]").fill("0002");
-    osm.note(await press(pin, pin.getByRole("button", { name: "Войти" })));
+    await expect(pin).toHaveURL(/\/admin$/);
     await adminLogin(pin, "/admin");
     await pin.goto("/admin/ai");
-    await pin.getByRole("button", { name: "Выйти" }).click();
-    await expect(pin.locator("input[name=pin]")).toBeVisible();
+    await expect(pin.getByRole("heading", { name: "ИИ: расход и провайдеры" })).toBeVisible();
   }, { page: pin });
   const q = (await team(osm, "superadmin", "/admin/providers", "sa-prov")).page;
   await osm.check("10-27 Шаг ИИ в «Провайдерах»", async () => {
     const li = q.locator("[data-ai-step]").first();
-    osm.note(await press(q, li.getByRole("button", { name: "Выключить шаг" })));
+    osm.note(await pressAsked(q, li, "Выключить шаг", "Да, выключить"));
     osm.note(await press(q, li.getByRole("button", { name: "Включить шаг" })));
     await li.locator("select[name=pinned]").selectOption({ index: 1 });
     osm.note(await press(q, li.getByRole("button", { name: "Сохранить" })));
@@ -427,13 +426,13 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
   }, { page: q });
   await osm.check("10-27 Оплата: что можно выбрать", async () => {
     for (const l of await q.locator("[data-pay]").all()) osm.note(`${await l.getAttribute("data-pay")}: «${await l.getAttribute("data-pay-status")}», выбрать нельзя: ${await l.locator("input").isDisabled()}`);
-    osm.note(await press(q, q.getByRole("button", { name: "Сохранить оплату" })));
+    osm.note(await pressAsked(q, q.locator("#pay"), "Сохранить оплату", "Да, сменить оплату"));
   }, { page: q });
   await osm.check("10-27 Почта", async () => {
     await q.locator("[data-mail=smtp] input").check();
-    osm.note(`smtp без ключей: ${await press(q, q.getByRole("button", { name: "Сохранить почту" }))}; ${await seen(q, "#mail", 400)}`);
+    osm.note(`smtp без ключей: ${await pressAsked(q, q.locator("#mail"), "Сохранить почту", "Да, сменить почту")}; ${await seen(q, "#mail", 400)}`);
     await q.locator("[data-mail=console] input").check();
-    osm.note(await press(q, q.getByRole("button", { name: "Сохранить почту" })));
+    osm.note(await pressAsked(q, q.locator("#mail"), "Сохранить почту", "Да, сменить почту"));
   }, { page: q });
   await osm.check("10-27 Ссылка на порядок моделей", async () => {
     await q.getByRole("link", { name: /Порядок моделей/ }).click();

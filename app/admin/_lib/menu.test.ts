@@ -16,17 +16,23 @@ describe("меню админки", () => {
   });
 
   it("Р5е: просьбы «уберите меня» — только с Родом; без него меню прежнее", () => {
-    expect(operationsLinks({ rod: false })).toEqual(OPERATIONS);
-    const links = operationsLinks({ rod: true });
+    expect(operationsLinks({ rod: false, messages: true })).toEqual(OPERATIONS);
+    const links = operationsLinks({ rod: true, messages: true });
     expect(links.map((l) => l.href)).toContain("/admin/rod-requests");
     for (const l of links) expect(existsSync(page(l.href)), l.href).toBe(true);
   });
 
   it("Ц2: «Центры» — только с флагом centers_v1; без него меню прежнее", () => {
-    expect(operationsLinks({ rod: false, centers: false })).toEqual(OPERATIONS);
-    const links = operationsLinks({ rod: false, centers: true });
+    expect(operationsLinks({ rod: false, centers: false, messages: true })).toEqual(OPERATIONS);
+    const links = operationsLinks({ rod: false, centers: true, messages: true });
     expect(links.map((l) => l.href)).toContain("/admin/centers");
     for (const l of links) expect(existsSync(page(l.href)), l.href).toBe(true);
+  });
+
+  it("#1948: без права на обращения пункта «Сообщения о проблемах» нет", () => {
+    const hrefs = operationsLinks({ rod: true, centers: true, messages: false }).map((l) => l.href);
+    expect(hrefs).not.toContain("/admin/feedback");
+    expect(hrefs).toContain("/admin/families");
   });
 
   it("«Лаборатория»: главы сборщика, качество, носители, языки (Л2e), ИИ, голос, сказки — прежние адреса и подписи", () => {

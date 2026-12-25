@@ -219,10 +219,13 @@ test("суперадминка: сотрудники, break-glass до журн�
       for (const e of [EMAILS.a, EMAILS.b]) expect(html).not.toContain(e);
     });
 
-    await test.step("закрытие доступа: данные снова скрыты, в журнале — «закрыл доступ»", async () => {
+    await test.step("«Скрыть сейчас» закрывает сам доступ (#1945): данные снова скрыты, в журнале — «закрыл доступ»", async () => {
+      await page.goto("/admin/families");
+      await page.getByRole("button", { name: "Скрыть сейчас" }).click();
+      await expect(page.getByText("Данные семей снова скрыты")).toBeVisible();
       await page.goto("/admin/access");
-      await page.locator(`[data-grants="open"] [data-grant="${grantId}"]`).getByRole("button", { name: "Закрыть сейчас" }).click();
-      await expect(page.getByText("Доступ закрыт")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Открыто сейчас: 0" })).toBeVisible();
+      await expect(page.locator(`[data-grant="${grantId}"]`)).toHaveCount(0);
       await page.goto("/admin/families");
       await expect(page.locator(`[data-family="${familyId}"]`)).toHaveAttribute("data-open", "0");
       expect(await page.content()).not.toContain(title);
@@ -268,7 +271,9 @@ test("суперадминка: сотрудники, break-glass до журн�
       await expect(l.getByTestId("admin-super")).toHaveCount(0);
       await l.goto("/admin/chapters");
       await expect(l).toHaveURL(/\/admin\/chapters$/);
-      for (const path of ["/admin/staff", "/admin/access", "/admin/providers"]) {
+      // #1948: сообщения семей лаборатория не видит — ни в меню, ни по адресу
+      await expect(l.getByTestId("admin-ops")).not.toContainText("Сообщения о проблемах");
+      for (const path of ["/admin/staff", "/admin/access", "/admin/providers", "/admin/feedback"]) {
         await l.goto(path);
         await expect(l).toHaveURL(/\/admin$/);
       }

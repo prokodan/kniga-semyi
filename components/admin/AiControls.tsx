@@ -11,9 +11,11 @@ import {
 } from "@/app/admin/ai/actions";
 import type { ProviderView, RouteView } from "@/app/admin/ai/_lib/routes";
 import { DEFAULT_THRESHOLD } from "@/lib/ai/config";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { Confirm } from "./Confirm";
 import { Badge, btnCls, btnGhostCls, Card, inputCls, Section } from "./ui";
 
-export function ProvidersSection({ providers }: { providers: ProviderView[] }) {
+export function ProvidersSection({ providers, canSwitch }: { providers: ProviderView[]; canSwitch: boolean }) {
   return (
     <Section
       id="providers"
@@ -31,13 +33,15 @@ export function ProvidersSection({ providers }: { providers: ProviderView[] }) {
             </span>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            <form action={toggleProvider}>
-              <input type="hidden" name="provider" value={p.provider} />
-              <input type="hidden" name="enabled" value={String(!p.enabled)} />
-              <button className={p.enabled ? btnGhostCls : btnCls} type="submit">
-                {p.enabled ? "Выключить" : "Включить"}
-              </button>
-            </form>
+            <Switch
+              canSwitch={canSwitch}
+              enabled={p.enabled}
+              action={toggleProvider}
+              fields={{ provider: p.provider }}
+              on="Включить"
+              off="Выключить"
+              question={`Выключить ${p.provider}? Со следующего вызова его пропускают у всех семей. Если у шага нет другого провайдера, главы, вопросы или голос перестанут готовиться.`}
+            />
             {p.provider !== "mock" ? (
               <form action={toggleProviderPaid}>
                 <input type="hidden" name="provider" value={p.provider} />
@@ -68,6 +72,22 @@ export function ProvidersSection({ providers }: { providers: ProviderView[] }) {
   );
 }
 
+/** Включить — сразу, выключить — после вопроса; без права — только подсказка, кто может. */
+function Switch(p: { canSwitch: boolean; enabled: boolean; action: (fd: FormData) => Promise<void>; fields: Record<string, string>; on: string; off: string; question: string }) {
+  if (!p.canSwitch) return <p className="flex min-h-12 items-center text-sm text-muted">Включает и выключает только суперадмин.</p>;
+  if (p.enabled) return <Confirm action={p.action} fields={{ ...p.fields, enabled: "false" }} label={p.off} question={p.question} yes="Да, выключить" busy="save" />;
+  return (
+    <ActionForm action={p.action}>
+      {Object.entries({ ...p.fields, enabled: "true" }).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      <SubmitButton busy="save" className={btnCls}>
+        {p.on}
+      </SubmitButton>
+    </ActionForm>
+  );
+}
+
 function Field(props: { label: string; name: string; value: number | null | undefined; step: string; placeholder?: string }) {
   return (
     <label className="flex flex-col gap-1 text-sm">
@@ -86,7 +106,7 @@ function Field(props: { label: string; name: string; value: number | null | unde
   );
 }
 
-export function RoutesSection({ routes, openStep }: { routes: RouteView[]; openStep?: string }) {
+export function RoutesSection({ routes, openStep, canSwitch }: { routes: RouteView[]; openStep?: string; canSwitch: boolean }) {
   return (
     <Section
       id="routes"
@@ -94,13 +114,13 @@ export function RoutesSection({ routes, openStep }: { routes: RouteView[]; openS
       hint="Роутер идёт по списку сверху вниз и берёт первую подходящую модель. Модели — из ai_routes, их обновляет workflow ai-models."
     >
       {routes.map((r) => (
-        <RouteCard key={r.step} route={r} open={r.step === openStep} />
+        <RouteCard key={r.step} route={r} open={r.step === openStep} canSwitch={canSwitch} />
       ))}
     </Section>
   );
 }
 
-function RouteCard({ route: r, open }: { route: RouteView; open: boolean }) {
+function RouteCard({ route: r, open, canSwitch }: { route: RouteView; open: boolean; canSwitch: boolean }) {
   const providerNames = [...new Set(r.providers.map((e) => e.provider))];
   return (
     <details id={`step-${r.step}`} open={open} className="scroll-mt-4 rounded-card border border-line bg-paper p-3 sm:p-4">
@@ -116,13 +136,15 @@ function RouteCard({ route: r, open }: { route: RouteView; open: boolean }) {
 
       <div className="mt-3 flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
-          <form action={toggleRoute}>
-            <input type="hidden" name="step" value={r.step} />
-            <input type="hidden" name="enabled" value={String(!r.enabled)} />
-            <button className={r.enabled ? btnGhostCls : btnCls} type="submit">
-              {r.enabled ? "Выключить шаг" : "Включить шаг"}
-            </button>
-          </form>
+          <Switch
+            canSwitch={canSwitch}
+            enabled={r.enabled}
+            action={toggleRoute}
+            fields={{ step: r.step }}
+            on="Включить шаг"
+            off="Выключить шаг"
+            question={`Выключить шаг ${r.step}? У всех семей он перестанет работать, пока его не включат снова.`}
+          />
         </div>
 
         <form action={pinProvider} className="flex flex-wrap items-end gap-2">

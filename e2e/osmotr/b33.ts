@@ -174,6 +174,14 @@ export async function press(page: Page, button: Locator): Promise<string> {
   await page.waitForTimeout(400);
   return says(page);
 }
+/** Опасная кнопка: первое нажатие раскрывает вопрос, «Да, …» — делает (components/admin/Confirm.tsx). */
+export async function pressAsked(page: Page, scope: Locator, open: string | RegExp, yes: string): Promise<string> {
+  const box = scope.locator("details").filter({ has: page.locator("summary", { hasText: open }) }).last();
+  await box.locator("summary").click();
+  const tick = box.locator("input[type=checkbox]");
+  if (await tick.count()) await tick.first().check();
+  return press(page, box.getByRole("button", { name: yes }));
+}
 export async function says(page: Page): Promise<string> {
   const all = await page.locator("main .border-success, main .border-danger, main [role=alert]").allInnerTexts();
   return [...new Set(all.map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean))].join(" | ").slice(0, 400) || "(плашки нет)";

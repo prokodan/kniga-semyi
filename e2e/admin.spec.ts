@@ -15,7 +15,10 @@ test("пульт питча: «Сбросить фикстуру»", async ({ pa
 });
 
 test("/admin/ai: расход и провайдеры в mock", async ({ page }) => {
-  await adminLogin(page, "/admin/ai");
+  await page.goto("/admin/ai"); // #1947: своего входа здесь нет — ведёт на /admin
+  await expect(page).toHaveURL(/\/admin$/);
+  await adminLogin(page, "/admin");
+  await page.goto("/admin/ai");
   await expect(page.getByRole("heading", { name: "ИИ: расход и провайдеры" })).toBeVisible();
   await expect(page.getByText("Не удалось прочитать таблицы ai_*")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Расход" }).first()).toBeVisible();

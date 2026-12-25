@@ -2,7 +2,8 @@
 // «Вернуть заказ» в карточке, причина «просьба семьи») и запланированные удаления (отменить по обращению). Без имён:
 // короткий id семьи, № заказа, сумма, код причины, даты.
 import { formatKzt } from "@/lib/payments/plans";
-import type { RefundRequestRow } from "@/lib/db/cabinet/sql";
+import { Confirm } from "@/components/admin/Confirm";
+import type { RefundQueueRow } from "../_lib/refund-queue";
 import { deleteOnFor } from "@/lib/jobs/cabinet/service";
 import { REFUND_REQUEST_RU } from "@/app/account/_lib/labels";
 
@@ -19,7 +20,7 @@ export function CabinetQueue({
   refundAction,
   cancelAction,
 }: {
-  refunds: RefundRequestRow[];
+  refunds: RefundQueueRow[];
   deletions: { family_id: string; at: string; by: string | null }[];
   returnTo: string;
   refundAction: Action;
@@ -51,15 +52,38 @@ export function CabinetQueue({
                   {formatKzt(r.amount_kzt)} {r.mode === "demo" ? <span className="text-muted">(демо)</span> : null} · заявка {date(r.requested_at)}
                   {r.reason ? ` · ${REFUND_REQUEST_RU[r.reason as keyof typeof REFUND_REQUEST_RU] ?? r.reason}` : ""}
                 </p>
+                {r.refundedKzt > 0 ? (
+                  <p>
+                    Уже вернули {formatKzt(r.refundedKzt)}, осталось <b>{formatKzt(r.leftKzt)}</b>.
+                  </p>
+                ) : null}
                 <p className="text-muted">Правило (черновик, юрист): 14 дней полностью, если книга не собрана; печать — до передачи в типографию.</p>
-                <form action={refundAction} className="flex flex-wrap gap-2">
-                  <input type="hidden" name="return" value={returnTo} />
-                  <input type="hidden" name="order" value={r.order_id} />
-                  <input type="hidden" name="reason" value={r.reason === "duplicate" ? "duplicate" : "family_request"} />
-                  <button type="submit" className={`${btn} border-danger text-danger`}>
-                    Вернуть и снять права
-                  </button>
-                </form>
+                {r.broken ? (
+                  <p className="text-danger">Сумма возврата не посчиталась. Обновите страницу.</p>
+                ) : (
+                  <Confirm
+                    action={refundAction}
+                    fields={{ return: returnTo, order: r.order_id, reason: r.reason === "duplicate" ? "duplicate" : "family_request", left: String(r.leftKzt) }}
+                    label={r.refundedKzt > 0 ? `Вернуть остаток ${formatKzt(r.net?.returnKzt ?? r.leftKzt)}` : `Вернуть ${formatKzt(r.net?.returnKzt ?? r.leftKzt)}`}
+                    question={
+                      <p>
+                        {r.net
+                          ? `Вернём ${formatKzt(r.net.returnKzt)}, удержим ${formatKzt(r.net.withheldKzt)}: на столько дешевле куплена вторая книга${r.net.second ? ` (заказ № ${r.net.second})` : ""}. `
+                          : `Вернём семье ${formatKzt(r.leftKzt)}. `}
+                        То, что куплено в заказе № {r.number}, у семьи закроется. Отменить возврат нельзя.
+                      </p>
+                    }
+                    yes="Да, вернуть деньги"
+                    busy="send"
+                  >
+                    {r.net ? (
+                      <label className="flex min-h-12 items-center gap-2">
+                        <input type="checkbox" name="net" value="yes" required className="size-6 shrink-0" />
+                        Вычет проверил
+                      </label>
+                    ) : null}
+                  </Confirm>
+                )}
               </li>
             ))}
           </ul>

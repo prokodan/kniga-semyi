@@ -7,21 +7,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
 import { Badge, fmtUsd, Notice } from "@/components/admin/ui";
 import { env } from "@/lib/env";
-import { currentEnvFlags, FLAG_NAMES, FLAGS, isFlagName, isLegalHold, type FlagName } from "@/lib/flags";
+import { currentEnvFlags, FLAG_NAMES, FLAGS, isLegalHold, type FlagName } from "@/lib/flags";
 import { formatKzt } from "@/lib/payments/plans";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { REVEAL_MINUTES } from "@/lib/privacy/config";
 import { adminPrivacyFor, LOG_FAILED_NOTE } from "../_lib/reads";
 import { buildAdminFamilies, familiesLimit, FAMILIES_PAGE, filterAdminFamilies, labsCount, pageAdminFamilies, totals, type AdminFamily, type SourceView } from "./_lib/families";
-import { clearFamilyLabOff, loadAdminFamilyRows, setFamilyLab } from "./_lib/load";
+import { loadAdminFamilyRows } from "./_lib/load";
 import { FamilyCard } from "./_ui/FamilyCard";
+import { labAction } from "./lab-action";
 import { hideFamiliesAction, revealFamilyAction } from "./reveal-action";
 import { reissueFamilyAction } from "./reissue-action";
 import { refundOrderAction } from "./refund-action";
 import { cancelFamilyDeletionAction, deleteFamilyByRequestAction } from "./delete-action";
+import { refundQueue } from "./_lib/refund-queue";
 import { CabinetQueue } from "./_ui/CabinetQueue";
 import { PrintQueue } from "./_ui/PrintQueue";
 import { printDeliveredAction, printStageAction } from "./print-action";
@@ -61,56 +62,6 @@ function href(view: SourceView, hideDemo: boolean, limit = FAMILIES_PAGE): strin
 }
 
 const ISSUES = "https://github.com/prokodan/kniga-semyi/issues";
-
-/** Куда вернуться после переключения: только эта страница (с её фильтрами), без чужих адресов. */
-function backTo(raw: FormDataEntryValue | null, kind: "ok" | "err", message: string, labFamily?: string): never {
-  const path = typeof raw === "string" && /^\/admin\/families(\?[^#]*)?$/.test(raw) ? raw : "/admin/families";
-  const u = new URL(path, "http://x");
-  u.searchParams.delete("ok");
-  u.searchParams.delete("err");
-  u.searchParams.delete("lab");
-  u.searchParams.set(kind, message);
-  // #871: после действия с флагом блок флагов этой семьи остаётся открытым, а страница — на её карточке
-  if (labFamily && /^[0-9a-f-]{36}$/.test(labFamily)) {
-    // в адрес (а он попадает в логи запросов) — только короткий id; полный id — во фрагменте, его на сервер браузер не шлёт
-    u.searchParams.set("lab", labFamily.slice(0, 8));
-    redirect(`${u.pathname}${u.search}#family-${labFamily}`);
-  }
-  redirect(`${u.pathname}${u.search}`);
-}
-
-/**
- * #868: одна форма на семью для всех кнопок флагов — кнопка шлёт lab = "on:имя" | "off:имя" | "clear:имя" (name/value
- * нажатой кнопки). Раньше у каждой кнопки была своя форма (≈ 35 на карточку): при 60 семьях страница весила 3 МБ и
- * 2 000 форм, ответ любого действия перерисовывался на телефоне 6–15 с — нажатие выглядело «без ответа».
- */
-async function labAction(fd: FormData) {
-  "use server";
-  const ret = fd.get("return");
-  if (!(await isAdmin())) backTo(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
-  const familyId = String(fd.get("family") ?? "");
-  const m = /^(on|off|clear):(.+)$/.exec(String(fd.get("lab") ?? ""));
-  const op = m?.[1];
-  const name = m?.[2] ?? "";
-  if (!familyId || !op || !isFlagName(name)) backTo(ret, "err", "Неизвестный флаг или семья.");
-  let message: string;
-  try {
-    if (op === "clear") {
-      // кнопка «⊘ имя — выключен семье»: снять запрет "!имя" — флаг снова решают окружение и labs
-      await clearFamilyLabOff(familyId, name);
-      message = `${name}: запрет снят у семьи ${familyId.slice(0, 8)} — решает окружение`;
-    } else {
-      const on = op === "on";
-      await setFamilyLab(familyId, name, on);
-      message = `${name}: ${on ? "включён" : "выключен"} семье ${familyId.slice(0, 8)}`;
-    }
-  } catch (e) {
-    console.error("[admin/families] labs:", e instanceof Error ? e.message : e);
-    backTo(ret, "err", `Не удалось изменить флаг: ${e instanceof Error ? e.message : String(e)}`, familyId);
-  }
-  revalidatePath("/admin/families");
-  backTo(ret, "ok", message, familyId);
-}
 
 function envLabel(name: FlagName): { text: string; tone: "ok" | "off" } {
   const e = currentEnvFlags();
@@ -184,6 +135,8 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
   const canMove = staff && (await currentStaff())?.row.role === "superadmin" && (await allowed("staff", { action: "move", family: { id: shown[0]?.id ?? "" } }));
   const mover = moveFamilyService();
   const moves = canMove && mover ? new Map(await Promise.all(shown.map(async (f) => [f.id, await mover.status(f.id).catch(() => null)] as const))) : null;
+  // флаг меняет то, что видит живая семья, — кнопки только у суперадмина
+  const canFlag = await allowed("staff", { action: "platform_manage" });
   const regions = activeRegions().map((r) => r.id);
   const t = totals(list);
   const returnTo = href(view, hideDemo, limit);
@@ -192,7 +145,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
   // S2d (флаг accounts_v1): заявки на возврат и запланированные удаления из кабинета семьи
   const cabinet = flag("accounts_v1") ? cabinetStore() : null;
   const queue = cabinet
-    ? await Promise.all([cabinet.refundRequests(), cabinet.scheduledDeletions()]).catch((e: unknown) => {
+    ? await Promise.all([cabinet.refundRequests().then(refundQueue), cabinet.scheduledDeletions()]).catch((e: unknown) => {
         console.error("[admin/families] кабинет:", e instanceof Error ? e.message.slice(0, 120) : e);
         return null;
       })
@@ -299,7 +252,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
       {list.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {shown.map((f) => (
-            <FamilyCard key={f.id} f={f} returnTo={returnTo} labsOpen={typeof sp.lab === "string" && sp.lab.length === 8 && f.id.startsWith(sp.lab)} labAction={labAction} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction}
+            <FamilyCard key={f.id} f={f} returnTo={returnTo} labsOpen={typeof sp.lab === "string" && sp.lab.length === 8 && f.id.startsWith(sp.lab)} labAction={canFlag ? labAction : undefined} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction}
               refundAction={refundOrderAction}
               secondBook={refundSecondBookOn()}
               deleteAction={cabinet ? deleteFamilyByRequestAction : undefined}

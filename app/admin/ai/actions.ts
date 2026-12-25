@@ -2,13 +2,11 @@
 // Server actions админки ИИ. Каждое действие проверяет cookie админа на сервере.
 // Пишут только ai_routes / ai_providers; роутер читает их на каждом вызове → применяется сразу.
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { AiStep } from "@/lib/ai/types";
-import { env } from "@/lib/env";
+import { allowed } from "@/lib/authz/server";
+import { envLabel, sendAccessAlert } from "@/lib/privacy/server";
 import { getAdminSource } from "./_lib/data";
-import { clientIp, tryAdminPin } from "./_lib/attempts";
-import { pinMatches } from "./_lib/pin";
 import {
   AdminEditError,
   adminStepOf,
@@ -19,7 +17,8 @@ import {
   setEntryLimits,
   type EntryRef,
 } from "./_lib/routes";
-import { endAdminSession, isLab, startAdminSession } from "./_lib/session";
+import { isLab } from "./_lib/session";
+import { ASK_FIRST, confirmed } from "../_lib/confirm";
 
 const PATH = "/admin/ai";
 
@@ -46,7 +45,7 @@ function refOf(fd: FormData): EntryRef {
 
 /** Обёртка: проверка входа, выполнение, сообщение пользователю. */
 async function guarded(anchor: string, fn: () => Promise<string>): Promise<never> {
-  if (!(await isLab())) back("Сессия истекла — введите PIN ещё раз.", undefined, "err");
+  if (!(await isLab())) redirect("/admin?err=" + encodeURIComponent("Сессия истекла или нет прав — войдите ещё раз."));
   let message: string;
   try {
     message = await fn();
@@ -59,21 +58,16 @@ async function guarded(anchor: string, fn: () => Promise<string>): Promise<never
   back(message, anchor);
 }
 
-// ---------------- Вход ----------------
-
-export async function login(fd: FormData) {
-  const pin = env.adminPin();
-  // Пауза и лимит 5 неверных за 10 минут с IP (#56) — общий счётчик с /admin и /center
-  const r = await tryAdminPin(str(fd, "pin"), clientIp(await headers()), (p) => pinMatches(pin, p));
-  if (!r.ok) back(r.message === "PIN не подошёл" ? "Неверный PIN." : r.message, undefined, "err");
-  await startAdminSession();
-  redirect(PATH);
+/**
+ * Включить или выключить провайдера и шаг: только суперадмин (и по запасному PIN — на случай аварии), выключение — после вопроса.
+ * Выключенный шаг останавливает главы, вопросы или голос у всех семей, поэтому в бот уходит строка.
+ */
+async function guardSwitch(fd: FormData, enabled: boolean): Promise<void> {
+  if (!(await allowed("staff", { action: "platform_manage" }))) throw new AdminEditError("Включать и выключать ИИ может только суперадмин.");
+  if (!enabled && !confirmed(fd)) throw new AdminEditError(ASK_FIRST);
 }
 
-export async function logout() {
-  await endAdminSession();
-  redirect(PATH);
-}
+const tell = (text: string) => sendAccessAlert(`⚙️ ИИ (${envLabel()}): ${text}`).catch(() => undefined);
 
 // ---------------- Провайдеры ----------------
 
@@ -81,7 +75,9 @@ export async function toggleProvider(fd: FormData) {
   const provider = str(fd, "provider");
   const enabled = str(fd, "enabled") === "true";
   return guarded(`provider-${provider}`, async () => {
+    await guardSwitch(fd, enabled);
     await getAdminSource().saveProvider(provider, { enabled });
+    await tell(`провайдер ${provider} ${enabled ? "включён" : "выключен"}`);
     return enabled ? `${provider} включён.` : `${provider} выключен — роутер его пропускает.`;
   });
 }
@@ -119,7 +115,9 @@ export async function toggleRoute(fd: FormData) {
   return guarded(`step-${str(fd, "step")}`, async () => {
     const step = stepOf(fd);
     const enabled = str(fd, "enabled") === "true";
+    await guardSwitch(fd, enabled);
     await getAdminSource().saveRoute(step, { enabled });
+    await tell(`шаг ${step} ${enabled ? "включён" : "выключен"}`);
     return enabled ? `Шаг ${step} включён.` : `Шаг ${step} выключен — вызовы получат «ИИ недоступен».`;
   });
 }

@@ -345,7 +345,8 @@ export function FamilyCard({
 }: {
   f: AdminFamily;
   returnTo: string;
-  labAction: Action;
+  /** Нет права менять флаги — кнопок нет */
+  labAction?: Action;
   revealAction: Action;
   /** А1б: «Перевыпустить ссылку» (и у демо). Нет — кнопки нет. */
   reissueAction?: ReissueAction;
@@ -449,7 +450,7 @@ export function FamilyCard({
       {move && !f.isDemo ? <MoveForm f={f} returnTo={returnTo} action={move.action} regions={move.regions} status={move.status} rollback={move.rollback} /> : null}
       {reissueAction ? <ReissueForm familyId={f.id} action={reissueAction} /> : null}
       <DeleteForm f={f} returnTo={returnTo} deleteAction={deleteAction} />
-      <LabToggles f={f} returnTo={returnTo} labAction={labAction} open={labsOpen} />
+      {labAction ? <LabToggles f={f} returnTo={returnTo} labAction={labAction} open={labsOpen} /> : null}
     </li>
   );
 }
