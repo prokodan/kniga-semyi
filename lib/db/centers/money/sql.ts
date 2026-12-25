@@ -3,7 +3,7 @@ import "server-only";
 // Порядок замков: orgs → org_links → org_books → org_balance. Остаток меняет только lib/centers/balance.ts.
 import type { ExpressionBuilder } from "kysely";
 import { addPurchased, adjust, holdBook, holdGift, releaseBook, releaseGift, spendBook, sqlLedger, takeUnit } from "@/lib/centers/balance";
-import { AKNC, isOrgId } from "@/lib/centers/ids";
+import { AKNC, isOrgId, orgIdOf } from "@/lib/centers/ids";
 import type { BookLedger } from "@/lib/centers/print-add";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
@@ -350,12 +350,17 @@ export class SqlMoneyStore implements MoneyStore {
     if (!UUID.test(familyId)) return null;
     const row = await this.db
       .selectFrom("org_families")
-      .innerJoin("org_links", "org_links.id", "org_families.link_id")
-      .innerJoin("orgs", "orgs.id", "org_links.org_id")
-      .select(["orgs.id as orgId", "orgs.name as name"])
+      .leftJoin("org_links", "org_links.id", "org_families.link_id")
+      .leftJoin("orgs", "orgs.id", "org_links.org_id")
+      .select(["orgs.id as orgId", "orgs.name as name", "org_families.org_ref"])
       .where("org_families.family_id", "=", familyId)
+      .where("org_families.link_id", "is not", null)
       .executeTakeFirst();
-    return row ?? null;
+    if (!row) return null;
+    if (row.orgId) return { orgId: row.orgId, name: row.name };
+    // #1848: ссылок не удаляют, значит книга приехала из региона центра (переезд или билет) — обещанная скидка едет с ней
+    const orgId = orgIdOf(row.org_ref);
+    return orgId ? { orgId, name: null } : null;
   }
 
   // ── команда и задания ──

@@ -124,8 +124,8 @@ export interface MoneyStore {
   markOpened(linkId: string): Promise<void>;
   /** Книгу начинают по ссылке общины: обычная книга и запись, чья скидка, — одной транзакцией (#1849). Зовёт lib/centers/create.ts. */
   startCommunity(linkId: string, orgRef: string, family: NewFamily): Promise<{ family: Family; storyteller: Storyteller }>;
-  /** Центр, чья скидка обещана книге; нет — null. */
-  communityOf(familyId: string): Promise<{ orgId: string; name: string } | null>;
+  /** Центр, чья скидка обещана книге; нет — null. name: null — книга живёт в другом регионе, чем центр (#1848): строк центра там нет. */
+  communityOf(familyId: string): Promise<{ orgId: string; name: string | null } | null>;
 
   // ── команда и задания ──
   teamInvoices(status: InvoiceStatus | null, limit: number): Promise<TeamInvoice[]>;

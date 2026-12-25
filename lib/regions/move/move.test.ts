@@ -800,14 +800,21 @@ describe("#1748: прежний ключ не уничтожается, пока
     for (const f of s.files) expect((await getBytes(regions.kz1!.store, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
   }, 90_000);
 
-  it("ключа в kz1 нет вовсе, а книга там живая — старая копия цела", async () => {
+  it("ключа в kz1 нет вовсе, а книга там живая — старая копия цела, ключ передан заново (#1879), через сутки копия уничтожена", async () => {
     const s = await seed();
     await moveToKz(s);
     await regions.kz1!.keys.destroy(s.id);
+    alerts.length = 0;
     T += 14 * DAY + 60_000;
     await drive(T + 60_000);
     await euIntact(s);
-  }, 60_000);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toContain("заново");
+    for (const f of s.files) expect((await getBytes(regions.kz1!.store, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
+    await drive(T + DAY + 60_000);
+    expect((await status(s.id)).state).toBe("destroyed");
+    for (const f of s.files) expect((await getBytes(regions.kz1!.store, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
+  }, 90_000);
 
   it("ключ в kz1 сменили по плану (новая версия, старая удалена) — это не поломка: старая копия уничтожается в срок", async () => {
     const s = await seed();
@@ -974,6 +981,21 @@ describe("#1127: переезд без KEK приёмника у воркера"
     expect(seen && isSealedId(seen)).toBe(true);
     expect((await status(s.id)).state).toBe("old_readonly");
     expect((await kz1.ks.current(s.id))!.kekId).toBe("kz1-1");
+  }, 60_000);
+
+  it("#1879: ключ в kz1 пропал — передаётся заново запечатанным, проверяет его сам kz1", async () => {
+    const { kz1, kzStore } = setup();
+    const s = await seed();
+    await moveToKz(s);
+    await kz1.keys.destroy(s.id);
+    T += 14 * DAY + 60_000;
+    await drive(T + 60_000);
+    await euIntact(s);
+    expect(await kz1.ks.current(s.id)).not.toBeNull();
+    expect(checks).toContain(`${s.id}:same`);
+    await drive(T + DAY + 60_000);
+    expect((await status(s.id)).state).toBe("destroyed");
+    for (const f of s.files) expect((await getBytes(kzStore, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
   }, 60_000);
 
   it("#1748: перед уничтожением старой копии ключ проверяет сам kz1; не отвечает или ключ не тот — старая копия цела", async () => {

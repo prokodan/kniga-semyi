@@ -21,7 +21,9 @@ import { SqlCenterStore } from "@/lib/db/centers/sql";
 import { A, seedCenters } from "@/lib/db/centers/testing/world";
 import { EnvKms, FamilyKeys } from "@/lib/db/keys";
 import { SqlKeyStore } from "@/lib/db/keys/sql";
+import { movedBook } from "@/lib/db/move/center";
 import { SqlMoveStore } from "@/lib/db/move/store";
+import { deleteFamilyRows } from "@/lib/db/sql/move";
 import { SqlRegionIndex, setRegionIndexForTests } from "@/lib/db/region-index";
 import { setRegionSqlForTests, type Db } from "@/lib/db/sql";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
@@ -305,6 +307,86 @@ describe("К1: книга семьи, начатая в центре, перее
     expect((await held()).available).toBe(before.available);
     expect(await rows(pgEu, "select kind from org_balance_log where org_book_id = $1 order by id", [b.row])).toEqual([{ kind: "hold" }, { kind: "spend" }]);
     expect(await money.mismatches()).toBe(0);
+  }, 60_000);
+});
+
+describe("#1879: хвосты книг, у которых есть центр", () => {
+  /** Старая книга киоска АКНЦ: пометка есть, строки центра нет; владелец — семья. */
+  async function legacy(consent: boolean): Promise<string> {
+    const [id, acc] = [randomUUID(), await account()];
+    await pgEu.query("insert into families (id, name, source, archive_consent) values ($1, 'Семья К.', 'kiosk', $2)", [id, consent]);
+    await pgEu.query("insert into family_members (family_id, account_id, role) values ($1, $2, 'owner')", [id, acc]);
+    return id;
+  }
+  const mark = async (pg: PGlite, id: string) => (await rows(pg, "select source, archive_consent from families where id = $1", [id]))[0];
+
+  it("старая книга АКНЦ: в новом регионе — обычная книга семьи, строка там не заводится; у центра остаётся номер", async () => {
+    const F = await legacy(true);
+    await moveToKz(F);
+    expect(await mark(pgKz, F)).toEqual({ source: "family", archive_consent: false });
+    expect(await movedBook(kz, F)).toMatchObject({ center: null });
+    expect(await new SqlCenterStore(kz).ensureRow(F)).toBeNull();
+    expect(await rows(pgKz, "select id from org_books")).toEqual([]);
+    expect(await rows(pgEu, "select org_id, custody, paid from org_books where family_id = $1", [F])).toEqual([{ org_id: "aknc", custody: "family", paid: "legacy" }]);
+  }, 60_000);
+
+  it("откат: пометка киоска и согласие на показ возвращаются как были, номер прежний", async () => {
+    for (const consent of [true, false]) {
+      const F = await legacy(consent);
+      await moveToKz(F);
+      expect(await requestRollback(deps(), F, SYSTEM, "test")).toMatchObject({ ok: true });
+      await drive();
+      expect((await status(F)).state).toBe("rolled_back");
+      expect(await mark(pgEu, F)).toEqual({ source: "kiosk", archive_consent: consent });
+      expect(await rows(pgEu, "select show_staff, show_screen from org_books where family_id = $1", [F])).toEqual([{ show_staff: consent, show_screen: consent }]);
+    }
+  }, 60_000);
+
+  it("семья вернулась позже 14 дней — в список центра книга не попадает, как после отвязки", async () => {
+    const F = await legacy(true);
+    await moveToKz(F);
+    T += 14 * DAY + 60_000;
+    await drive(T + DAY);
+    expect((await status(F)).state).toBe("destroyed");
+    T += 31 * DAY; // чаще раза в 30 дней книга не ездит
+    expect(await requestFamilyMove(deps(), F, "eu", SYSTEM, "test")).toMatchObject({ ok: true });
+    await drive();
+    expect(await mark(pgEu, F)).toEqual({ source: "family", archive_consent: false });
+    expect(await movedBook(eu, F)).toMatchObject({ center: null });
+  }, 60_000);
+
+  it("книгу удалили в новом регионе до первой главы — отложенная книга возвращается на баланс один раз; глава была — списана", async () => {
+    const money = new SqlMoneyStore(eu);
+    await money.charge(100);
+    const start = await held();
+    const [empty, written] = [await book(), await book()];
+    const [st] = await rows<{ id: string }>(pgEu, "select id from storytellers where family_id = $1", [written.id]);
+    await pgEu.query("insert into book_chapters (family_id, storyteller_id, block, lang, status, source_hash) values ($1, $2, 'roots', 'ru', 'ready', 'x')", [written.id, st!.id]);
+    for (const b of [empty, written]) {
+      await moveToKz(b.id);
+      await deleteFamilyRows(kz, b.id);
+    }
+    T += 14 * DAY + 60_000;
+    await drive(T + DAY);
+    await money.charge(100);
+    await money.charge(100);
+    expect(await rowOf(empty.row)).toMatchObject({ family_id: null, custody: "detached", paid: "none", number: empty.number });
+    expect((await rowOf(written.row)).paid).toBe("spent");
+    expect(await held()).toEqual({ available: start.available - 1, held: start.held });
+    expect(await money.mismatches()).toBe(0);
+  }, 60_000);
+
+  it("скидка общины едет с книгой: в регионе без строк центра она действует, название центра там неизвестно (#1848)", async () => {
+    const b = await book();
+    const link = randomUUID();
+    await pgEu.query("insert into org_links (id, org_id, kind, token_hmac) values ($1, 'aknc', 'community', $2)", [link, randomBytes(32).toString("hex")]);
+    await pgEu.query("insert into org_families (family_id, org_ref, link_id) values ($1, 'akcc', $2)", [b.id, link]);
+    expect(await new SqlMoneyStore(eu).communityOf(b.id)).toMatchObject({ orgId: "aknc", name: expect.any(String) });
+    await moveToKz(b.id);
+    expect(await new SqlMoneyStore(kz).communityOf(b.id)).toEqual({ orgId: "aknc", name: null });
+    // приглашение центра без ссылки общины скидки не обещало — её нет и там
+    await pgKz.query("update org_families set link_id = null where family_id = $1", [b.id]);
+    expect(await new SqlMoneyStore(kz).communityOf(b.id)).toBeNull();
   }, 60_000);
 });
 

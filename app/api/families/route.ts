@@ -15,13 +15,14 @@ import { startChoiceMessage } from "@/lib/book/start-errors";
 import { linkPayer, paymentsV2 } from "@/lib/payments/server";
 import { errorResponse, ok, requireFamily } from "../_family/http";
 import { runInRegion } from "@/lib/db/region-scope";
+import { LINK_TICKET_PARAM } from "@/lib/regions/link-ticket";
 import { startRegionUrl } from "@/lib/regions/redirect";
 import { currentAccount } from "@/lib/auth/server";
 import { reportServerError } from "@/lib/observability/server";
 import { apiT } from "@/app/api/_lib/t";
 import { linkNewBook } from "@/lib/tree/family-layer";
 import { createBookIn, createCommunityBook } from "@/lib/centers/create";
-import { entryLink, forgetLink, isLinkKind } from "@/lib/centers/entry";
+import { entryLink, forgetLink, isLinkKind, linkTicket } from "@/lib/centers/entry";
 import { AKNC, AKNC_LEGACY_REF } from "@/lib/centers/ids";
 import { centersOn } from "@/lib/centers/on";
 import { CenterBookError, requireCenterStore } from "@/lib/db/centers";
@@ -123,7 +124,7 @@ export async function POST(req: Request) {
 
     // Ц7: ссылка центра — до создания книги. Не действует — 409, обычную платную книгу вместо подарка не создаём
     const linkKind = centersOn() && isLinkKind(get("link")) ? (get("link") as "gift" | "community") : null;
-    const link = linkKind && !before ? await entryLink(linkKind) : null;
+    const link = linkKind && !before ? await entryLink(linkKind, get("linkTicket")) : null;
     if (linkKind && !before && !link) return ok({ error: "link_gone", message: (await apiT())("cm.api.gone") }, 409);
     const giftTo = linkKind === "gift" ? await currentAccount() : null;
     if (linkKind === "gift" && !giftTo) return ok({ error: "unauthorized", message: (await apiT())("cm.api.login") }, 401);
@@ -160,7 +161,13 @@ export async function POST(req: Request) {
     const region = picked ?? (org ? org.country : null);
     // А2ж (#1071, regions_v1 + хост региона): книга страны другого региона здесь не создаётся — первичный сбор идёт сразу
     // в регионе (ADR 0001 §3.2). Обычно до этого не доходит: шаг 0 /start уже увёл на хост региона.
-    const there = region && linkKind !== "gift" ? await startRegionUrl(region, new URLSearchParams()) : null;
+    const keep = new URLSearchParams();
+    if (link && linkKind === "community") {
+      keep.set("community", "1"); // #1848: скидка общины едет в другой регион билетом
+      const lt = linkTicket(linkKind, link);
+      if (lt) keep.set(LINK_TICKET_PARAM, lt);
+    }
+    const there = region && linkKind !== "gift" ? await startRegionUrl(region, keep) : null;
     if (there) return ok({ error: "other_region", redirect: there, message: (await apiT())("api.families.otherRegion") }, 409);
 
     let photo: { bytes: Uint8Array; contentType: string } | null = null;

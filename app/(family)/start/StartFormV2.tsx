@@ -201,6 +201,7 @@ export function StartFormV2({
   rod,
   org,
   link,
+  linkTicket,
   v3Start,
 }: {
   prefill?: StartPrefill;
@@ -228,6 +229,8 @@ export function StartFormV2({
   org?: string | undefined;
   /** Ц7 (флаг centers_v1): пришли по ссылке центра — подарок или скидка общины; сама ссылка в cookie, сюда — только её вид */
   link?: "gift" | "community" | undefined;
+  /** #1848: с хоста другого региона cookie не приехала — вместо неё подписанный билет */
+  linkTicket?: string | undefined;
   /** Л1c (флаг start_v3): карточка «Как будет устроена книга»; нет — прежние три вопроса */
   v3Start?: StartV3Props | undefined;
 }) {
@@ -709,6 +712,7 @@ export function StartFormV2({
       {person && <input type="hidden" name="person" value={person} />}
       {org && <input type="hidden" name="org" value={org} />}
       {link && <input type="hidden" name="link" value={link} />}
+      {linkTicket && <input type="hidden" name="linkTicket" value={linkTicket} />}
 
       {short ? (
         <>
