@@ -26,6 +26,7 @@ import {
   type StartPicks,
 } from "@/lib/interview/start-choices";
 import { suggestBookTitle } from "@/lib/interview/start-title";
+import { pickPhoto } from "@/lib/photo/pick";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
 import { applyEarlyPacks, EMAIL_LATER, GOOGLE_EARLY, OWNER_EMAIL } from "./draft";
 import { GenderChoice, field, genderOf, label, type StartPrefill } from "./shared";
