@@ -1,0 +1,92 @@
+{
+ "scenario": "10-67 Закрытие центра командой",
+ "file": "b33-c-knigi",
+ "role": "суперадмин, оператор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран оператора",
+   "status": "прошёл",
+   "ms": 160,
+   "page": "/admin/centers/eiphonemy2uuhmnm3jm/leave",
+   "shots": [
+    "01-ekran-operatora.jpg",
+    "01-ekran-operatora-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Неточное название не проходит",
+   "status": "прошёл",
+   "ms": 2083,
+   "page": "/admin/centers/eiphonemy2uuhmnm3jm/leave",
+   "shots": [
+    "02-netochnoe-nazvanie-ne-prohodit.jpg",
+    "02-netochnoe-nazvanie-ne-prohodit-ves.jpg"
+   ],
+   "remarks": [
+    "?err=Название+не+совпало.+Напишите+его+точно+как+на+экране."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Точное название, вход давно (больше 10 минут)",
+   "status": "прошёл",
+   "ms": 2103,
+   "page": "/admin/centers/eiphonemy2uuhmnm3jm/leave",
+   "shots": [
+    "03-tochnoe-nazvanie-vhod-davno-bol-she-10-m.jpg",
+    "03-tochnoe-nazvanie-vhod-davno-bol-she-10-m-ves.jpg"
+   ],
+   "remarks": [
+    "статус центра после нажатия с давним входом: leaving; ?ok=Закрытие+началось.+Руководителям+отправили+письмо."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Центр закрывается: экран оператора",
+   "status": "прошёл",
+   "ms": 664,
+   "page": "/admin/centers/eiphonemy2uuhmnm3jm/leave",
+   "shots": [
+    "04-centr-zakryvaetsya-ekran-operatora.jpg",
+    "04-centr-zakryvaetsya-ekran-operatora-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Что видит руководитель",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/center",
+   "shots": [
+    "05-chto-vidit-rukovoditel.jpg",
+    "05-chto-vidit-rukovoditel-ves.jpg"
+   ],
+   "remarks": [
+    "письма: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "«Отменить закрытие»",
+   "status": "прошёл",
+   "ms": 1834,
+   "page": "/admin/centers/eiphonemy2uuhmnm3jm/leave",
+   "shots": [
+    "06-otmenit-zakrytie.jpg",
+    "06-otmenit-zakrytie-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
