@@ -1,0 +1,104 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.233:3000
+[32m[1m✓[22m[39m Ready in 126ms
+[32m[1m✓[22m[39m Running next.config.ts took 49ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 1117 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 940 мс
+[sql] область auth: Kysely (unknown)
+[mail] console login_code h:0288c639
+[mail] console login_code h:5b3254da
+[sql] область centers: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[quality-digest] v2: ответов 10 → новых находок 2, слито 0
+[review-v2] ссылка c5020dfa: почта сохранена (hmac b6fb58eb3534)
+[sql] область langs: Kysely (unknown)
+[mail] console login_code h:0fa1eef0
+[mail] console login_code h:107a1c8f
+[languages] ступень ko: off → eval (superadmin:e495b64d)
+[languages] ступень ko: eval → review (superadmin:e495b64d)
+[languages] ступень ko: review → pilot (superadmin:e495b64d)
+[languages] ступень ko: pilot → review (superadmin:e495b64d)
+[mail] console login_code h:5c077534
+[languages] задание dialog · en: симуляция заглушкой ИИ (бесплатно)
+[languages] задание book_compare · ko: сборка заглушкой ИИ — для носителей соберите моделью в песочнице
+[languages] задание book_compare · kk: сборка заглушкой ИИ — для носителей соберите моделью в песочнице
+[mail] console login_code h:250d66d8
+[quality-digest] v2: ответов 10 → новых находок 0, слито 0
+[review-v2] ссылка 96af74d3: почта сохранена (hmac ab0705c0bc10)
+[sql] область promo: Kysely (unknown)
+[promo] кампания 5c476b9f: personal, pct 50
+[promo] кампания 52e930b5: gift, free 0
+[promo] выдан код d9a422dd, кампания 5c476b9f
+[mail] console reviewer_reward h:b6fb58eb
+[languages] сессия c5020dfa принята: sent (носитель b6fb58eb3534)
+[promo] выдан код 7ec369ee, кампания 5c476b9f
+[mail] console reviewer_reward h:ab0705c0
+[languages] сессия 96af74d3 принята: sent (носитель ab0705c0bc10)
+[mail] console login_code h:1723aa38
+[voice-library] пачка 1: готово 0/1350, упало 0, осталось 1350; дублей +463, падений 0, лимит 0; stopped
+[mail] console login_code h:ea36039b
+[sql] область cabinet: Kysely (unknown)
+[mail] console login_code h:cc57c7b8
+[languages] задание book_compare · ko: сборка заглушкой ИИ — для носителей соберите моделью в песочнице
+[voice-library] пачка 1: готово 0/1350, упало 0, осталось 1350; дублей +506, падений 0, лимит 0; running
+[voice-library] пачка 2: готово 0/1350, упало 0, осталось 1350; дублей +791, падений 0, лимит 0; running
+[voice-library] пачка 3: готово 0/1350, упало 0, осталось 1350; дублей +842, падений 0, лимит 0; running
+[voice-library] пачка 4: готово 825/1350, упало 0, осталось 525; дублей +923, падений 0, лимит 0; running
+[voice-library] пачка 5: готово 1350/1350, упало 0, осталось 0; дублей +525, падений 0, лимит 0; done
+[sql] область ai: Kysely (unknown)
+[voice-library] пачка 1: готово 1350/1350, упало 0, осталось 0; дублей +4, падений 0, лимит 0; done
+[mail] console login_code h:abd8f81e
+[voice-library] пачка 1: готово 1350/1350, упало 0, осталось 0; дублей +3, падений 0, лимит 0; done
+[mail] console login_code h:0fcbb333
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m

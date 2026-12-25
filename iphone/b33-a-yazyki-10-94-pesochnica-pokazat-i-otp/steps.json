@@ -1,0 +1,118 @@
+{
+ "scenario": "10-94 Песочница: показать и отправить на сравнение",
+ "file": "b33-a-yazyki",
+ "role": "лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Прежний адрес песочницы ведёт на «Сравнить сборки»",
+   "status": "прошёл",
+   "ms": 253,
+   "page": "/admin/languages/ko/story_book",
+   "shots": [
+    "01-prezhniy-adres-pesochnicy-vedet-na-sravn.jpg",
+    "01-prezhniy-adres-pesochnicy-vedet-na-sravn-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Песочница · ko",
+   "status": "прошёл",
+   "ms": 1069,
+   "page": "/admin/languages/ko/story_book",
+   "shots": [
+    "02-pesochnica-ko.jpg",
+    "02-pesochnica-ko-ves.jpg"
+   ],
+   "remarks": [
+    "персонажей 4",
+    "Заглушка ИИ на лету (не сохранена) — тексты из fixtures, только чтобы увидеть путь. · этап языка для семей: review; глав: 2"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Песочница · kk",
+   "status": "прошёл",
+   "ms": 1193,
+   "page": "/admin/languages/kk/story_book",
+   "shots": [
+    "03-pesochnica-kk.jpg",
+    "03-pesochnica-kk-ves.jpg"
+   ],
+   "remarks": [
+    "персонажей 4",
+    "Заглушка ИИ на лету (не сохранена) — тексты из fixtures, только чтобы увидеть путь. · этап языка для семей: on; глав: 2"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Песочница · uk",
+   "status": "прошёл",
+   "ms": 1085,
+   "page": "/admin/languages/uk/story_book",
+   "shots": [
+    "04-pesochnica-uk.jpg",
+    "04-pesochnica-uk-ves.jpg"
+   ],
+   "remarks": [
+    "персонажей 4",
+    "Заглушка ИИ на лету (не сохранена) — тексты из fixtures, только чтобы увидеть путь. · этап языка для семей: off; глав: 2"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Песочница · tr",
+   "status": "прошёл",
+   "ms": 1089,
+   "page": "/admin/languages/tr/story_book",
+   "shots": [
+    "05-pesochnica-tr.jpg",
+    "05-pesochnica-tr-ves.jpg"
+   ],
+   "remarks": [
+    "персонажей 4",
+    "Заглушка ИИ на лету (не сохранена) — тексты из fixtures, только чтобы увидеть путь. · этап языка для семей: off; глав: 2"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "«Отправить носителям на сравнение»",
+   "status": "прошёл",
+   "ms": 6043,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Сравнение у носителя",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "07-sravnenie-u-nositelya.jpg",
+    "07-sravnenie-u-nositelya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Итог у носителя",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "08-itog-u-nositelya.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

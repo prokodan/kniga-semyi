@@ -1,0 +1,37 @@
+{
+ "scenario": "10-93 / А-8 Лаборатория: решения и ступени только видны",
+ "file": "b33-a-yazyki",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Карточка видна, кнопок решений нет, причина словами (#1955)",
+   "status": "прошёл",
+   "ms": 196,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "01-kartochka-vidna-knopok-resheniy-net-pric.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Ступень языка: видна, но не меняется",
+   "status": "прошёл",
+   "ms": 140,
+   "page": "/admin/languages/ko/story_book",
+   "shots": [
+    "02-stupen-yazyka-vidna-no-ne-menyaetsya.jpg",
+    "02-stupen-yazyka-vidna-no-ne-menyaetsya-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
