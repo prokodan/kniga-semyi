@@ -17,7 +17,7 @@ test.describe.configure({ mode: "serial" });
 
 const run = Date.now().toString(36);
 const mail = (tag: string) => `${tag}-${run}@e2e.test`;
-const EMAILS = { a: mail("sa-a"), b: mail("sa-b"), support: mail("support"), lab: mail("lab"), owner: mail("owner") };
+const EMAILS = { a: mail("sa-a"), b: mail("sa-b"), support: mail("support"), lab: mail("lab"), owner: mail("owner"), fresh: mail("fresh") };
 
 function db(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -31,6 +31,9 @@ async function cleanStaff() {
   const d = db();
   const g = await d.from("break_glass_grants").delete().not("id", "is", null);
   if (g.error) throw new Error(`e2e: break_glass_grants: ${g.error.message}`);
+  // Ф9 (#2042): заявки на смену почты ссылаются на сотрудника, который их начал
+  const c = await d.from("support_email_changes").delete().not("id", "is", null);
+  if (c.error) throw new Error(`e2e: support_email_changes: ${c.error.message}`);
   const s = await d.from("staff").delete().not("id", "is", null);
   if (s.error) throw new Error(`e2e: staff: ${s.error.message}`);
 }
@@ -231,6 +234,51 @@ test("суперадминка: сотрудники, break-glass до журн�
       const o = ownerCtx!.pages()[0]!;
       await o.goto(`/account/books/${familyId}`);
       await expect(o.getByTestId("cabinet-log")).toContainText("закрыл доступ к данным книги");
+    });
+
+    await test.step("смена недоступной почты (#2042): код вводит сам человек, «Это не я» останавливает даже подтверждённую заявку", async () => {
+      await staffLogin(page, EMAILS.a, "/admin/email-change");
+      await page.getByTestId("email-change-find").locator('input[name="email"]').fill(EMAILS.owner);
+      await page.getByTestId("email-change-find").getByRole("button").click();
+      await expect(page.getByTestId("email-change-card")).toBeVisible();
+      expect(page.url()).not.toContain("@");
+      expect(await page.content()).not.toContain(EMAILS.owner);
+      const start = page.getByTestId("email-change-start");
+      await start.locator('input[name="email"]').fill(EMAILS.fresh);
+      await start.locator('select[name="basis"]').selectOption({ index: 1 });
+      await start.getByRole("button").click();
+      const letters = page.getByTestId("email-change-dev").locator("[data-letter]");
+      await expect(letters).toHaveCount(2);
+      const text = (await letters.allTextContents()).join("\n");
+      const confirmUrl = text.match(/\/email-change\/confirm\/[0-9a-f]{64}/)![0];
+      const stopUrl = text.match(/\/email-change\/stop\/[0-9a-f]{64}/)![0];
+      const code = text.match(/(?<![0-9a-f])\d{6}(?![0-9a-f])/)![0];
+
+      const o = ownerCtx!.pages()[0]!;
+      await o.goto(confirmUrl);
+      await o.getByTestId("email-change-code").fill(code === "000000" ? "111111" : "000000");
+      await o.getByTestId("email-change-submit").click();
+      await expect(o.getByTestId("email-change-err")).toHaveAttribute("data-err", "wrong");
+      await o.getByTestId("email-change-code").fill(code);
+      await o.getByTestId("email-change-submit").click();
+      await expect(o.getByTestId("email-change-state")).toHaveAttribute("data-state", "waiting");
+
+      // тот, кто начал, подтвердить не может: кнопки нет (сервер проверяет ещё раз — lib/db/staff/email-change.test.ts)
+      await page.goto("/admin/email-change");
+      await expect(page.getByTestId("email-change-open").locator("[data-change]")).toHaveCount(1);
+      await expect(page.locator('[data-step="approve"]')).toHaveCount(0);
+      const b = bCtx!.pages()[0]!;
+      await staffLogin(b, EMAILS.b, "/admin/email-change");
+      await b.locator('[data-step="approve"]').getByRole("button").click();
+      await expect(b.getByTestId("email-change-open")).toContainText("сменится после");
+
+      // открыть ссылку мало — останавливает кнопка
+      await o.goto(stopUrl);
+      await o.getByTestId("email-change-stop-button").click();
+      await expect(o.getByTestId("email-change-state")).toHaveAttribute("data-state", "stopped");
+      await page.reload();
+      await expect(page.getByTestId("email-change-open").locator("[data-change]")).toHaveCount(0);
+      await expect(page.getByTestId("email-change-closed").locator("li")).toHaveCount(1);
     });
 
     await test.step("провайдеры: «задано / не задано», значений секретов на экране нет", async () => {
