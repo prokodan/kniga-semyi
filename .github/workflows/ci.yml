@@ -219,7 +219,7 @@ jobs:
   # I13: главные пути в браузере на локальной базе Supabase (Docker на раннере) в AI_MODE=mock.
   # Отдельный job параллельно с ci — PR ждёт дольше не больше чем на пару минут. Профили: iPhone + iPad (WebKit),
   # #327: и Android — pixel (Chromium, Pixel 7): *.family.spec.ts на движке Chrome.
-  # Д5a (#1241): один job упирался в 20 минут. Три шарда по проектам Playwright, у каждого своя сборка, база и сайт; какие
+  # Д5a (#1241), Р0 (#1888): один job упирался в 20 минут. Четыре шарда по проектам Playwright, у каждого своя сборка, база и сайт; какие
   # проекты в каком шарде — action e2e-scope (вход shard). Обязательная проверка для слияния — job `e2e` ниже, он собирает итог.
   e2e-shard:
     name: e2e-shard (${{ matrix.shard }})
@@ -229,10 +229,12 @@ jobs:
     if: ${{ github.event_name != 'push' }}
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.HEAVY_RUNNER || 'ubuntu-latest') }}
     timeout-minutes: 20
+    outputs:
+      screens_log: ${{ steps.scope.outputs.screens_log }} # у всех шардов одинаковый — метка одна на PR
     strategy:
       fail-fast: false # упавший шард не отменяет соседей: весь список падений виден за один прогон
       matrix:
-        shard: [family, android-saas, kiosk]
+        shard: [family, family-2, android-saas, kiosk]
     env:
       AI_MODE: mock
       CI: "true"
@@ -376,16 +378,6 @@ jobs:
           name: kiosk-tablet-screens
           path: docs/screens/kiosk-tablet/
           retention-days: 7
-      # Для агентов без доступа к артефактам: те же снимки base64 в лог (SCREEN <путь> … END). Д5a: это минуты job, поэтому
-      # только по метке PR `e2e-screens-log` или при падении в ветках z5/kiosk-*.
-      - name: Скриншоты планшетов в лог (падение в z5/kiosk-* или метка)
-        if: env.DOCS_ONLY != 'true' && matrix.shard == 'kiosk' && (steps.scope.outputs.screens_log == 'true' || (failure() && startsWith(github.head_ref, 'z5/kiosk'))) && !cancelled()
-        run: |
-          find docs/screens/kiosk-tablet -name '*.jpg' | sort | while read -r f; do echo "SCREEN $f"; base64 -w 0 "$f"; echo; echo "END"; done
-      - name: Скриншоты киоска в лог (падение в z5/kiosk-* или метка)
-        if: env.DOCS_ONLY != 'true' && (steps.scope.outputs.screens_log == 'true' || (failure() && startsWith(github.head_ref, 'z5/kiosk'))) && !cancelled() && hashFiles('e2e-screens/**') != ''
-        run: |
-          find e2e-screens -name '*.jpg' | sort | while read -r f; do echo "SCREEN $f"; base64 -w 0 "$f"; echo; echo "END"; done
       # #819: и при «flaky» (упало, прошло со 2-й попытки): job зелёный, а трейс упавшей попытки нужен для разбора
       - name: Отчёт Playwright (скриншоты и трейсы)
         if: env.DOCS_ONLY != 'true' && (failure() || (always() && hashFiles('test-results/**/trace.zip') != ''))
@@ -432,6 +424,25 @@ jobs:
             --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=${TG_TEXT}" \
             --data-urlencode "disable_web_page_preview=true" > /dev/null \
             || echo "::warning::Не удалось отправить сообщение в Telegram"
+
+  # Для агентов без доступа к артефактам: снимки шардов base64 в лог (SCREEN <путь> … END) — по метке PR `e2e-screens-log` или при
+  # падении в ветках z5/kiosk-*. Р0 (#1888): отдельный job — печать занимала больше 5 минут из 20 у каждого шарда и роняла зелёные тесты
+  # по времени. На слияние не влияет: в обязательные проверки не входит.
+  e2e-screens-log:
+    name: e2e-screens-log
+    needs: e2e-shard
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.e2e-shard.outputs.screens_log == 'true' || (needs.e2e-shard.result == 'failure' && startsWith(github.head_ref, 'z5/kiosk'))) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: kiosk-*
+          path: screens
+      - name: Снимки в лог
+        run: |
+          cd screens
+          find . -name '*.jpg' | sort | while read -r f; do echo "SCREEN ${f#./}"; base64 -w 0 "$f"; echo; echo "END"; done
 
   # #518: тот же сайт БЕЗ флагов — как Production (FLAGS_ON=none → /api/health flags_on = []). Обычный e2e идёт со всеми
   # флагами, поэтому экран, который флаг меняет, там проверяется только в новом виде; здесь — v2+ как в проде (с 07.12

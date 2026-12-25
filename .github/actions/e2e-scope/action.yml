@@ -1,22 +1,22 @@
 name: e2e-scope
 description: >-
-  CI-диета, этап 2 (#934, чат Т8): какие проекты Playwright гнать в job e2e. Ядро идёт всегда: setup, iphone (все
-  *.family.spec.ts, кроме голосовых, и center), saas (saas.journey, iPhone), saas-supabase-js (saas.journey, без repo_sql), admin, admin-perf (Т12, #1064: замер /admin/families при CPU ×4, Chromium), staff (суперадминка, А5-2, идёт после admin), ui-inventory (Д1б: опись кнопок и ссылок).
+  CI-диета, этап 2 (#934, чат Т8): какие проекты Playwright гнать в job e2e. Ядро идёт всегда: setup, iphone и iphone-2 (все
+  *.family.spec.ts, кроме голосовых, и center; Р0, #1888 — двумя половинами), saas (saas.journey, iPhone), saas-supabase-js (saas.journey, без repo_sql), admin, admin-perf (Т12, #1064: замер /admin/families при CPU ×4, Chromium), staff (суперадминка, А5-2, идёт после admin), ui-inventory (Д1б: опись кнопок и ссылок).
   Дорогое добавляется по путям изменённых файлов PR или по метке `e2e-full`:
-    • iphone-voice (question-voice и voice-sync — ≈ 43 % времени iphone) — lib/voice, app/api/voice, рекордер, запись, lib/interview,
+    • iphone-voice (question-voice и voice-sync — ≈ 43 % времени iphone) — lib/voice, app/api/voice, app/admin/voice, рекордер, запись, lib/interview,
       content/questions;
     • pixel (те же *.family.spec.ts в Chromium) — рекордер, запись, общие стили;
     • киоск (ipad, screens, tablet-ipad, tablet-android) — app/kiosk, app/center, components/kiosk, components/center,
       снимки docs/screens/kiosk-tablet, общие стили и базовые компоненты.
   Полный набор — на push в main, ночью (schedule), вручную, при метке e2e-full, при правке общего (.github/**, playwright.config.ts,
-  e2e/support|env|fixture.setup, package*.json, next.config.ts, supabase/migrations/**) и при любой неясности (нет списка файлов,
+  e2e/support|env|fixture.setup|skip-guard, package*.json, next.config.ts, supabase/migrations/**) и при любой неясности (нет списка файлов,
   ≥ 300 файлов). Метки читаются через API в момент запуска: «Re-run job» после добавления метки её подхватывает
   (в payload события метки устаревают). Покрытие не теряется: ночной e2e на main гоняет всё.
-  Д5a (#1241): в CI набор делится на три параллельных шарда (вход shard) — из выбранных проектов остаются проекты шарда.
+  Д5a (#1241), Р0 (#1888): в CI набор делится на четыре параллельных шарда (вход shard) — из выбранных проектов остаются проекты шарда.
   Новый проект Playwright надо добавить и в ALL, и в один шард: за этим следит scripts/e2e-shards.test.ts.
 inputs:
   shard:
-    description: "family | android-saas | kiosk; пусто — все выбранные проекты"
+    description: "family | family-2 | android-saas | kiosk; пусто — все выбранные проекты"
     required: false
     default: ""
 outputs:
@@ -42,7 +42,7 @@ runs:
         SHARD: ${{ inputs.shard }}
       run: |
         set -uo pipefail
-        ALL="iphone iphone-voice pixel ipad screens tablet-ipad tablet-android admin admin-perf staff saas saas-supabase-js ui-inventory"
+        ALL="iphone iphone-2 iphone-voice pixel ipad screens tablet-ipad tablet-android admin admin-perf staff saas saas-supabase-js ui-inventory"
         full=0; reason=""; screens_log=false
         want_pixel=0; want_kiosk=0; want_voice=0
         if [ "$EVENT" != "pull_request" ] || [ -z "$PR" ]; then
@@ -58,10 +58,10 @@ runs:
             [ -z "$f" ] && continue
             case "$f" in
               .github/*|playwright.config.ts|package.json|package-lock.json|next.config.ts|supabase/migrations/*) full=1; reason="${reason:-общее: $f}" ;;
-              e2e/support.ts|e2e/env.ts|e2e/fixture.setup.ts) full=1; reason="${reason:-общее: $f}" ;;
+              e2e/support.ts|e2e/env.ts|e2e/fixture.setup.ts|e2e/skip-guard.ts) full=1; reason="${reason:-общее: $f}" ;;
               app/globals.css|components/ui/*|app/layout.tsx) want_pixel=1; want_kiosk=1 ;;
               components/recorder/*|"app/(family)/record/"*|e2e/*recorder*|e2e/long-record*) want_pixel=1; want_voice=1 ;;
-              lib/voice/*|app/api/voice/*|lib/interview/*|content/questions/*|e2e/question-voice*|e2e/voice-sync*) want_voice=1 ;;
+              lib/voice/*|app/api/voice/*|app/admin/voice/*|lib/interview/*|content/questions/*|e2e/question-voice*|e2e/voice-*) want_voice=1 ;;
               app/kiosk/*|app/center/*|components/kiosk/*|components/center/*|docs/screens/kiosk-tablet/*|e2e/kiosk*|e2e/center*|e2e/book-module.center*|app/api/kiosk/*|app/api/center/*) want_kiosk=1 ;;
             esac
           done <<< "$files"
@@ -70,7 +70,7 @@ runs:
           scope=full
           set -- $ALL
         else
-          set -- iphone admin admin-perf staff saas saas-supabase-js ui-inventory
+          set -- iphone iphone-2 admin admin-perf staff saas saas-supabase-js ui-inventory
           scope=core
           if [ "$want_voice" = 1 ]; then set -- "$@" iphone-voice; scope="$scope+voice"; fi
           if [ "$want_pixel" = 1 ]; then set -- "$@" pixel; scope="$scope+pixel"; fi
@@ -79,7 +79,9 @@ runs:
         case "$SHARD" in
           "") keep="$ALL" ;;
           # admin идёт после iphone: /admin/tales смотрит на сказки, которые написал tales.family.spec
-          family) keep="iphone iphone-voice admin admin-perf staff" ;;
+          family) keep="iphone admin admin-perf staff" ;;
+          # Р0 (#1888): вторая половина iPhone и голос (voice-library придёт зависимостью iphone-voice)
+          family-2) keep="iphone-2 iphone-voice" ;;
           android-saas) keep="pixel saas saas-supabase-js" ;;
           kiosk) keep="ipad screens tablet-ipad tablet-android ui-inventory" ;;
           *) echo "::error::неизвестный шард «$SHARD»"; exit 1 ;;

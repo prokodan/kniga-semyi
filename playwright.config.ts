@@ -45,6 +45,14 @@ const ci = Boolean(process.env.CI);
 /** Т8: голосовые спеки семьи (iPhone) — отдельный проект iphone-voice; pixel по-прежнему гоняет их среди всех *.family.spec.ts. */
 const VOICE_SPECS = /(question-voice|voice-sync)\.family\.spec\.ts/;
 
+/**
+ * Р0 (#1888): вторая половина набора iPhone — центры, Род и дерево, аккаунт и кабинет. Тот же телефон, те же тесты, но свой шард в CI
+ * (e2e-shard family-2): один шард упирался в 20 минут. Новый спек сам попадает в iphone; сюда — по имени, если шарды разошлись по времени.
+ * Спеки, которые сверяются с `project.name === "iphone"`, и tales (на него смотрит /admin/tales) оставлять в iphone.
+ */
+const IPHONE_2_SPECS =
+  /[\\/](center|[\w-]+\.center|(centers-[\w-]+|rod-[\w-]+|family-tree|tree-screens|tree|narrator-tree|accounts|account-[\w-]+|cabinet|books-nav)\.family)\.spec\.ts$/;
+
 // Обычный прогон: все флаги включены (FLAGS_ON не задан).
 const flagsOnProjects: Project[] = [
   // 1. Фикстура (семья Ким и киоск Ли) через npm run seed:fixture (как утром перед питчем). Остальные проекты ждут её.
@@ -53,8 +61,11 @@ const flagsOnProjects: Project[] = [
   // Т8 (#934): два самых долгих голосовых спека (question-voice, voice-sync ≈ 43 % времени проекта) вынесены в iphone-voice —
   // в CI на PR он идёт по путям голоса и рекордера или по метке e2e-full (action e2e-scope); без --project, на push в main и
   // ночью — как раньше, всё.
-  { name: "iphone", use: { ...devices["iPhone 13"] }, testMatch: /(family|center)\.spec\.ts/, testIgnore: VOICE_SPECS, dependencies: ["setup"] },
-  { name: "iphone-voice", use: { ...devices["iPhone 13"] }, testMatch: VOICE_SPECS, dependencies: ["setup"] },
+  { name: "iphone", use: { ...devices["iPhone 13"] }, testMatch: /(family|center)\.spec\.ts/, testIgnore: [VOICE_SPECS, IPHONE_2_SPECS], dependencies: ["setup"] },
+  { name: "iphone-2", use: { ...devices["iPhone 13"] }, testMatch: IPHONE_2_SPECS, dependencies: ["setup"] },
+  // Р0 (#1760): библиотека озвучки — один раз до голосовых спеков, вне их лимитов; приходит зависимостью, как setup.
+  { name: "voice-library", use: { ...devices["iPhone 13"] }, testMatch: /voice-library\.setup\.ts/, dependencies: ["setup"] },
+  { name: "iphone-voice", use: { ...devices["iPhone 13"] }, testMatch: VOICE_SPECS, dependencies: ["setup", "voice-library"] },
   {
     name: "pixel",
     // E2E_CHROME — свой Chrome вместо скачанного Chromium (если npx playwright install недоступен)
@@ -93,7 +104,8 @@ const flagsOnProjects: Project[] = [
       extraHTTPHeaders: { "x-forwarded-for": "198.51.100.32" },
       launchOptions: process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {},
     },
-    testMatch: /(saas|google-login)\.journey\.spec\.ts/,
+    // start-sheet — новый /start (start_v3): он включён только на этом сайте
+    testMatch: /(saas|google-login|start-sheet)\.journey\.spec\.ts/,
   },
   // Д1б: опись кнопок и ссылок на 390 и 1280 (ширины задаёт сам спек) против e2e/ui-inventory.baseline.json. Идёт до
   // admin: сброс фикстуры и staff меняют экраны киоска и центра.
@@ -111,7 +123,7 @@ const flagsOnProjects: Project[] = [
     use: { ...devices["iPhone 13"] },
     testMatch: /(^|[\\/])admin\.spec\.ts/,
     // Д5a: setup — явно, чтобы --project=admin без соседних проектов тоже получал демо-фикстуру
-    dependencies: ["setup", "iphone", "iphone-voice", "pixel", "ipad", "screens", "tablet-ipad", "tablet-android", "ui-inventory"].filter(
+    dependencies: ["setup", "iphone", "iphone-2", "iphone-voice", "pixel", "ipad", "screens", "tablet-ipad", "tablet-android", "ui-inventory"].filter(
       (p) => p === "setup" || cliProjects().length === 0 || cliProjects().includes(p),
     ),
   },
@@ -152,7 +164,8 @@ export default defineConfig({
   workers: ci ? Number(process.env.E2E_WORKERS ?? 2) : undefined,
   retries: ci ? 1 : 0,
   forbidOnly: ci,
-  reporter: ci ? [["list"], ["html", { open: "never" }], ["github"]] : [["list"]],
+  // Р0 (#1760): skip-guard — пропуск, которого нет в списке разрешённых, роняет прогон (на чужом сайте, E2E_BASE_URL, флаги другие)
+  reporter: ci ? [["list"], ["html", { open: "never" }], ["github"], ...(process.env.E2E_BASE_URL ? [] : [["./e2e/skip-guard.ts"] as const])] : [["list"]],
   use: {
     baseURL,
     locale: "ru-RU",

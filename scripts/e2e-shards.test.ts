@@ -1,4 +1,4 @@
-// Д5a (#1241): e2e в CI идёт тремя шардами (ci.yml → action e2e-scope). Проверяем настоящий скрипт action: вместе шарды
+// Д5a (#1241), Р0 (#1888): e2e в CI идёт четырьмя шардами (ci.yml → action e2e-scope). Проверяем настоящий скрипт action: вместе шарды
 // дают все проекты Playwright, без повторов и без пустых наборов — иначе проект молча выпал бы из CI.
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -29,7 +29,7 @@ function projects(shard: string, pr?: { files: string }): string[] {
 }
 
 describe("шарды e2e", () => {
-  const all = config.projects!.map((p) => p.name!).filter((n) => n !== "setup"); // setup приходит зависимостью
+  const all = config.projects!.map((p) => p.name!).filter((n) => n !== "setup" && n !== "voice-library"); // эти приходят зависимостью
 
   it("вместе дают все проекты Playwright, каждый ровно один раз", () => {
     const union = shards.flatMap((s) => projects(s));
