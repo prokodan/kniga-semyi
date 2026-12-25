@@ -105,11 +105,12 @@ class Query implements PromiseLike<{ data: Row[] | null; error: null; count: num
     this.filters.push((r) => v.includes(r[c]));
     return this;
   }
-  /** #1925: «отметки нет или она другая» — единственный вид условия «или» в боте */
+  /** #1925: «отметки нет или она не из списка» (#1715: ожиданий два) — единственный вид условия «или» в боте */
   or(expr: string) {
-    const m = /^(\w+)\.is\.null,\1\.neq\.([\w-]+)$/.exec(expr);
+    const m = /^(\w+)\.is\.null,\1\.not\.in\.\(([\w,-]+)\)$/.exec(expr);
     if (!m) throw new Error(`неизвестное условие or: ${expr}`);
-    this.filters.push((r) => r[m[1]!] == null || r[m[1]!] !== m[2]);
+    const marks = m[2]!.split(",");
+    this.filters.push((r) => r[m[1]!] == null || !marks.includes(String(r[m[1]!])));
     return this;
   }
   gte(c: string, v: string | number) {
