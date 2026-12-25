@@ -50,7 +50,9 @@ test("главная: голос по QR — ссылка на публичну�
   await page.goto("/");
   const demo = page.getByTestId("demo-listen");
   if ((await demo.count()) === 0) {
-    await expect(page.getByText("Пример голоса из демо-книги скоро появится здесь.")).toBeVisible();
+    // Ф4: примера нет — не обещаем его «скоро»; сам раздел с тремя шагами на месте
+    await expect(page.getByTestId("home-v3")).toBeVisible();
+    await expect(page.getByText(/Пример голоса|скоро появится/)).toHaveCount(0);
     return;
   }
   const href = await demo.getAttribute("href");
