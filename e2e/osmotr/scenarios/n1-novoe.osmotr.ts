@@ -235,10 +235,8 @@ osmotr("Рано: пункты перед озвучкой отмечены, п�
   const page = await signedIn(osm);
   const f = await newBook(osm, page, { what: "рано аудио" });
   await readyStories(f, 4);
-  await pay(page, f, "digital-2");
-  await page.goto(`/checkout/${f.token}/audiobook`);
-  await page.getByTestId("audiobook-pay").click();
-  await expect.poll(async () => (await orders(f)).filter((o) => o.status === "paid").length, { timeout: 30_000 }).toBe(2);
+  const buy = await page.request.post(`/api/families/${f.token}/audiobook/buy`, { data: { kind: "base", lang: "ru" } });
+  expect(buy.status()).toBe(201);
   await page.goto(`/f/${f.token}/audiobook`);
   const href = await page.getByTestId("ab-confirm-link").first().getAttribute("href", { timeout: 30_000 });
   const boxes = ["chapters", "people", "places", "dates"].map((k) => page.getByTestId(`ab-check-${k}`).locator("input"));
