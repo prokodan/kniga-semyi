@@ -18,7 +18,7 @@ import { tokenConfig } from "@/lib/db/token-service";
 import { dataRegion } from "@/lib/hosting";
 import { envLabel, sendAccessAlert } from "@/lib/privacy/server";
 import { sqlFor } from "@/lib/db/sql";
-import { withRegionKeys } from "@/lib/db/storage/files-enc";
+import { filesEncGuard, withRegionKeys } from "@/lib/db/storage/files-enc";
 import { objectStoreFor } from "@/lib/db/storage/server";
 import { jobStore } from "@/lib/jobs/client";
 import { toRow } from "@/lib/jobs/queue";
@@ -67,6 +67,7 @@ function regionSide(id: string): RegionSide {
   const info = regionInfo(id)!;
   const auth = regionAuthKeys(id, dataRegion(), info.envPrefix || null);
   const store = objectStoreFor(id);
+  if (sealed && !filesEncGuard()) throw new RegionUnavailable("no_media_secret"); // #1749
   return { db, store: sealed ? withRegionKeys(store, id, sealed.keys) : store, keys: k ? { store: k.store, kms: k.kms, keys: k.keys, ...(check ? { check } : {}) } : null, accountKey: auth?.key ?? null };
 }
 

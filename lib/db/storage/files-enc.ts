@@ -77,12 +77,12 @@ function alarmNoKeys(): void {
 
 /**
  * #1127: хранилище чужого региона для воркера переезда — ключи семьи даёт сам регион (sealedKeystoreFor), KEK его здесь нет.
- * Нет MEDIA_URL_SECRET — как withFileEncryption: шифрование в окружении не начато, хранилище без обёртки.
+ * #1749: нет MEDIA_URL_SECRET — отказ, а не хранилище без обёртки: у региона есть ключи, и без обёртки файлы легли бы открытыми.
  */
 export function withRegionKeys(store: ObjectStore, region: string, keys: FamilyKeys, e: Env = process.env): ObjectStore {
   const raw = store instanceof EncryptedObjectStore ? store.inner : store;
   const secret = parseMediaSecret(e.MEDIA_URL_SECRET);
-  if (!secret) return store;
+  if (!secret) throw new Error(`files_enc: у региона ${region} ключи есть, а MEDIA_URL_SECRET не задан — файлы записались бы открытыми`);
   const active = isOn("files_enc", envFlags(appEnv(e), e.FLAGS_ON));
   return new EncryptedObjectStore(raw, { keys: async () => keys, mediaSecret: secret, active, alarm: alarmNoKeys, region });
 }
