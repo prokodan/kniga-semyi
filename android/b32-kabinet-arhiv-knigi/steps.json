@@ -1,0 +1,132 @@
+{
+ "scenario": "Архив книги",
+ "file": "b32-kabinet",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 823,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-35 «Собрать архив»: идёт сборка",
+   "status": "прошёл",
+   "ms": 1183,
+   "page": "/account/books/95442b35…",
+   "shots": [
+    "02-9-35-sobrat-arhiv-idet-sborka.jpg",
+    "02-9-35-sobrat-arhiv-idet-sborka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-35 Архив готов, кнопка «Скачать архив»",
+   "status": "прошёл",
+   "ms": 349,
+   "page": "/account/books/95442b35…",
+   "shots": [
+    "03-9-35-arhiv-gotov-knopka-skachat-arhiv.jpg",
+    "03-9-35-arhiv-gotov-knopka-skachat-arhiv-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-35 В архиве глава и записи",
+   "status": "прошёл",
+   "ms": 35,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "в архиве: README.txt, chapters/ru/01-roots.md, ree.json"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "9-35 9-37 Письмо «Архив вашей книги готов»",
+   "status": "прошёл",
+   "ms": 1502,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-36 Соавтор скачивает архив",
+   "status": "прошёл",
+   "ms": 312,
+   "page": "/account/books/95442b35…",
+   "shots": [
+    "06-9-36-soavtor-skachivaet-arhiv.jpg",
+    "06-9-36-soavtor-skachivaet-arhiv-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-35 Через 7 дней ссылка на архив не живёт",
+   "status": "прошёл",
+   "ms": 101,
+   "page": "/account/books/95442b35…",
+   "shots": [
+    "07-9-35-cherez-7-dney-ssylka-na-arhiv-ne-zh.jpg",
+    "07-9-35-cherez-7-dney-ssylka-na-arhiv-ne-zh-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "9-37 Архив не получился (слишком большая книга): причина и «Попробовать ещё раз»",
+   "status": "прошёл",
+   "ms": 377,
+   "page": "/account/books/95442b35…",
+   "shots": [
+    "08-9-37-arhiv-ne-poluchilsya-slishkom-bol-s.jpg",
+    "08-9-37-arhiv-ne-poluchilsya-slishkom-bol-s-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "9-37 Архив не получился (сбой сборки): причина и «Попробовать ещё раз»",
+   "status": "прошёл",
+   "ms": 311,
+   "page": "/account/books/95442b35…",
+   "shots": [
+    "09-9-37-arhiv-ne-poluchilsya-sboy-sborki-pr.jpg",
+    "09-9-37-arhiv-ne-poluchilsya-sboy-sborki-pr-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "11-24 Двойное нажатие «Собрать архив»: сборка одна",
+   "status": "прошёл",
+   "ms": 602,
+   "page": "/account/books/95442b35…",
+   "shots": [
+    "10-11-24-dvoynoe-nazhatie-sobrat-arhiv-sbor.jpg",
+    "10-11-24-dvoynoe-nazhatie-sobrat-arhiv-sbor-ves.jpg"
+   ],
+   "remarks": [
+    "Собираем архив. Это займёт несколько минут — пришлём письмо, когда он будет готов.",
+    "заданий сборки в очереди: 0"
+   ]
+  }
+ ],
+ "books": [
+  "95442b35"
+ ],
+ "site": []
+}

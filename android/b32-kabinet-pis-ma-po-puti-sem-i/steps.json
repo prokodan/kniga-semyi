@@ -1,0 +1,144 @@
+{
+ "scenario": "Письма по пути семьи",
+ "file": "b32-kabinet",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 581,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-49 «Ваша книга создана» — один раз",
+   "status": "прошёл",
+   "ms": 3126,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "{\"sent\":1,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}",
+    "{\"sent\":0,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "9-49 «Первая глава готова» — один раз",
+   "status": "прошёл",
+   "ms": 3068,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "{\"sent\":1,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}",
+    "{\"sent\":0,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Книга без записи дольше двух суток",
+   "status": "прошёл",
+   "ms": 750,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-49 Старше 48 часов: «Ваша книга создана» не приходит",
+   "status": "прошёл",
+   "ms": 4553,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "до задания: login_code,owner_claimed",
+    "{\"sent\":0,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "9-50 Семь дней без записи: «Вернёмся к книге?» только днём",
+   "status": "прошёл",
+   "ms": 3108,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "{\"sent\":1,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}",
+    "в Алматы 18 ч, напоминаний: 1",
+    "{\"sent\":0,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "9-50 Не чаще раза в 14 дней и не больше трёх",
+   "status": "прошёл",
+   "ms": 6300,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "{\"sent\":0,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}",
+    "{\"sent\":1,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}",
+    "{\"sent\":1,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}",
+    "{\"sent\":0,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}",
+    "13 дней, 15, 15, 15: 1, 2, 3, 3"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "9-17 Отписавшемуся напоминание не приходит",
+   "status": "прошёл",
+   "ms": 3047,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "{\"sent\":0,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "9-51 «Книга собрана» — один раз",
+   "status": "прошёл",
+   "ms": 3101,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "{\"sent\":1,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}",
+    "{\"sent\":0,\"books\":1,\"cutOff\":false,\"failed\":0,\"skipped\":0,\"retryLater\":0}"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Ещё одна книга, не оплачена",
+   "status": "прошёл",
+   "ms": 756,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "9-51 Оплата по промокоду: письмо с чеком сразу",
+   "status": "прошёл",
+   "ms": 2315,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "11-9-51-oplata-po-promokodu-pis-mo-s-chekom.jpg",
+    "11-9-51-oplata-po-promokodu-pis-mo-s-chekom-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "12caede6",
+  "c54a7ae6",
+  "53310023"
+ ],
+ "site": []
+}

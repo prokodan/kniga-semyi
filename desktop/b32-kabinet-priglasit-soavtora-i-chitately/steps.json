@@ -1,0 +1,194 @@
+{
+ "scenario": "Пригласить соавтора и читателя",
+ "file": "b32-kabinet",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 682,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-23 Соавтор приглашён, почта скрыта звёздочками",
+   "status": "прошёл",
+   "ms": 568,
+   "page": "/account/books/45a960ee…",
+   "shots": [
+    "02-9-23-soavtor-priglashen-pochta-skryta-zv.jpg",
+    "02-9-23-soavtor-priglashen-pochta-skryta-zv-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-23 Своя почта: понятный отказ",
+   "status": "прошёл",
+   "ms": 105,
+   "page": "/account/books/45a960ee…",
+   "shots": [
+    "03-9-23-svoya-pochta-ponyatnyy-otkaz.jpg",
+    "03-9-23-svoya-pochta-ponyatnyy-otkaz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-26 Код короче восьми знаков: подсказка с примером",
+   "status": "прошёл",
+   "ms": 315,
+   "page": "/account/invite",
+   "shots": [
+    "04-9-26-kod-koroche-vos-mi-znakov-podskazka.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-26 Неверный код: «Осталось попыток: 4»",
+   "status": "прошёл",
+   "ms": 451,
+   "page": "/account/invite",
+   "shots": [
+    "05-9-26-nevernyy-kod-ostalos-popytok-4.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-25 Верный код: книга в «Мои книги»",
+   "status": "прошёл",
+   "ms": 832,
+   "page": "/account",
+   "shots": [
+    "06-9-25-vernyy-kod-kniga-v-moi-knigi.jpg",
+    "06-9-25-vernyy-kod-kniga-v-moi-knigi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-23 Читатель приглашён",
+   "status": "прошёл",
+   "ms": 662,
+   "page": "/account/books/45a960ee…",
+   "shots": [
+    "07-9-23-chitatel-priglashen.jpg",
+    "07-9-23-chitatel-priglashen-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "9-26 Код чужой почты: «Для этой почты приглашений нет»",
+   "status": "прошёл",
+   "ms": 456,
+   "page": "/account/invite",
+   "shots": [
+    "08-9-26-kod-chuzhoy-pochty-dlya-etoy-pochty.jpg",
+    "08-9-26-kod-chuzhoy-pochty-dlya-etoy-pochty-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "9-25 Читатель принял: сказано, что он только читает",
+   "status": "прошёл",
+   "ms": 1668,
+   "page": "/account",
+   "shots": [
+    "09-9-25-chitatel-prinyal-skazano-chto-on-to.jpg",
+    "09-9-25-chitatel-prinyal-skazano-chto-on-to-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "9-23 Оба в «Участниках» с верной ролью",
+   "status": "прошёл",
+   "ms": 293,
+   "page": "/account/books/45a960ee…",
+   "shots": [
+    "10-9-23-oba-v-uchastnikah-s-vernoy-rol-yu.jpg",
+    "10-9-23-oba-v-uchastnikah-s-vernoy-rol-yu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "9-24 «Отменить приглашение»: прежний код не подходит",
+   "status": "прошёл",
+   "ms": 1093,
+   "page": "/account/invite",
+   "shots": [
+    "11-9-24-otmenit-priglashenie-prezhniy-kod-n.jpg",
+    "11-9-24-otmenit-priglashenie-prezhniy-kod-n-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "9-24 Та же почта второй раз: действует только новый код",
+   "status": "прошёл",
+   "ms": 1304,
+   "page": "/account/invite",
+   "shots": [
+    "12-9-24-ta-zhe-pochta-vtoroy-raz-deystvuet.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "9-26 Пять неверных: приглашение погасло, верный код не подходит",
+   "status": "прошёл",
+   "ms": 2792,
+   "page": "/account/invite",
+   "shots": [
+    "13-9-26-pyat-nevernyh-priglashenie-pogaslo.jpg",
+    "13-9-26-pyat-nevernyh-priglashenie-pogaslo-ves.jpg"
+   ],
+   "remarks": [
+    "Для этой почты приглашений нет или срок вышел. Проверьте, что вошли с той почтой, на которую пришло письмо."
+   ]
+  },
+  {
+   "n": 14,
+   "title": "9-26 11-51 Код старше 7 дней: понятный отказ",
+   "status": "прошёл",
+   "ms": 775,
+   "page": "/account/invite",
+   "shots": [
+    "14-9-26-11-51-kod-starshe-7-dney-ponyatnyy.jpg",
+    "14-9-26-11-51-kod-starshe-7-dney-ponyatnyy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "9-24 Одиннадцатое приглашение: понятный отказ",
+   "status": "прошёл",
+   "ms": 555,
+   "page": "/account/books/45a960ee…",
+   "shots": [
+    "15-9-24-odinnadcatoe-priglashenie-ponyatnyy.jpg",
+    "15-9-24-odinnadcatoe-priglashenie-ponyatnyy-ves.jpg"
+   ],
+   "remarks": [
+    "поля приглашения: family_id,email_hmac,email_enc,code_hmac,role,invited_by,attempts,expires_at,accepted_by, автор есть"
+   ]
+  }
+ ],
+ "books": [
+  "45a960ee"
+ ],
+ "site": []
+}

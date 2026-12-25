@@ -1,0 +1,148 @@
+{
+ "scenario": "Безопасность: сессии и смена почты",
+ "file": "b32-akkaunt",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 795,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-19 «Мои сессии»: два устройства",
+   "status": "прошёл",
+   "ms": 104,
+   "page": "/account/security",
+   "shots": [
+    "02-9-19-moi-sessii-dva-ustroystva.jpg",
+    "02-9-19-moi-sessii-dva-ustroystva-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-19 Другое устройство закрыто: там просят вход",
+   "status": "прошёл",
+   "ms": 175,
+   "page": "/account/security",
+   "shots": [
+    "03-9-19-drugoe-ustroystvo-zakryto-tam-prosy.jpg",
+    "03-9-19-drugoe-ustroystvo-zakryto-tam-prosy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-19 «Выйти везде», «Отмена»: ничего не изменилось",
+   "status": "прошёл",
+   "ms": 39,
+   "page": "/account/security",
+   "shots": [
+    "04-9-19-vyyti-vezde-otmena-nichego-ne-izmen.jpg",
+    "04-9-19-vyyti-vezde-otmena-nichego-ne-izmen-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-19 «Отмена»",
+   "status": "прошёл",
+   "ms": 144,
+   "page": "/account/security",
+   "shots": [
+    "05-9-19-otmena.jpg",
+    "05-9-19-otmena-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-21 Своя же почта: понятный отказ",
+   "status": "прошёл",
+   "ms": 1909,
+   "page": "/account/security",
+   "shots": [
+    "06-9-21-svoya-zhe-pochta-ponyatnyy-otkaz.jpg",
+    "06-9-21-svoya-zhe-pochta-ponyatnyy-otkaz-ves.jpg"
+   ],
+   "remarks": [
+    "Это уже почта вашего аккаунта. Введите другой адрес."
+   ]
+  },
+  {
+   "n": 7,
+   "title": "9-21 Почта чужого аккаунта: отказ, почта прежняя",
+   "status": "прошёл",
+   "ms": 1996,
+   "page": "/account/security",
+   "shots": [
+    "07-9-21-pochta-chuzhogo-akkaunta-otkaz-poch.jpg",
+    "07-9-21-pochta-chuzhogo-akkaunta-otkaz-poch-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "9-21 Почта прежняя",
+   "status": "прошёл",
+   "ms": 8,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "9-20 «Сменить почту»: коды на оба адреса",
+   "status": "прошёл",
+   "ms": 527,
+   "page": "/account/security",
+   "shots": [
+    "09-9-20-smenit-pochtu-kody-na-oba-adresa.jpg",
+    "09-9-20-smenit-pochtu-kody-na-oba-adresa-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "9-21 Неверный код: понятный отказ",
+   "status": "прошёл",
+   "ms": 103,
+   "page": "/account/security",
+   "shots": [
+    "10-9-21-nevernyy-kod-ponyatnyy-otkaz.jpg",
+    "10-9-21-nevernyy-kod-ponyatnyy-otkaz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "9-21 «Не менять»",
+   "status": "прошёл",
+   "ms": 381,
+   "page": "/account/security",
+   "shots": [
+    "11-9-21-ne-menyat.jpg",
+    "11-9-21-ne-menyat-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "c9087352"
+ ],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+  "консоль: Failed to load resource: the server responded with a status of 409 (Conflict)",
+  "консоль: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ]
+}
