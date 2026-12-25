@@ -1,0 +1,122 @@
+{
+ "scenario": "1-06 Цены на сайте и в книге одинаковы",
+ "file": "b3-1-s1x",
+ "role": "гость",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыл «Цены», раскрыл вопросы",
+   "status": "прошёл",
+   "ms": 1161,
+   "page": "/pricing",
+   "shots": [
+    "01-otkryl-ceny-raskryl-voprosy.jpg",
+    "01-otkryl-ceny-raskryl-voprosy-ves.jpg"
+   ],
+   "remarks": [
+    "на сайте: digital-1 — 12 900 ₸; digital-2 — 14 900 ₸; digital-3 — 16 900 ₸; print-1 — 39 900 ₸; print-2 — 59 900 ₸; extra.tale2 — 6 900 ₸; extra.lang — 4 900 ₸; extra.audiobook — 6 900 ₸; extra.audiobook.lang — 2 900 ₸; extra.audiobook.redo — 2 900 ₸; extra.little_story — В подарок"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Кнопка создания ведёт на /start",
+   "status": "прошёл",
+   "ms": 96,
+   "page": "/start",
+   "shots": [
+    "02-knopka-sozdaniya-vedet-na-start.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран выбора версии внутри книги",
+   "status": "прошёл",
+   "ms": 259,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "03-ekran-vybora-versii-vnutri-knigi.jpg",
+    "03-ekran-vybora-versii-vnutri-knigi-ves.jpg"
+   ],
+   "remarks": [
+    "в книге: В Книга: Вымышленная Мария ▾ Сохранить книгу ← К книге КНИГА СЕМЬИ Какой будет ваша книга? ПР-Семья цены ipad 51792733209 Это демонстрация оплаты. Деньги не списываются, данные карты не нужны — после нажатия заказ сразу будет отмечен «оплачено (демо)». Цифровая книга Короткая 12 900 ₸ 5 глав около 17 вопросов до 1 ч записи Главные вопросы о жизни Семейное древо «Наказ внукам» Советуем Стандарт 14 900 ₸ 8 глав около 28 вопросов 1–2 ч записи Главные вопросы и лучшие дополнительные Семейное древо «Наказ внукам» «Слова нашей семьи» «Рецепт семьи» «Решения» Полная 16 900 ₸ 8 глав + 2 главы родных о"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "На «Ценах» есть версии книги с ценой",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Цена digital-1 из «Цен» стоит и на оплате",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "05-cena-digital-1-iz-cen-stoit-i-na-oplate.jpg",
+    "05-cena-digital-1-iz-cen-stoit-i-na-oplate-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Цена digital-2 из «Цен» стоит и на оплате",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "06-cena-digital-2-iz-cen-stoit-i-na-oplate.jpg",
+    "06-cena-digital-2-iz-cen-stoit-i-na-oplate-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Цена digital-3 из «Цен» стоит и на оплате",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "07-cena-digital-3-iz-cen-stoit-i-na-oplate.jpg",
+    "07-cena-digital-3-iz-cen-stoit-i-na-oplate-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Цена print-1 из «Цен» стоит и на оплате",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "08-cena-print-1-iz-cen-stoit-i-na-oplate.jpg",
+    "08-cena-print-1-iz-cen-stoit-i-na-oplate-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Цена print-2 из «Цен» стоит и на оплате",
+   "status": "прошёл",
+   "ms": 212,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "09-cena-print-2-iz-cen-stoit-i-na-oplate.jpg",
+    "09-cena-print-2-iz-cen-stoit-i-na-oplate-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

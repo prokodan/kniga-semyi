@@ -1,0 +1,116 @@
+{
+ "scenario": "1-52 Собранная глава: языки, голос, переходы, дозапись",
+ "file": "b3-1-s1x",
+ "role": "рассказчик",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыл главу «Корни»",
+   "status": "прошёл",
+   "ms": 432,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-otkryl-glavu-korni.jpg",
+    "01-otkryl-glavu-korni-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Переключил язык на казахский",
+   "status": "прошёл",
+   "ms": 74,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-pereklyuchil-yazyk-na-kazahskiy.jpg",
+    "02-pereklyuchil-yazyk-na-kazahskiy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "«Послушать главу» открывает страницу голосов",
+   "status": "прошёл",
+   "ms": 238,
+   "page": "/listen/chapter/<ссылка>/roots",
+   "shots": [
+    "03-poslushat-glavu-otkryvaet-stranicu-golos.jpg"
+   ],
+   "remarks": [
+    "открылось: КНИГА СЕМЬИ В Вымышленная Мария ГЛАВА «Корни» Дом у дороги Записи скоро появятся здесь. РАССКАЗЫ ГЛАВЫ ПО ПОРЯДКУ ЧТО РАССКАЗЫВАЛИ СТАРШИЕ Үлкендер айтқан әңгімелер 1. Откуда мы нет записи 2. Кукси у печки нет записи 3. Тетрадь на двоих нет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "«Следующая глава →» и «← Оглавление»",
+   "status": "прошёл",
+   "ms": 878,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-sleduyuschaya-glava-i-oglavlenie.jpg",
+    "04-sleduyuschaya-glava-i-oglavlenie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Та же глава: владелец",
+   "status": "прошёл",
+   "ms": 245,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "05-ta-zhe-glava-vladelec.jpg",
+    "05-ta-zhe-glava-vladelec-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Та же глава: соавтор",
+   "status": "прошёл",
+   "ms": 224,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "06-ta-zhe-glava-soavtor.jpg",
+    "06-ta-zhe-glava-soavtor-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Дозаписал рассказ в «Корни»",
+   "status": "прошёл",
+   "ms": 1323,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "07-dozapisal-rasskaz-v-korni.jpg",
+    "07-dozapisal-rasskaz-v-korni-ves.jpg"
+   ],
+   "remarks": [
+    "новый рассказ попал в раздел «roots»"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Дозапись видна: «Записано после сборки…», ход новой сборки или уже новая глава",
+   "status": "прошёл",
+   "ms": 11850,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "08-dozapis-vidna-zapisano-posle-sborki-hod.jpg",
+    "08-dozapis-vidna-zapisano-posle-sborki-hod-ves.jpg"
+   ],
+   "remarks": [
+    "глава уже с новым рассказом: true",
+    "«Записано после сборки»: 0; ход сборки: нет"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
