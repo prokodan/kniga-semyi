@@ -6,12 +6,13 @@ import { getKioskStore } from "@/app/api/kiosk/_lib/store";
 import { CenterShell } from "@/components/center/Shell";
 import { StatusChip } from "@/components/center/StatusChip";
 import { CV3 } from "@/components/center/v3";
-import { ActionForm, RepeatKey, SubmitButton } from "@/components/ui/form";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { addDays, centerDay, eldersReady, listElders, type ElderItem } from "@/lib/centers/elders";
 import { centerPage } from "@/lib/centers/gate";
 import { STATUS } from "@/lib/centers/status";
 import { getT } from "@/lib/i18n/server";
-import { addElderAction, moveElderAction, removeElderAction } from "./actions";
+import { AddElder } from "./AddElder";
+import { moveElderAction, removeElderAction } from "./actions";
 import { isElderNote, isGoodElderNote } from "./notes";
 
 export const dynamic = "force-dynamic";
@@ -61,41 +62,8 @@ export default async function CenterEldersPage({ searchParams }: { searchParams:
           <h2 id="elder-add" className={CV3.h2}>
             {t("cb.elders.add")}
           </h2>
-          <ActionForm action={addElderAction} className="flex flex-col gap-4 sm:max-w-md" data-testid="elder-form">
-            <RepeatKey name="key" value={randomUUID()} />
-            <label className={LABEL}>
-              {t("cb.elders.name")}
-              <input name="name" required maxLength={120} autoComplete="off" className={CV3.input} />
-            </label>
-            <label className={LABEL}>
-              {t("cb.elders.phone")}
-              <input name="phone" type="tel" maxLength={32} autoComplete="off" className={CV3.input} />
-              <span className={SOFT}>{t("cb.elders.phone.hint")}</span>
-            </label>
-            <label className={LABEL}>
-              {t("cb.elders.day")}
-              <input name="day" type="date" min={today} max={last} defaultValue={today} className={CV3.input} />
-            </label>
-            <label className={LABEL}>
-              {t("cb.elders.volunteer")}
-              <select name="volunteer" defaultValue="" className={CV3.input}>
-                <option value="">{t("cb.elders.volunteer.any")}</option>
-                {volunteers.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex min-h-12 cursor-pointer items-start gap-3 text-body-v3 text-walnut">
-              <input type="checkbox" name="agreed" required className="mt-1 size-6 shrink-0 accent-copper" />
-              {t("cb.elders.agree")}
-            </label>
-            <SubmitButton busy="add" className={`${CV3.btn} self-start`}>
-              {t("cb.elders.add")}
-            </SubmitButton>
-            <p className={SOFT}>{t("cb.elders.keep")}</p>
-          </ActionForm>
+          {/* внесли — список вырос, форма новая и пустая */}
+          <AddElder key={elders?.length ?? 0} today={today} last={last} volunteers={volunteers} repeat={randomUUID()} />
         </section>
       ) : null}
 

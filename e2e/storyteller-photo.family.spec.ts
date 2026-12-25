@@ -27,6 +27,10 @@ test("пол рассказчика на /start, фото рассказчика
   expect((await woman.boundingBox())!.height).toBeGreaterThanOrEqual(47.5); // кнопки ≥ 48 px
   await woman.click();
   await expect(page.locator('input[name="storytellerGender"][value="f"]')).toBeChecked();
+  // #1966: файл с расширением картинки, который не открывается, не принимаем: просим другой
+  await page.locator('input[name="photoFile"]').setInputFiles({ name: "babushka.jpg", mimeType: "image/jpeg", buffer: Buffer.from("это не снимок") });
+  await expect(page.getByText("Это фото не получилось открыть")).toBeVisible();
+  await expect(page.locator('img[src^="blob:"]')).toHaveCount(0);
   await agreeConsent(page);
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();

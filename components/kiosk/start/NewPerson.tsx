@@ -1,13 +1,16 @@
 "use client";
 // Ц5: «Новый человек» на планшете центра — карточка рассказчика, потом вопросы StartFlow, потом один запрос на создание книги.
-// Карточка остаётся в разметке спрятанной: «Назад» возвращает к ней со всем, что написали, и с фото.
+// Карточка остаётся в разметке спрятанной: «Назад» — кнопка и системная (#1976) — возвращает к ней со всем, что написали, и с фото.
 import { useState } from "react";
 import { answerIn } from "@/lib/net-error";
 import type { Key } from "@/lib/i18n/dict/ru";
 import { useT } from "@/lib/i18n/client";
+import { chooseKioskLang } from "@/lib/centers/kiosk/lang";
+import { useBackSteps } from "@/components/ui/useBackSteps";
 import { useLeave } from "../center/leave";
 import { ElderForm } from "../ElderForm";
-import { StartFlow, type StartAnswers } from "./StartFlow";
+import { KV3 } from "../v3";
+import { StartFlow, type StartAnswers, type StartStep } from "./StartFlow";
 
 const yes = (v: boolean) => (v ? "yes" : "no");
 
@@ -15,6 +18,16 @@ export function NewPerson({ region, initialName, initialBirthYear, elderId, v3 =
   const leave = useLeave();
   const { t, locale } = useT();
   const [person, setPerson] = useState<FormData | null>(null);
+  const [left, setLeft] = useState<"ready" | "declined" | null>(null);
+  const { step, go, back, rewind } = useBackSteps<StartStep>("new-person");
+  if (step === null && person && !left) setPerson(null); // вернулись к карточке: дальше — только заново по «Дальше», с тем, что в ней сейчас
+
+  /** Уходим целой страницей. Карточки и ответов этого человека не остаётся ни на экране, ни в истории вкладки. */
+  async function finish(why: "ready" | "declined", to: string) {
+    setLeft(why);
+    await rewind();
+    window.location.replace(to);
+  }
 
   async function create(a: StartAnswers): Promise<{ familyId: string }> {
     const body = new FormData();
@@ -30,17 +43,36 @@ export function NewPerson({ region, initialName, initialBirthYear, elderId, v3 =
     return { familyId: data.familyId };
   }
 
+  if (left) return left === "ready" ? <p role="status" className={v3 ? KV3.lead : "text-elder text-ink-soft"}>{t("cb.start.saving")}</p> : null;
   return (
     <>
       <div hidden={person !== null}>
-        <ElderForm volunteers={[]} currentVolunteerId={null} v3={v3} region={region} initialName={initialName} initialBirthYear={initialBirthYear} submitLabel={t("cb.new.next")} onPerson={setPerson} />
+        <ElderForm
+          volunteers={[]}
+          currentVolunteerId={null}
+          v3={v3}
+          region={region}
+          initialName={initialName}
+          initialBirthYear={initialBirthYear}
+          submitLabel={t("cb.new.next")}
+          onPerson={(form) => {
+            setPerson(form);
+            go("record");
+          }}
+        />
       </div>
-      {person ? (
+      {person && step ? (
         <StartFlow
           elderName={String(person.get("name") ?? "").trim()}
           create={create}
-          onReady={({ familyId }) => window.location.replace(`/kiosk/session/${familyId}`)} // целой страницей: «Назад» не вернёт к чужой карточке
-          onCancel={(declined) => (declined ? leave("/kiosk/queue", { forgetLang: true }) : setPerson(null))}
+          onReady={({ familyId }) => void finish("ready", `/kiosk/session/${familyId}`)}
+          onDeclined={() => {
+            chooseKioskLang(null);
+            void finish("declined", "/kiosk/queue");
+          }}
+          step={step}
+          onStep={go}
+          onBack={back}
           v3={v3}
         />
       ) : null}

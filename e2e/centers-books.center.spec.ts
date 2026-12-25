@@ -63,8 +63,19 @@ test("от планшета до карточки, старейшины, про�
     await form.locator("[name=phone]").fill("+7 700 000 11 22");
     await form.locator("[name=volunteer]").selectOption({ label: volunteer });
     await form.locator("[name=agreed]").check();
+    // #1957: ошибка в одном поле не стирает остальные
+    await form.locator("[name=phone]").fill("+7 7");
+    await form.getByRole("button").click();
+    await expect(form.getByRole("alert")).toHaveAttribute("data-note", "bad_phone");
+    await expect(form.locator("[name=name]")).toHaveValue(`Пример Ожидаев ${run}`);
+    await expect(form.locator("[name=phone]")).toHaveValue("+7 7");
+    await expect(form.locator("[name=volunteer] option:checked")).toHaveText(volunteer);
+    await expect(form.locator("[name=agreed]")).toBeChecked();
+    expect(page.url()).not.toMatch(/Ожидаев|%D0|7%207/);
+    await form.locator("[name=phone]").fill("+7 700 000 11 22");
     await form.getByRole("button").click();
     await expect(page.getByTestId("elder-note")).toHaveAttribute("data-note", "added");
+    await expect(form.locator("[name=name]")).toHaveValue(""); // внесли — форма снова пустая
     await expect(page.getByTestId("elder-row")).toContainText("+7 700 000 11 22");
     await tidy(page, "23-elders");
 

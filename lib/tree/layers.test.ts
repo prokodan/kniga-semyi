@@ -8,6 +8,7 @@ import { kazakhFamily, kimFamily, liFamily } from "./fixtures/from-chapters";
 import { generationsFamily } from "./fixtures/generations";
 import { KIN_LANGS, kinFamily } from "./fixtures/kin-phrases";
 import { manyPeople } from "./fixtures/many-people";
+import { coupleBook, uncleBook } from "./fixtures/rod-books";
 import { namesakeBooks, whoIs } from "./fixtures/namesakes";
 import { bookId, ownBook, personOf, withOwnIds, type BookKey } from "./fixtures/two-books";
 import { assembleFamily, layerBook, linkedPeople, onlyBooks, settle, type FamilyLayer, type LayerBook, type PersonRef } from "./layers";
@@ -378,5 +379,19 @@ describe("Р3б: onlyBooks — человеку открыта часть кни
     expect(o.links).toHaveLength(1);
     expect(JSON.stringify(o.links)).not.toContain(bookId("grandfather"));
     expect(linkedPeople(o.books, o.links)[0]!.map((p) => p.familyId).sort()).toEqual([bookId("grandmother"), bookId("stranger")].sort());
+  });
+});
+
+describe("#1938: слой «семья» — мама записана в двух книгах, а «Это один человек?» ещё без ответа", () => {
+  const uncle = uncleBook();
+  const couple = coupleBook();
+  const books = [book(uncle.src), book(couple.src)];
+  const pair = (key: "father" | "mother", patch: Partial<LinkRow> = {}) => link({ familyId: uncle.familyId, personId: uncle.id(key) }, { familyId: couple.familyId, personId: couple.id(key) }, patch);
+  const second = (links: LinkRow[]) => all(assembleFamily(books, links, { openFamilyId: uncle.familyId, opened: "all" })!).find((n) => n.name === "Вера Югай")?.label?.ru;
+
+  it("вторая карточка — «родня»; ответили «Нет, разные люди» — «жена отца»; «Да» — одна карточка", () => {
+    expect(second([pair("father")])).toBe("родня");
+    expect(second([pair("father"), pair("mother", { state: "rejected" })])).toBe("жена отца");
+    expect(second([pair("father"), pair("mother")])).toBeUndefined();
   });
 });

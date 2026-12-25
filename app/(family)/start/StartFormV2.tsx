@@ -26,9 +26,10 @@ import {
   type StartPicks,
 } from "@/lib/interview/start-choices";
 import { suggestBookTitle } from "@/lib/interview/start-title";
+import { pickPhoto } from "@/lib/photo/pick";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
 import { applyEarlyPacks, EMAIL_LATER, GOOGLE_EARLY, OWNER_EMAIL } from "./draft";
-import { GenderChoice, field, genderOf, label, shrinkPhoto, type StartPrefill } from "./shared";
+import { GenderChoice, field, genderOf, label, type StartPrefill } from "./shared";
 import { useStartDraft } from "./useStartDraft";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { GoogleButton, GoogleLabel, googleButtonClass, startGoogle } from "@/app/(auth)/_ui/GoogleButton";
@@ -396,20 +397,10 @@ export function StartFormV2({
     const file = e.target.files?.[0];
     setPhotoNote(null);
     if (!file) return;
-    try {
-      const blob = await shrinkPhoto(file);
-      setPhoto({ blob, preview: URL.createObjectURL(blob) });
-      draft.keepPhoto(blob);
-    } catch {
-      if (file.size <= 3.5 * 1024 * 1024 && file.type.startsWith("image/")) {
-        setPhoto({ blob: file, preview: URL.createObjectURL(file) });
-        draft.keepPhoto(file);
-      } else {
-        setPhoto(null);
-        draft.keepPhoto(null);
-        setPhotoNote(t("start.photo.error"));
-      }
-    }
+    const blob = await pickPhoto(file);
+    setPhoto(blob && { blob, preview: URL.createObjectURL(blob) });
+    draft.keepPhoto(blob);
+    if (!blob) setPhotoNote(t("start.photo.error"));
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {

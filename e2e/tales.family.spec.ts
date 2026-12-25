@@ -601,7 +601,11 @@ test("две сказки — две страницы: подарок за кн�
     await expect(
       page.getByText("Точно написать заново? Эта версия сказки не сохранится."),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Да, написать заново" }).click();
+    // #1999: нажали дважды — второе нажатие не уводит по ссылке, которая встала под палец
+    const here = page.url();
+    await page.getByRole("button", { name: "Да, написать заново" }).dblclick();
+    await page.waitForTimeout(1500);
+    expect(page.url(), "второе нажатие увело со страницы сказки").toBe(here);
     await expect(
       page.getByText(
         "Сказку уже переписали один раз — эта версия окончательная.",

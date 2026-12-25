@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { useKiosk } from "@/components/kiosk/KioskContext";
 import { KV3 } from "@/components/kiosk/v3";
+import { useBroken } from "@/components/ui/useBroken";
 import { chooseKioskLang } from "@/lib/centers/kiosk/lang";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { LOCALE_NAMES } from "@/lib/i18n/locales";
@@ -12,11 +13,11 @@ import { useLeave } from "./leave";
 /** Логотип центра крупно; логотипа нет или не прочитался — название. */
 export function CenterMark({ size = "lg" }: { size?: "lg" | "xl" }) {
   const { logo, name } = useKiosk();
-  const [bad, setBad] = useState(false);
-  if (logo && !bad)
+  const { broken, img } = useBroken();
+  if (logo && !broken)
     return (
       // eslint-disable-next-line @next/next/no-img-element -- адрес нашей ручки, картинка центра любого размера
-      <img src="/api/kiosk/show/logo" alt={name} onError={() => setBad(true)} data-center-logo className={`max-w-[70vw] object-contain ${size === "xl" ? "h-[34vh]" : "h-32 sm:h-40"}`} />
+      <img src="/api/kiosk/show/logo" alt={name} {...img} data-center-logo className={`max-w-[70vw] object-contain ${size === "xl" ? "h-[34vh]" : "h-32 sm:h-40"}`} />
     );
   return <p className={`font-display font-bold break-words text-paper ${size === "xl" ? "text-6xl sm:text-7xl" : "text-5xl"}`}>{name}</p>;
 }
@@ -24,10 +25,15 @@ export function CenterMark({ size = "lg" }: { size?: "lg" | "xl" }) {
 export function MadeWith() {
   const { t } = useT();
   const [before, after] = t("ki.made", { name: "|" }).split("|");
+  const [bad, setBad] = useState(false); // #1940: без сети знак не загрузился — остаётся слово
   return (
     <p className="flex flex-wrap items-center justify-center gap-x-3 text-elder text-on-dark-muted" data-made-with>
       {before?.trim()}
-      <Image src="/brand/memoroots-wordmark-light.svg" alt="memoroots" width={4809} height={924} unoptimized className="h-auto w-36" />
+      {bad ? (
+        <span>memoroots</span>
+      ) : (
+        <Image src="/brand/memoroots-wordmark-light.svg" alt="memoroots" width={4809} height={924} unoptimized onError={() => setBad(true)} className="h-auto w-36" />
+      )}
       {after?.trim()}
     </p>
   );

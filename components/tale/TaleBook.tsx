@@ -87,6 +87,9 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false, re
   const [current, setCurrent] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const requested = useRef<Set<number>>(new Set());
+  const writingAt = useRef<HTMLDivElement>(null);
+  /** #1999: до какого времени не принимаем нажатия — страницы сказки убираются, и под палец встаёт чужая ссылка */
+  const deafUntil = useRef(0);
   /** #614: сколько раз страница сама продолжала задание «Сказки 2.0» (страницу открыли, а шаг ждёт) — не бесконечно */
   const resumed = useRef(0);
   // #466 (little_story / tales_v2): внуки из древа, финал, язык сказки
@@ -196,12 +199,28 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false, re
     return () => clearInterval(id);
   }, [working]);
 
+  // #1999: второе быстрое нажатие «Да, написать заново» не уводит со страницы
+  useEffect(() => {
+    const swallow = (e: MouseEvent) => {
+      if (Date.now() >= deafUntil.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("click", swallow, true);
+    return () => document.removeEventListener("click", swallow, true);
+  }, []);
+  const status = tale.status;
+  useEffect(() => {
+    if (status === "writing" && Date.now() < deafUntil.current) writingAt.current?.scrollIntoView({ block: "center" });
+  }, [status]);
+
   /**
    * Написать сказку. #614: «Сказка 2.0» пишется по шагам задания (сюжет → текст), каждый шаг — свой запрос: пока сервер
    * отвечает «пишется, следующий шаг ждёт» (resume), шлём запрос ещё раз — он сам продолжит с нужного шага.
    * resume — продолжаем начатое (страницу открыли посреди задания): экран уже «пишется», настройки не шлём.
    */
   async function write(again = false, resume = false) {
+    if (again) deafUntil.current = Date.now() + 700;
     setBusy(true);
     setError(null);
     setStartedAt(Date.now());
@@ -283,7 +302,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false, re
           </p>
         )}
         {writing ? (
-          <div className="flex flex-col gap-2" aria-live="polite">
+          <div ref={writingAt} className="flex scroll-mt-24 flex-col gap-2" aria-live="polite">
             <p className={s.writingTitle}>{tale.stage === "plot" ? tt("tale.writing.plot") : tt("tale.writing.text")}</p>
             <p className={s.muted}>
               {tale.stage === "plot" ? tt("tale.writing.plotSub") : tt("tale.writing.textSub")}
