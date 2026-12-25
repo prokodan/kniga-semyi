@@ -4,8 +4,8 @@
 //   Язык книги — первый язык центра, без второго: второй добавляют на карточке книги. Флаг этого языка выключен — русский.
 //   Язык рассказа — тот, что старейшина выбрал на экране планшета (spokenLangs); не выбирал — русский.
 import { AKNC } from "@/lib/centers/ids";
-import { flag } from "@/lib/flags";
 import { bookLangAllowed } from "@/lib/pipeline/langs";
+import { flagFor } from "@/lib/source-flag";
 import type { BookLang } from "@/lib/types";
 import type { NewFamily } from "../family/types";
 
@@ -16,8 +16,9 @@ interface BrandDefaults {
 
 function firstBookLang(langs: readonly string[]): BookLang {
   const [first] = langs;
-  const any = flag("book_any_lang");
-  return first && any && bookLangAllowed(first, { kk: flag("lang_kk"), any, tr: flag("lang_tr") }) ? first : "ru";
+  const ctx = { source: "family" } as const; // книга центра, кроме АКНЦ (РД-16)
+  const any = flagFor("book_any_lang", ctx);
+  return first && any && bookLangAllowed(first, { kk: flagFor("lang_kk", ctx), any, tr: flagFor("lang_tr", ctx) }) ? first : "ru";
 }
 
 export function withCenterDefaults(orgId: string, family: NewFamily, brand: BrandDefaults | null | undefined): NewFamily {

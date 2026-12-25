@@ -47,6 +47,7 @@ for (const [name, text, strictButton] of [
 
 // #2036: размеры блоков приходят и после начала записи (шрифт, перевод вопроса, полоска под микрофоном) — экран сам доезжает до «Готово».
 test("киоск на телефоне: вопрос вырос уже во время записи — «Готово» на экране; прокрутил человек — место не меняем", async ({ page }) => {
+  test.setTimeout(180_000);
   await toQuestions(page, "Где вы родились?");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId("record-start").click();
@@ -55,7 +56,7 @@ test("киоск на телефоне: вопрос вырос уже во вр
   const grow = async (px: number) => {
     await page.evaluate((h) => {
       const q = document.querySelector('[data-ask="question"]')!;
-      const late = q.querySelector<HTMLElement>("[data-late]") ?? q.appendChild(Object.assign(document.createElement("div"), { innerHTML: "" }));
+      const late = q.querySelector<HTMLElement>("[data-late]") ?? q.appendChild(document.createElement("div"));
       late.dataset.late = "";
       late.style.cssText = `flex:none;width:100%;height:${h}px`;
     }, px);

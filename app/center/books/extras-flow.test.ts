@@ -193,7 +193,7 @@ describe("допы за счёт баланса", () => {
     expect(await rights(id)).toContain("extra.lang.en");
     // согласие не обещает того, чего нет: книгу в центре видит не только семья
     const said = (g.__langConsents as { family_id: string; text: string }[]).find((c) => c.family_id === id)!.text;
-    expect(said).toMatch(/на корейский и английский\. Пока книга в центре, её видят только те, кому я это разрешил/);
+    expect(said).toMatch(/на английский\. Пока книга в центре, её видят только те, кому я это разрешил/);
     expect(said).not.toContain("только наша семья");
     // главы ушли на перевод: это не «мало рассказов»
     for (const s of stories().values()) if (s.family_id === id) (s as { status: string }).status = "translating";
