@@ -200,7 +200,7 @@ export function Recorder({
   const fileInput = useRef<HTMLInputElement>(null);
   // #816: отсчёт — один раз на запись: отменили или отправка не удалась — дальше прежняя карточка с «Отправить»
   const [handled, setHandled] = useState<Take | null>(null);
-  const counting = autoSend && !sending && handled !== ready && autoSendable(ready);
+  const counting = autoSend && !locked && !sending && handled !== ready && autoSendable(ready);
   const autoBusy = counting || (autoSend && sending);
   const onAutoRef = useRef(onAutoSend);
   useEffect(() => {

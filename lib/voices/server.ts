@@ -30,8 +30,11 @@ import {
   awaitsAudiobookConsent,
   durationOk,
   isVoiceId,
+  isOwnerKey,
   newOwnerKey,
+  ownerKeyHash,
   ownerKeyMatches,
+  voiceIdOf,
   voicePaths,
   voicesLeft,
   voiceListenKey,
@@ -169,13 +172,16 @@ export interface SavedVoice {
  * Новая запись родного: согласие уже проверено (parseConsent), длина и тип — здесь. Сначала строка (лимит — в транзакции),
  * потом файлы; файлы не записались — строка убирается. Возвращает ключ удаления — его получает только браузер записавшего.
  */
-export async function saveVoice(v: { familyId: string; linkId: string; limit: number; consent: VoiceConsent; audio: Uint8Array; mime: string; durationSec: number; hint: string | null }): Promise<SavedVoice> {
+export async function saveVoice(v: { familyId: string; linkId: string; limit: number; consent: VoiceConsent; audio: Uint8Array; mime: string; durationSec: number; hint: string | null; key?: string | null }): Promise<SavedVoice> {
   if (v.limit <= 0) throw new VoicesError("off");
   if (!durationOk(v.durationSec) || v.audio.byteLength < 512) throw new VoicesError("bad_audio");
   const s = store();
-  const owner = newOwnerKey();
+  // #816: ответ потерялся, телефон отправил тот же дубль ещё раз — тот же ключ, та же строка, второго голоса нет
+  const key = isOwnerKey(v.key) ? v.key : null;
+  const owner = key ? { key, hash: ownerKeyHash(key) } : newOwnerKey();
   const row = await s.insertWithin(
     {
+      ...(key ? { id: voiceIdOf(v.familyId, key) } : {}),
       family_id: v.familyId,
       link_id: v.linkId,
       lang: null,
@@ -188,6 +194,7 @@ export async function saveVoice(v: { familyId: string; linkId: string; limit: nu
     v.limit,
   );
   if (!row) throw new VoicesError("limit");
+  if (key && (row.status !== "uploaded" || (await readContent(v.familyId, row)))) return { id: row.id, ownerKey: key };
   try {
     await files().put(BUCKET, voicePaths(v.familyId, row.id, row.mime).audio, v.audio, { contentType: v.mime, familyId: v.familyId });
     await writeContent(v.familyId, row, { v: 1, name: v.consent.name, relation: v.consent.relation, ...(v.consent.relationText ? { relationText: v.consent.relationText } : {}), ...(v.hint ? { hint: v.hint } : {}) });

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { AUTO_SEND_MIN_SEC, AUTO_SEND_SEC, autoSendable, secondsLeft } from "./auto-send";
 import { AutoSend } from "./AutoSend";
-import { uploadedOf, uploadOnce } from "./uploaded";
+import { takeKey, uploadedOf, uploadOnce } from "./uploaded";
 import type { Take } from "./useRecorder";
 
 const take = (o: Partial<Take> = {}): Take => ({ blob: new Blob(["звук"]), url: "blob:1", mime: "audio/mp4", durationSec: 40, source: "mic", stoppedBy: "user", ...o });
@@ -65,5 +65,15 @@ describe("повтор отправки не загружает запись в�
     await expect(uploadOnce(t, undefined, run)).rejects.toThrow("нет связи");
     expect(await uploadOnce(t, undefined, run)).toEqual({ path: "f/s/story-2.m4a" });
     expect(uploadedOf(take())).toBeNull();
+  });
+});
+
+describe("голос родного: ключ дубля", () => {
+  it("один на дубль — по нему сервер узнаёт повтор; у другой записи — свой", async () => {
+    const t = take();
+    const key = await takeKey(t);
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(await takeKey(t)).toBe(key);
+    expect(await takeKey(take())).not.toBe(key);
   });
 });
