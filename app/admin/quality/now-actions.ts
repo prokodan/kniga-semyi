@@ -9,6 +9,7 @@ import { qrSvg } from "@/lib/book/qr";
 import { adminQuality } from "@/lib/db/admin";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { repeatFormToken } from "@/lib/repeat-key";
 import { decideBank } from "@/lib/quality/bank-findings";
 import { BANK_COMPONENT, OPEN_STATUSES, decide, isAccepted, undecide, type DecisionVerdict } from "@/lib/quality/findings";
 import { pickPreset, presetById, presetItems, whatsappInvite } from "@/lib/quality/now";
@@ -69,7 +70,7 @@ export async function presetLinkAction(_prev: PresetState, fd: FormData): Promis
     const pool = materials.filter((m) => fitsKind(m, "text")).map((m) => ({ ...m, shown: m.seed.item_ref ? (shown.get(m.seed.item_ref) ?? 0) : 0 }));
     const picked = pickPreset(pool, presetItems(preset));
     if (!picked.length) return { kind: "err", message: "Для этого языка нет готовых текстов. Откройте «Примеры для проверки» и нажмите «Прогнать»." };
-    const r = await createCheckLink({ pair: preset.pair, kind: "text", uiLang: preset.ui, reviewer: str(fd, "reviewer"), days: 14, ids: picked.map((m) => m.id) });
+    const r = await createCheckLink({ pair: preset.pair, kind: "text", uiLang: preset.ui, reviewer: str(fd, "reviewer"), days: 14, ids: picked.map((m) => m.id), token: repeatFormToken(fd) });
     const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
     const url = `${origin}/review/${r.token}`;
     revalidatePath("/admin/reviews");
@@ -170,7 +171,7 @@ export async function bankDecisionAction(fd: FormData): Promise<void> {
       ...(UUID.test(linkId) && isQualityPair(pair) ? { link_id: linkId, pair } : {}),
       title: str(fd, "title").slice(0, 200),
     };
-    const how = await decideBank(digestRepo().repo, card, choice === "archive" ? "accepted" : "rejected", new Date().toISOString(), choice === "archive" ? (archived ? "текст в архив" : "не текст банка") : "текст оставлен");
+    const how = await decideBank(digestRepo().repo, card, choice === "archive" ? "accepted" : "rejected", new Date().toISOString(), choice === "archive" ? (archived ? "текст в архив" : "не текст примеров") : "текст оставлен");
     if (how === "legacy") await checkStore().store.keepOriginal(itemId);
   }
   if (choice === "archive")

@@ -44,7 +44,7 @@ const row = (o: Partial<PersonRequest> = {}): PersonRequest => ({
 const store = () => rodStore() as MemoryRodStore;
 const act = (r: PersonRequest, a: string, region = "eu") => {
   const fd = new FormData();
-  for (const [k, v] of Object.entries({ id: r.id, family: r.family_id, region, act: a })) fd.set(k, v);
+  for (const [k, v] of Object.entries({ id: r.id, family: r.family_id, region, act: a, confirm: "yes" })) fd.set(k, v);
   return personRequestAction(fd).then(
     () => "без ответа",
     (e: Error) => e.message,

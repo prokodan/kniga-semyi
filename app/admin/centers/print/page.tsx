@@ -4,6 +4,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { btnCls, Notice, Section } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { StatusChip } from "@/components/center/StatusChip";
 import { centersOn } from "@/lib/centers/on";
 import { deliveryOf } from "@/lib/centers/print";
@@ -63,26 +64,26 @@ function Order({ p }: { p: TeamPrint }) {
       )}
       {p.bookGone && p.status === "new" ? <Notice tone="err">Книги у центра больше нет: её забрала семья, её отвязали или центр закрылся. Печатать нельзя, отмените заявку.</Notice> : null}
       {next && label && !(p.bookGone && next === "printing") ? (
-        <form action={printStatusAction} className="flex flex-col gap-1">
+        <ActionForm action={printStatusAction} className="flex flex-col gap-1">
           <input type="hidden" name="id" value={p.id} />
           <input type="hidden" name="to" value={next} />
-          <button type="submit" className={`${btnCls} self-start`}>
+          <SubmitButton busy="save" className={`${btnCls} self-start`}>
             {label}
-          </button>
+          </SubmitButton>
           <p className="text-sm text-ink-soft">{after(p, next)}</p>
-        </form>
+        </ActionForm>
       ) : null}
       {p.status === "new" ? (
         <details>
           <summary className="flex min-h-12 cursor-pointer items-center text-danger underline underline-offset-4">Отменить заявку</summary>
-          <form action={printStatusAction} className="flex flex-col gap-3 pt-2">
+          <ActionForm action={printStatusAction} className="flex flex-col gap-3 pt-2">
             <input type="hidden" name="id" value={p.id} />
             <input type="hidden" name="to" value="cancelled" />
             <p>{p.free ? "Печатать не будем." : `Печатать не будем. На баланс центра вернётся: ${countRu("print", p.copies)}.`} Руководителю уйдёт письмо, адрес сотрётся.</p>
-            <button type="submit" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
+            <SubmitButton busy="save" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
               Отменить заявку
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </details>
       ) : null}
     </li>

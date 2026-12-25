@@ -1,8 +1,9 @@
 "use client";
 // #465: клиентские куски «Проверки перевода»: пресет ссылки (ссылка + QR + текст для WhatsApp — показываем один раз),
 // кнопка «Скопировать» для любого текста (напоминание в WhatsApp).
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, RepeatKey, SubmitButton, useAnswer } from "@/components/ui/form";
 import { presetLinkAction, type PresetState } from "../../quality/now-actions";
 
 export function CopyText({ text, label = "Скопировать", testId }: { text: string; label?: string; testId?: string }) {
@@ -54,7 +55,7 @@ export function Reminder({ text, id }: { text: string; id: string }) {
 }
 
 export function PresetLink({ presets }: { presets: { id: string; label: string }[] }) {
-  const [state, action, pending] = useActionState<PresetState, FormData>(presetLinkAction, { kind: "idle" });
+  const [state, send] = useAnswer<PresetState>(presetLinkAction, { kind: "idle" });
   if (state.kind === "ok") {
     return (
       <div className="flex flex-col gap-3 rounded-card border border-success bg-paper p-4" data-testid="preset-created">
@@ -82,16 +83,17 @@ export function PresetLink({ presets }: { presets: { id: string; label: string }
     );
   }
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <ActionForm {...send} keep className="flex flex-col gap-3">
+      <RepeatKey name="repeat" />
       <label className="flex flex-col gap-1 text-sm">
         Имя носителя (сохраним только инициалы)
         <input name="reviewer" required maxLength={60} className={inputCls} placeholder="Например: Дана Ж." data-testid="preset-reviewer" />
       </label>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {presets.map((p) => (
-          <button key={p.id} type="submit" name="preset" value={p.id} className={btnCls} disabled={pending} data-testid={`preset-${p.id}`}>
-            {pending ? "Создаю…" : `Выдать: ${p.label}`}
-          </button>
+          <SubmitButton key={p.id} busy="create" name="preset" value={p.id} className={btnCls} data-testid={`preset-${p.id}`}>
+            {`Выдать: ${p.label}`}
+          </SubmitButton>
         ))}
       </div>
       {state.kind === "err" ? (
@@ -99,6 +101,6 @@ export function PresetLink({ presets }: { presets: { id: string; label: string }
           {state.message}
         </p>
       ) : null}
-    </form>
+    </ActionForm>
   );
 }

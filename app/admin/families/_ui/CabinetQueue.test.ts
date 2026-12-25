@@ -50,10 +50,10 @@ describe("заявка на возврат", () => {
     expect(out).toContain("Вернём 11 920 ₸, удержим 2 980 ₸");
     expect(out).toContain(`заказ № ${second.number}`);
     expect(out).toMatch(/type="checkbox"[^>]*name="net"/);
-    expect(out).toContain("Вычет проверил");
+    expect(out).toContain("Скидку проверил");
     const twice = await html(first, "duplicate");
     expect(twice).toContain(">Вернуть 14 900 ₸<");
-    expect(twice).not.toContain("Вычет проверил");
+    expect(twice).not.toContain("Скидку проверил");
   });
 
   it("3А: очередь живёт вне «Всех семей» — ссылка на семью открывает её карточку, а не якорь на пустом месте", async () => {

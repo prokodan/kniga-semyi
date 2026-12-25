@@ -118,7 +118,7 @@ export function badVoiceDraft(t: { key: string; text: string; ref: string; lang?
         kind: "note",
         before: t.text,
         after: "",
-        note: `Отметка «плохо» на /admin/voice (${LISTEN_LANG_NAMES[lang]}, ${t.ref}): ${BAD_MARKS[mark]}. Что сделать: переозвучить фразу («Синтезировать заново») или выбрать другой дубль.`,
+        note: `Отметка «плохо» на /admin/voice (${LISTEN_LANG_NAMES[lang]}, ${t.ref}): ${BAD_MARKS[mark]}. Что сделать: переозвучить фразу («Озвучить заново») или выбрать другой вариант.`,
         item_id: "",
         link_id: ADMIN_VOICE_LINK,
         feedback_id: null,

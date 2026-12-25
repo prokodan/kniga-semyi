@@ -5,6 +5,7 @@
 import "server-only";
 import Link from "next/link";
 import { Notice, Section, btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { PATH_RU, chapterMetrics, lostNumbers, type AssemblePath } from "@/app/review/_lib/n2/core";
 import { langsStore } from "@/lib/db/langs";
 import { usdLabel } from "@/lib/review/n2/meter";
@@ -55,7 +56,7 @@ export async function Compare({ lang, sp }: { lang: ReviewTaskLang; sp: Record<s
   return (
     <Shell title={`Сравнить сборки · ${LANG_RU[lang]}`} sub="Одна глава двумя путями рядом, с метриками. Только вымышленные персонажи и демо-семьи." msg={one(sp.msg)} tone={one(sp.tone)}>
       <Notice tone="info">
-        Живые семьи здесь не появляются никогда. Сборка — настоящая (Л2b-1): на языке рассказа из слов рассказчика и через русский с одним переводом.
+        Живые семьи здесь не появляются никогда. Сборка настоящая: на языке рассказа из слов рассказчика и через русский с одним переводом.
         На экране — заглушка ИИ (бесплатно), пока не нажата «Собрать моделью».
       </Notice>
       <DbHint ready={kvReady() && store !== null} what="сборки моделью не сохраняются (каждый раз — только заглушка) и демо-семьи не видны" />
@@ -101,7 +102,7 @@ export async function Compare({ lang, sp }: { lang: ReviewTaskLang; sp: Record<s
             {run
               ? `Сборка ${run.mode === "real" ? "моделью" : "заглушкой ИИ"} от ${date(run.at)} · вызовов ${run.calls} · ${usdLabel(run.usd)}`
               : "Заглушка ИИ на лету (не сохранена) — тексты из fixtures, только чтобы увидеть путь."}{" "}
-            · ступень языка для семей: {shown.stage}
+            · этап языка для семей: {shown.stage}
           </p>
           <div className="grid gap-4 md:grid-cols-2" data-testid="sandbox-chapters">
             {(["story", "via_ru"] as AssemblePath[]).map((p) => (
@@ -128,18 +129,18 @@ export async function Compare({ lang, sp }: { lang: ReviewTaskLang; sp: Record<s
           ) : (
             <Notice tone="ok">Числа и годы совпадают в обеих версиях.</Notice>
           )}
-          <form action={buildTwoWaysAction} className="flex flex-wrap items-center gap-2">
+          <ActionForm action={buildTwoWaysAction} className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="lang" value={lang} />
             <input type="hidden" name="subject" value={subject.key} />
             <input type="hidden" name="block" value={block} />
             <input type="hidden" name="back" value={back} />
-            <button type="submit" className={btnCls} data-testid="sandbox-build-real">
+            <SubmitButton className={btnCls} data-testid="sandbox-build-real">
               Собрать моделью · {price ?? "цена неизвестна"}
-            </button>
+            </SubmitButton>
             <span className="text-xs text-ink-soft">
               ≈ {preview?.calls ?? "?"} вызова, оценка по длине текста и цене первой модели маршрута (без бесплатной квоты). Результат сохранится и уйдёт носителям.
             </span>
-          </form>
+          </ActionForm>
           <Section
             title="Отправить носителям на сравнение"
             hint={`Носитель увидит две версии вслепую (порядок А / Б разный) и выберет, какая звучит как живой человек. ${run?.mode === "real" ? "Уйдёт сборка моделью." : "Сейчас уйдёт сборка заглушкой — сначала «Собрать моделью»."}`}

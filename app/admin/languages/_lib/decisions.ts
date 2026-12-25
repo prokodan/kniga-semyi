@@ -116,13 +116,13 @@ async function forgetReturned(ids: readonly string[]): Promise<void> {
 export async function decideCard(id: string, verdict: DecisionVerdict): Promise<string> {
   const { repo } = digestRepo();
   const [f] = await repo.findings({ ids: [id] });
-  if (!f) throw new DecisionError("Нет такой находки.");
-  if (f.proposal_id) throw new DecisionError("Находка уже в предложении (PR) — ждём проверок.");
+  if (!f) throw new DecisionError("Нет такого замечания.");
+  if (f.proposal_id) throw new DecisionError("Замечание уже в правке, ждём проверок.");
   await repo.updateFinding(id, decide(f, verdict, new Date().toISOString(), "Л2e · Решения"));
   await forgetReturned([id]);
   if (verdict !== "accepted") return verdict === "rejected" ? "Отклонено." : "Спросим второго носителя.";
   if (!isPromptComponent(f.component)) return "Принято.";
-  if (!canDispatch()) return `Принято. PR не запущен: нет GITHUB_TOKEN — Actions → quality-propose вручную (pair ${f.pair}, ids ${id}).`;
+  if (!canDispatch()) return `Принято. Правка не запустилась: связь с GitHub не настроена (GITHUB_TOKEN). Напишите суперадмину.`;
   await dispatchPropose(f.pair, "prompt", "button", [id]);
   const auto = (await kvGet<string[]>(AUTO_KEY)) ?? [];
   await kvSet(AUTO_KEY, [...new Set([id, ...auto])].slice(0, 100));
@@ -263,7 +263,7 @@ export async function promoteVoice(sel: { langs?: string[]; ids?: string[] }, lo
   const selection = parseSelection((sel.langs ?? []).join(","), (sel.ids ?? []).join(","));
   if (selection.all) throw new DecisionError("Всю библиотеку из админки не переносим — только язык или фразу.");
   const token = process.env.GITHUB_TOKEN;
-  if (!token) throw new DecisionError(`Нет GITHUB_TOKEN — Actions → voice-promote вручную: apply, ${selectionLine(selection)}.`);
+  if (!token) throw new DecisionError(`Перенос не запустился: связь с GitHub не настроена (GITHUB_TOKEN). Напишите суперадмину.`);
   const gh = createGithub({ repo: process.env.GITHUB_REPO ?? "prokodan/kniga-semyi", token });
   await gh.dispatch("voice-promote.yml", { target: "prod", apply: "true", partial: "false", comment: "1341", ...selectionInputs(selection) });
   const entry: PromoteLogEntry = {

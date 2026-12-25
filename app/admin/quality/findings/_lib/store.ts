@@ -54,7 +54,7 @@ export const canDispatch = () => Boolean(process.env.GITHUB_TOKEN);
  */
 export async function dispatchPropose(pair: string, component: FindingComponent | "", trigger: "button" | "auto", ids: readonly string[] = []): Promise<void> {
   const token = process.env.GITHUB_TOKEN;
-  if (!token) throw new Error("нет GITHUB_TOKEN");
+  if (!token) throw new Error("связь с GitHub не настроена (GITHUB_TOKEN)");
   const gh = createGithub({ repo: process.env.GITHUB_REPO ?? "prokodan/kniga-semyi", token });
   await gh.dispatch(QUALITY_PROPOSE_WORKFLOW, { action: "propose", target: "staging", pair, component, trigger, ids: ids.join(",").slice(0, 1000) });
 }

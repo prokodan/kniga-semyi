@@ -129,7 +129,7 @@ test("библиотека с откликами и новыми фразами-
   await adminLogin(page, "/admin");
   await page.goto("/admin/voice");
   await page.getByText("Запасной способ: генерировать из этой вкладки").click();
-  await page.getByRole("button", { name: /Сгенерировать библиотеку/ }).click();
+  await page.getByRole("button", { name: /Озвучить все фразы/ }).click();
   await expect(page.getByText(/Библиотека готова/)).toBeVisible({ timeout: 180_000 });
 });
 

@@ -181,7 +181,7 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
           </ul>
           <p className="mt-2 text-xs text-muted" data-testid="gate-report-date">
             {o.report
-              ? `Отчёт проверок: ${date(o.report.at)}${o.report.sha ? ` · коммит ${o.report.sha.slice(0, 7)}` : ""} (eval/baseline/langs-two-ways.json).`
+              ? `Отчёт проверок: ${date(o.report.at)}${o.report.sha ? ` · коммит ${o.report.sha.slice(0, 7)}` : ""}.`
               : "Отчёта проверок пока нет."}
           </p>
           <p className="mt-2 text-xs text-muted">

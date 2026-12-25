@@ -43,7 +43,7 @@ export async function Doubts() {
                     <Hidden name="pair" value={b.pair} />
                     <Hidden name="title" value={b.title} />
                     <Hidden name="choice" value="archive" />
-                    <SubmitButton busy="wait" className={`${btnCls} w-full`} data-testid="bank-archive">
+                    <SubmitButton className={`${btnCls} w-full`} data-testid="bank-archive">
                       Текст в архив
                     </SubmitButton>
                   </ActionForm>
@@ -53,7 +53,7 @@ export async function Doubts() {
                     <Hidden name="pair" value={b.pair} />
                     <Hidden name="title" value={b.title} />
                     <Hidden name="choice" value="keep" />
-                    <SubmitButton busy="wait" className={`${btnGhostCls} w-full`} data-testid="bank-keep">
+                    <SubmitButton className={`${btnGhostCls} w-full`} data-testid="bank-keep">
                       Оставить
                     </SubmitButton>
                   </ActionForm>
@@ -77,7 +77,7 @@ export async function Doubts() {
                   <ActionForm action={bankDecisionAction}>
                     <Hidden name="text" value={m.textId} />
                     <Hidden name="choice" value="archive" />
-                    <SubmitButton busy="wait" className={btnGhostCls}>
+                    <SubmitButton className={btnGhostCls}>
                       В архив
                     </SubmitButton>
                   </ActionForm>
