@@ -340,8 +340,10 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
   const s = (await team(osm, "superadmin", "/admin/ai")).page;
   await osm.check("10-22 Расход", async () => {
     osm.note(await seen(s, "main", 1200));
-    const r = await s.request.get("/api/admin/ai/summary");
-    osm.note(`сводка: ${r.status()}; гостю: ${(await page.request.get("/api/admin/ai/summary")).status()}`);
+    // #2065 (PR #2088): адрес сводки в JSON никто не вызывал, его удалили; гость чисел не видит в любом случае
+    const guest = await page.request.get("/api/admin/ai/summary");
+    osm.note(`сводка в JSON: ${(await s.request.get("/api/admin/ai/summary")).status()}; гостю: ${guest.status()}`);
+    expect([401, 404]).toContain(guest.status());
     expect(await s.content()).not.toMatch(/AIza|sk-[A-Za-z0-9]{10}/);
   }, { page: s });
   const prov = s.locator("#provider-openai");

@@ -503,8 +503,8 @@ osmotr("12-18 12-20 12-21 12-23 12-26 12-27 12-28 Служебные ручки 
     const b = await page.request.post("/api/ai/usage", { data: {} });
     const c = await page.request.get("/api/ai/usage");
     osm.note(`summary ${await say(a)} | usage POST ${await say(b)} | usage GET ${await say(c)}`);
-    expect(a.status()).toBe(401);
-    for (const r of [b, c]) { expect([401, 404, 405, 503]).toContain(r.status()); expect(await r.text()).not.toMatch(/\d+\.\d+|usd/i); }
+    // #2065 (PR #2088): неиспользуемый адрес сводки удалён, поэтому 404; на версиях до него — 401
+    for (const r of [a, b, c]) { expect([401, 404, 405, 503]).toContain(r.status()); expect(await r.text()).not.toMatch(/\d+\.\d+|usd/i); }
   }, quiet);
   await osm.check("12-26 Бот: без секрета и с выдуманным 401", async () => {
     for (const p of ["/api/telegram", "/api/telegram/notify"]) for (const headers of [{}, { "x-telegram-bot-api-secret-token": "osmotr", ...bearer("osmotr") }] as Record<string, string>[]) {

@@ -179,7 +179,14 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     osm.note(await progress(p));
   }, { page: p });
   await osm.check("10-99: старые файлы, повтор ошибок", async () => {
-    osm.note(`старые: ${await press(p, p.getByRole("button", { name: /Обработать старые файлы/ }))}`);
+    // #2065 (PR #2088): кнопка есть, только пока есть записи до студийной обработки
+    const old = p.getByRole("button", { name: /Обработать старые файлы/ });
+    osm.note(`старых записей нет, кнопок «Обработать»: ${await old.count()}`);
+    if (clips[1]) await must("старая запись", db().from("voice_clips").update({ audio_version: 0 }).eq("hash", clips[1]!.hash));
+    await p.goto("/admin/voice?lang=ko");
+    await expect(old).toBeVisible();
+    osm.note(`старые: ${await press(p, old)}`);
+    osm.note(`после обработки кнопок: ${await old.count()}`);
     osm.note(`кнопки: ${flat((await p.locator("header button, #library button").filter({ visible: true }).allInnerTexts()).slice(0, 8).join(" | "))}`);
   }, { page: p });
   await osm.check("10-104: «Какие фразы надо пересинтезировать»", async () => {
