@@ -145,7 +145,7 @@ export const EXCLUDED: Readonly<Record<string, { why: string; purge: boolean }>>
   org_tablets: { why: "Ц1: планшет центра — данные организации; книга, которую он записывал, → null", purge: false },
   org_members: { why: "Ц1: сотрудники центра — данные организации; их аккаунты при переезде книги не удаляются (ACCOUNT_KEEP)", purge: false },
   // К1: остальное, что записано за центром (docs/v3/CENTERS.md §3.9): остаётся в регионе центра и от переезда книги семьи не меняется
-  orgs: { why: "сам центр: живёт в своём регионе; целиком переезжает отдельной задачей (#1819)", purge: false },
+  orgs: { why: "сам центр: живёт в своём регионе; целиком переезжает своим путём (#1819, center-tables.ts)", purge: false },
   org_brand: { why: "оформление центра", purge: false },
   org_prices: { why: "цены для центров — справочник базы, в каждом регионе свой", purge: false },
   org_invites: { why: "приглашения сотрудников центра", purge: false },
