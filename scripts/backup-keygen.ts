@@ -1,11 +1,8 @@
 // Р-Ф2: пара ключей копии (docs/BACKUP.md). Запускает Данил на своём компьютере, один раз. Закрытый ключ на экран не печатается.
 //   npx tsx scripts/backup-keygen.ts <новая папка>
-import { generateKeyPairSync, randomBytes } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import path from "node:path";
-import { sealId } from "../lib/db/keys/sealed";
+import { mkdirSync } from "node:fs";
 import { BackupError } from "../lib/backup/seal";
-import { main } from "./backup-env";
+import { createKeys, main } from "./backup-env";
 
 main("ключи не созданы", async () => {
   const dir = process.argv[2];
@@ -15,11 +12,7 @@ main("ключи не созданы", async () => {
   } catch {
     throw new BackupError("папка уже есть или её не создать — укажите новую");
   }
-  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 4096 });
-  writeFileSync(path.join(dir, "backup-private.pem"), privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
-  writeFileSync(path.join(dir, "backup-public.txt"), publicKey.export({ type: "spki", format: "der" }).toString("base64") + "\n");
-  writeFileSync(path.join(dir, "backup-name-key.txt"), randomBytes(32).toString("base64") + "\n", { mode: 0o600 });
-  console.log(`✓ пара ${sealId(publicKey)}
+  console.log(`✓ пара ${createKeys(dir)}
   backup-private.pem   закрытый ключ: в менеджер паролей и вторую копию вне сети; в GitHub, Supabase и хранилище копии — никогда
   backup-public.txt    BACKUP_PUBLIC_KEY
   backup-name-key.txt  BACKUP_NAME_KEY`);

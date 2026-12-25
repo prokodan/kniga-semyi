@@ -1,11 +1,11 @@
 // Р-Ф2: чтение копии закрытым ключом — проверка и восстановление (docs/BACKUP.md). Запуск — scripts/backup-restore.ts.
 import type { Unsealer } from "../db/keys/sealed";
 import type { ObjectStore } from "../db/storage/types";
-import { fileObject, pool, readIndexes, type Manifest, type RunIndex } from "./copy";
+import { fileObject, pool, readIndexes, type CopyStore, type Manifest, type RunIndex } from "./copy";
 import { BackupError, open, type Meta } from "./seal";
 
 export interface CopySource {
-  store: ObjectStore;
+  store: CopyStore;
   bucket: string;
   unsealer: Unsealer;
 }

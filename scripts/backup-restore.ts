@@ -1,38 +1,27 @@
 // Р-Ф2: проверить копию или восстановить из неё (docs/BACKUP.md). Нужен закрытый ключ — запускать только на компьютере Данила.
-// Печатает только числа.
+// Печатает только числа. Копия — в хранилище (BACKUP_S3_*) или в папке на компьютере (BACKUP_DIR).
 //   npx tsx scripts/backup-restore.ts list                         какие копии есть
 //   npx tsx scripts/backup-restore.ts verify  [--run <копия>]      открыть всё до последнего байта, ничего не записывая
 //   npx tsx scripts/backup-restore.ts db      [--run <копия>]      база → RESTORE_DB_URL (пустая, с миграциями)
 //   npx tsx scripts/backup-restore.ts files   [--run <копия>]      файлы → RESTORE_S3_* (можно повторять после обрыва)
-import { readFileSync } from "node:fs";
-import { EnvUnsealer, parseSealPrivateKey } from "../lib/db/keys/sealed";
 import { mb, readIndexes } from "../lib/backup/copy";
 import { restoreDatabase } from "../lib/backup/pg";
 import { latestKeys, openObject, pickRun, restoreFiles, verifyCopy } from "../lib/backup/restore";
 import { BackupError } from "../lib/backup/seal";
-import { main, need, s3 } from "./backup-env";
+import { copyPlace, main, need, s3, unsealer } from "./backup-env";
 
 main("не вышло", async () => {
   const [cmd, ...args] = process.argv.slice(2);
   const at = args.indexOf("--run");
   const run = at >= 0 ? args[at + 1] : undefined;
   if (at >= 0 && !run) throw new BackupError("--run — имя копии из list");
-  const store = s3("BACKUP_S3");
-  const bucket = need("BACKUP_S3_BUCKET");
+  const { store, bucket } = copyPlace();
   if (cmd === "list") {
     for (const x of await readIndexes(store, bucket)) console.log(`${x.run}  база ${mb(x.db.size)} МБ, файлов ${x.files.length}, миграция ${x.migration}`);
     return;
   }
 
-  let pem: string;
-  try {
-    pem = readFileSync(need("BACKUP_PRIVATE_KEY_FILE"), "utf8");
-  } catch (e) {
-    throw e instanceof BackupError ? e : new BackupError("файл закрытого ключа не читается");
-  }
-  const key = parseSealPrivateKey(pem);
-  if (!key) throw new BackupError("в файле не закрытый ключ RSA 3072–4096");
-  const copy = { store, bucket, unsealer: new EnvUnsealer(key) };
+  const copy = { store, bucket, unsealer: unsealer(need("BACKUP_PRIVATE_KEY_FILE")) };
 
   if (cmd === "verify") {
     const r = await verifyCopy(copy, run);

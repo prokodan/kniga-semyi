@@ -30,6 +30,11 @@ const PARALLEL = 4;
 /** Бакеты с файлами семей и озвучкой — все, что есть в проекте (сверяет lib/backup/backup.test.ts). */
 export const BACKUP_BUCKETS = ["audio", "photos", "books", "illustrations", "voice", "voice-public"] as const;
 
+/** Что копии нужно от места хранения: S3 (lib/db/storage/s3.ts) или папка на компьютере (./folder.ts). */
+export type CopyStore = Pick<ObjectStore, "put" | "putStream" | "get" | "head" | "delete" | "list">;
+/** Обход копии: listTree зовёт только `list`. */
+const tree = (store: CopyStore, bucket: string, folder: string, depth: number) => listTree(store as ObjectStore, bucket, folder, depth);
+
 export interface IndexObject {
   name: string;
   size: number;
@@ -63,7 +68,7 @@ export interface Dumps {
 
 export interface CopyOptions {
   source: ObjectStore;
-  target: ObjectStore;
+  target: CopyStore;
   /** Бакет копии. */
   bucket: string;
   pub: KeyObject;
@@ -75,6 +80,8 @@ export interface CopyOptions {
   maxNewBytes: number;
   /** Файлов стало резко меньше, и это правильно: разрешить обычную уборку. */
   allowShrink?: boolean;
+  /** Сколько дней жить прежним копиям; 0 — хранится одна, новая заменяет прежнюю (копия на компьютере). */
+  keepDays?: number;
 }
 
 export interface CopyResult {
@@ -96,9 +103,9 @@ const indexName = (run: string) => `index/${run}.json`;
 const runName = (d: Date) => d.toISOString().replace(/\.\d+Z$/, "Z").replace(/:/g, "-");
 
 /** Списки живых копий, новые первыми. Непонятный список — ошибка, а не «копии нет»: иначе уборка снесла бы её файлы. */
-export async function readIndexes(target: ObjectStore, bucket: string): Promise<RunIndex[]> {
+export async function readIndexes(target: CopyStore, bucket: string): Promise<RunIndex[]> {
   const out: RunIndex[] = [];
-  for (const e of await listTree(target, bucket, "index", 0)) {
+  for (const e of await tree(target, bucket, "index", 0)) {
     const obj = await target.get(bucket, e.path);
     try {
       const x = JSON.parse(Buffer.from(await readBytes(obj!)).toString("utf8")) as RunIndex;
@@ -154,7 +161,7 @@ export async function runCopy(o: CopyOptions): Promise<CopyResult> {
 
   // Уже лежит, если номер есть в списке живой копии И объект на месте того же размера; остатки оборванного прогона — заново.
   const known = new Map(before.flatMap((x) => x.files));
-  const present = new Map((await listTree(o.target, o.bucket, "files", 1)).map((e) => [e.path, e.size]));
+  const present = new Map((await tree(o.target, o.bucket, "files", 1)).map((e) => [e.path, e.size]));
   const all: { id: string; bucket: string; path: string; size: number }[] = [];
   for (const bucket of BACKUP_BUCKETS) {
     for (const e of await listTree(o.source, bucket, "", LIST_DEPTH)) {
@@ -200,7 +207,7 @@ export async function runCopy(o: CopyOptions): Promise<CopyResult> {
   await o.target.put(o.bucket, indexName(run), new Uint8Array(Buffer.from(JSON.stringify(index))), { contentType: "application/json" });
 
   const shrunk = !o.allowShrink && before.some((x) => files.length < x.files.length * SHRINK || db.size < x.db.size * SHRINK || keys.size < x.keys.size * SHRINK);
-  const kept = shrunk ? [index, ...before] : [index, ...before.filter((x) => o.now.getTime() - Date.parse(x.at) < KEEP_DAYS * DAY)];
+  const kept = shrunk ? [index, ...before] : [index, ...before.filter((x) => o.now.getTime() - Date.parse(x.at) < (o.keepDays ?? KEEP_DAYS) * DAY)];
   const removed = shrunk ? 0 : await prune(o, kept);
   return {
     run,
@@ -226,7 +233,7 @@ async function prune(o: CopyOptions, kept: RunIndex[]): Promise<number> {
   let removed = 0;
   // Списки — первыми: оборвётся уборка — останутся лишние объекты (их уберёт следующая), а не список без объектов.
   for (const dir of ["index", "keys", "db", "manifests", "files"]) {
-    const dead = (await listTree(o.target, o.bucket, dir, 1)).filter((e) => !live.has(e.path)).map((e) => e.path);
+    const dead = (await tree(o.target, o.bucket, dir, 1)).filter((e) => !live.has(e.path)).map((e) => e.path);
     await o.target.delete(o.bucket, dead);
     removed += dead.length;
   }

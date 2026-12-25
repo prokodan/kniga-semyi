@@ -3,7 +3,7 @@
 // Нет ни того, ни другого — тесты с базой пропускаются.
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -11,7 +11,7 @@ import { EnvUnsealer } from "../db/keys/sealed";
 import { MemoryObjectStore } from "../db/storage/memory";
 import { getBytes } from "../db/storage/types";
 import { runCopy } from "./copy";
-import { pgDumps, pgEnv, query, restoreDatabase, safeCodes } from "./pg";
+import { dumpRows, pgDirs, pgDumps, pgEnv, programs, query, restoreDatabase, safeCodes } from "./pg";
 import { latestKeys, openObject, pickRun } from "./restore";
 
 const ROOT = "/usr/lib/postgresql";
@@ -35,7 +35,7 @@ const SCHEMA = `
 const DATA = `
   insert into public.families values ('11111111-2222-4333-8444-555555555555', '${SECRET}');
   alter table public.stories disable trigger t;
-  insert into public.stories (family_id, body) select '11111111-2222-4333-8444-555555555555', '${SECRET} ' || n from generate_series(1, 5000) n;
+  insert into public.stories (family_id, body) select '11111111-2222-4333-8444-555555555555', '${SECRET}' || chr(10) || '\\.' || chr(10) || n from generate_series(1, 5000) n;
   alter table public.stories enable trigger t;
   insert into public.ai_cache values ('h', 'ответ модели');
   update public.settings set value = 'new';
@@ -50,6 +50,19 @@ describe("сообщения программ базы", () => {
     expect(safeCodes(`ERROR:  duplicate key ${SECRET}`)).toBe("");
     expect(pgEnv("postgresql://u.ref:p%40ss@h.example:6543/postgres")).toMatchObject({ PGHOST: "h.example", PGPORT: "6543", PGUSER: "u.ref", PGPASSWORD: "p@ss", PGSSLMODE: "require" });
     expect(() => pgEnv("не адрес")).toThrow("не разобрать");
+  });
+
+  it("причину обрыва связи говорим словами, без адреса и имени", () => {
+    expect(safeCodes('FATAL:  password authentication failed for user "postgres"')).toBe(": база не приняла пароль");
+    expect(safeCodes('could not translate host name "db.example"')).toContain("нет связи");
+  });
+
+  it("установщик Windows: программы новой версии — первыми", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "backup-win-"));
+    for (const v of ["9", "17", "18", "18-beta"]) mkdirSync(path.join(dir, "PostgreSQL", v), { recursive: true });
+    expect(pgDirs("win32", dir)).toEqual(["18", "17", "9"].map((v) => path.join(dir, "PostgreSQL", v, "bin")));
+    rmSync(dir, { recursive: true, force: true });
+    expect(pgDirs("win32", dir)).toEqual([]);
   });
 });
 
@@ -97,6 +110,11 @@ describe.skipIf(!own && !process.env.BACKUP_TEST_PG_URL)("настоящий Pos
     const from = await make("backup_from", SCHEMA + DATA);
     const c = await copyOf(from);
     expect(Buffer.from((await getBytes(c.copy.store, "c", c.index.db.name))!.bytes).includes(Buffer.from("PGDMP"))).toBe(false);
+    // строки считаются по самому дампу, без базы: перенос строки внутри рассказа — не новая строка таблицы
+    expect(await programs()).toMatch(/^\d+/);
+    expect(Object.fromEntries(await dumpRows(await c.main()))).toEqual({ "public.families": 1, "public.settings": 1, "public.stories": 5000 });
+    expect(Object.fromEntries(await dumpRows(await c.keystore()))).toEqual({ "keystore.family_keys": 1 });
+    await expect(dumpRows((await openObject({ ...c.copy, unsealer: new EnvUnsealer(keys.privateKey) }, c.index.manifest.name)).body)).rejects.toThrow("pg_restore");
     const to = await make("backup_to", SCHEMA);
     await restoreDatabase(to, c.manifest.migrations, c.main, c.keystore);
     expect(await query(to, SNAPSHOT)).toEqual(await query(from, SNAPSHOT));
