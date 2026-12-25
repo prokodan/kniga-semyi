@@ -8,7 +8,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { FIXTURE_FAMILY, FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { openFold } from "./plan-shop";
-import { typedEarly } from "./support";
+import { holdScripts, typedEarly } from "./support";
 
 const T = FIXTURE_FAMILY.access_token;
 
@@ -105,4 +105,52 @@ test("«Добавить язык»: галочка, поставленная д
     await box.check({ force: true });
   });
   await expect(box).toBeChecked();
+});
+
+async function buyVersion(page: Page, token: string, plan: string) {
+  const paid = await page.request.post("/api/checkout", { headers: { "x-family-token": token }, data: { plan, extras: [], idempotencyKey: `e2e-early-${plan}-${Date.now()}` } });
+  expect(paid.ok(), await paid.text()).toBe(true);
+}
+
+test("вопрос внука: набранное до гидрации не уходит в адрес страницы и отправляется после загрузки", async ({ page }) => {
+  const token = await newFamily(page);
+  await buyVersion(page, token, "digital-3");
+  const { link } = (await (await page.request.get(`/api/families/${token}/kin`)).json()) as { link: string };
+  const form = page.locator("[data-kin-form]");
+  const question = form.locator('textarea[name="question"]');
+  const send = form.locator('button[type="submit"]');
+  const release = await holdScripts(page);
+  try {
+    await page.goto(`/kin/${link}`, { waitUntil: "commit" });
+    await question.fill("Какую песню вы пели в детстве?");
+    await form.locator('input[name="name"]').fill("Аня");
+    await form.locator('input[name="name"]').press("Enter", { noWaitAfter: true }); // без скриптов браузер отправил бы форму сам
+    await expect(send).toBeDisabled();
+    expect(new URL(page.url()).search).toBe("");
+  } finally {
+    release();
+  }
+  await expect(send).toBeEnabled();
+  await expect(question).toHaveValue("Какую песню вы пели в детстве?");
+  await send.click();
+  await expect(page.locator("[data-kin-sent]")).toBeVisible({ timeout: 20_000 });
+});
+
+test("подарок: код, набранный до гидрации, включает «Проверить»", async ({ page }) => {
+  const token = await newFamily(page);
+  await typedEarly(page, `/checkout/${token}/gift`, page.getByTestId("gift-check"), () => page.locator("#gift-code").fill("РАННИЙ-КОД"));
+  await expect(page.locator("#gift-code")).toHaveValue("РАННИЙ-КОД");
+});
+
+test("аудиокнига: пункты, отмеченные до гидрации, включают озвучку", async ({ page }) => {
+  const token = await newFamily(page);
+  const buy = await page.request.post(`/api/families/${token}/audiobook/buy`, { data: { kind: "base", lang: "ru" } });
+  expect(buy.status(), await buy.text()).toBe(201);
+  const { audiobooks } = (await (await page.request.get(`/api/families/${token}/audiobook`)).json()) as { audiobooks: { id: string; track: string }[] };
+  const a = audiobooks.find((x) => x.track === "A")!;
+  const boxes = ["chapters", "people", "places", "dates"].map((k) => page.getByTestId(`ab-check-${k}`).locator("input"));
+  await typedEarly(page, `/f/${token}/audiobook/confirm/${a.id}`, page.getByTestId("ab-confirm-go"), async () => {
+    for (const b of boxes) await b.check({ force: true });
+  });
+  for (const b of boxes) await expect(b).toBeChecked();
 });
