@@ -1,0 +1,68 @@
+{
+ "scenario": "П-25 Подарок: «Назад» и второй подарок другому человеку",
+ "file": "b33-c-podozr",
+ "role": "руководитель",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Подарить книгу первому человеку",
+   "status": "прошёл",
+   "ms": 1919,
+   "page": "/center/links",
+   "shots": [
+    "01-podarit-knigu-pervomu-cheloveku.jpg",
+    "01-podarit-knigu-pervomu-cheloveku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Не уходя со страницы, подарить второму",
+   "status": "прошёл",
+   "ms": 1570,
+   "page": "/center/links",
+   "shots": [
+    "02-ne-uhodya-so-stranicy-podarit-vtoromu.jpg",
+    "02-ne-uhodya-so-stranicy-podarit-vtoromu-ves.jpg"
+   ],
+   "remarks": [
+    "подарков в базе 2, сообщение: gift"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Назад» и подарить третьему: подарок создан, а не только «Подарок готов»",
+   "status": "прошёл",
+   "ms": 2614,
+   "page": "/center/links",
+   "shots": [
+    "03-nazad-i-podarit-tret-emu-podarok-sozdan.jpg",
+    "03-nazad-i-podarit-tret-emu-podarok-sozdan-ves.jpg"
+   ],
+   "remarks": [
+    "добавилось подарков 1, сообщение: gift"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Дважды быстро нажать «Подарить книгу»: подарок один",
+   "status": "прошёл",
+   "ms": 3430,
+   "page": "/center/links",
+   "shots": [
+    "04-dvazhdy-bystro-nazhat-podarit-knigu-poda.jpg",
+    "04-dvazhdy-bystro-nazhat-podarit-knigu-poda-ves.jpg"
+   ],
+   "remarks": [
+    "добавилось подарков 1, баланс 1/4"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

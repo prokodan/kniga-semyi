@@ -1,0 +1,56 @@
+{
+ "scenario": "П-22 Счёт: повторное нажатие и письмо «счёт готов»",
+ "file": "b33-c-podozr",
+ "role": "руководитель",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Набрать 30 книг",
+   "status": "прошёл",
+   "ms": 1871,
+   "page": "/center/balance/buy",
+   "shots": [
+    "01-nabrat-30-knig.jpg",
+    "01-nabrat-30-knig-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дважды быстро нажать «Получить счёт»: счёт один и письмо одно",
+   "status": "прошёл",
+   "ms": 3093,
+   "page": "/center/balance",
+   "shots": [
+    "02-dvazhdy-bystro-nazhat-poluchit-schet-sch.jpg",
+    "02-dvazhdy-bystro-nazhat-poluchit-schet-sch-ves.jpg"
+   ],
+   "remarks": [
+    "счетов 1, писем руководителю 1"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Назад» к той же форме и снова «Получить счёт»",
+   "status": "упал",
+   "ms": 3124,
+   "page": "/center/balance",
+   "shots": [
+    "03-nazad-k-toy-zhe-forme-i-snova-poluchit-s-upal.jpg",
+    "03-nazad-k-toy-zhe-forme-i-snova-poluchit-s-upal-ves.jpg"
+   ],
+   "remarks": [
+    "после «Назад» в форме книг: 0",
+    "добавилось счетов 0, писем 1"
+   ],
+   "error": "письмо только о новом счёте\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: 0\nReceived: 1"
+  }
+ ],
+ "books": [],
+ "site": []
+}

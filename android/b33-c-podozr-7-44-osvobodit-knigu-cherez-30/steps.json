@@ -1,0 +1,70 @@
+{
+ "scenario": "7-44 «Освободить книгу» через 30 дней без первой главы",
+ "file": "b33-c-podozr",
+ "role": "руководитель",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Новая книга отложена, не списана",
+   "status": "прошёл",
+   "ms": 20102,
+   "page": "/center/balance",
+   "shots": [
+    "01-novaya-kniga-otlozhena-ne-spisana.jpg",
+    "01-novaya-kniga-otlozhena-ne-spisana-ves.jpg"
+   ],
+   "remarks": [
+    "обе книги в «ждут первой главы» не видны"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Прошло больше 30 дней: «Освободить книгу»",
+   "status": "прошёл",
+   "ms": 348,
+   "page": "/center/balance",
+   "shots": [
+    "02-proshlo-bol-she-30-dney-osvobodit-knigu.jpg",
+    "02-proshlo-bol-she-30-dney-osvobodit-knigu-ves.jpg"
+   ],
+   "remarks": [
+    "кнопок «Освободить»: 1"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Да, освободить книгу»: книга вернулась на баланс",
+   "status": "прошёл",
+   "ms": 89,
+   "page": "/center/balance",
+   "shots": [
+    "03-da-osvobodit-knigu-kniga-vernulas-na-bal.jpg",
+    "03-da-osvobodit-knigu-kniga-vernulas-na-bal-ves.jpg"
+   ],
+   "remarks": [
+    "книга в базе: none"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Карточка освобождённой книги и её продолжение на планшете",
+   "status": "прошёл",
+   "ms": 115,
+   "page": "/center/books/58ae6f84…",
+   "shots": [
+    "04-kartochka-osvobozhdennoy-knigi-i-ee-prod.jpg",
+    "04-kartochka-osvobozhdennoy-knigi-i-ee-prod-ves.jpg"
+   ],
+   "remarks": [
+    "адрес стенда свой"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
