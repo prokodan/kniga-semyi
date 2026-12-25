@@ -1,6 +1,7 @@
 // S2d: подписи журнала доступа в кабинете — роль вместо имени, понятные причины, без внутренних путей.
 import { describe, expect, it } from "vitest";
 import { REISSUE_ACTION } from "@/app/admin/families/_lib/reissue";
+import { LOCALES } from "@/lib/i18n/locales";
 import { makeT } from "@/lib/i18n/translate";
 import { actorText, hasLogAction, logActionText, orderTitle, reasonText, resourceText } from "./labels";
 
@@ -55,5 +56,16 @@ describe("А5-2: чтение данных и смена роли в журна�
     expect(resourceRu("role:viewer->editor")).toBe("читатель → соавтор");
     expect(resourceRu("role:editor->viewer")).toBe("соавтор → читатель");
     expect(resourceRu("role:owner->viewer")).toBeNull();
+  });
+});
+
+describe("#2065: функция книги", () => {
+  it("суперадмин включил или выключил функцию одной книге — своя подпись на каждом языке, не «действие сервиса»", () => {
+    for (const l of LOCALES) {
+      const tl = makeT(l);
+      expect(logActionText(tl, "family_flag"), l).not.toBe(logActionText(tl, "no_such_action"));
+    }
+    expect(LOG_ACTION_RU("family_flag")).toBe("включил или выключил функцию книги");
+    expect(resourceRu("flag:third_lang:on")).toBeNull(); // код функции семье не показываем
   });
 });
