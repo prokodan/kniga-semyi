@@ -271,7 +271,7 @@ describe("ротация ключа книги", () => {
 });
 
 describe("флаг и ответ юриста", () => {
-  it("флаг выключен или Production без ROD_LEGAL_OK — подсказок нет", () => {
+  it("флаг выключен или негде хранить — подсказок нет", () => {
     vi.stubEnv("FLAGS_ON", "none");
     vi.stubEnv("DATABASE_URL", "");
     vi.stubEnv("VERCEL_ENV", "");
@@ -281,7 +281,7 @@ describe("флаг и ответ юриста", () => {
     vi.stubEnv("VERCEL_ENV", "production");
     vi.stubEnv("ROD_LEGAL_OK", "");
     expect(hintService()).toBeNull();
-    // и с ответом юриста без базы и ключей открытым текстом ничего не храним
+    // без базы и ключей открытым текстом ничего не храним
     vi.stubEnv("ROD_LEGAL_OK", "1");
     expect(hintService()).toBeNull();
   });

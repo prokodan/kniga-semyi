@@ -22,7 +22,7 @@ export function accountsOn(): boolean {
 }
 
 /** Р5а: Род узнаёт о новом владельце книги. Флаг rod_v1 выключен — не делаем ничего. */
-const rodOwnerChanged = async (familyId: string) => (flag("rod_v1") ? (await import("@/lib/rod/service")).rodService()?.ownerChanged(familyId) : undefined);
+const rodOwnerChanged = async (familyId: string) => (await import("@/lib/rod/service")).rodService()?.ownerChanged(familyId);
 
 export type AuthUnavailable = "env" | "store";
 

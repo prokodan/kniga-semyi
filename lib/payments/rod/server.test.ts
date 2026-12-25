@@ -22,14 +22,22 @@ vi.mock("@/lib/auth/server", async (orig) => {
   return { ...(await orig<typeof import("@/lib/auth/server")>()), accountsOn: () => true, authService: () => ({ ok: true, service }), currentAccount: async () => (auth.me ? { accountId: auth.me, fresh: true, service } : null) };
 });
 
+const show = vi.hoisted(() => ({ raw: null as string | null }));
+vi.mock("@/lib/show/server", async (orig) => {
+  const { CLOSED, OPEN, parseShow } = await import("@/lib/show/state");
+  return { ...(await orig<typeof import("@/lib/show/server")>()), showNow: async () => parseShow(show.raw, process.env.SHOW_CLOSED === "1" ? CLOSED : OPEN) };
+});
+const listed = (...ids: string[]) => JSON.stringify({ v: 1, centers: false, rod: false, aknc: false, accounts: ids.map((id) => ({ id, at: "2026-12-25T00:00:00.000Z", by: id })) });
+
 import { POST as checkout } from "@/app/api/checkout/route";
 import { POST as createFamily } from "@/app/api/families/route";
 import { memoryPaymentsStore } from "@/lib/db/payments";
 import { rodStore, type MemoryRodStore } from "@/lib/db/rod";
 import { rodService } from "@/lib/rod/service";
+import { rodDiscountBuilt } from "@/lib/rod/shown";
 import { join, type TestBook } from "@/lib/rod/testing/bed";
 import { serverPayments } from "../server";
-import { BOOK_ITEM, rodMoney, rodMoneyOn, rodOffer, rodPerk, rodScreen } from "./server";
+import { BOOK_ITEM, rodMoney, rodOffer, rodPerk, rodScreen } from "./server";
 
 const OLD = "payments_v2,accounts_v1,rod_v1";
 const FULL = 14_900;
@@ -37,6 +45,8 @@ const LESS = 11_920;
 type Guest = TestBook & { token: string };
 const g = globalThis as unknown as { __authMemory?: unknown; __entityMemory?: Map<string, unknown> };
 beforeEach(() => {
+  show.raw = null;
+  vi.stubEnv("SHOW_CLOSED", "");
   jar.clear();
   jar.set("ks_dev", crypto.randomUUID());
   vi.stubEnv("FLAGS_ON", `${OLD},rod_discount`);
@@ -130,7 +140,7 @@ describe("скидка и зачёт Рода на сервере", () => {
     const before = slots();
     for (const flags of [OLD, "payments_v2,accounts_v1,rod_discount", "accounts_v1,rod_v1,rod_discount"]) {
       vi.stubEnv("FLAGS_ON", flags);
-      expect([rodMoneyOn(), rodMoney(), await rodOffer(b.familyId)]).toEqual([false, null, null]);
+      expect([rodDiscountBuilt(), rodMoney(), await rodOffer(b.familyId)]).toEqual([false, null, null]);
     }
     vi.stubEnv("FLAGS_ON", OLD);
     expect((await price(b)).amountKzt).toBe(FULL);
@@ -138,17 +148,21 @@ describe("скидка и зачёт Рода на сервере", () => {
     expect(slots()).toBe(before);
   });
 
-  it("Production: FLAGS_ON=* без ROD_LEGAL_OK скидку не открывает", () => {
-    vi.stubEnv("VERCEL_ENV", "production");
-    vi.stubEnv("FLAGS_ON", "*");
-    try {
-      expect(rodMoneyOn()).toBe(false);
-      vi.stubEnv("ROD_LEGAL_OK", "1");
-      expect(rodMoneyOn()).toBe(true);
-    } finally {
-      vi.stubEnv("VERCEL_ENV", undefined);
-      vi.stubEnv("ROD_LEGAL_OK", undefined);
-    }
+  it("Ф3: закрытый показ — скидка и зачёт только когда обе семьи в списке; убрали любую — цена прежняя, экран о Роде молчит", async () => {
+    const a = await book();
+    await buy(a);
+    const b = await book();
+    await join(rodService()!, a, b);
+    vi.stubEnv("SHOW_CLOSED", "1");
+    const look = async () => [(await rodOffer(b.familyId))?.discount.state ?? null, (await price(b)).amountKzt];
+    expect(await look()).toEqual([null, FULL]);
+    show.raw = listed(a.accountId, b.accountId);
+    expect(await look()).toEqual(["on", LESS]);
+    show.raw = listed(b.accountId); // убрали того, кто пригласил
+    expect((await look())[1]).toBe(FULL);
+    show.raw = listed(a.accountId);
+    expect(await look()).toEqual([null, FULL]);
+    expect((await buy(b)).amountKzt).toBe(FULL);
   });
 
   it("сбой чтения Рода оплату не останавливает: цена полная, обещания нет", async () => {

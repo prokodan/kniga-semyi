@@ -7,6 +7,7 @@ import { otherRegionBooks, type RemoteBook } from "@/lib/regions/peer-server";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { getT } from "@/lib/i18n/server";
 import { flag } from "@/lib/flags";
+import { rodForMe } from "@/lib/rod/shown";
 import { lifecycleStore } from "@/lib/db/cabinet";
 import { setRemindersAction } from "./actions";
 import { LogoutButton } from "./_ui/LogoutButton";
@@ -131,7 +132,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const moreHref = ownIdx >= 0 && links[ownIdx] ? `/start?from=${links[ownIdx]}` : "/start";
   // Р3в (флаг family_tree): «Как связаны книги» — когда своих книг две и больше
   // Р5в (rod_v1): «Ваш Род: позвать родню» — у владельца хотя бы одной книги
-  const rodShown = flag("rod_v1") && (await ownBooks(me).catch(() => [])).length > 0;
+  const rodShown = (await rodForMe()) && (await ownBooks(me).catch(() => [])).length > 0;
   const linksShown = (await familyTreeBooks(me).catch(() => [])).length > 1;
   const v3 = await designV3();
   const c = v3 ? V3 : LEGACY;

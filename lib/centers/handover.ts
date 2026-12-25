@@ -18,7 +18,6 @@ import { indexTokenHash, tokenHmac } from "@/lib/db/region-index";
 import { familyRegion } from "@/lib/db/region-scope";
 import { centerLinkToken, hashToken } from "@/lib/db/token-core";
 import { tokenConfig } from "@/lib/db/token-service";
-import { flag } from "@/lib/flags";
 import { dataRegion } from "@/lib/hosting";
 import { centerMailUrl, sendCenterMail } from "@/lib/mail/centers/send";
 import { familyMailLang } from "@/lib/mail/lang";
@@ -205,7 +204,7 @@ export async function afterHanded(h: Handed): Promise<void> {
     try {
       const hash = tokenHmac(b.token);
       if (hash) await indexTokenHash(hash, b.familyId, familyRegion());
-      if (flag("rod_v1")) await (await import("@/lib/rod/service")).rodService()?.ownerChanged(b.familyId);
+      await (await import("@/lib/rod/service")).rodService()?.ownerChanged(b.familyId);
     } catch (e) {
       said("после передачи")(e);
     }

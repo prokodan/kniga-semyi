@@ -12,10 +12,10 @@ import { familyRegion } from "@/lib/db/region-scope";
 import { MemoryRodStore, rodStore } from "@/lib/db/rod";
 import { MemoryRequestStore, SqlRequestStore, type RequestStore, type RequestTx } from "@/lib/db/rod/requests";
 import { sqlFor } from "@/lib/db/sql";
-import { flag } from "@/lib/flags";
 import type { PersonRequest } from "@/lib/types";
 import { PERSON_REQUEST } from "./limits";
 import type { RodActor } from "./service";
+import { rodBuilt } from "./shown";
 import { RodError } from "./state";
 
 export const REQUEST_LOG_ACTION = "person_request";
@@ -175,13 +175,13 @@ export function requestStore(): RequestStore | null {
  * остаются за человеком: иначе объединение записей молча вернуло бы его родне. Без Рода — ничего.
  */
 export async function personMerged(familyId: string, from: string, into: string): Promise<void> {
-  const store = flag("rod_v1") ? requestStore() : null;
+  const store = rodBuilt() ? requestStore() : null;
   await store?.change(familyId, (t) => t.carry(familyId, from, into));
 }
 
-/** null — Рода нет: флаг выключен, закрыт до ответа юриста или в Production не настроена база. */
+/** null — Рода нет: флаг выключен или в Production не настроена база. */
 export function personRequests(): PersonRequestService | null {
-  const store = flag("rod_v1") ? requestStore() : null;
+  const store = rodBuilt() ? requestStore() : null;
   if (!store) return null;
   return new PersonRequestService({
     store,

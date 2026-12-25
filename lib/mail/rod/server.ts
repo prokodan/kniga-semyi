@@ -1,7 +1,8 @@
 import "server-only";
 // Р5д (флаг rod_v1): проводка писем о Роде к окружению. Звать внутри runInRegion: Род, книги и язык — в базе региона.
-// null — слать нечего и незачем: Рода нет (флаг, ответ юриста, база) или не настроен вход (почты владельцев не расшифровать).
+// null — слать нечего и незачем: Рода нет (флаг, база) или не настроен вход (почты владельцев не расшифровать).
 import { authEnv } from "@/lib/auth/config";
+import { authService } from "@/lib/auth/server";
 import { lifecycleStore } from "@/lib/db/cabinet";
 import { MemoryNoticeStore, SqlNoticeStore } from "@/lib/db/rod/notices";
 import { MemoryRodStore, rodStore } from "@/lib/db/rod";
@@ -11,6 +12,7 @@ import { siteUrl } from "@/lib/hosting";
 import { rodPerk } from "@/lib/payments/rod/server";
 import { personRequests, requestStore } from "@/lib/rod/requests";
 import { rodService } from "@/lib/rod/service";
+import { rodOpenNow } from "@/lib/rod/shown";
 import { getMailer } from "../index";
 import { familyMailLang, withMailLang } from "../lang";
 import { unsubToken } from "../lifecycle/unsub";
@@ -36,7 +38,11 @@ export function rodNoticeDeps(origin?: string | null): RodNoticeDeps | null {
   return {
     store,
     expire: () => rod.expire(),
+    open: rodOpenNow,
     recipient: async (familyId) => {
+      const open = await rodOpenNow();
+      const auth = authService();
+      if (!open.all && !(auth.ok && open.to(await auth.service.bookOwner(familyId)))) return null; // Ф3: и новости, и просьбы «уберите меня»
       const to = await ownerEmail(familyId);
       if (to) langOf.set(to, await familyMailLang(familyId));
       return to;

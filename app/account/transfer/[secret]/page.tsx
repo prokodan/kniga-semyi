@@ -10,6 +10,7 @@ import { flag } from "@/lib/flags";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
 import { rodService } from "@/lib/rod/service";
+import { rodForMe } from "@/lib/rod/shown";
 import { enterFamilyRegion } from "@/lib/voices/server";
 import { dayText } from "../../_lib/labels";
 import { confirmTransferAction } from "./actions";
@@ -39,7 +40,7 @@ const isErr = (s: string | undefined): s is Err => Boolean(s && s in ERR_KEY);
 
 /** Книга в Роде (§8.6 ROD.md, флаг rod_v1): другие семьи видят людей её древа — новый владелец узнаёт об этом до «Принять». */
 async function inRod(familyId: string): Promise<boolean> {
-  const rod = rodService();
+  const rod = (await rodForMe()) ? rodService() : null;
   if (!rod) return false;
   await enterFamilyRegion(familyId);
   return (await rod.forBook(familyId)).length > 0;
