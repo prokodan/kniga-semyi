@@ -97,7 +97,7 @@ export function SiteHeaderV3({
   );
   return (
     <header data-testid="site-header-v3" data-variant={variant} className={`relative ${BG[tone]}`}>
-      <div className={`mx-auto flex max-w-v3 items-center gap-x-4 gap-y-1 px-4 py-3 sm:px-8 ${site ? "nav:flex-wrap" : "justify-between"}`}>
+      <div className={`mx-auto flex max-w-v3 items-center gap-x-4 gap-y-1 px-4 py-3 sm:px-8 ${site ? "nav:flex-wrap" : aside && locale ? "flex-wrap justify-between sm:flex-nowrap" : "justify-between"}`}>
         <Link href="/" aria-label={t(site ? "brand" : "v3.home")} className="mr-auto flex min-h-12 min-w-0 items-center gap-2">
           <Image src={`/brand/kniga-semyi-emblem${light}.svg`} alt="" width={34} height={34} unoptimized className="size-8 shrink-0" />
           {/* #1275 (Л2f): словесный знак — картинка с русскими буквами, поэтому на других языках подпись берём из словаря (brand) */}
@@ -117,7 +117,8 @@ export function SiteHeaderV3({
           )}
         </Link>
 
-        {!site && locale && <LocaleSwitcher tone={tone} />}
+        {/* #1903: на телефоне язык рядом с «Сохранить книгу» сжимал название до чёрточки — там он своей строкой ниже */}
+        {!site && locale && (aside ? <div className="order-last flex w-full justify-end sm:order-none sm:w-auto"><LocaleSwitcher tone={tone} /></div> : <LocaleSwitcher tone={tone} />)}
         {!site && aside}
 
         {site && (

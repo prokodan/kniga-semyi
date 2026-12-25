@@ -223,7 +223,7 @@ export const acc: Record<keyof typeof RU, string> = {
   "acc.book.reauthHint": "Before this action we'll ask you to confirm your sign-in with a code from an email — so the book is protected by your email alone.",
   "acc.book.pay.title": "Payment",
   "acc.book.pay.none": "There have been no payments yet. Once you buy something, your orders and receipts will appear here.",
-  "acc.book.pay.refundRule": "Refunds: we return the full amount within 14 days of payment if the book hasn't been assembled yet; for printing — until the order is handed to the print shop. This is a draft of the rule — the exact terms will appear in the offer.",
+  "acc.book.pay.refundRule": "Refunds: we return the full amount within 14 days of payment if the book hasn't been assembled yet; for printing — until the order is handed to the print shop.",
   "acc.book.pay.refundSecond": "Bought a second book at a discount and returning the first one? We deduct that discount from the refund. Return both and we refund everything.",
   "acc.book.export.title": "Export the book",
   "acc.book.export.text": "We'll build an archive: the book as a PDF (if it's already assembled), chapter texts in all languages, story recordings and the family tree. The download link will be here for {days} days, and we'll email you when the archive is ready.",

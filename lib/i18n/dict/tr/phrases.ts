@@ -9,6 +9,7 @@ export const PHRASES_TR: Readonly<Record<string, string>> = {
   "Полная": "Tam",
   "Подарочная": "Hediye",
   "PDF на двух языках книги, QR с голосом к каждой главе": "Kitabın iki dilinde PDF, her bölüme sesli QR kod",
+  "PDF на языке книги, QR с голосом к каждой главе": "Kitabın dilinde PDF, her bölüme sesli QR kod",
   "Вся жизнь по карте: детство, юность, семья, традиции": "Hayat haritasına göre bütün bir ömür: çocukluk, gençlik, aile, gelenekler",
   "Самая полная книга: больше глав, рассказчиков и фото": "En dolu kitap: daha çok bölüm, anlatıcı ve fotoğraf",
   "5 глав: только главное — корни, детство, работа и семья, что пережили, слова внукам": "5 bölüm, yalnızca en önemlisi: kökler, çocukluk, iş ve aile, yaşanan zorluklar, torunlara sözler",

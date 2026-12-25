@@ -24,6 +24,7 @@ import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { adminLogin, audioFile, continueAfterChapter, E2E_ENV, familyIdByToken, reloadUntil, SAVED_ANY, SAVED_WAIT, skipOwnerEmail, startFirstStory } from "./support";
 import { pgInsertStories, pgQuery, plainDb } from "./plain-db";
 import { DELIVERY, fillDelivery } from "./delivery";
+import { planOffer } from "./plan-shop";
 
 const DIR = "e2e-screens/saas";
 /** Сумма как на экране (formatKzt: неразрывные пробелы), не часть большей: 6 900 ₸ не находится в «16 900 ₸». */
@@ -76,8 +77,7 @@ async function payFromPlan(
 ) {
   await page.goto(`/checkout/${token}/plan`);
   await expect(page.getByRole("heading", { level: 1, name: "Тариф и покупки" })).toBeVisible();
-  const row = page.locator(`[data-testid="shop-row"][data-row="${plan}"]`);
-  const cta = row.getByTestId("shop-cta");
+  const { row, cta } = planOffer(page, plan);
   await expect(cta).toHaveText(want.cta);
   if (want.note) await expect(row).toContainText(want.note);
   if (screen) await keyScreen(page, `${screen}-plan`, [cta]);
@@ -190,7 +190,9 @@ test("путь платящей семьи: книга → интервью → 
     await expect(tile).toContainText("Тариф и покупки");
     await tile.click();
     await expect(page).toHaveURL(new RegExp(`/checkout/${token}/plan$`));
-    await expect(page.getByTestId("shop-tariff").getByTestId("shop-row")).toHaveCount(3);
+    // #1918: версии — один раз, карточками; строк тех же тарифов под ними нет
+    await expect(page.getByTestId("shop-editions").getByRole("listitem").filter({ has: page.getByTestId(/^edition-choose-/) })).toHaveCount(3);
+    await expect(page.getByTestId("shop-tariff")).toHaveCount(0);
     await expect(page.locator('[data-row="tale2"]')).toHaveAttribute("data-state", "closed");
     await expect(page.locator('[data-row="tale2"]')).toContainText(/Откроется после 12 историй, осталось \d+/);
     // «Дополнения» — только купленное: пока пусто
@@ -205,7 +207,7 @@ test("путь платящей семьи: книга → интервью → 
 
   await test.step("повышение до «Полной» 16 900 ₸: доплата 2 000 ₸", async () => {
     await payFromPlan(page, token, "digital-3", {
-      cta: new RegExp(`^Перейти на тариф «Полная» · доплата 2${S}000${S}₸$`),
+      cta: new RegExp(`^Перейти на «Полная» · \\+2${S}000${S}₸$`),
       total: 2_000,
       line: { label: "Зачтён уже оплаченный тариф", kzt: 14_900 },
     });
@@ -287,7 +289,7 @@ test("путь платящей семьи: книга → интервью → 
     token2 = new URL(page.url()).pathname.split("/").pop()!;
     expect(token2).not.toBe(token);
     await payFromPlan(page, token2, "digital-2", {
-      cta: new RegExp(`^Выбрать «Стандарт» · 11${S}920${S}₸ · со скидкой на вторую книгу$`),
+      cta: new RegExp(`^Выбрать «Стандарт» · 11${S}920${S}₸$`),
       total: 11_920,
       line: { label: "Вторая книга", kzt: 2_980 },
     });

@@ -4,6 +4,7 @@ import { test, type Page } from "@playwright/test";
 import { byPin, DAY, db, expect, must, press, seen, settle, team } from "../b33";
 import { agreeConsent } from "../../support";
 import { osmotr } from "../stand";
+import { planOffer } from "../../plan-shop";
 import { fillDelivery } from "../../delivery";
 
 test.describe.configure({ mode: "default" });
@@ -12,7 +13,7 @@ type Order = { id: string; number: string; status: string; refunded_kzt: number;
 const orders = (family: string) => must<Order[]>("заказы", db().from("orders").select("id, number, status, refunded_kzt, print_stage").eq("family_id", family).order("created_at"));
 async function buy(page: Page, token: string, plan: string) {
   await page.goto(`/checkout/${token}/plan`);
-  await page.locator(`[data-testid="shop-row"][data-row="${plan}"]`).getByTestId("shop-cta").click();
+  await planOffer(page, plan).cta.click();
   await page.waitForURL(new RegExp(`/checkout/${token}\\?plan=${plan}$`));
   await fillDelivery(page);
   await page.getByRole("button", { name: "Оплатить (демо)" }).click();
@@ -138,7 +139,7 @@ osmotr("7-56 Ссылка АКНЦ: вопросы и сумма со скидк
   });
   await osm.check("Оплата: сумма с кодом АКНЦ", async () => {
     await page.goto(`/checkout/${token}/plan`);
-    await page.locator('[data-testid="shop-row"][data-row="digital-2"]').getByTestId("shop-cta").click();
+    await planOffer(page, "digital-2").cta.click();
     await settle(page);
     osm.note((await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 1500));
     await expect(page.getByText("Код АКНЦ подставлен: −15 %")).toBeVisible();

@@ -10,9 +10,9 @@ import { RodNote } from "./RodNote";
 import { ContinueRecording } from "./ContinueRecording";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
-import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, SOON_EXTRAS } from "@/lib/payments/plans";
+import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, plansForLangs, SOON_EXTRAS } from "@/lib/payments/plans";
 import { payFailed } from "@/lib/payments/paths";
-import { familyShowLangs } from "@/lib/pipeline/book-langs";
+import { familyBookLangs, familyShowLangs } from "@/lib/pipeline/book-langs";
 import { flagFor } from "@/lib/source-flag";
 import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, plansFrom, priceRecheckOn, refundSecondBookOn, serverPayments, soonFrom } from "@/lib/payments/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
@@ -131,7 +131,7 @@ export default async function CheckoutPage({
         <CheckoutForm
           v3={v3}
           token={token}
-          plans={offer.plans}
+          plans={plansForLangs(offer.plans, familyBookLangs(view.family).length)}
           extras={[]}
           soon={offer.soon}
           v2={{ priceBook: offer.priceBook, paidBooks: offer.paidBooks, owned: offer.owned, ownedBooks: offer.ownedBooks, gift: offer.gift }}
@@ -147,7 +147,7 @@ export default async function CheckoutPage({
           {...(korean ? {} : { korean })}
         />
       ) : (
-        <CheckoutForm v3={v3} token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(korean ? {} : { korean })} {...(recordHref ? { recordHref, voice: true } : {})} />
+        <CheckoutForm v3={v3} token={token} plans={plansForLangs(PLANS, familyBookLangs(view.family).length)} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(korean ? {} : { korean })} {...(recordHref ? { recordHref, voice: true } : {})} />
       )}
 
       {/* S3a: цена центра (B2B) — только org_prices по договору, на странице семьи не показывается */}

@@ -9,7 +9,7 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { addLangOffers, langsLocked } from "@/lib/payments/langs";
 import { payFailed } from "@/lib/payments/paths";
-import { formatKzt } from "@/lib/payments/plans";
+import { formatKzt, plansForLangs } from "@/lib/payments/plans";
 import { langPriceKzt, loadPriceBook, ownedBooks, paidBooksCount, paymentsV2, plansFrom, priceRecheckOn, serverPayments } from "@/lib/payments/server";
 import { digitalRows, hasBook, langRows, printRows, taleRow, type ShopRow } from "@/lib/payments/shop";
 import { LANG_UI } from "@/lib/pipeline/langs";
@@ -84,7 +84,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
     centerPrintScreen(family.id), // А2 (флаг centers_v1): null — печать по обычной цене
   ]);
   const rod = rodForItem(rodAll, BOOK_ITEM);
-  const tariff = { token, plans: plansFrom(book), book, owned, paidBooks, rod, centerPrint };
+  const tariff = { token, plans: plansForLangs(plansFrom(book), familyBookLangs(family).length), book, owned, paidBooks, rod, centerPrint };
   const digital = digitalRows(tariff, locale);
   // Х3 (#1503, флаг book_editions): над строками тарифа — карточки версий (как стена и оплата), цена — тем же расчётом, что итог;
   // после печати карточек нет (цифра входит в печать), книга без версии — только прежние строки тарифа
@@ -132,7 +132,8 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
           <EditionCards token={token} cards={edCards} v3={v3} />
         </section>
       ) : null}
-      <Section id="tariff" title={t("plan.digital")} rows={digital} t={t} />
+      {/* #1918: версии уже показаны карточками — те же тарифы строками второй раз не повторяем */}
+      {edCards ? null : <Section id="tariff" title={t("plan.digital")} rows={digital} t={t} />}
       <Section id="print" title={t("plan.print")} rows={print} t={t} />
       {langList.length ? <Section id="langs" title={t("plan.langs")} rows={langList} t={t} /> : null}
       {abList.length ? <Section id="audiobook" title={t("plan.audiobook")} rows={abList} t={t} /> : null}

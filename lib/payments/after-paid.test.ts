@@ -72,7 +72,9 @@ describe("после оплаты", () => {
     const r = render("receipt", receiptParams(order()));
     expect(r.subject).toContain("1042");
     expect(r.text).toContain("10.12.2026");
-    expect(r.text).toMatch(/Печатная · Стандарт — 25\s000\s₸/);
+    // #1960: позиция — по полной цене, ниже один раз скидка: 39 900 + 6 900 − 14 900 = 31 900
+    expect(r.text).toMatch(/Печатная · Стандарт — 39\s900\s₸/);
+    expect(r.text).toMatch(/−14\s900\s₸/);
     expect(r.text).toMatch(/Итого: 31\s900\s₸/);
     expect(calls.ping).toEqual([paidPingText(order())]);
     expect(calls.ping[0]).toContain("№ 1042");

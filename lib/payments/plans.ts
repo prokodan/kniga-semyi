@@ -111,6 +111,14 @@ export const SOON_EXTRAS: SoonExtra[] = (
   ] satisfies Omit<SoonExtra, "priceKzt">[]
 ).map((e) => ({ ...e, priceKzt: SOON_EXTRAS_KZT[e.id] }));
 
+const TWO_LANGS_NOTE = "PDF на двух языках книги, QR с голосом к каждой главе";
+export const ONE_LANG_NOTE = "PDF на языке книги, QR с голосом к каждой главе";
+
+/** #1918: книга на одном языке — в подписи тарифа не обещаем «PDF на двух языках». Каталог и витрина /pricing — как были. */
+export function plansForLangs(plans: readonly Plan[], langs: number): Plan[] {
+  return plans.map((p) => (langs === 1 && p.note === TWO_LANGS_NOTE ? { ...p, note: ONE_LANG_NOTE } : p));
+}
+
 /**
  * #825: допы «скоро» для этой семьи — без того, что у неё уже есть в книге: «Семейное древо» при флаге `family_tree`,
  * «Перевод KZ / EN» при `lang_kk`. Без флагов — все, как раньше.
