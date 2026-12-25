@@ -29,6 +29,8 @@ describe("второе согласие", () => {
       if (locale !== "ru") expect(t(k)).not.toBe(makeT("ru")(k));
     }
     expect(html).toContain(CROSS_BORDER_TEXT.draft);
+    // юридический текст пока только русский: помечен языком, чтобы его верно читал вслух телефон на другом языке
+    for (const x of [CROSS_BORDER_TEXT.draft, CROSS_BORDER_TEXT.check]) expect(html.slice(0, html.indexOf(x)).split("<").pop()).toContain('lang="ru"');
   });
 
   it("просьба: вторая по желанию, подсказка — про первую; осталась одна вторая — первой на экране нет", () => {

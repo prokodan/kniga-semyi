@@ -13,7 +13,7 @@ export function CrossBorderCheck({ text, need, checked, onChange }: { text: Cros
     <section className="flex flex-col gap-4" data-testid="cross-border" data-need={need}>
       <h2 className="font-serif text-2xl leading-tight">{t("consent.abroad.title")}</h2>
       <p className="text-ink-soft">{t(need === "must" ? "consent.abroad.must" : "consent.abroad.ask")}</p>
-      {text.isDraft && <p className="rounded-card border border-gold bg-paper p-3 text-ink-soft">{text.draft}</p>}
+      {text.isDraft && <p lang="ru" className="rounded-card border border-gold bg-paper p-3 text-ink-soft">{text.draft}</p>}
       <dl lang="ru" className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4 text-ink">
         {text.rows.map(([k, v]) => (
           <div key={k}>
