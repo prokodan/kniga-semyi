@@ -243,7 +243,7 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
 
       {step === "consent" && !full && (
         <section className={cardCls("paper", "md", "flex flex-col gap-4")} data-testid="voice-consent">
-          {found && (
+          {found && !(oneScreen && opened) && (
             <p role="status" data-testid="voice-found" className={cardCls("deep", "none", "px-4 py-3 text-ink")}>
               {t("fv.found")}
             </p>
