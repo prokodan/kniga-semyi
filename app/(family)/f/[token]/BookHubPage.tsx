@@ -124,11 +124,17 @@ export async function BookHubPage({
   // Л2d (флаг book_any_lang — общий порт языков книги Л2b-1, вид v3): «Добавить язык» листом с поиском — после первой главы и
   // только при праве «pay» (та же проверка, что requireFamily(token, "pay") у ручки заказа языка)
   const anyLang = flagFor("book_any_lang", ctx);
-  const langSheet = v3 && !readOnly && langChange && anyLang && langsLocked(fv.stories) && Boolean(await familyForAction(token, "pay"));
   const { locale, t } = await getT();
   // А3 (флаг audiobook_v1, #1552): карточка «Аудиокнига» — после покупки допа (без покупки строк нет — карточки нет)
   const audiobookFlag = flagFor("audiobook_v1", ctx);
-  const [view, photo, gift, langPrice, owned, audiobook] = await Promise.all([
+  // П3 (№ 9): всё, что не ждёт друг друга, читаем вместе — страница ждёт самое долгое чтение, а не сумму
+  const [langSheet, canPay, kin, view, photo, gift, langPrice, owned, audiobook] = await Promise.all([
+    v3 && !readOnly && langChange && anyLang && langsLocked(fv.stories) ? familyForAction(token, "pay").then(Boolean) : false,
+    // #1897: книгу с владельцем рассказчик по ссылке не оплачивает — «Сравнить версии», «Хотите полнее?» и цены языков ему не показываем
+    // (то же правило, что на экранах оплаты; сбой проверки — кнопки как раньше)
+    readOnly ? false : payGate(token, family.id).then((g) => g.ok),
+    // #1898: «Внуки спрашивают» — строкой у оглавления, рядом с «Голосами семьи» (условие — как у карточки в «Переплёте»)
+    kinOn(family).then(async (on) => (on && (await familyForAction(token, "kin_manage").catch(() => null)) ? { title: t("kin.manage.card"), note: t("kin.manage.cardNote"), href: `/f/${token}/kin` } : null)),
     loadBookView(family.id, { audience: "family", family: fv, locale }),
     storytellerPhoto(fv),
     storyteller ? loadBookCompletion(family, storyteller.id).catch(() => null) : null,
@@ -138,25 +144,26 @@ export async function BookHubPage({
     paymentsV2() ? ownedBooks(family.id).catch(() => []) : [],
     audiobookFlag ? audiobookRows(family.id).then(hubState) : null,
   ]);
-  const hasPaidBook = owned.length > 0;
-  // И6 (#1709, books_nav): книга готова — «Кого запишем следующим?»; флаг выключен — false без единого запроса
-  const askNext = v3 && !readOnly && !isNew && bookReady(view?.loop?.complete, fv.stories, storyteller?.id) && Boolean(await bookNavFamily(token));
-  // #1680: скидку на вторую книгу обещаем только тому, кому её дадут: связь с плательщиком пишется по праву «pay» (та же проверка,
-  // что у POST /api/families). Рассказчик по ссылке и соавтор могут начать новую книгу, но без обещания; сбой проверки — тоже без него.
-  const secondBookPayer = (hasPaidBook || askNext) && !readOnly && Boolean(await familyForAction(token, "pay").catch(() => null));
-  // И2 (books_nav, #1684): обещание — тем же счётом, что цена; связь с плательщиком остаётся и без скидки. Флаг выключен — null, как раньше
-  const secondBookOffer = (hasPaidBook || askNext) && !readOnly ? ((await newBookOffer(token))?.discount ?? secondBookPayer) : false;
-  // В1d (флаг book_editions): режим версий — «Глава «Корни» бесплатно…» до оплаты, «Глава 2 из 5» и строка апгрейда после;
-  // флаг выключен или книга куплена без версии — null, прежняя «Глав начато: N из 8»
-  const editions = await familyEditionState(family, owned);
-  // 2А (решение Данила: «После оплаты — сразу в книгу. Дополнения предлагать там»): только тому, кто платит, и только в payments_v2
-  const paid = justPaid && paymentsV2() && !readOnly && (await familyForAction(token, "pay").catch(() => null)) ? await paidCard(family.id, locale) : null;
   if (!view) return null;
-  // #1897: книгу с владельцем рассказчик по ссылке не оплачивает — «Сравнить версии», «Хотите полнее?» и цены языков ему не показываем
-  // (то же правило, что на экранах оплаты; сбой проверки — кнопки как раньше)
-  const canPay = !readOnly && (await payGate(token, family.id)).ok;
-  // #1898: «Внуки спрашивают» — строкой у оглавления, рядом с «Голосами семьи» (условие — как у карточки в «Переплёте»)
-  const kin = (await kinOn(family)) && (await familyForAction(token, "kin_manage").catch(() => null)) ? { title: t("kin.manage.card"), note: t("kin.manage.cardNote"), href: `/f/${token}/kin` } : null;
+  const hasPaidBook = owned.length > 0;
+  const next = async () => {
+    // И6 (#1709, books_nav): книга готова — «Кого запишем следующим?»; флаг выключен — false без единого запроса
+    const askNext = v3 && !readOnly && !isNew && bookReady(view.loop?.complete, fv.stories, storyteller?.id) && Boolean(await bookNavFamily(token));
+    if (readOnly || !(hasPaidBook || askNext)) return { askNext, secondBookPayer: false, secondBookOffer: false };
+    // #1680: скидку на вторую книгу обещаем только тому, кому её дадут: связь с плательщиком пишется по праву «pay» (та же проверка,
+    // что у POST /api/families). Рассказчик по ссылке и соавтор могут начать новую книгу, но без обещания; сбой проверки — тоже без него.
+    const [payer, offer] = await Promise.all([familyForAction(token, "pay").catch(() => null), newBookOffer(token)]);
+    // И2 (books_nav, #1684): обещание — тем же счётом, что цена; связь с плательщиком остаётся и без скидки. Флаг выключен — null, как раньше
+    return { askNext, secondBookPayer: Boolean(payer), secondBookOffer: offer?.discount ?? Boolean(payer) };
+  };
+  const [{ askNext, secondBookPayer, secondBookOffer }, editions, paid] = await Promise.all([
+    next(),
+    // В1d (флаг book_editions): режим версий — «Глава «Корни» бесплатно…» до оплаты, «Глава 2 из 5» и строка апгрейда после;
+    // флаг выключен или книга куплена без версии — null, прежняя «Глав начато: N из 8»
+    familyEditionState(family, owned),
+    // 2А (решение Данила: «После оплаты — сразу в книгу. Дополнения предлагать там»): только тому, кто платит, и только в payments_v2
+    justPaid && paymentsV2() && !readOnly ? familyForAction(token, "pay").then((v) => (v ? paidCard(family.id, locale) : null), () => null) : null,
+  ]);
   // П1 (#2064, флаг kin_one_screen): голоса и вопросы внуков — одной строкой, на одном экране
   const rows = hubKinRows(view, kin, kinWithVoices(family), t);
   const showLangs = familyShowLangs(family);
