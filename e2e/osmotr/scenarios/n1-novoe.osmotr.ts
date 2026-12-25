@@ -1,6 +1,7 @@
 // ПР0: новое поведение волн 1А–3В и П2 у семьи, на которое готового спека нет: ожидание без ИИ, оплата, адрес печати,
 // рассказчик без цен, читатель без правок, ответ сервера, который не пришёл. Строки — docs/qa/progon-2.
 import { DELIVERY } from "../../delivery";
+import { holdScripts } from "../../support";
 import { db, member, must, narrator, newBook, orders, pay, readyStories, seen, signedIn } from "../b31";
 import { expect, osmotr } from "../stand";
 
@@ -65,8 +66,12 @@ osmotr("Оплата: ответ не пришёл — второй раз пл�
     }).toPass({ timeout: 30_000 });
     // 12 секунд — «Дольше обычного», 45 — ждать перестаём
     await expect(page.locator("main")).toContainText("Дольше обычного", { timeout: 20_000 });
+    // Страница перечитывает заказ: на месте кнопки «Оплатить» — «уже куплено» и дорога в книгу. Заказа ещё не видно — слова об этом.
     const err = page.getByRole("alert").filter({ hasText: "второй раз платить не" });
-    await expect(err).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId("checkout-owned").or(err).first()).toBeVisible({ timeout: 45_000 });
+    osm.note(`уже куплено: ${await page.getByTestId("checkout-owned").count()}; слова «второй раз не нужно»: ${await err.count()}`);
+    await expect(page.getByTestId("checkout-owned")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("checkout-pay"), "второй раз платить не зовём").toHaveCount(0);
     await page.unroute("**/api/checkout");
   });
   await osm.check("Заказ один, и страница книги его показывает", async () => {
@@ -121,4 +126,30 @@ osmotr("Меньше движения: экраны семьи не мигают
       expect(bad).toEqual([]);
     });
   }
+});
+
+osmotr("Голос родного: имя набрано, пока страница ещё грузится", { role: "родной" }, async ({ osm }) => {
+  const own = await signedIn(osm);
+  const f = await newBook(osm, own, { what: "рано" });
+  await readyStories(f, 1);
+  await pay(own, f, "digital-3");
+  const made = await own.request.post("/api/voices/link", { headers: { "x-family-token": f.token }, data: {} });
+  expect(made.status(), await made.text()).toBe(200);
+  const { path } = (await made.json()) as { path: string };
+  osm.secret(path.split("/").pop()!);
+  const page = await osm.person();
+  const release = await holdScripts(page);
+  await osm.step("Медленная сеть: имя и «кем приходитесь» заполнены до загрузки скриптов", async () => {
+    await page.goto(path, { waitUntil: "commit" });
+    await page.getByTestId("voice-name").fill("Анна");
+    await page.getByTestId("voice-relation").selectOption("granddaughter");
+    await release();
+    await expect(page.getByTestId("voice-name")).toHaveValue("Анна");
+  }, { page });
+  await osm.check("Согласие отмечено, поля заполнены: кнопка записи открыта", async () => {
+    await page.waitForLoadState("networkidle").catch(() => undefined);
+    await page.getByTestId("voice-agree").check();
+    await expect(page.getByRole("button", { name: "Начать запись" })).toBeEnabled({ timeout: 20_000 });
+    await expect(page.getByTestId("record-locked")).toHaveCount(0);
+  }, { page });
 });

@@ -105,7 +105,7 @@ osmotr("1-56 Сборка без сети: что на экране через �
     const now = await text();
     osm.note(`через 10 секунд адрес ${new URL(page.url()).protocol}, экран: ${around(now, /Нет связи/)}`);
     expect(now).toMatch(/Нет связи/);
-    expect(now).toMatch(/Собрать/);
+    expect(now).toMatch(/Собрать|Пересобрать/); // steps_forward: первый PDF уже собрался сам
   });
   await osm.check("Сеть вернулась: книга собирается с той же страницы", async () => {
     await page.context().setOffline(false);

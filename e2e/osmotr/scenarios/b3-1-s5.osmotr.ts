@@ -223,7 +223,7 @@ osmotr("5-35 5-37 5-38 Страница банка, уведомления и с
   await osm.step("Страница банка: 14 900 ₸", async () => { await page.goto(`/checkout/${a.f.token}/pay?order=${a.id}`); await expect(page.getByTestId("pay-demo-confirm")).toBeVisible(); await expect(page.locator("main")).toContainText(/14\s900/); });
   await osm.step("Вернулся без оплаты", async () => { await page.getByTestId("pay-demo-cancel").click(); await expect(page).toHaveURL(new RegExp(`/checkout/${a.f.token}(\\?|$)`)); expect(await rights(a.f)).toBe(0); await expect(total(page)).toHaveText(kzt(14_900)); });
   const b = await open("банк оплатил");
-  await osm.step("Оплатил на странице банка", async () => { await page.goto(`/checkout/${b.f.token}/pay?order=${b.id}`); await page.getByTestId("pay-demo-confirm").click(); await expect(page).toHaveURL(/\/extras\//, { timeout: 30_000 }); expect((await orders(b.f))[0]!.status).toBe("paid"); });
+  await osm.step("Оплатил на странице банка", async () => { await page.goto(`/checkout/${b.f.token}/pay?order=${b.id}`); await page.getByTestId("pay-demo-confirm").click(); await expect(page).toHaveURL(new RegExp(`/f/${b.f.token}\\?paid=1`), { timeout: 30_000 }); await expect(page.locator("main")).toContainText(/Спасибо/); expect((await orders(b.f))[0]!.status).toBe("paid"); });
 
   const c = await open("уведомления");
   const send = (body: Record<string, unknown>, sig?: string) => {

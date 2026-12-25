@@ -231,7 +231,8 @@ export async function refund(p: Page, order: Order, o: { amount?: number; net?: 
   await reason.selectOption(o.reason ?? "family_request");
   if (o.net) await form.locator('input[name="net"]').check();
   // via: команда видит форму другого заказа семьи, номер подменяем — так проверяется отказ сервера
-  if (o.via) await form.locator('input[name="order"]').evaluate((e, id) => { (e as HTMLInputElement).value = id; }, order.id);
+  // Остаток в форме — от чужого заказа (#1980): убираем, иначе сервер остановится раньше, на «Остаток изменился».
+  if (o.via) await form.locator('input[name="order"]').evaluate((e, id) => { (e as HTMLInputElement).form?.querySelector('input[name="left"]')?.remove(); (e as HTMLInputElement).value = id; }, order.id);
   await Promise.all([p.waitForURL(/[?&](ok|err)=/, { timeout: 20_000 }), form.locator('button[type="submit"]').click()]);
   const u = new URL(p.url());
   return u.searchParams.get("ok") ?? `отказ: ${u.searchParams.get("err")}`;

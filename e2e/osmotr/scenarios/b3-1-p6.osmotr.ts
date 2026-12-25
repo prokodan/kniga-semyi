@@ -164,7 +164,7 @@ osmotr("6-05 6-17 Сказки из книги, старый адрес, вык�
   });
   const { f: off } = await taleBook(osm, page, "без сказки", { buy: false });
   await labs(off, ["!tales_v2"]);
-  await osm.step("6-05 Без флага: допы", async () => { await page.goto(`/extras/${off.token}`); osm.note((await seen(page)).slice(0, 400)); await expect(page.locator("body")).not.toContainText("6 900"); });
+  await osm.step("6-05 Без флага: допы", async () => { await page.goto(`/extras/${off.token}`); osm.note((await seen(page)).slice(0, 400)); await expect(page.getByTestId("card-tale2")).toHaveCount(0); await expect(page.locator('main a[href*="/tale2"]')).toHaveCount(0); });
   await osm.check("6-05 /tale2 ведёт на допы, «История» работает", async () => {
     await page.goto(`/extras/${off.token}/tale2`);
     osm.note(`адрес после /tale2: ${new URL(page.url()).pathname.replace(/[0-9a-f]{64}/, "…")}`);
