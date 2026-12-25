@@ -25,6 +25,7 @@ import { voiceUnity } from "@/lib/voice/unity";
 import { isSyncFiller, splitSyncFillers } from "@/lib/voice/library-texts";
 import { PHRASE_LANGS } from "@/lib/interview/phrases";
 import { summarizeEvents, summarizeStages, summarizeSync, SYNTH_TARGET, type EventSummary, type SyncSummary } from "@/lib/voice/metrics";
+import { isPruned, isTidied } from "@/lib/voice/prune";
 import { realModel } from "@/lib/voice/synth";
 import { getVoiceStore } from "@/lib/voice/store";
 import { fileOf, libraryView } from "@/lib/voice/synth";
@@ -126,7 +127,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
 
   const items = lib?.items ?? [];
   const chosenModel = lib ? realModel(lib.spec.model) : "—";
-  const done = items.filter((i) => i.takes.length === 3 && i.takes.every((c) => c?.status === "ready")).length;
+  const done = items.filter((i) => i.takes.length === 3 && (i.takes.every((c) => c?.status === "ready") || isTidied(i.lang, i.takes))).length;
   const chosen = items.filter((i) => i.row?.chosen !== null && i.row?.chosen !== undefined).length;
   // #632: фразы, где рядом лежат дубли прежнего ключа и Vertex, — послушать и сравнить
   const pairs = comparePairs(items);
@@ -165,7 +166,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
           chosen={it.row?.chosen ?? null}
           best={playingIndex(null, it.takes)}
           takes={it.takes.map((c) => ({
-            status: c?.status === "ready" || c?.status === "failed" || c?.status === "pending" ? c.status : "none",
+            status: isPruned(c) ? "pruned" : c?.status === "ready" || c?.status === "failed" || c?.status === "pending" ? c.status : "none",
             url: c?.status === "ready" && c.path ? (takeUrls.get(c.path) ?? null) : null,
             via: c?.status === "ready" ? providerLabel(c) : null,
             viaKey: clipProvider(c),

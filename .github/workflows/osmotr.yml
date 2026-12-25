@@ -235,6 +235,31 @@ jobs:
           overwrite: true # повтор упавшего устройства кладёт свежие снимки под тем же именем
           retention-days: 7
 
+  # [Р-Ф1] книги живого прогона — тестовые: ставим метку, через 7 дней их удалит staging-tidy
+  metka:
+    needs: [plan, proverka]
+    if: always() && needs.plan.outputs.place == 'staging-live'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: osmotr-*
+          path: chasti
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/staging-tidy.ts
+        env:
+          TIDY_TARGET: staging
+          TIDY_OSMOTR: chasti
+          STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+          PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+
   svod:
     needs: [plan, proverka]
     if: always() && needs.plan.result == 'success'

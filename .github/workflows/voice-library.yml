@@ -124,6 +124,7 @@ jobs:
         env:
           PRUNE_TARGET: ${{ inputs.target }}
           PRUNE_APPLY: ${{ inputs.mode == 'prune-dry' && '0' || '1' }}
+          PRUNE_AUTO: ${{ inputs.mode == 'generate' && '1' || '0' }} # озвучка ещё не закончена — уборка молча подождёт следующего раза
           STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
           # только адрес прода — чтобы убедиться, что это не он; ключа прода здесь нет

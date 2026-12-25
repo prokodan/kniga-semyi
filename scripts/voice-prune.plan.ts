@@ -82,6 +82,8 @@ export interface PrunePlan {
 }
 
 export class PruneRefused extends Error {}
+/** Сейчас нельзя, потом можно: идёт озвучка или библиотеку только что меняли. */
+export class PruneBusy extends PruneRefused {}
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -101,6 +103,26 @@ export function assertStaging(e: { target?: string | null; stagingUrl?: string |
   if (!sha(stg).startsWith(STAGING_REF_SHA)) throw new PruneRefused("это не база staging");
   const ref = keyRef(e.stagingKey);
   if (ref && ref !== stg) throw new PruneRefused("ключ не от staging");
+}
+
+/** Имя проекта из строки подключения к базе (напрямую или через пулер); другой вид — null. */
+export function dbRef(url: string | null | undefined): string | null {
+  let u: URL;
+  try {
+    u = new URL((url ?? "").trim());
+  } catch {
+    return null;
+  }
+  if (!/^postgres(ql)?:$/.test(u.protocol)) return null;
+  const direct = /^db\.([a-z0-9]{20})\.supabase\.co$/.exec(u.hostname)?.[1];
+  const pooled = /\.pooler\.supabase\.com$/.test(u.hostname) ? /^[a-z_]+\.([a-z0-9]{20})$/.exec(decodeURIComponent(u.username))?.[1] : undefined;
+  return direct ?? pooled ?? null;
+}
+
+/** Прямое подключение (ключи семей) — тоже к staging. */
+export function assertStagingDb(url: string | null | undefined): void {
+  const ref = dbRef(url);
+  if (!ref || !sha(ref).startsWith(STAGING_REF_SHA)) throw new PruneRefused("подключение к базе — не staging");
 }
 
 /** Проект, для которого выпущен ключ (у ключей-JWT он внутри); ключ нового вида — null, не проверить. */

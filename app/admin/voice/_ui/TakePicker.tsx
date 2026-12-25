@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { createTakeSaver, type TakeState } from "./take-saver";
 
 export interface TakeView {
-  status: "ready" | "failed" | "pending" | "none";
+  /** pruned — убран уборкой staging: остался один лучший дубль ([Р-Ф1]) */
+  status: "ready" | "failed" | "pending" | "none" | "pruned";
   url: string | null;
   /** Чем синтезирован: «Vertex», «прежний ключ, до Vertex»… */
   via: string | null;
@@ -58,6 +59,7 @@ export function TakePicker({ textKey, chosen: initial, best, takes }: { textKey:
             name={`take-${textKey}`}
             value={i}
             checked={(chosen ?? best) === i}
+            disabled={c.status === "pruned"}
             onChange={() => {
               setChosen(i);
               saver.pick(i);
@@ -77,7 +79,7 @@ export function TakePicker({ textKey, chosen: initial, best, takes }: { textKey:
               <span className="h-14 min-w-0 flex-1" data-audio-later />
             )
           ) : (
-            <span className="text-sm text-muted">{c.status === "failed" ? "не вышло" : c.status === "pending" ? "синтезируется…" : "нет"}</span>
+            <span className="text-sm text-muted">{c.status === "pruned" ? "убран: остался лучший" : c.status === "failed" ? "не вышло" : c.status === "pending" ? "синтезируется…" : "нет"}</span>
           )}
           {c.status === "ready" && c.check ? (
             <span

@@ -11,6 +11,7 @@ import { CHECK_ATTEMPTS, retakeNumber } from "./check";
 import { isKkLibraryText, libraryKeySet, librarySynthText, libraryTexts, nativeLangOf, type LibraryLang, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
 import { filesEncActive, familyOfPath } from "@/lib/db/storage";
+import { isPruned, isTidied } from "./prune";
 import { clipHash, familyClipHash, langCodeOf, parseChoice, specForLang, specKey, takeNumbers, type StyleLang, type VoiceChoice, type VoiceSpec } from "./settings";
 import { mockLiveDelay, mockLiveTake } from "./testing";
 import { getVoiceStore, type ClipKind, type ClipRow, type LibraryRow, type VoiceStore, type WordRow } from "./store";
@@ -590,6 +591,20 @@ async function pool<T>(items: readonly T[], size: number, fn: (x: T) => Promise<
   );
 }
 
+/** Дубли с итогом автопроверки: [Р-Ф1] «убрано до одного чистого дубля» без неё не узнать. */
+async function clipsWithChecks(hashes: readonly string[], store: VoiceStore): Promise<Map<string, ClipRow>> {
+  if (!hashes.length) return new Map();
+  const [clips, checks] = await Promise.all([store.getClips(hashes), store.getChecks(hashes)]);
+  return new Map([...clips].map(([h, c]) => [h, { ...c, ...checks.get(h) }]));
+}
+
+/** Озвучка фразы сделана: все три дубля готовы — или уборка staging оставила один лучший ([Р-Ф1], lib/voice/prune.ts). */
+function takesDone(t: LibraryText, row: LibraryRow | null, clips: ReadonlyMap<string, ClipRow>): boolean {
+  if (row?.takes.length !== 3) return false;
+  const takes = row.takes.map((h) => clips.get(h));
+  return takes.every((c) => c?.status === "ready") || isTidied(t.lang, takes);
+}
+
 /**
  * Пачка генерации библиотеки: фразы без всех трёх готовых дублей — синтезировать недостающие (по 3 параллельно: у
  * preview-моделей TTS строгие лимиты в минуту). Возвращает, сколько осталось, — админка зовёт, пока не 0.
@@ -602,11 +617,8 @@ export async function generateLibraryBatch(
   const rows = await libraryRows(spec, store, true);
   const texts = libraryTexts().filter((t) => !opts.only || t.key === opts.only);
   const all = texts.flatMap((t) => rows.get(t.key)?.takes ?? []);
-  const clips = all.length ? await store.getClips(all) : new Map<string, ClipRow>();
-  const isDone = (t: LibraryText) => {
-    const r = freshLibraryRow(t, rows.get(t.key), spec);
-    return Boolean(r && r.takes.length === 3 && r.takes.every((h) => clips.get(h)?.status === "ready"));
-  };
+  const clips = await clipsWithChecks(all, store);
+  const isDone = (t: LibraryText) => takesDone(t, freshLibraryRow(t, rows.get(t.key), spec), clips);
   const todo = texts.filter((t) => !isDone(t)).slice(0, opts.maxTexts ?? 4);
   const newRows: LibraryRow[] = [];
   const jobs: ClipRequest[] = [];
@@ -631,11 +643,8 @@ export async function generateLibraryBatch(
   });
   libCache.delete(specKey(spec));
   const after = await libraryRows(spec, store, true);
-  const afterClips = await store.getClips(texts.flatMap((t) => after.get(t.key)?.takes ?? []));
-  const ready = texts.filter((t) => {
-    const r = freshLibraryRow(t, after.get(t.key), spec);
-    return Boolean(r && r.takes.length === 3 && r.takes.every((h) => afterClips.get(h)?.status === "ready"));
-  }).length;
+  const afterClips = await clipsWithChecks(texts.flatMap((t) => after.get(t.key)?.takes ?? []), store);
+  const ready = texts.filter((t) => takesDone(t, freshLibraryRow(t, after.get(t.key), spec), afterClips)).length;
   return { total: texts.length, ready, remaining: texts.length - ready, failed };
 }
 
@@ -679,6 +688,9 @@ export async function chooseTake(key: string, take: number, store: VoiceStore = 
   const spec = await currentSpec(store, true);
   const row = (await libraryRows(spec, store, true)).get(key);
   if (!row) return false;
+  // [Р-Ф1] дубль убран уборкой staging: файла нет, фраза замолчала бы
+  const hash = row.takes[take];
+  if (hash && isPruned((await store.getClips([hash])).get(hash))) return false;
   await store.upsertLibrary([{ ...row, chosen: take }]);
   libCache.delete(specKey(spec));
   return true;

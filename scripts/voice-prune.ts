@@ -1,7 +1,7 @@
 // [Р-Ф1] Уборка озвучки staging: один лучший дубль на фразу (правила — scripts/voice-prune.plan.ts). Запускает workflow
 // voice-library: режим prune-dry — только отчёт, prune — удалить, generate на staging — уборка сразу после озвучки.
 // Прод закрыт до первого запроса к базе (assertStaging), ключ прода скрипт не получает. В лог — числа и имена фраз.
-//   PRUNE_TARGET=staging STG_SB_URL STG_SB_KEY PROD_SB_URL [PRUNE_APPLY=1] npx tsx scripts/voice-prune.ts
+//   PRUNE_TARGET=staging STG_SB_URL STG_SB_KEY PROD_SB_URL [PRUNE_APPLY=1] [PRUNE_AUTO=1] npx tsx scripts/voice-prune.ts
 // Порядок: метка «убран» → файлы → пути и строки. Оборвалось на любом шаге — следующий запуск доделает.
 import { appendFileSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
@@ -10,7 +10,7 @@ import { AUDIO_VERSION } from "../lib/voice/audio";
 import { libraryTexts } from "../lib/voice/library-texts";
 import type { ClipRow } from "../lib/voice/store-types";
 import { planPromote } from "./voice-promote.plan";
-import { assertStaging, mb, planPrune, pruneMd, PruneRefused, type PruneInput, type PrunePlan } from "./voice-prune.plan";
+import { assertStaging, mb, planPrune, PruneBusy, pruneMd, PruneRefused, type PruneInput, type PrunePlan } from "./voice-prune.plan";
 
 const JOB_FRESH_MS = 10 * 60_000;
 /** Фраз каждого языка, у которых после уборки скачиваем и проверяем файл. */
@@ -69,15 +69,15 @@ async function listen(db: VoicePruneDb, plan: PrunePlan, files: ReadonlyMap<stri
 }
 
 async function main() {
-  writeFileSync("voice-prune.md", "");
   const e = process.env;
   assertStaging({ target: e.PRUNE_TARGET, stagingUrl: e.STG_SB_URL, prodUrl: e.PROD_SB_URL, stagingKey: e.STG_SB_KEY });
   if (!e.STG_SB_KEY) throw new PruneRefused("нет ключа staging");
   const apply = e.PRUNE_APPLY === "1";
+  writeFileSync("voice-prune.md", "");
   const db = new VoicePruneDb(createClient(e.STG_SB_URL!, e.STG_SB_KEY, { auth: { persistSession: false, autoRefreshToken: false } }));
   const idle = async () => {
     const job = (await db.setting("library_job")) as { status?: string; updated_at?: string } | null;
-    if (job?.status === "running" && Date.now() - Date.parse(job.updated_at ?? "") < JOB_FRESH_MS) throw new PruneRefused("сейчас идёт озвучка библиотеки: уборка подождёт");
+    if (job?.status === "running" && Date.now() - Date.parse(job.updated_at ?? "") < JOB_FRESH_MS) throw new PruneBusy("сейчас идёт озвучка библиотеки: уборка подождёт");
   };
   await idle();
 
@@ -91,7 +91,7 @@ async function main() {
   await idle();
   const now = new Map((await db.library()).map((r) => [`${r.text_key} ${r.spec_key}`, JSON.stringify([r.takes, r.chosen])]));
   if (now.size !== input.rows.length || input.rows.some((r) => now.get(`${r.text_key} ${r.spec_key}`) !== JSON.stringify([r.takes, r.chosen])))
-    throw new PruneRefused("библиотека изменилась во время прогона: запустите ещё раз");
+    throw new PruneBusy("библиотека изменилась во время прогона: запустите ещё раз");
   const before = await promoted(db, input);
 
   let done = 0;
@@ -131,6 +131,12 @@ async function main() {
 
 main().catch((e) => {
   const why = (e as Error).message;
+  // уборка по расписанию или сразу после озвучки: занято — не ошибка, уберёт следующий запуск. Отказ «это не staging» — всегда ошибка.
+  if (e instanceof PruneBusy && process.env.PRUNE_AUTO === "1") {
+    console.log(`::notice::Уборка отложена: ${why}`);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Уборка отложена: ${why}\n`);
+    return;
+  }
   console.error(`::error::${why}`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `**Уборка не выполнена:** ${why}\n`);
   process.exit(1);
