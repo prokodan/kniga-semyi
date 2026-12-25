@@ -195,7 +195,7 @@ export class SqlCenterStore implements CenterStore {
       // 3) книга и рассказчик. Новые книги АКНЦ — с пометкой киоска: с выключенным флагом их видит старый киоск (§3.3)
       const show = input.show ?? { staff: false, screen: false };
       const kiosk = orgId === AKNC && !input.ownerId;
-      const token = newToken();
+      const token = input.family.repeat?.token ?? newToken();
       // А2: АКНЦ уже на балансе — сказка и язык открыты и новой книге (lib/source-rules.ts)
       const labs = kiosk && org.billing === "balance" ? { labs: withCenterExtras(input.family.labs) } : {};
       const brand = await tx.selectFrom("org_brand").select(["packs", "langs"]).where("org_id", "=", orgId).executeTakeFirst();

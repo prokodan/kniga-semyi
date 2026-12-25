@@ -3,6 +3,7 @@ import { CENTER_REGION, parseRegion } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
 import { readAnswers, readIdem, screenSpoken, tabletEntry } from "@/lib/centers/start";
 import { CenterBookError } from "@/lib/db/centers/types";
+import { RepeatGoneError } from "@/lib/db/family/repeat";
 import { translate } from "@/lib/i18n/translate";
 import { countryRefusal, refusalStatus } from "@/lib/regions/country-gate";
 import { countryGateOn } from "@/lib/regions/country-gate-server";
@@ -112,12 +113,15 @@ export async function POST(req: Request) {
       birth_year: f.birthYear,
       birth_place: f.birthPlace,
       photo,
-      ...(answers ? { answers, idem: readIdem(req.headers.get("idempotency-key")) } : {}),
+      idem: readIdem(req.headers.get("idempotency-key")), // #2076: и по общему PIN
+      ...(answers ? { answers } : {}),
     });
     await setCurrentVolunteer(volunteer.id);
     return ok({ familyId: family.id, storytellerId: storyteller.id, volunteerId: volunteer.id, url: `/kiosk/session/${family.id}` }, 201);
   } catch (e) {
     if (e instanceof CenterBookError && e.code === "balance_empty") return ok({ error: e.code, message: translate("ru", "cb.kiosk.balance") }, 409);
+    // #2076: карточку этого ключа уже удалили — экран возьмёт новый ключ
+    if (e instanceof RepeatGoneError) return ok({ error: "key_used", message: "Не получилось сохранить карточку. Попробуйте ещё раз." }, 409);
     return kioskError(e);
   }
 }

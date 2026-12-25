@@ -13,7 +13,7 @@ import type { CenterActor } from "../../centers/types";
 import { FAMILY_COLS } from "../../family/sql";
 import type { FamilyStore } from "../../family/types";
 import { withTx, type DbOrTx } from "../../sql/core";
-import { AKNC_PACKS, againAnswers, buildQueue, isUuid, KioskError, oldKioskOf, toCenterBook, toNewFamily, type ConsentRow, type KioskStore, type NewElder, type QueueStoryteller, type SessionRow, type StoryRow } from "./core";
+import { AKNC_PACKS, againAnswers, buildQueue, elderOnce, isUuid, KioskError, oldKioskOf, toCenterBook, toNewFamily, type ConsentRow, type KioskStore, type NewElder, type QueueStoryteller, type SessionRow, type StoryRow } from "./core";
 
 const VOLUNTEER_COLS = ["id", "name", "active", "created_at"] as const;
 
@@ -69,6 +69,10 @@ export class SqlKioskStore implements KioskStore {
     if (this.on) return this.createCenterElder(orgId, input);
     // centers_v1: off — прежний путь АКНЦ
     if (!oldKioskOf(orgId)) throw new KioskError("not_found", "Центр не найден");
+    return elderOnce(input, async (id) => ((await this.records(orgId, id)) ? this.families.getFamilyById(id) : null), () => this.createOldElder(input));
+  }
+
+  private async createOldElder(input: NewElder) {
     const res = await this.families.createFamily(toNewFamily(input, AKNC_PACKS));
     let row;
     try {

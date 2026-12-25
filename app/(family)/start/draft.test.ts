@@ -6,7 +6,7 @@ describe("#768 черновик /start", () => {
   const ok = { v: 1, at: now - 1000, fields: { name: "Книга", storytellerName: "Мама" }, packs: ["koryo"], agreed: true };
 
   it("читает свой черновик", () => {
-    expect(parseDraft(JSON.stringify(ok), now)).toEqual({ ...ok, titleTouched: false });
+    expect(parseDraft(JSON.stringify(ok), now)).toEqual({ ...ok, titleTouched: false, sent: null });
   });
 
   it("битое, чужое, старое — без черновика", () => {

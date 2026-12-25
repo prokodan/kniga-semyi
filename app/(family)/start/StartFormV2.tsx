@@ -34,6 +34,7 @@ import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { GoogleButton, GoogleLabel, googleButtonClass, startGoogle } from "@/app/(auth)/_ui/GoogleButton";
 import { useT } from "@/lib/i18n/client";
 import { errorText } from "@/lib/net-error";
+import { repeatHeaders, repeatKeyFor, type RepeatKey } from "@/lib/start-once";
 import { phrase } from "@/lib/i18n/phrases";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
@@ -307,6 +308,8 @@ export function StartFormV2({
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setVals((v) => ({ ...v, [k]: e.target.value })),
   });
   const formRef = useRef<HTMLFormElement>(null);
+  // #2076: ключ этого заполнения — повтор после потерянного ответа вернёт ту же книгу
+  const sent = useRef<RepeatKey | null>(null);
   // start_short: необязательные поля свёрнуты; заполнены заранее (с древа) или вернулись из черновика — раскрыты, чтобы их видели
   const short = Boolean(v3Start?.short);
   const moreRef = useRef<HTMLDetailsElement>(null);
@@ -316,9 +319,10 @@ export function StartFormV2({
   };
   const draft = useStartDraft({
     formRef,
-    extra: () => ({ titleTouched }),
+    extra: () => ({ titleTouched, sent: sent.current }),
     onRestore(d, blob) {
       const f = d.fields;
+      sent.current = d.sent ?? null;
       setVals((v) => {
         const next = { ...v };
         for (const k of Object.keys(next)) if (typeof f[k] === "string") next[k] = f[k];
@@ -409,12 +413,16 @@ export function StartFormV2({
     form.set("name", name);
     form.delete("photoFile");
     if (photo) form.set("photo", photo.blob, "photo.jpg");
+    sent.current = repeatKeyFor(sent.current, who);
+    draft.save();
     try {
-      const res = await fetch("/api/families", { method: "POST", body: form });
+      const res = await fetch("/api/families", { method: "POST", headers: repeatHeaders(sent.current), body: form });
       const data = (await res.json().catch(() => ({}))) as { url?: string; token?: string; message?: string; error?: string; redirect?: string };
       // А2ж (#1071): книга страны другого региона — на сайте региона (шаг 0 обычно уводит раньше)
       if (res.status === 409 && data.error === "other_region" && data.redirect) return window.location.assign(data.redirect);
+      if (data.error === "key_used") sent.current = null; // книгу с этим ключом уже удалили — следующее нажатие заведёт новую
       if (!res.ok || !data.url) throw new Error(data.message ?? t("start.err.create"));
+      sent.current = null;
       draft.clear();
       // S1б: с почтой — сразу код (ввёл — владелец); без почты — к книге, как раньше
       if (ownerEmail && data.token) return setCreated({ url: data.url, token: data.token });

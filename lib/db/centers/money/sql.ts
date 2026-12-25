@@ -336,7 +336,7 @@ export class SqlMoneyStore implements MoneyStore {
 
   async startCommunity(linkId: string, orgRef: string, input: NewFamily) {
     const dataRegion = await familyDataRegion(this.db, input);
-    const token = newToken();
+    const token = input.repeat?.token ?? newToken();
     const made = await withTx(this.db, async (tx) => {
       const fam = await insertFamily(tx, input, { token, dataRegion });
       if (tokenConfig().pepper) await new TokenService(new SqlTokenRows(tx), tokenConfig()).register(fam.family.id, token);

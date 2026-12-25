@@ -3,6 +3,7 @@
 import type { BookPlan, Family, KioskVolunteer, OrgBookRow, SpokenLang, StoryStatus, Storyteller } from "@/lib/types";
 import { AKNC } from "@/lib/centers/ids";
 import type { CenterActor, CenterStore, NewCenterBook, ShowChoice } from "@/lib/db/centers/types";
+import { createOnce, repeatOf } from "@/lib/db/family/repeat";
 import type { FamilyView, NewFamily } from "@/lib/db/family/types";
 import { hasRecordingConsent, type FamilyConsent } from "@/lib/consent/rules";
 
@@ -22,7 +23,7 @@ export interface NewElder {
   volunteerId?: string | null;
   /** Ц5: ответы рассказчика на планшете центра. Нет — вход по общему PIN АКНЦ: согласие спросит экран записи, как раньше */
   answers?: ElderAnswers;
-  /** Ц5: Idempotency-Key — второе нажатие отдаёт ту же книгу */
+  /** Ц5: Idempotency-Key — второе нажатие отдаёт ту же книгу. #2076: и по общему PIN, где строки центра нет (elderOnce) */
   idem?: string | null;
 }
 
@@ -170,8 +171,10 @@ export const AKNC_PACKS: readonly string[] = ["general", "koryo"];
 
 /** `packs` — традиции книги; старый путь киоска (один АКНЦ) передаёт AKNC_PACKS, книга центра узнаёт их при создании. */
 export function toNewFamily(input: NewElder, packs?: readonly string[]): NewFamily {
+  const repeat = packs ? repeatOf(input.idem) : null; // строка центра (org_books) помнит ключ сама
   return {
     ...(packs ? { packs } : {}),
+    ...(repeat ? { repeat } : {}),
     ...(input.spokenLangs ? { spokenLangs: input.spokenLangs } : {}),
     name: familyNameFor(input.name),
     gift_date: null,
@@ -186,6 +189,18 @@ export function toNewFamily(input: NewElder, packs?: readonly string[]): NewFami
     photo: input.photo,
     ...(input.region ? { region: input.region } : {}),
   };
+}
+
+type Elder = { family: Family; storyteller: Storyteller };
+
+/** #2076: старый путь АКНЦ (centers_v1 выключен) — повтор с тем же ключом отдаёт карточку, которая уже есть. book — её строка, только из киоска. */
+export async function elderOnce(input: NewElder, book: (id: string) => Promise<FamilyView | null>, make: () => Promise<Elder>): Promise<Elder> {
+  const repeat = repeatOf(input.idem);
+  const read = async () => {
+    const view = repeat ? await book(repeat.id) : null;
+    return view?.storyteller ? { family: view.family, storyteller: view.storyteller } : null;
+  };
+  return (await read()) ?? (await createOnce(repeat, read, make)).made;
 }
 
 type QueueStoryteller = Pick<Storyteller, "id" | "family_id" | "name" | "birth_year" | "photo_url" | "consent_at" | "created_at">;
