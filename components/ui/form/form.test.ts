@@ -125,21 +125,13 @@ describe("кнопка", () => {
   });
 });
 
-/** Свой отказ без общего блока — и почему. Файл переведён — строку удалить. */
-const ERROR_LATER: Readonly<Record<string, string>> = {
-  "app/(family)/start/StartFormV2.tsx": "файл открыт в #2070",
-};
-
 describe("сторож: отказ слышно диктору (#2011), молчание сервера — не навсегда (#2007)", () => {
   const all = [...files("app"), ...files("components")].map((f) => ({ f, src: readFileSync(path.join(ROOT, f), "utf8") }));
   /** {error && <p …>{error}</p>} без role="alert": для диктора после нажатия ничего не произошло */
   const mute = (src: string) => [...src.matchAll(/\{\(?(?:error|err)\b[^{}<>=]*(?:&&|\?)\s*\(?\s*<p\b(?![^>]*role="alert")/g)].length;
 
   it("текст ошибки помечен role=alert", () => {
-    expect(all.filter(({ f, src }) => !(f in ERROR_LATER) && mute(src)).map(({ f }) => f)).toEqual([]);
-  });
-  it("в ERROR_LATER нет лишнего", () => {
-    expect(all.filter(({ f, src }) => f in ERROR_LATER && mute(src)).map(({ f }) => f).sort()).toEqual(Object.keys(ERROR_LATER).sort());
+    expect(all.filter(({ src }) => mute(src)).map(({ f }) => f)).toEqual([]);
   });
   it.each([
     "app/(auth)/_ui/EmailCodeForm.tsx",

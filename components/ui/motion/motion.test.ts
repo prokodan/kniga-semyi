@@ -9,11 +9,6 @@ import { scrollMotion } from "./scroll";
 
 const ROOT = path.resolve(__dirname, "../../..");
 
-/** Пока со старой разметкой — и почему. Файл переведён — строку удалить: сторож проверяет и это. */
-const LATER: Readonly<Record<string, string>> = {
-  "app/(family)/start/BookSetupCard.tsx": "файл открыт в #2070 — следующим PR",
-};
-
 function files(dir: string, ext: RegExp): string[] {
   return readdirSync(path.join(ROOT, dir)).flatMap((n) => {
     const f = `${dir}/${n}`;
@@ -30,7 +25,6 @@ function found(re: RegExp): string[] {
     src.split("\n").flatMap((l, i) => (re.test(l) && !/^\s*(\/\/|\*|\/\*)/.test(l) ? [`${f}:${i + 1}`] : [])),
   );
 }
-const outside = (hits: string[]) => hits.filter((h) => !(h.replace(/:\d+$/, "") in LATER));
 
 const RULES = {
   /** «Уменьшить движение»: мигание — только внутри motion-safe */
@@ -47,12 +41,7 @@ const RULES = {
 
 describe("сторож: движение по единым правилам", () => {
   it.each(Object.entries(RULES))("%s", (_name, re) => {
-    expect(outside(found(re))).toEqual([]);
-  });
-
-  it("в LATER нет лишнего", () => {
-    const bad = new Set(Object.values(RULES).flatMap((re) => found(re).map((h) => h.replace(/:\d+$/, ""))));
-    expect(Object.keys(LATER).filter((f) => !bad.has(f))).toEqual([]);
+    expect(found(re)).toEqual([]);
   });
 
   it("вечных анимаций нет, кроме настоящей записи и витрины, которая стоит за краем экрана", () => {
