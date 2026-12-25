@@ -1,9 +1,9 @@
 // Д2a (#1196, #1197, флаг design_v3; обычный e2e — все флаги): главная v3 на 390 / 768 / 1440 — ничего не шире экрана,
-// текст на телефоне ≥ 17 px (кроме надзаголовков 13 px и чипов языка — так в спецификации §2, §4), кнопки ≥ 48 px,
-// «Языки и культуры» = реестр языков, цена — одна строка из каталога со ссылкой на /pricing, при prefers-reduced-motion
+// текст на телефоне ≥ 17 px (кроме надзаголовков 13 px — так в спецификации §2, §4), кнопки ≥ 48 px,
+// «Языки» (Ф4) — языки, где включены рассказ и книга, на телефоне видны все сразу; цена — одна строка из каталога со ссылкой на /pricing, при prefers-reduced-motion
 // ничего не движется. Снимки — e2e-screens/site/home-v3-<проект>-<ширина>.jpg (артефакт CI).
 import { expect, test, type Page } from "@playwright/test";
-import { langRows } from "../components/site/v3/home-v3";
+import { homeLangs } from "../components/site/v3/home-v3";
 import { E2E_FLAGS_ON } from "./env";
 import { headerStart } from "./support";
 
@@ -23,9 +23,9 @@ async function layout(page: Page) {
       })
       .slice(0, 5)
       .map((e) => `${e.tagName.toLowerCase()} «${(e.textContent ?? "").trim().slice(0, 30)}»`);
-    // текст меньше 17 px (надзаголовки — прописные, чипы — data-status: мелкие по спецификации)
+    // текст меньше 17 px (надзаголовки — прописные: мелкие по спецификации)
     const small = [...document.querySelectorAll<HTMLElement>("main p, main li, main h3, main summary, main a, main span, main blockquote")]
-      .filter((e) => !e.closest("[aria-hidden=true], [data-status]"))
+      .filter((e) => !e.closest("[aria-hidden=true]"))
       .filter((e) => [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()))
       .map((e) => ({ e, cs: getComputedStyle(e) }))
       .filter(({ cs }) => parseFloat(cs.fontSize) < 16.5 && cs.textTransform !== "uppercase")
@@ -55,21 +55,11 @@ for (const width of WIDTHS) {
   });
 }
 
-test("главная v3: разделы, «Языки и культуры» — из реестра, цена — одна строка из каталога", async ({ page }) => {
+test("главная v3: разделы, цена — одна строка из каталога", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-design", "v3");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("передают дальше");
   for (const id of ["how", "langs"]) await expect(page.locator(`section#${id}`)).toBeVisible();
-
-  // языки: строки и чипы — как в реестре (langRows читает lib/i18n/languages.ts)
-  const rows = langRows((f) => E2E_FLAGS_ON.split(",").includes(f));
-  const list = page.locator("section#langs [data-lang]");
-  await expect(list).toHaveCount(rows.length);
-  for (const row of rows) {
-    const chips = page.locator(`section#langs [data-lang="${row.code}"] [data-status]`);
-    await expect(chips).toHaveCount(row.chips.length);
-    for (const [i, c] of row.chips.entries()) await expect(chips.nth(i)).toHaveAttribute("data-status", c.status);
-  }
 
   // цена: одна строка «Первая глава — бесплатно, книга от … ₸» и ссылка на /pricing
   const price = page.getByTestId("home-v3-price");
@@ -88,6 +78,30 @@ test("главная v3: разделы, «Языки и культуры» — 
   await page.getByText("Нужно ли регистрироваться?").click();
   await expect(page.getByText("Вы создаёте книгу, и в конце получаете ссылку")).toBeVisible();
   await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1);
+});
+
+test("главная v3 (Ф4): «Языки» — шесть названий с «включён»; на 360 и 390 все видны сразу, без прокрутки внутри блока", async ({ page }) => {
+  const langs = homeLangs((f) => E2E_FLAGS_ON.split(",").includes(f));
+  expect(langs).toHaveLength(6);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByTestId("home-v3")).toBeVisible();
+  const block = page.locator("section#langs");
+  await expect(block.getByRole("heading")).toHaveText(["Языки"]);
+  await expect(block.getByRole("listitem")).toHaveText(langs.map((l) => `${l.name} включён`));
+
+  for (const [width, height] of [[360, 640], [390, 664], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => document.fonts.ready);
+    await block.evaluate((el) => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY, behavior: "instant" }));
+    for (const l of langs) await expect(block.locator(`[data-lang="${l.code}"]`), `${l.name} @${width}`).toBeInViewport({ ratio: 1 });
+    // внутри блока ничего не прокручивается и не обрезано
+    const inner = await block.evaluate((el) =>
+      [el, ...el.querySelectorAll<HTMLElement>("ul, li")].filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map((e) => e.outerHTML.slice(0, 80)),
+    );
+    expect(inner, `@${width}`).toEqual([]);
+    await page.screenshot({ path: `e2e-screens/site/home-langs-${test.info().project.name}-${width}.png` });
+  }
 });
 
 test("главная v3: при prefers-reduced-motion ничего не движется, без него — волна и цикл идут", async ({ page }) => {
