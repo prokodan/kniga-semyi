@@ -1,0 +1,64 @@
+{
+ "scenario": "8-01 8-03 Код подключения: срок вышел, неверный код, нет сети",
+ "file": "b33-k-dostup",
+ "role": "руководитель, планшет",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Кабинет: «Добавить планшет», виден код и срок",
+   "status": "прошёл",
+   "ms": 392,
+   "page": "/center/tablets",
+   "shots": [
+    "01-kabinet-dobavit-planshet-viden-kod-i-sro.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Планшет: код, срок которого вышел, не подходит",
+   "status": "прошёл",
+   "ms": 1262,
+   "page": "/kiosk/connect",
+   "shots": [
+    "02-planshet-kod-srok-kotorogo-vyshel-ne-pod.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Без интернета: «Нет связи», введённое не пропало",
+   "status": "прошёл",
+   "ms": 612,
+   "page": "/kiosk/connect",
+   "shots": [
+    "03-bez-interneta-net-svyazi-vvedennoe-ne-pr.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Неверный код много раз подряд: просят подождать 10 минут",
+   "status": "прошёл",
+   "ms": 6410,
+   "page": "/kiosk/connect",
+   "shots": [
+    "04-nevernyy-kod-mnogo-raz-podryad-prosyat-p.jpg"
+   ],
+   "remarks": [
+    "пауза после 4 попыток (вместе с двумя прежними)"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "консоль: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+ ]
+}
