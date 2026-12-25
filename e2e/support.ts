@@ -113,7 +113,7 @@ export async function recordWithMic(page: Page, startLabel: string, ms: number) 
   await page.getByRole("button", { name: "Готово" }).click();
 }
 
-/** Вход в /admin, /admin/ai по ADMIN_PIN (если ещё не вошли). Кабинет центра — centerLogin (А1е: свой PIN). */
+/** Вход по ADMIN_PIN (если ещё не вошли); форма — на /admin, закрытые страницы ведут туда же. Кабинет центра — centerLogin (А1е: свой PIN). */
 export async function adminLogin(page: Page, path: string) {
   await page.goto(path);
   const pin = page.getByLabel("PIN администратора");

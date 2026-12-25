@@ -4,6 +4,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge, Notice, Section, btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { Confirm } from "@/components/admin/Confirm";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { AI_PROVIDERS } from "@/lib/ai/types";
 import { env } from "@/lib/env";
 import { platformStore } from "@/lib/db/staff";
@@ -18,6 +20,26 @@ import { aiRouteAction, mailDriverAction, payProviderAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Провайдеры · суперадминка · Книга семьи", robots: { index: false, follow: false } };
+
+/** Вопрос внутри формы с выбором: сначала последствие и отметка, потом отправка. */
+function Sure(p: { label: string; question: string; yes: string }) {
+  return (
+    <details className="disclosure">
+      <summary className={`press ${btnGhostCls}`}>{p.label}</summary>
+      <div className="disclosure-body mt-2 flex flex-col items-start gap-3 rounded-card bg-paper-deep p-3">
+        <p>{p.question}</p>
+        {/* отметка, а не скрытое поле: Enter на переключателе выше отправил бы форму мимо закрытого вопроса */}
+        <label className="flex min-h-12 items-center gap-2">
+          <input type="checkbox" name="confirm" value="yes" required className="size-6 shrink-0" />
+          Последствия понимаю
+        </label>
+        <SubmitButton busy="save" className={btnCls}>
+          {p.yes}
+        </SubmitButton>
+      </div>
+    </details>
+  );
+}
 
 const set = (v: unknown) => (v ? <Badge tone="ok">задано</Badge> : <Badge tone="off">не задано</Badge>);
 
@@ -68,15 +90,26 @@ export default async function ProvidersPage({ searchParams }: { searchParams: Se
                 <span className="text-sm text-ink-soft">{r.providers.map((e) => `${e.provider}:${e.model}`).join(" → ") || "моделей нет"}</span>
               </p>
               <div className="flex flex-wrap gap-2">
-                <form action={aiRouteAction}>
-                  <input type="hidden" name="step" value={r.step} />
-                  <input type="hidden" name="op" value="toggle" />
-                  <input type="hidden" name="enabled" value={r.enabled ? "false" : "true"} />
-                  <button type="submit" className={btnGhostCls}>
-                    {r.enabled ? "Выключить шаг" : "Включить шаг"}
-                  </button>
-                </form>
-                <form action={aiRouteAction} className="flex flex-wrap gap-2">
+                {r.enabled ? (
+                  <Confirm
+                    action={aiRouteAction}
+                    fields={{ step: r.step, op: "toggle", enabled: "false" }}
+                    label="Выключить шаг"
+                    question={<p>Выключить шаг {r.step}? У всех семей он перестанет работать, пока его не включат снова.</p>}
+                    yes="Да, выключить"
+                    busy="save"
+                  />
+                ) : (
+                  <ActionForm action={aiRouteAction}>
+                    <input type="hidden" name="step" value={r.step} />
+                    <input type="hidden" name="op" value="toggle" />
+                    <input type="hidden" name="enabled" value="true" />
+                    <SubmitButton busy="save" className={btnGhostCls}>
+                      Включить шаг
+                    </SubmitButton>
+                  </ActionForm>
+                )}
+                <ActionForm action={aiRouteAction} className="flex flex-wrap gap-2">
                   <input type="hidden" name="step" value={r.step} />
                   <input type="hidden" name="op" value="pin" />
                   <select name="pinned" defaultValue={r.pinned_provider ?? ""} className={inputCls}>
@@ -87,10 +120,10 @@ export default async function ProvidersPage({ searchParams }: { searchParams: Se
                       </option>
                     ))}
                   </select>
-                  <button type="submit" className={btnGhostCls}>
+                  <SubmitButton busy="save" className={btnGhostCls}>
                     Сохранить
-                  </button>
-                </form>
+                  </SubmitButton>
+                </ActionForm>
               </div>
             </li>
           ))}
@@ -101,7 +134,7 @@ export default async function ProvidersPage({ searchParams }: { searchParams: Se
       </Section>
 
       <Section id="pay" title="Оплата" hint={`Сейчас новые заказы: ${payNow}${payChoice ? " (выбрано здесь)" : " (по PAY_PROVIDER или по умолчанию)"}.`}>
-        <form action={payProviderAction} className="flex flex-col gap-2">
+        <ActionForm action={payProviderAction} className="flex flex-col gap-2">
           {PAYMENT_ADAPTERS.map((a) => {
             const st = adapterStatus(a, process.env, isProduction);
             return (
@@ -118,10 +151,12 @@ export default async function ProvidersPage({ searchParams }: { searchParams: Se
             </label>
             );
           })}
-          <button type="submit" className={btnCls}>
-            Сохранить оплату
-          </button>
-        </form>
+          <Sure
+            label="Сохранить оплату"
+            yes="Да, сменить оплату"
+            question="Новые заказы всех семей пойдут через выбранный способ. Уже начатые оплаты закончатся через прежний."
+          />
+        </ActionForm>
       </Section>
 
       <Section id="mail" title="Почта" hint={`Сейчас письма идут: ${mail.driver}${mailChoice ? ` (выбрано здесь: ${mailChoice})` : " (по MAIL_DRIVER)"}.`}>
@@ -129,7 +164,7 @@ export default async function ProvidersPage({ searchParams }: { searchParams: Se
         <p className="flex flex-wrap gap-2 text-sm">
           SMTP_URL {set(process.env.SMTP_URL)} MAIL_FROM {set(process.env.MAIL_FROM)} MAIL_REPLY_TO {set(process.env.MAIL_REPLY_TO)}
         </p>
-        <form action={mailDriverAction} className="flex flex-col gap-2">
+        <ActionForm action={mailDriverAction} className="flex flex-col gap-2">
           {mailDriverChoices().map((d) => (
             <label key={d} className="flex min-h-12 items-center gap-2" data-mail={d}>
               <input type="radio" name="driver" value={d} defaultChecked={d === (mailChoice ?? mail.requested)} className="size-5" />
@@ -139,10 +174,12 @@ export default async function ProvidersPage({ searchParams }: { searchParams: Se
             </label>
           ))}
           {Object.keys(HTTP_PROVIDERS).length === 0 ? <p className="text-sm text-muted">Провайдеров по HTTP API пока нет — подключаются одним файлом lib/mail/providers.</p> : null}
-          <button type="submit" className={btnCls}>
-            Сохранить почту
-          </button>
-        </form>
+          <Sure
+            label="Сохранить почту"
+            yes="Да, сменить почту"
+            question="Все письма, и коды входа тоже, пойдут выбранным способом. С console письма никому не приходят: войти кодом не сможет ни семья, ни сотрудник, только запасной PIN."
+          />
+        </ActionForm>
       </Section>
     </SuperShell>
   );

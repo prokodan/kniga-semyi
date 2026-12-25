@@ -138,6 +138,25 @@ export function createBreakGlass(d: BreakGlassDeps) {
     }
   }
 
+  /** Строка журнала, потом закрытие: не записалось — доступ остаётся как был. */
+  async function closeOne(g: GrantRow, by: string, t: Date, ip: string | null): Promise<Outcome<GrantRow>> {
+    const pending = grantState(g, t) === "pending";
+    const reason = pending ? (g.requested_by === by ? "cancelled" : "rejected") : "manual";
+    const logged = await writeLog({
+      actor_kind: "superadmin",
+      actor_id: by,
+      family_id: g.family_id,
+      action: pending ? "grant_cancel" : "grant_close",
+      resource: GRANT_RESOURCE,
+      reason_code: g.reason_code,
+      ticket: g.ticket,
+      ip_hash: ip,
+    });
+    if (!logged) return fail("log_failed");
+    if (!(await d.store.closeGrant(g.id, { by, at: t.toISOString(), reason }))) return fail("not_pending");
+    return { ok: true, value: { ...g, closed_at: t.toISOString(), closed_by: by, close_reason: reason } };
+  }
+
   return {
     /** 1) Запрос доступа. Тот же сотрудник и та же семья с открытым запросом — тот же запрос, второй не создаём. */
     async request(i: { staffId: string; familyId: unknown; reason: unknown; ticket: unknown; ipHash: string | null }): Promise<Outcome<GrantRow>> {
@@ -239,23 +258,22 @@ export function createBreakGlass(d: BreakGlassDeps) {
       const g = await d.store.grantById(i.grantId);
       if (!g) return fail("no_grant");
       const t = now();
-      const state = grantState(g, t);
-      if (state === "closed") return fail("not_pending");
-      const pending = state === "pending";
-      const reason = pending ? (g.requested_by === me.id ? "cancelled" : "rejected") : "manual";
-      const logged = await writeLog({
-        actor_kind: "superadmin",
-        actor_id: me.id,
-        family_id: g.family_id,
-        action: pending ? "grant_cancel" : "grant_close",
-        resource: GRANT_RESOURCE,
-        reason_code: g.reason_code,
-        ticket: g.ticket,
-        ip_hash: i.ipHash,
-      });
-      if (!logged) return fail("log_failed");
-      if (!(await d.store.closeGrant(g.id, { by: me.id, at: t.toISOString(), reason }))) return fail("not_pending");
-      return { ok: true, value: { ...g, closed_at: t.toISOString(), closed_by: me.id, close_reason: reason } };
+      if (grantState(g, t) === "closed") return fail("not_pending");
+      return closeOne(g, me.id, t, i.ipHash);
+    },
+
+    /**
+     * «Скрыть сейчас» в «Семьях» (#1945): закрыть все открытые доступы этого сотрудника. Запросы, которые ещё ждут подтверждения, и чужие
+     * доступы остаются. failed — сколько закрыть не вышло: они открыты до своего срока, об этом говорим.
+     */
+    async closeMine(i: { staffId: string; ipHash: string | null }): Promise<{ closed: number; failed: number }> {
+      const t = now();
+      const mine = (await d.store.listGrants(200)).filter((g) => g.requested_by === i.staffId && grantState(g, t) === "open");
+      let closed = 0;
+      for (const g of mine) if ((await closeOne(g, i.staffId, t, i.ipHash)).ok) closed++;
+      // проигравший гонку с «Закрыть сейчас» не ошибка: важно, что открыто сейчас
+      const failed = closed === mine.length ? 0 : (await d.store.openFamiliesFor(i.staffId, t.toISOString())).length;
+      return { closed, failed };
     },
 
     /** Уборка: открытым грантам с вышедшим сроком — строка закрытия (expired) и grant_close в журнале семьи. */

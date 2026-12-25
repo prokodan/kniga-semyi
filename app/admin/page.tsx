@@ -387,7 +387,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       {/* Ф2 (флаг accounts_v1): меню — «Операции» и «Лаборатория» (по праву lab и по умолчанию вне Production); адреса прежние */}
       {split ? (
         <>
-          <MenuSection title="Операции" hint="Семьи, заявки, печать, оплаты, удаление, журнал доступа, сообщения о проблемах." links={operationsLinks({ rod: flag("rod_v1"), centers: centersOn() })} testId="admin-ops" />
+          <MenuSection title="Операции" hint="Семьи, заявки, печать, оплаты, удаление, журнал доступа." links={operationsLinks({ rod: flag("rod_v1"), centers: centersOn(), messages: await allowed("staff", { action: "service_manage" }) })} testId="admin-ops" />
           {supers.length ? (
             <MenuSection title="Суперадминка" hint="Сотрудники и роли, доступ к семье (break-glass), провайдеры, регион по стране." links={supers} testId="admin-super" />
           ) : null}

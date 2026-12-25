@@ -211,6 +211,39 @@ describe("break-glass: закрытие и срок", () => {
   });
 });
 
+describe("break-glass: «Скрыть сейчас» (#1945)", () => {
+  async function opened(o: { logFails?: boolean } = {}) {
+    const s = setup(["superadmin", "superadmin"]);
+    const [a, b] = await s.init();
+    for (const staffId of [a!, b!]) {
+      const r = await s.bg.request(req(staffId));
+      if (!r.ok) throw new Error(r.message);
+      await s.bg.approve({ staffId: staffId === a ? b! : a!, grantId: r.value.id, ipHash: null });
+    }
+    s.log.length = 0;
+    if (o.logFails) s.log.push = () => { throw new Error("db down"); }; // prettier-ignore
+    return { s, a: a!, b: b! };
+  }
+
+  it("закрывает все мои открытые доступы с записью в журнал семьи; чужой доступ и запрос без подтверждения не трогает", async () => {
+    const { s, a, b } = await opened();
+    expect(await s.bg.closeMine({ staffId: a, ipHash: "h" })).toEqual({ closed: 1, failed: 0 });
+    expect(await s.bg.grantsFor(a)).toEqual([]);
+    expect(await s.bg.grantsFor(b)).toEqual([FAM]);
+    expect(s.log).toMatchObject([{ action: "grant_close", actor_id: a, family_id: FAM, ip_hash: "h" }]);
+    const next = await s.bg.request(req(a));
+    if (!next.ok) throw new Error(next.message);
+    expect(await s.bg.closeMine({ staffId: a, ipHash: null })).toEqual({ closed: 0, failed: 0 });
+    expect((await s.store.grantById(next.value.id))?.closed_at).toBeNull();
+  });
+
+  it("журнал не записался — доступ остался открыт, и это видно в ответе", async () => {
+    const { s, a } = await opened({ logFails: true });
+    expect(await s.bg.closeMine({ staffId: a, ipHash: null })).toEqual({ closed: 0, failed: 1 });
+    expect(await s.bg.grantsFor(a)).toEqual([FAM]);
+  });
+});
+
 describe("роли сотрудников → lib/authz", () => {
   it("superadmin видит семью только с подтверждённым грантом; support / lab — нет; center в админку не входит", async () => {
     const s = setup(["superadmin", "superadmin"]);

@@ -26,10 +26,13 @@ export const OPERATIONS: readonly MenuLink[] = [
   { href: "/admin/mail-preview", label: "Письма: как они выглядят →" },
 ];
 
+/** #1948 (решение Данила 25.12): сообщения семей видят оператор и суперадмин — лаборатории пункт не показываем. */
+const FAMILY_WORDS = "/admin/feedback";
+
 /** Р5е (rod_v1): просьбы из древа родни. Ц2 (centers_v1): «Центры». Пункты видны только со своим флагом. */
-export function operationsLinks(o: { rod: boolean; centers?: boolean }): readonly MenuLink[] {
+export function operationsLinks(o: { rod: boolean; centers?: boolean; messages: boolean }): readonly MenuLink[] {
   return [
-    ...OPERATIONS,
+    ...OPERATIONS.filter((l) => o.messages || l.href !== FAMILY_WORDS),
     ...(o.centers ? [{ href: "/admin/centers", label: "Центры: заявки, кабинеты, счета →" }] : []),
     ...(o.rod ? [{ href: "/admin/rod-requests", label: "Просьбы «уберите меня»: древо родни →" }] : []),
   ];

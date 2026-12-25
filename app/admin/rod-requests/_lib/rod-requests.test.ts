@@ -2,13 +2,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const box = vi.hoisted(() => ({ allow: true, needs: [] as unknown[] }));
+const box = vi.hoisted(() => ({ allow: true, open: false, needs: [] as unknown[] }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers({ "x-forwarded-for": "10.0.0.1" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => undefined }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`→ ${decodeURIComponent(u.replace(/\+/g, " "))}`); }, notFound: () => { throw new Error("404"); } })); // prettier-ignore
 vi.mock("@/lib/authz/server", async (o) => ({
   ...((await o()) as object),
+  allowed: async () => box.open,
   requireActor: async (_k: string, need: unknown) => {
     box.needs.push(need);
     if (!box.allow) throw new Error("нет прав");
@@ -105,13 +106,34 @@ describe("список", () => {
   it("сначала то, что ждёт нас; что показать и какие кнопки — по состоянию", () => {
     const rows = [row({ state: "open", created_at: "2027-01-01T00:00:00.000Z" }), row({ created_at: "2027-02-22T00:00:00.000Z" }), row({ created_at: "2027-02-21T00:00:00.000Z" })];
     expect(sortRequests(rows)).toEqual([rows[2], rows[1], rows[0]]);
-    const v = (o: Partial<PersonRequest>) => requestView(row(o), NOW);
+    const v = (o: Partial<PersonRequest>) => requestView(row(o), NOW, { canOpen: false });
     expect(v({ state: "open" })).toMatchObject({ title: "Ждём владельца книги", canAnswer: true, canClose: false });
     expect(v({})).toMatchObject({ title: "Владелец не ответил за неделю", canClose: true, answerBy: "2027-03-22T06:00:00.000Z", late: false });
     expect(v({ decided_at: "2027-02-21T00:00:00.000Z" }).title).toBe("Владелец просит связаться с ним");
     expect(v({ person_id: null }).title).toBe("Записи о человеке в книге больше нет");
     expect(v({ state: "removed", person_id: null, answered_at: "2027-02-21T00:00:00.000Z" })).toMatchObject({ canAnswer: false, canClose: true });
     expect(v({ created_at: "2027-01-20T00:00:00.000Z" }).late).toBe(true);
+  });
+});
+
+describe("как связаться с владельцем (#2001)", () => {
+  const late = row({ decided_at: null });
+  it("суперадмину — ссылка в «Доступ к семье» этой книги", () => {
+    const v = requestView(late, NOW, { canOpen: true });
+    expect(v.access).toBe(`/admin/access?family=${late.family_id}`);
+    expect(v.hint).not.toContain("Журнале доступа");
+  });
+  it("оператору — у кого просить и какой номер назвать, без ссылки в закрытый раздел", () => {
+    for (const o of [{}, { decided_at: "2027-02-21T00:00:00.000Z" }]) {
+      const v = requestView(row({ ...o, id: late.id }), NOW, { canOpen: false });
+      expect(v.access).toBeNull();
+      expect(v.hint).toContain("суперадмин");
+      expect(v.hint).toContain(late.id.slice(0, 8));
+      expect(v.hint).not.toContain("Журнале доступа");
+    }
+  });
+  it("владелец ответил сам — подсказка прежняя", () => {
+    expect(requestView(row({ state: "hidden" }), NOW, { canOpen: true }).access).toBeNull();
   });
 });
 
@@ -126,6 +148,10 @@ describe("страница", () => {
     for (const t of [r.id.slice(0, 8), r.family_id.slice(0, 8), "Владелец не ответил за неделю", "Ответили просившему", "Закрыть просьбу", "Просьба закрыта."]) expect(page).toContain(t);
     expect(page).not.toContain(r.person_id!);
     expect(box.needs.at(-1)).toEqual({ action: "service_view" });
+    expect(page).not.toContain("/admin/access");
+    box.open = true;
+    expect(await html()).toContain(`/admin/access?family=${r.family_id}`);
+    box.open = false;
     box.allow = false;
     await expect(html()).rejects.toThrow("→ /admin");
     vi.stubEnv("FLAGS_ON", "none");

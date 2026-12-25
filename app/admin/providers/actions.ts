@@ -11,6 +11,7 @@ import { adapterStatus, paymentAdapter, PAY_PROVIDER_SETTING } from "@/lib/payme
 import { env } from "@/lib/env";
 import { getAdminSource } from "../ai/_lib/data";
 import { AdminEditError, checkPinned } from "../ai/_lib/routes";
+import { ASK_FIRST, confirmed } from "../_lib/confirm";
 import { backWith, superAction } from "../_lib/super";
 
 const PATH = "/admin/providers";
@@ -20,8 +21,17 @@ const str = (fd: FormData, k: string) => {
 };
 
 async function guard() {
-  const r = await superAction(PATH, { action: "platform_manage" });
-  return r;
+  return superAction(PATH, { action: "platform_manage" });
+}
+
+/**
+ * 3А: оплата и почта касаются всех семей сразу — нужен ответ на вопрос и свежий код (≤ 10 мин). Вошедшему по запасному PIN код не нужен:
+ * это аварийный вход, и если почта сломана, код не придёт — иначе её было бы не починить.
+ */
+async function guardAsked(fd: FormData, anchor: string) {
+  const r = await guard();
+  if (r.staff && !r.staff.fresh) backWith(PATH, "err", `Подтвердите вход: войдите кодом ещё раз (/login?next=${PATH}) — код действует 10 минут.`, anchor);
+  if (!confirmed(fd)) backWith(PATH, "err", ASK_FIRST, anchor);
 }
 
 function stepOf(fd: FormData): AiStep {
@@ -41,7 +51,9 @@ export async function aiRouteAction(fd: FormData) {
   try {
     if (str(fd, "op") === "toggle") {
       const enabled = str(fd, "enabled") === "true";
+      if (!enabled && !confirmed(fd)) backWith(PATH, "err", ASK_FIRST, `ai-${step}`);
       await source.saveRoute(step, { enabled });
+      await ping(`шаг ИИ ${step} ${enabled ? "включён" : "выключен"}`);
       revalidatePath(PATH);
       backWith(PATH, "ok", enabled ? `Шаг ${step} включён.` : `Шаг ${step} выключен — вызовы получат «ИИ недоступен».`, `ai-${step}`);
     }
@@ -58,7 +70,7 @@ export async function aiRouteAction(fd: FormData) {
 }
 
 export async function payProviderAction(fd: FormData) {
-  await guard();
+  await guardAsked(fd, "pay");
   const id = str(fd, "provider");
   const a = paymentAdapter(id);
   if (!a) backWith(PATH, "err", "Неизвестный провайдер оплаты.", "pay");
@@ -75,7 +87,7 @@ export async function payProviderAction(fd: FormData) {
 }
 
 export async function mailDriverAction(fd: FormData) {
-  await guard();
+  await guardAsked(fd, "mail");
   const id = str(fd, "driver").toLowerCase();
   if (!mailDriverChoices().includes(id)) backWith(PATH, "err", "Неизвестный драйвер почты.", "mail");
   const store = platformStore();

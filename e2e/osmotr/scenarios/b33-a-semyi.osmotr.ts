@@ -1,7 +1,7 @@
 // Б3-3, область 10: «Семьи» и деньги — 10-28, 10-30…10-38, 10-43, А-7, П-23. Входим по запасному PIN: суперадмина в базе
 // этого задания быть не должно (иначе «Показать данные семьи» закрыто), поэтому файл идёт по порядку и без b33-a-super.
 import { test, type Page } from "@playwright/test";
-import { ago, byPin, DAY, db, expect, must, press, runJob, seen, settle } from "../b33";
+import { ago, byPin, DAY, db, expect, must, press, pressAsked, runJob, seen, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
 import { planOffer } from "../../plan-shop";
 import { fillDelivery } from "../../delivery";
@@ -153,13 +153,13 @@ osmotr("10-31, 10-32 Заявка из кабинета, вторая попыт
   const twin = await p.context().newPage();
   await twin.goto("/admin/families");
   await osm.check("10-31 «Вернуть и снять права»", async () => {
-    osm.note(await press(p, row.getByRole("button", { name: "Вернуть и снять права" })));
+    osm.note(await pressAsked(p, row, /^Вернуть/, "Да, вернуть деньги"));
     await expect(row).toHaveCount(0);
     osm.note(await state(a.id));
     expect((await orders(a.id))[0]).toMatchObject({ status: "refunded", refunded_kzt: 14_900 });
   }, { page: p });
   await osm.check("10-31 Повторное нажатие в старой вкладке", async () => {
-    osm.note(await press(twin, twin.locator(`[data-refund-request="${n1}"]`).getByRole("button", { name: "Вернуть и снять права" })));
+    osm.note(await pressAsked(twin, twin.locator(`[data-refund-request="${n1}"]`), /^Вернуть/, "Да, вернуть деньги"));
     osm.note(await state(a.id));
     expect((await orders(a.id))[0]!.refunded_kzt).toBe(14_900);
   }, { page: twin });
@@ -186,7 +186,7 @@ osmotr("10-31, 10-32 Заявка из кабинета, вторая попыт
     osm.note(await r.innerText());
   }, { page: p });
   await osm.check("10-32 Возврат по номеру заказа", async () => {
-    osm.note(await press(p, p.locator(`[data-refund-request="${n2}"]`).getByRole("button", { name: "Вернуть и снять права" })));
+    osm.note(await pressAsked(p, p.locator(`[data-refund-request="${n2}"]`), /^Вернуть/, "Да, вернуть деньги"));
     const o = await must<Order>("заказ", db().from("orders").select("status, refunded_kzt, amount_kzt").eq("id", orderId).single());
     osm.note(`${o.status} ${o.refunded_kzt}/${o.amount_kzt}`);
     expect(o).toMatchObject({ status: "refunded", refunded_kzt: 14_900 });
