@@ -323,10 +323,10 @@ osmotr("10-36, 10-37 Печать: отметки и возврат", { role: "�
     osm.note(await state(a.id));
     expect((await orders(a.id))[0]!.status).toBe("paid");
   }, { page: p });
-  await osm.check("10-37 «Передано в типографию» одним нажатием", async () => {
+  await osm.check("10-37 «Передано в типографию»: спрашивает, потом отмечает", async () => {
     await p.goto("/admin/families#print");
     await expect(row).toHaveAttribute("data-print-status", "paid");
-    osm.note(await press(p, row.getByRole("button", { name: "Передано в типографию" })));
+    osm.note(await pressAsked(p, row, "Передано в типографию", "Да, книга в типографии"));
     await expect(row).toHaveAttribute("data-print-status", "sent_to_print");
     osm.note(`обратной кнопки «вернуть отметку»: ${await row.getByRole("button").allInnerTexts().then((t) => t.join(", "))}`);
   }, { page: p });

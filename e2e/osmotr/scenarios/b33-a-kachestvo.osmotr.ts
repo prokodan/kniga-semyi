@@ -144,10 +144,10 @@ osmotr("10-77 Банк: личность, текст, архив, непонят
   }, { page: p });
   await osm.check("«Непонятен оригинал»: «Текст в архив» и «Оставить»", async () => {
     const link = randomUUID();
-    await must("ссылка", db().from("review_links").insert({ id: link, token_hash: randomUUID(), pair: "ru-kk", mode: "texts", reviewer_label: "Б. З.", items_set: "bank", expires_at: new Date(Date.now() + 86_400_000).toISOString() }));
+    await must("ссылка", db().from("review_links").insert({ id: link, token_hash: randomUUID(), pair: "ru-kk", kind: "text", mode: "texts", reviewer_label: "Б. З.", items_set: "bank", expires_at: new Date(Date.now() + 86_400_000).toISOString() }));
     const items = [randomUUID(), randomUUID()];
     await must("тексты", db().from("review_items").insert(items.map((id, i) => ({ id, link_id: link, position: i, kind: "chapter", source_lang: "ru", target_lang: "kk", title: `Непонятный ${i + 1}`, source_text: "Первый абзац оригинала.\n\nВторой абзац.", model_text: "Бірінші абзац.\n\nЕкінші абзац.", persona: "bank:b33" }))));
-    await must("отзывы", db().from("review_feedback").insert(items.map((item_id) => ({ item_id, paragraph: -1, terms: { skip: "orig_unclear", orig: true }, comment: "Выдумка: оригинал непонятен", skipped: true }))));
+    await must("отзывы", db().from("review_feedback").insert(items.map((item_id) => ({ item_id, paragraph: -1, terms: { $: { skip: "orig_unclear", orig: true } }, comment: "Выдумка: оригинал непонятен", skipped: true }))));
     await p.goto("/admin/quality/bank");
     const cards = p.locator("[data-bank-card]");
     await expect(cards.first()).toBeVisible();

@@ -41,7 +41,9 @@ export const NABORY = {
   centr: [
     { scenarios: "b33-c-dengi,b33-c-knigi,b33-c-lyudi,b33-c-podozr,b33-c-prochee,b33-c-zayavka", devices: "iphone,desktop", parts: 3 },
     { scenarios: "b33-c-lyudi,b33-c-prochee", devices: "ipad-land,android", parts: 1, again: true },
-    { scenarios: "b33-k-dostup,b33-k-ekran,b33-k-kniga,b33-k-pin,b7-planshet", devices: "ipad-land,android", parts: 2 },
+    { scenarios: "b33-k-dostup,b33-k-ekran,b33-k-kniga,b33-k-pin", devices: "ipad-land,android", parts: 2 },
+    // замер нагрузки идёт через отладку Chromium: на iPad (WebKit) её нет
+    { scenarios: "b7-planshet", devices: "tablet-land,android", parts: 1 },
     { scenarios: "b33-g-k-archive,b33-g-k-old,b33-g-k-pin,b33-g-k-question,b33-g-k-show,b33-g-k-show2,b33-g-k-start,b33-g-k-tablet,b33-g-k-v3", devices: "ipad-land,ipad,tablet-land", parts: 1 },
     { scenarios: "b33-g-a2,b33-g-aknc,b33-g-apply,b33-g-bookmod,b33-g-books,b33-g-desk,b33-g-early,b33-g-extras,b33-g-handover,b33-g-login,b33-g-money,b33-g-perf,b33-g-pin,b33-g-promo,b33-g-staff,b33-g-switch,b33-g-v3,b33-g-vols", devices: PHONES_PC, parts: 3 },
     { scenarios: "b33-a-dop,b33-a-glavy,b33-a-golos,b33-a-kachestvo,b33-a-promo,b33-a-raznoe,b33-a-semyi,b33-a-super,b33-a-vhod,b33-a-yazyki,n3-adminka", devices: "iphone,desktop", parts: 3 },
