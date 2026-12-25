@@ -1,0 +1,58 @@
+{
+ "scenario": "После оплаты: сразу книга, ожидание банка, адрес печати в кабинете",
+ "file": "n1-novoe",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Вернулись из банка на страницу книги: «Спасибо, оплата прошла»",
+   "status": "прошёл",
+   "ms": 925,
+   "page": "/",
+   "shots": [
+    "01-vernulis-iz-banka-na-stranicu-knigi-spas.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Адрес сохранён: кабинет его не показывает, говорит только «есть»",
+   "status": "прошёл",
+   "ms": 316,
+   "page": "/",
+   "shots": [
+    "02-adres-sohranen-kabinet-ego-ne-pokazyvaet.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Адреса нет (заказ до ремонта): просьба на виду, форма открыта, сохраняется",
+   "status": "прошёл",
+   "ms": 480,
+   "page": "/",
+   "shots": [
+    "03-adresa-net-zakaz-do-remonta-pros-ba-na-v.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Банк ещё не ответил: «Ждём подтверждения банка», а не «оплачено»",
+   "status": "прошёл",
+   "ms": 277,
+   "page": "/",
+   "shots": [
+    "04-bank-esche-ne-otvetil-zhdem-podtverzhden.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,160 @@
+{
+ "scenario": "рассказ: «Уйти без сохранения?» на ссылке и «Назад»; чужая правка — выбор, а не затирание",
+ "file": "n1-pravki",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('link', { name: /Исправить имена/ })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-link-name-is.jpg",
+    "01-ekran-pered-click-getbyrole-link-name-is-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('link', { name: 'Отменить' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-link-name-ot.jpg",
+    "02-ekran-pered-click-getbyrole-link-name-ot-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByRole('button', { name: 'Сохранить', exact: true })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "03-ekran-pered-click-getbyrole-button-name.jpg",
+    "03-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByRole('button', { name: 'Да, сохранить' })",
+   "status": "прошёл",
+   "ms": 4,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "04-ekran-pered-click-getbyrole-button-name.jpg",
+    "04-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «close» [object Object]",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "05-ekran-pered-close-object-object.jpg",
+    "05-ekran-pered-close-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByRole('button', { name: 'Сохранить', exact: true })",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "06-ekran-pered-click-getbyrole-button-name.jpg",
+    "06-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByRole('button', { name: 'Да, сохранить' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "07-ekran-pered-click-getbyrole-button-name.jpg",
+    "07-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByTestId('draft-conflict').getByRole('button', { name: 'С",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "08-ekran-pered-click-getbytestid-draft-conf.jpg",
+    "08-ekran-pered-click-getbytestid-draft-conf-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «goto» /draft/<ссылка>?token=…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "09-ekran-pered-goto-draft-ssylka-token.jpg",
+    "09-ekran-pered-goto-draft-ssylka-token-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByRole('button', { name: 'Сохранить', exact: true })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "10-ekran-pered-click-getbyrole-button-name.jpg",
+    "10-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «click» getByRole('button', { name: 'Да, сохранить' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "11-ekran-pered-click-getbyrole-button-name.jpg",
+    "11-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "12-konec-gotovogo-testa.jpg",
+    "12-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 409 (Conflict)"
+ ]
+}

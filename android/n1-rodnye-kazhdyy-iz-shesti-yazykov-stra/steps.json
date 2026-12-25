@@ -1,0 +1,25 @@
+{
+ "scenario": "каждый из шести языков: страница на своём языке, а из словарей скачан только свой",
+ "file": "n1-rodnye",
+ "role": "рассказчик и родные",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "01-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

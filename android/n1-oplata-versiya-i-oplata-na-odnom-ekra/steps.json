@@ -1,0 +1,112 @@
+{
+ "scenario": "версия и оплата на одном экране, 1280 px",
+ "file": "n1-oplata",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('checkout-fold-print').locator('summary')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-checkout-f.jpg",
+    "01-ekran-pered-click-getbytestid-checkout-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «check» locator('input[name=\"plan\"][value=\"digital-1\"]')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "02-ekran-pered-check-locator-input-name-pla.jpg",
+    "02-ekran-pered-check-locator-input-name-pla-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('checkout-fold-codes').locator('summary')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-checkout-f.jpg",
+    "03-ekran-pered-click-getbytestid-checkout-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» locator('#community-code + button')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "04-ekran-pered-click-locator-community-code.jpg",
+    "04-ekran-pered-click-locator-community-code-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('checkout-pay')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-checkout-p.jpg",
+    "05-ekran-pered-click-getbytestid-checkout-p-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /checkout/…?from=book",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "06-ekran-pered-goto-checkout-from-book.jpg",
+    "06-ekran-pered-goto-checkout-from-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «goto» /checkout/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/checkout/<ссылка>/plan",
+   "shots": [
+    "07-ekran-pered-goto-checkout.jpg",
+    "07-ekran-pered-goto-checkout-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "08-konec-gotovogo-testa.jpg",
+    "08-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}

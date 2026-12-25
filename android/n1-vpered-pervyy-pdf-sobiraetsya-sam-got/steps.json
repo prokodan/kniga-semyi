@@ -1,0 +1,38 @@
+{
+ "scenario": "первый PDF собирается сам; готовый при новом открытии сам не пересобирается",
+ "file": "n1-vpered",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/book/<ссылка>",
+   "shots": [
+    "01-ekran-pered-reload-object-object.jpg",
+    "01-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/book/<ссылка>",
+   "shots": [
+    "02-konec-gotovogo-testa.jpg",
+    "02-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
