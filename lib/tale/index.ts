@@ -827,13 +827,14 @@ export interface WriteTaleOptions extends TaleViewer {
  * #532: купить «Сказку 2.0» (демо-оплата, lib/payments). Только с флагом tales_v2 и после порога материала.
  * Ни одного вызова ИИ: сказку пишет следующий запрос (action write) — страница шлёт его сразу после покупки.
  */
-export async function buyTale(familyId: string, viewer: TaleViewer = {}, expectKzt?: number): Promise<TaleView> {
+export async function buyTale(familyId: string, viewer: TaleViewer = {}, expectKzt?: number, origin?: string): Promise<TaleView & { redirectUrl?: string }> {
   const src = await loadSource(familyId);
   if (!taleBaseOn(flagCtx(src), "tale2")) throw taleErr("off", "api.tale.off");
   const t = thresholdOf(src);
   if (!t.open) throw taleErr("not_enough", "api.tale.threshold", thresholdVars(t));
-  await buyTale2(familyId, expectKzt);
-  return getTaleView(familyId, "tale2", viewer);
+  const { redirectUrl } = await buyTale2(familyId, expectKzt, origin && viewer.token ? { origin, token: viewer.token } : null);
+  const view = await getTaleView(familyId, "tale2", viewer);
+  return redirectUrl ? { ...view, redirectUrl } : view;
 }
 
 /** «Сказка откроется, когда…» — что сказать семье, пока порог «Сказки 2.0» не набран. */

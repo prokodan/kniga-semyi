@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { cardCls } from "@/components/ui/Card";
 import { getFamilyByToken } from "@/lib/db/access";
 import { lineTitle } from "@/lib/payments/catalog";
+import { orderFailPath, paidPath } from "@/lib/payments/paths";
 import { formatKzt } from "@/lib/payments/plans";
 import { paymentsV2, priceRecheckOn, recheckOrder, serverPayments } from "@/lib/payments/server";
 import { planOfOrderRow } from "@/lib/payments/service";
@@ -41,14 +42,13 @@ export default async function DemoPayPage({
   const p = serverPayments();
   const order = orderId && /^[0-9a-f-]{36}$/.test(orderId) ? await p.getStatus(orderId) : null;
   if (!order || order.family_id !== view.family.id) notFound();
-  const enc = encodeURIComponent(token);
-  const done = from === "record" ? `/checkout/${enc}?from=record` : `/extras/${enc}?paid=1`;
+  const done = paidPath(token, from);
   const { t, locale } = await getT();
   // П2 (#1762, флаг price_recheck): заказ оформили раньше — сверяем цену; другая — строки и итог по-новому и согласие на кнопке
   const recheck = priceRecheckOn();
   const open = OPEN_STATUSES.includes(order.status);
   const change = recheck && open ? await recheckOrder(p, order).catch(() => null) : null; // отказ объяснит ответ на «Оплатить»
-  const plan = recheck ? planOfOrderRow(order) : undefined;
+  const plan = planOfOrderRow(order);
   const shown = change ? { lines: change.quote.lines, kzt: change.nowKzt } : { lines: order.items, kzt: order.amount_kzt };
 
   // Д3c (флаг design_v3): тот же экран «провайдера» в виде v3
@@ -70,7 +70,7 @@ export default async function DemoPayPage({
       <p role="note" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-ink-soft", "border-gold/50")}>
         <strong className={v3 ? "text-walnut" : "text-ink"}>{t("pay.demo.note.strong")}</strong> {t("pay.demo.note.text")}
       </p>
-      <PayDemo v3={v3} token={token} orderId={order.id} status={order.status} doneHref={done} failHref={`/checkout/${enc}${plan ? `?plan=${plan}` : ""}`} {...(recheck ? { expectKzt: order.amount_kzt, change: change && { wasKzt: change.wasKzt, nowKzt: change.nowKzt, why: change.why } } : {})} />
+      <PayDemo v3={v3} token={token} orderId={order.id} status={order.status} doneHref={done} failHref={orderFailPath(token, order, plan, from)} {...(recheck ? { expectKzt: order.amount_kzt, change: change && { wasKzt: change.wasKzt, nowKzt: change.nowKzt, why: change.why } } : {})} />
     </>
   );
 

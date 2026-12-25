@@ -16,6 +16,7 @@ import { checkoutLangDemo } from "@/lib/payments";
 import { buyLang, paymentsV2, previewLang, serverPayments } from "@/lib/payments/server";
 import { startPromo } from "@/lib/payments/promo/checkout";
 import { PaymentError } from "@/lib/payments/service";
+import { addPaidLang, langFlagsOf } from "@/lib/payments/lang-paid";
 import { addableLangs, langsLocked, withAddedLang } from "@/lib/payments/langs";
 import { BOOK_LANGS } from "@/lib/ai/types";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
@@ -50,7 +51,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
       return ok({ error: "forbidden", message: t("api.langs.addOff") }, 403);
     }
     const { lang, agree, promo: code, preview, expectKzt } = Body.parse(await readJson(req));
-    const flags = { kk: true, any: flagFor("book_any_lang", fctx), tr: flagFor("lang_tr", fctx) };
+    const flags = langFlagsOf(family);
     const before = effectiveBookLangs(family, flags);
     if (before.includes(lang) && !preview) return ok({ langs: before, queued: 0, repeated: true });
     if (!addableLangs(before, flags).includes(lang)) throw new AccessError("bad_request", t("api.langs.cantAdd"));
@@ -79,22 +80,32 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     }
     const run = (async () => {
       const langs = withAddedLang(before, lang);
-      const pay = paymentsV2()
-        ? await buyLang({ familyId: family.id, token, lang, origin: new URL(req.url).origin, promo, expectKzt })
-        : await checkoutLangDemo(saveLangOrder, { familyId: family.id, lang });
       const st = view.storyteller;
-      await saveLangConsent({
-        family_id: family.id,
-        storyteller_id: st?.id ?? null,
-        reason: "add",
-        from_langs: before,
-        langs,
-        text: consentText(st?.name ?? "рассказчик", langs),
-      });
+      const consent = () =>
+        saveLangConsent({
+          family_id: family.id,
+          storyteller_id: st?.id ?? null,
+          reason: "add",
+          from_langs: before,
+          langs,
+          text: consentText(st?.name ?? "рассказчик", langs),
+        });
+      if (paymentsV2()) {
+        // 2А (#999): согласие — до денег, язык встаёт в книгу по оплате (onPaid): сбой после неё не оставит оплаченный язык вне книги
+        const origin = new URL(req.url).origin;
+        let queued: string[] = [];
+        const { redirectUrl, ...paid } = await buyLang({ familyId: family.id, token, lang, origin, promo, expectKzt, beforePay: consent, onLang: (d) => (queued = d.queued) });
+        if (redirectUrl) return { langs: before, queued: 0, redirectUrl, ...paid };
+        // куплен раньше или центром, а в книге его нет — добавляем сейчас, без второй оплаты
+        const added = await addPaidLang(family.id, lang, origin);
+        return { langs: added?.langs ?? langs, queued: queued.length || (added?.queued.length ?? 0), ...paid };
+      }
+      const pay = await checkoutLangDemo(saveLangOrder, { familyId: family.id, lang });
+      await consent();
       const queued = await writeBookLangs(family.id, langs, flags); // Л3a: перевод — по языкам с book_any_lang
       await markBookOutdated(family.id).catch(() => undefined);
       kickTranslations(req, token, queued);
-      return { langs, queued: queued.length, orderId: pay.orderId, amountKzt: pay.amountKzt, demo: "demo" in pay ? pay.demo : true, ...("promo" in pay && pay.promo ? { promo: pay.promo } : {}) };
+      return { langs, queued: queued.length, orderId: pay.orderId, amountKzt: pay.amountKzt, demo: true };
     })();
     inFlight.set(key, run);
     try {

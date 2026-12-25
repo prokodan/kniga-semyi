@@ -10,7 +10,10 @@ import { taleDb } from "@/lib/db/tale";
 import { isSeededFixture } from "@/lib/fixture";
 import { checkoutTale2Demo, type SaveTaleOrder } from "@/lib/payments";
 import { hasRight, paymentsV2, serverPayments } from "@/lib/payments/server";
+import { paidPath, taleFailPath } from "@/lib/payments/paths";
 import { sumKey } from "@/lib/payments/rod/view";
+import { PaymentError } from "@/lib/payments/service";
+import { startPayment } from "@/lib/payments/start";
 import type { TaleAccess } from "@/lib/types";
 import type { TaleKind } from "./types";
 
@@ -106,23 +109,26 @@ const saveTaleOrder: SaveTaleOrder = async (row) => {
  * Купить «Сказку 2.0» (демо): заказ + доступ. Уже куплена — тот же доступ без второго заказа. Двойной тап — второй вызов
  * получает тот же промис (в одном процессе); на разных серверах повтор упрётся в unique (family_id, kind) доступа.
  */
-export function buyTale2(familyId: string, expectKzt?: number): Promise<Row> {
+export function buyTale2(familyId: string, expectKzt?: number, from: BuyFrom | null = null): Promise<Tale2Bought> {
   const prev = buying.get(familyId);
   if (prev) return prev;
-  const run = (async () => {
+  const run = (async (): Promise<Tale2Bought> => {
+    const open = (access: Row): Tale2Bought => ({ access, redirectUrl: null });
     const have = await getTaleAccess(familyId, "tale2");
     if (paymentsV2()) {
       // S1а: право «сказка» — entitlements; доступ (счётчик «Написать заново») — tale_access, как раньше
-      if (have && (await tale2Paid(familyId, true))) return have;
+      if (have && (await tale2Paid(familyId, true))) return open(have);
       // Ц9: право уже есть (его купил центр с баланса), а строки доступа нет — открываем без второй оплаты
-      if (!have && (await tale2Paid(familyId, false))) return grantTaleAccess(familyId, "tale2", "purchase", null);
+      if (!have && (await tale2Paid(familyId, false))) return open(await grantTaleAccess(familyId, "tale2", "purchase", null));
       // tale_access.order_id ссылается на demo_orders — заказ orders связан с правом через entitlements, здесь null
-      await buyTale2V2(familyId, expectKzt);
-      return grantTaleAccess(familyId, "tale2", "purchase", null);
+      const redirectUrl = await buyTale2V2(familyId, expectKzt, from);
+      // банк: доступ откроет его уведомление (onPaid)
+      if (redirectUrl) return { access: null, redirectUrl };
+      return open(await grantTaleAccess(familyId, "tale2", "purchase", null));
     }
-    if (have) return have;
+    if (have) return open(have);
     const pay = await checkoutTale2Demo(saveTaleOrder, { familyId });
-    return grantTaleAccess(familyId, "tale2", "purchase", pay.orderId);
+    return open(await grantTaleAccess(familyId, "tale2", "purchase", pay.orderId));
   })();
   buying.set(familyId, run);
   run.then(
@@ -131,7 +137,18 @@ export function buyTale2(familyId: string, expectKzt?: number): Promise<Row> {
   );
   return run;
 }
-const buying = new Map<string, Promise<Row>>();
+const buying = new Map<string, Promise<Tale2Bought>>();
+
+/** Откуда покупают: адрес сайта и ссылка книги — сюда банк вернёт семью */
+export interface BuyFrom {
+  origin: string;
+  token: string;
+}
+/** Куплено — доступ; платит банк — адрес его страницы (2А, #1900) */
+export interface Tale2Bought {
+  access: Row | null;
+  redirectUrl: string | null;
+}
 
 /**
  * S1а (флаг payments_v2): «Сказка» куплена — право tale2 в entitlements; строк права нет — старый путь: есть строка
@@ -150,21 +167,14 @@ export function tale2OrderKey(familyId: string, now: Date = new Date()): string 
   return `tale2:${familyId}:${Math.floor(now.getTime() / 60_000)}`;
 }
 
-/** S1а: покупка «Сказки» — заказ в orders → платёж провайдера (демо: уведомление тем же путём) → право. id заказа. */
-async function buyTale2V2(familyId: string, expectKzt?: number): Promise<string> {
-  const p = serverPayments();
+/** S1а: покупка «Сказки» — заказ в orders → платёж провайдера (демо: уведомление тем же путём) → право. Ответ — страница банка или null. */
+async function buyTale2V2(familyId: string, expectKzt?: number, from: BuyFrom | null = null): Promise<string | null> {
+  const p = serverPayments(from ? { payPage: (id) => `/checkout/${encodeURIComponent(from.token)}/pay?order=${id}` } : {});
   const r = await p.createOrder({ familyId, items: [{ sku: "extra.tale2" }], idempotencyKey: `${tale2OrderKey(familyId)}${sumKey(expectKzt)}`, ...(expectKzt !== undefined ? { expectKzt } : {}) });
-  let order = r.order;
-  if (order.status === "created" || order.status === "pending") {
-    const start = await p.createPayment(order, { returnUrl: "/", failUrl: "/", resultUrl: `/api/payments/webhook/${order.provider}` });
-    if (start.confirmation) {
-      const w = await p.handleWebhook(order.provider, start.confirmation.rawBody, start.confirmation.signature);
-      if (!w.ok) throw new Error(`payments: уведомление не принято (${w.code})`);
-    }
-    order = (await p.getStatus(order.id)) ?? order;
-  }
-  if (order.status !== "paid") throw new Error("payments: сказка не оплачена");
-  return order.id;
+  const { order, redirectUrl } = await startPayment(p, r.order, { origin: from?.origin ?? "", paid: from ? paidPath(from.token) : "/", failed: from ? taleFailPath(from.token) : "/" });
+  if (order.status === "paid") return null;
+  if (!redirectUrl) throw PaymentError.of("not_paid", "api.pay.failed");
+  return redirectUrl;
 }
 
 /** Доп «Сказка для внуков» оплачен вместе с книгой (demo_orders.extras содержит "tale") — старое предложение. */

@@ -81,7 +81,7 @@ export async function POST(req: Request) {
     }
     if (body.action === "buy") {
       try {
-        return ok(await buyTale(view.family.id, { token }, body.expectKzt));
+        return ok(await buyTale(view.family.id, { token }, body.expectKzt, new URL(req.url).origin));
       } catch (e) {
         // Р6б: сумма на экране устарела — сказать это словами; без суммы с экрана ошибки идут прежним путём
         if (body.expectKzt !== undefined && e instanceof PaymentError) return paymentErrorResponse(await apiT(), e);

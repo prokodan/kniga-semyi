@@ -5,7 +5,9 @@ import { createDemoPayments, EXTRAS_KZT } from "@/lib/payments";
 import { findSku, skuOfPlan } from "@/lib/payments/catalog";
 import { editionBookSku, payerBooksOf, paymentsV2, serverPayments } from "@/lib/payments/server";
 import { communityForCheckout } from "@/lib/community/server";
+import { checkoutPath, paidPath } from "@/lib/payments/paths";
 import { PaymentError } from "@/lib/payments/service";
+import { startPayment } from "@/lib/payments/start";
 import { PricingError } from "@/lib/payments/pricing";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
 import { getDemoOrderStore, normalizeExtras } from "./orders";
@@ -138,20 +140,7 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
   if (delivery && deliveryOpen(order)) await saveDeliveryOrStop(t, order, delivery.value);
   let redirectUrl: string | null = null;
   if (order.status === "created" || order.status === "pending") {
-    const origin = new URL(req.url).origin;
-    const start = await p.createPayment(order, {
-      returnUrl: `${origin}/extras/${enc}?paid=1`,
-      failUrl: `${origin}/checkout/${enc}`,
-      resultUrl: `${origin}/api/payments/webhook/${order.provider}`,
-    });
-    order = start.order;
-    redirectUrl = start.redirectUrl;
-    if (start.confirmation) {
-      // Демо «сразу»: провайдер «присылает» подписанное уведомление — проводим его тем же путём, что HTTP-вебхук.
-      const w = await p.handleWebhook(order.provider, start.confirmation.rawBody, start.confirmation.signature);
-      if (!w.ok) throw new Error(`payments: уведомление демо не принято (${w.code})`);
-      order = (await p.getStatus(order.id)) ?? order;
-    }
+    ({ order, redirectUrl } = await startPayment(p, order, { origin: new URL(req.url).origin, paid: paidPath(token, body.from), failed: checkoutPath(token, { plan: body.plan, from: body.from, failed: true }) }));
   }
   if (order.status !== "paid" && !redirectUrl) throw new AccessError("bad_request", t("api.pay.failed"));
   return ok(

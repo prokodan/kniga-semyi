@@ -37,6 +37,8 @@ import { consumePromoFor } from "./promo/server";
 import { orderWithPromo, promoView, type PromoCtx, type PromoView } from "./promo/checkout";
 import { rodHook } from "./rod/server";
 import { sumKey } from "./rod/view";
+import { langFailPath, paidPath } from "./paths";
+import { startPayment } from "./start";
 import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type Recheck, type ReconcileResult, type RefundPlan, type RightState } from "./service";
 import type { OrderRow, PaymentsStore } from "./store";
 import { withoutCenterBooks } from "@/lib/centers/lock";
@@ -89,6 +91,10 @@ export async function loadPriceBook(store: PaymentsStore, at: Date = new Date())
 export interface ServerPaymentsOptions {
   /** Страница оплаты демо для заказа (режим redirect): /checkout/<токен>/pay?order=<id> */
   payPage?: (orderId: string) => string;
+  /** 2А (#999): адрес сайта из запроса — по нему после оплаты языка толкаем перевод глав; у уведомления банка — адрес из окружения */
+  origin?: string;
+  /** 2А: сколько глав встало на перевод после оплаты языка — для ответа семье */
+  onLang?: (done: { queued: string[] }) => void;
 }
 
 export function demoProvider(o: ServerPaymentsOptions = {}): DemoProvider {
@@ -136,6 +142,17 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
       });
       // В1b (#1493, флаг book_editions): версия книги могла смениться (апгрейд) — главы другого состава на пересборку
       void import("@/lib/book/assemble/refresh").then((m) => m.hookEditionChanged(order.family_id)).catch(() => undefined);
+      // 2А (#999, #1900): язык и сказка открываются здесь — и у демо, и когда деньги подтвердил банк, а семья уже закрыла вкладку
+      const late = (what: string) => (e: unknown) => console.error(`[payments] ${what} после оплаты № ${order.number}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`);
+      if (order.items.some((l) => l.sku === "extra.lang")) {
+        await import("./lang-paid")
+          .then((m) => m.langsAfterPaid(order, o.origin))
+          .then((done) => done && o.onLang?.(done))
+          .catch(late("язык"));
+      }
+      if (order.items.some((l) => l.sku === "extra.tale2")) {
+        await import("@/lib/tale/access").then((m) => m.grantTaleAccess(order.family_id, "tale2", "purchase", null)).catch(late("сказка"));
+      }
       // А4 (флаг audiobook_v1): аудиокнига оплачена — записи через порт А1 (A ждёт подтверждения, B в очереди);
       // П1 (#1602): апгрейд версии — аудиокнига пересобирается бесплатно с новыми главами (возврат — в onRefunded)
       await import("./audiobook-server")
@@ -468,13 +485,20 @@ export async function buyLang(i: {
   promo?: PromoCtx | null;
   /** Р6б: сумма с экрана (экраны с Родом) */
   expectKzt?: number;
-}): Promise<{ orderId: string; amountKzt: number; demo: boolean; repeated: boolean; promo?: PromoView }> {
+  /** 2А (#999): заказ принят, деньги ещё не взяты — здесь ручка записывает согласие семьи */
+  beforePay?: () => Promise<void>;
+  onLang?: ServerPaymentsOptions["onLang"];
+}): Promise<{ orderId: string; amountKzt: number; demo: boolean; repeated: boolean; redirectUrl: string | null; promo?: PromoView }> {
   // Л2b-1: право extra.lang.<код> — для любого языка слоя book реестра (ru, kk, ko, en, uk); незнакомый код — не продаём
   if (!isBookLangCode(i.lang)) throw PaymentError.of("unknown_sku", "api.pay.noLang");
-  const p = serverPayments();
+  const enc = encodeURIComponent(i.token);
+  const p = serverPayments({ payPage: (id) => `/checkout/${enc}/pay?order=${id}`, origin: i.origin, ...(i.onLang ? { onLang: i.onLang } : {}) });
   // Ц9: язык уже оплатил центр с баланса, а в книгу он не встал (сбой посередине) — добавляем без второй оплаты
   const bought = (await p.store.entitlementsOf(i.familyId)).some((e) => e.sku === `extra.lang.${i.lang}` && e.source === "org" && !e.revoked_at);
-  if (bought) return { orderId: "", amountKzt: 0, demo: false, repeated: true };
+  if (bought) {
+    await i.beforePay?.();
+    return { orderId: "", amountKzt: 0, demo: false, repeated: true, redirectUrl: null };
+  }
   const cart = {
     familyId: i.familyId,
     items: [{ sku: "extra.lang", meta: { lang: i.lang } }],
@@ -482,23 +506,10 @@ export async function buyLang(i: {
     ...(i.expectKzt !== undefined ? { expectKzt: i.expectKzt } : {}),
   };
   const r = i.promo ? await orderWithPromo(p, i.promo, cart) : await p.createOrder(cart);
-  let order = r.order;
-  if (order.status === "created" || order.status === "pending") {
-    const t = encodeURIComponent(i.token);
-    const start = await p.createPayment(order, {
-      returnUrl: `${i.origin}/f/${t}`,
-      failUrl: `${i.origin}/checkout/${t}/lang`,
-      resultUrl: `${i.origin}/api/payments/webhook/${order.provider}`,
-    });
-    order = start.order;
-    if (start.confirmation) {
-      const w = await p.handleWebhook(order.provider, start.confirmation.rawBody, start.confirmation.signature);
-      if (!w.ok) throw new Error(`payments: уведомление демо не принято (${w.code})`);
-      order = (await p.getStatus(order.id)) ?? order;
-    }
-  }
-  if (order.status !== "paid") throw PaymentError.of("not_paid", "api.pay.failed");
-  return { orderId: order.id, amountKzt: order.amount_kzt, demo: order.mode === "demo", repeated: !r.created, ...("promo" in r && r.promo ? { promo: r.promo as PromoView } : {}) };
+  await i.beforePay?.();
+  const { order, redirectUrl } = await startPayment(p, r.order, { origin: i.origin, paid: paidPath(i.token), failed: langFailPath(i.token, i.lang) });
+  if (order.status !== "paid" && !redirectUrl) throw PaymentError.of("not_paid", "api.pay.failed");
+  return { orderId: order.id, amountKzt: order.amount_kzt, demo: order.mode === "demo", repeated: !r.created, redirectUrl: order.status === "paid" ? null : redirectUrl, ...("promo" in r && r.promo ? { promo: r.promo as PromoView } : {}) };
 }
 
 /** Л8e (A-04): расчёт языка книги с промокодом для экрана — тот же расчёт, что у заказа; итог и строка промокода. */
