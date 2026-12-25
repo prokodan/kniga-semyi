@@ -1,11 +1,12 @@
 "use client";
 // Ц4 (§12.3 «Код волонтёра»): четыре цифры крупными клавишами. Счёт ошибок держит сервер на строке планшета: перезагрузка его не сбрасывает.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KV3 } from "@/components/kiosk/v3";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { CENTER } from "@/lib/centers/settings";
 import { useT } from "@/lib/i18n/client";
 import type { TabletMode } from "@/lib/types";
+import { minutesLeft, waitUntil } from "./countdown";
 import { ask, useLeave } from "./leave";
 import { CenterMark } from "./parts";
 
@@ -18,8 +19,25 @@ export function CodeScreen({ next, back, mode, paused }: { next: string; back: s
   const leave = useLeave();
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [wait, setWait] = useState<number | null>(paused);
+  const [pause, setPause] = useState<{ minutes: number } | null>(paused === null ? null : { minutes: paused });
+  const [left, setLeft] = useState(paused ?? 0);
   const [error, setError] = useState<string | null>(null);
+  // #1939: минуты убывают сами; срок вышел — снова ввод. Паузу держит сервер: экран, который открылся раньше, её не обойдёт
+  useEffect(() => {
+    if (!pause) return;
+    const until = waitUntil(pause.minutes, Date.now());
+    const tick = () => {
+      const now = minutesLeft(until, Date.now());
+      setLeft(now ?? 0);
+      if (now === null) setPause(null);
+    };
+    const id = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [pause]);
   const early = useEarlyFields((_, v) => setCode(only(v)));
 
   async function open(e: React.FormEvent) {
@@ -32,7 +50,11 @@ export function CodeScreen({ next, back, mode, paused }: { next: string; back: s
     if (r.status === 401) return leave("/kiosk");
     setBusy(false);
     setCode("");
-    if (r.error === "paused") return setWait(r.minutes ?? Math.round(CENTER.badCodesPauseMs / 60_000));
+    if (r.error === "paused") {
+      const minutes = r.minutes ?? Math.round(CENTER.badCodesPauseMs / 60_000);
+      setLeft(minutes);
+      return setPause({ minutes });
+    }
     setError(r.error === "wrong" ? t("ki.code.wrong", { n: r.left ?? 0 }) : t("ki.err.net"));
   }
 
@@ -43,9 +65,9 @@ export function CodeScreen({ next, back, mode, paused }: { next: string; back: s
     <main className={`${KV3.main} min-h-dvh items-center justify-center text-center`} data-testid="kiosk-code">
       <CenterMark />
       <h1 className={KV3.h1Sm}>{t("ki.code.title")}</h1>
-      {wait !== null ? (
+      {pause ? (
         <p role="alert" className={`${KV3.error} max-w-2xl text-center`} data-testid="kiosk-code-paused">
-          {t("ki.code.paused", { n: wait })}
+          {t("ki.code.paused", { n: left })}
         </p>
       ) : (
         <form onSubmit={(e) => void open(e)} className="flex w-full max-w-md flex-col gap-5">

@@ -7,6 +7,8 @@ import type { BookLedger } from "@/lib/centers/print-add";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
 import type { InvoiceStatus, OrgBookRow, OrgInvoiceRow, OrgLinkRow } from "@/lib/types";
+import type { MemoryFamilyStore } from "../../access";
+import type { NewFamily } from "../../family/types";
 import type { MemoryCenterStore } from "../memory";
 import type { CenterActor } from "../types";
 import { EXAMPLE_PRICES, type PriceSeed } from "./example-prices";
@@ -25,6 +27,7 @@ export interface MemoryMoneyDeps {
   /** Снять право книги от центра */
   revoke(familyId: string): Promise<void>;
   linkOrg(familyId: string, orgRef: string): Promise<void>;
+  families(): Pick<MemoryFamilyStore, "createFamily" | "families" | "storytellers">;
 }
 
 export class MemoryMoneyStore implements MoneyStore {
@@ -270,10 +273,19 @@ export class MemoryMoneyStore implements MoneyStore {
     if (l?.status === "created") Object.assign(l, { status: "opened", opened_at: at() });
   }
 
-  async joinCommunity(linkId: string, familyId: string, orgRef: string) {
-    if (this.community.has(familyId)) return;
-    this.community.set(familyId, linkId);
-    await this.deps.linkOrg(familyId, orgRef);
+  async startCommunity(linkId: string, orgRef: string, input: NewFamily) {
+    const store = this.deps.families();
+    const made = await store.createFamily(input);
+    try {
+      if (!this.center.links.has(linkId)) throw new Error("ссылки общины нет");
+      await this.deps.linkOrg(made.family.id, orgRef);
+      this.community.set(made.family.id, linkId);
+    } catch (e) {
+      store.storytellers.delete(made.storyteller.id);
+      store.families.delete(made.family.id);
+      throw e;
+    }
+    return made;
   }
 
   async communityOf(familyId: string) {
@@ -325,7 +337,7 @@ export class MemoryMoneyStore implements MoneyStore {
         const again = await holdBook(l, this.center.orgs.get(book.org_id)!, book.id, JOB);
         if (!again) continue;
         if (again === "held") did = "again";
-        await this.deps.grant(book.family_id!);
+        if (!(await this.deps.has(familyId!, CENTER.bookSku))) await this.deps.grant(familyId!);
       }
       if (did) {
         const link = [...this.center.links.values()].find((x) => x.org_book_id === book.id && x.status === "started");
@@ -341,6 +353,16 @@ export class MemoryMoneyStore implements MoneyStore {
     for (const g of [...this.center.links.values()].filter((x) => x.kind === "gift" && x.status === "revoked")) {
       if (!(await giftHeld(l, g.org_id, g.id))) continue;
       await releaseGift(l, g.org_id, g.id, JOB, g.org_book_id);
+      done.returned += 1;
+    }
+    for (const book of this.center.rows.values()) {
+      const since = book.detached_at ?? book.handed_at;
+      const familyId = book.family_id ?? this.center.chargeFamily.get(book.id);
+      if (book.paid !== "held" || book.origin === "gift" || !["family", "detached"].includes(book.custody) || !since || since > daysAgo(CENTER.releaseFamilyDays)) continue;
+      if (!familyId || (await this.deps.firstChapter(familyId))) continue;
+      book.paid = "none";
+      await releaseBook(l, book.org_id, book.id, JOB);
+      this.write(book.org_id, JOB, "book_released", `book:${book.id}`);
       done.returned += 1;
     }
     return done;

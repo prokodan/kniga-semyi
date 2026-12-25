@@ -83,6 +83,7 @@ export const centersExtras: Record<keyof typeof RU, string> = {
   "cx.e.audio.staff": "Kitabı kontrol edip seslendirmeyi merkez yöneticisi başlatabilir.",
   "cx.e.r.ok": "Tamam: ek eklendi.",
   "cx.e.r.started": "Başladı: kitap okunuyor, bölümler burada görünecek.",
+  "cx.e.r.retried": "Kaydı yeniden hazırlıyoruz, bölümler burada görünecek. Bakiyeden bir şey düşülmedi.",
   "cx.e.r.empty": "Merkezin bakiyesinde bu ek yok. Hiçbir şey düşülmedi.",
   "cx.e.r.closed": "Eklenmedi: kitap artık ailede ya da bu ek ona kapalı. Hiçbir şey düşülmedi.",
   "cx.e.r.early": "Henüz erken: kitapta yeterli hazır hikâye yok. Hiçbir şey düşülmedi.",

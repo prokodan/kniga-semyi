@@ -11,6 +11,7 @@ import { recordingAllowed } from "@/lib/consent";
 import { KV3 } from "@/components/kiosk/v3";
 import { designV3 } from "@/lib/flags/preview";
 import { BookGate } from "@/components/kiosk/center/BookGate";
+import { tabletAsk } from "@/lib/centers/kiosk/ask";
 import { tabletPass } from "@/lib/centers/kiosk/pass";
 import { kioskNow } from "@/lib/centers/kiosk/tablet";
 import { centersOn } from "@/lib/centers/on";
@@ -73,7 +74,7 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
     const plan = (await centerStore()?.book(orgId, view.family.id))?.plan ?? "center";
     return (
       <BookGate familyId={view.family.id}>
-        <KioskSession {...shared} token={tabletPass(view.family.id)} familyUrl="" familyQrSvg="" v3 center={{ orgId, plan }} />
+        <KioskSession {...shared} token={tabletPass(view.family.id)} familyUrl="" familyQrSvg="" v3 center={{ orgId, plan, ask: await tabletAsk(view.family, st.spoken_langs) }} />
       </BookGate>
     );
   }

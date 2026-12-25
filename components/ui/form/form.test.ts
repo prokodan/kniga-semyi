@@ -17,8 +17,6 @@ const ROOT = path.resolve(__dirname, "../../..");
 const LATER: Readonly<Record<string, string>> = {
   "app/_ui/PreviewBar.tsx": "инструмент команды",
 };
-/** Админка и киоск — волна 3 */
-const LATER_DIRS = ["app/kiosk/", "components/kiosk/"];
 
 function files(dir: string): string[] {
   return readdirSync(path.join(ROOT, dir)).flatMap((n) => {
@@ -36,7 +34,7 @@ const rawSubmit = (s: string) => [...s.matchAll(/<button\b(?:=>|[^>])*?>/g)].fil
 describe("сторож: форма с действием отвечает на нажатие", () => {
   const all = [...files("app"), ...files("components")].map((f) => ({ f, src: readFileSync(path.join(ROOT, f), "utf8") }));
   /** Сама ActionForm — единственное место, где простая форма и живёт */
-  const later = (f: string) => f === "components/ui/form/ActionForm.tsx" || f in LATER || LATER_DIRS.some((d) => f.startsWith(d));
+  const later = (f: string) => f === "components/ui/form/ActionForm.tsx" || f in LATER;
 
   it("в каждой форме — SubmitButton, а не простая кнопка", () => {
     const bad = all.filter(({ f }) => !later(f)).flatMap(({ f, src }) => {

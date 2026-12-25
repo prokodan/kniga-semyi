@@ -1,8 +1,8 @@
 // Л1d (флаг lang_live): чистые функции языка вопросов на экране записи.
 import { describe, expect, it } from "vitest";
 import { voicedSpokenLangs } from "@/lib/i18n/languages";
-import { spokenChoicesV3, spokenOnFrom } from "@/lib/interview/start-choices";
-import { askLangOf, chipNote, chipVoicedLangs, spokenIdOf, spokenLangsOf } from "./question-lang";
+import { spokenChoicesV3, spokenLangsOf, spokenOnFrom } from "@/lib/interview/start-choices";
+import { askLangOf, chipNote, chipVoicedLangs, spokenIdOf } from "./question-lang";
 
 describe("question-lang", () => {
   it("рассказ семьи → вариант листа", () => {

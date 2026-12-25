@@ -21,7 +21,7 @@ import { Opened } from "./Opened";
 /** Одинаково для любой ссылки: превью в мессенджере не выдаёт ни центра, ни имени, ни того, действует ли она. */
 export async function linkMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("cm.p.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("cm.p.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 /** Цена «Стандарта» для семьи — тем же расчётом, что в оплате. Не посчиталась — null: числа не обещаем. */

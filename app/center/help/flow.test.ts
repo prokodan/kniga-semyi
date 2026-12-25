@@ -98,6 +98,7 @@ afterEach(() => {
 });
 
 const PAGES = {
+  home: "app/center/page.tsx",
   stats: "app/center/stats/page.tsx",
   help: "app/center/help/page.tsx",
   ticket: "app/center/help/[id]/page.tsx",
@@ -347,6 +348,17 @@ describe("статистика", () => {
     const r = await statsCsv(new Request(`https://example.test/api/center/stats${y}`));
     return { r, bytes: new Uint8Array(await r.arrayBuffer()) };
   };
+  it("#1954: «Сводка» и «Статистика» считают одинаково — «Готово» это готовые главы, а не собранный файл", async () => {
+    login(A, "staff");
+    await fill(A, "book", 3);
+    await book(A, false);
+    for (let i = 0; i < 2; i++) await book(A);
+    [...center.rows.values()].find((r) => r.org_id === A)!.handed_at = new Date().toISOString();
+    const numbers = (page: string) => [...page.matchAll(/<dt[^>]*>(Записано|Готово|Передано)<\/dt><dd[^>]*>(\d+)/g)].map((m) => [m[1], Number(m[2])]);
+    expect(numbers(await html(PAGES.home))).toEqual([["Записано", 3], ["Готово", 2], ["Передано", 1]]);
+    expect(numbers(await html(PAGES.stats)).slice(0, 3)).toEqual([["Записано", 3], ["Готово", 2], ["Передано", 1]]);
+  });
+
   it("числа на странице и в файле сходятся с базой; имён и названий рассказов нет", async () => {
     login(A);
     await fill(A, "book", 5);

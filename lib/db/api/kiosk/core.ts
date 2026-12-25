@@ -1,6 +1,6 @@
 // Контракты и чистая логика киоска центра (I4) — вынесены из app/api/kiosk/_lib/store.ts (А3б), чтобы адаптеры
 // lib/db/api/kiosk/{supabase,sql}.ts не импортировали app/**. store.ts реэкспортирует всё отсюда.
-import type { BookPlan, Family, KioskVolunteer, OrgBookRow, StoryStatus, Storyteller } from "@/lib/types";
+import type { BookPlan, Family, KioskVolunteer, OrgBookRow, SpokenLang, StoryStatus, Storyteller } from "@/lib/types";
 import { AKNC } from "@/lib/centers/ids";
 import type { CenterActor, CenterStore, NewCenterBook, ShowChoice } from "@/lib/db/centers/types";
 import type { FamilyView, NewFamily } from "@/lib/db/family/types";
@@ -16,6 +16,8 @@ export interface NewElder {
   region?: string;
   /** #728: пол рассказчика с карточки; нет — колонку не пишем, как раньше */
   gender?: "f" | "m";
+  /** #1840: язык экрана, который выбрал старейшина, — на нём и вопросы. Нет — языки по умолчанию */
+  spokenLangs?: readonly SpokenLang[];
   /** Ц1 (centers_v1): кто из волонтёров завёл карточку — в строку книги центра */
   volunteerId?: string | null;
   /** Ц5: ответы рассказчика на планшете центра. Нет — вход по общему PIN АКНЦ: согласие спросит экран записи, как раньше */
@@ -163,13 +165,14 @@ export function buildQueue(input: {
     .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 }
 
-/** А5: традиции АКНЦ — корейские, как и были; у остальных центров — из оформления центра (lib/db/centers/book-packs.ts). */
+/** А5: традиции АКНЦ — корейские, как и были; у остальных центров — из оформления центра (lib/db/centers/book-defaults.ts). */
 export const AKNC_PACKS: readonly string[] = ["general", "koryo"];
 
 /** `packs` — традиции книги; старый путь киоска (один АКНЦ) передаёт AKNC_PACKS, книга центра узнаёт их при создании. */
 export function toNewFamily(input: NewElder, packs?: readonly string[]): NewFamily {
   return {
     ...(packs ? { packs } : {}),
+    ...(input.spokenLangs ? { spokenLangs: input.spokenLangs } : {}),
     name: familyNameFor(input.name),
     gift_date: null,
     contact: null,

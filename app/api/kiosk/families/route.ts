@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CENTER_REGION, parseRegion } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
-import { readAnswers, readIdem, tabletEntry } from "@/lib/centers/start";
+import { readAnswers, readIdem, screenSpoken, tabletEntry } from "@/lib/centers/start";
 import { CenterBookError } from "@/lib/db/centers/types";
 import { translate } from "@/lib/i18n/translate";
 import { countryRefusal, refusalStatus } from "@/lib/regions/country-gate";
@@ -101,7 +101,9 @@ export async function POST(req: Request) {
     // чат 2C-1 (флаг family_region): регион семьи киоска — страна центра (константа в lib/family-region.ts), IP не используется
     // С1: с country_gate_v1 решает ответ «Где живёт рассказчик?»
     const region = picked && picked !== "invalid" ? picked : flag("family_region") ? CENTER_REGION : undefined;
+    const spokenLangs = answers ? await screenSpoken(orgId) : null;
     const { family, storyteller } = await store.createElder(orgId, {
+      ...(spokenLangs ? { spokenLangs } : {}),
       volunteerId: volunteer.id,
       ...(region ? { region } : {}),
       ...(gender ? { gender } : {}),

@@ -34,16 +34,29 @@ function offsetMs(at: number, tz: string): number {
   return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!) - Math.floor(at / 1000) * 1000;
 }
 
+/** Пояс, который знает Intl; неизвестный — UTC. */
+export function knownZone(tz: string): string {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return tz;
+  } catch {
+    return "UTC";
+  }
+}
+
+/** Полночь сегодняшнего дня по часам центра (#1993): с неё «Кого записываем?» считает сегодняшние книги. */
+export function dayStart(now: Date, tz: string): Date {
+  const zone = knownZone(tz);
+  const wall = new Date(now.getTime() + offsetMs(now.getTime(), zone));
+  const midnight = Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate());
+  // смещение берём на саму полночь: в день перевода часов оно другое
+  const at = midnight - offsetMs(midnight, zone);
+  return new Date(midnight - offsetMs(at, zone));
+}
+
 /** Ближайшие 03:00 по часам центра после now. Неизвестный пояс — считаем по UTC: день всё равно закроется. */
 export function nextDayEnd(now: Date, tz: string, hour: number = CENTER.dayEndHour): Date {
-  const zone = (() => {
-    try {
-      new Intl.DateTimeFormat("en-US", { timeZone: tz });
-      return tz;
-    } catch {
-      return "UTC";
-    }
-  })();
+  const zone = knownZone(tz);
   const wall = new Date(now.getTime() + offsetMs(now.getTime(), zone));
   const today = Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate(), hour);
   for (const target of [today, today + 86_400_000]) {
