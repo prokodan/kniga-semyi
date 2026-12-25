@@ -6,7 +6,7 @@ import { LOCALES } from "../lib/i18n/locales";
 import { centerLogin, E2E_ENV } from "./support";
 
 const PAGES = [
-  "/", "/pricing", "/centers", "/centers/start", "/contacts", "/start", "/login", "/gift", "/take", "/listen/none", "/f/none", "/community/none",
+  "/", "/pricing", "/centers", "/centers/start", "/contacts", "/start", "/start?country=KZ", "/login", "/gift", "/take", "/listen/none", "/f/none", "/community/none",
   "/legal/privacy", "/legal/consent", "/legal/offer", "/legal/refund", "/center", "/kiosk", "/kiosk/connect", "/net-takoy-stranitsy",
 ];
 const FILES = ["/robots.txt", "/sitemap.xml", "/site.webmanifest", "/api/health"];
@@ -22,6 +22,7 @@ export async function publicPagesAreClean(request: APIRequestContext): Promise<v
         const res = await request.get(p, { headers: { cookie: `ui_locale=${locale}`, "accept-language": locale } });
         expect(res.status(), `${p} ${locale}`).toBeLessThan(500);
         const html = await res.text();
+        expect(html.length, `${p} ${locale}: страница пустая`).toBeGreaterThan(1000);
         const hit = centerNameIn(seen(html)) ?? /АКНЦ|알마티 고려인 센터/.exec(html)?.[0]; // второе — и в данных страницы
         if (hit) bad.push(`${p} (${locale}): «${hit}»`);
       }

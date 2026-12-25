@@ -18,6 +18,6 @@ test("/centers: партнёра нет, вместо примера — «На�
 test("внутри центра название на месте, старые ссылки работают", async ({ page, request }) => {
   await insideKeepsTheName(page);
   await oldLinksWork(request);
-  await page.goto("/start?center=aknc");
+  await page.goto("/start?country=KZ&center=aknc"); // без страны сначала спросит её
   await expect(page.locator('input[name="org"]')).toHaveValue("akcc");
 });
