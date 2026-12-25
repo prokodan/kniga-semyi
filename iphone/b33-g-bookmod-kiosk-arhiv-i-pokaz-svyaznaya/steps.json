@@ -1,0 +1,61 @@
+{
+ "scenario": "киоск: архив и «▶ Показ» — связная глава из модели, без токена, ссылок на семью и голоса",
+ "file": "b33-g-bookmod",
+ "role": "PIN-центр",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg",
+    "01-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /kiosk/archive?classic=1",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-ekran-pered-goto-kiosk-archive-classic-1.jpg",
+    "02-ekran-pered-goto-kiosk-archive-classic-1-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByRole('listitem').filter({ hasText: 'Тен Вера Ивановна' ",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/archive",
+   "shots": [
+    "03-ekran-pered-click-getbyrole-listitem-fil.jpg",
+    "03-ekran-pered-click-getbyrole-listitem-fil-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/archive/show",
+   "shots": [
+    "04-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

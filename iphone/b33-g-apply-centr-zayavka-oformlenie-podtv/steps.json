@@ -1,0 +1,293 @@
+{
+ "scenario": "центр: заявка, оформление, подтверждение, первые шаги",
+ "file": "b33-g-apply",
+ "role": "руководитель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «goto» /centers",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "01-ekran-pered-goto-centers.jpg",
+    "01-ekran-pered-goto-centers-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» locator('main').getByRole('link', { name: 'Подключить центр'",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/centers",
+   "shots": [
+    "02-ekran-pered-click-locator-main-getbyrole.jpg",
+    "02-ekran-pered-click-locator-main-getbyrole-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/centers/start",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «selectOption» RU",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/centers/start",
+   "shots": [
+    "04-ekran-pered-selectoption-ru.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /centers/start",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/centers/start",
+   "shots": [
+    "05-ekran-pered-goto-centers-start.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «selectOption» KZ",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/centers/start",
+   "shots": [
+    "06-ekran-pered-selectoption-kz.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByTestId('center-apply').locator('button[type=submit]')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/centers/start",
+   "shots": [
+    "07-ekran-pered-click-getbytestid-center-app.jpg",
+    "07-ekran-pered-click-getbytestid-center-app-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByTestId('center-apply').locator('button[type=submit]')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/centers/start",
+   "shots": [
+    "08-ekran-pered-click-getbytestid-center-app.jpg",
+    "08-ekran-pered-click-getbytestid-center-app-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «goto» /center/example",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "09-ekran-pered-goto-center-example.jpg",
+    "09-ekran-pered-goto-center-example-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «goto» /center/setup",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/example",
+   "shots": [
+    "10-ekran-pered-goto-center-setup.jpg",
+    "10-ekran-pered-goto-center-setup-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «goto» /center/tablets",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/setup",
+   "shots": [
+    "11-ekran-pered-goto-center-tablets.jpg",
+    "11-ekran-pered-goto-center-tablets-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «goto» /center/settings/people",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "12-ekran-pered-goto-center-settings-people.jpg",
+    "12-ekran-pered-goto-center-settings-people-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «goto» /center/settings/brand?setup=1",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/centers/start",
+   "shots": [
+    "13-ekran-pered-goto-center-settings-brand-s.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «setInputFiles» getByTestId('center-logo-form').locator('input[type=file]')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/settings/brand",
+   "shots": [
+    "14-ekran-pered-setinputfiles-getbytestid-ce.jpg",
+    "14-ekran-pered-setinputfiles-getbytestid-ce-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран перед «setInputFiles» getByTestId('center-logo-form').locator('input[type=file]')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/settings/brand",
+   "shots": [
+    "15-ekran-pered-setinputfiles-getbytestid-ce.jpg",
+    "15-ekran-pered-setinputfiles-getbytestid-ce-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Экран перед «click» getByTestId('center-brand-save')",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/center/settings/brand",
+   "shots": [
+    "16-ekran-pered-click-getbytestid-center-bra.jpg",
+    "16-ekran-pered-click-getbytestid-center-bra-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "17-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Экран перед «goto» /admin/centers/requests",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "18-ekran-pered-goto-admin-centers-requests.jpg",
+    "18-ekran-pered-goto-admin-centers-requests-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "Экран перед «click» locator('[data-org=…]').getByRole('button', { name: 'Подтвер",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "/admin/centers/requests",
+   "shots": [
+    "19-ekran-pered-click-locator-data-org-getby.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "Экран перед «goto» /admin/centers/requests",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/centers/requests",
+   "shots": [
+    "20-ekran-pered-goto-admin-centers-requests.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "Экран перед «click» locator('[data-org=…]').getByRole('button', { name: 'Подтвер",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/centers/requests",
+   "shots": [
+    "21-ekran-pered-click-locator-data-org-getby.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "Экран перед «goto» /center/setup",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/setup",
+   "shots": [
+    "22-ekran-pered-goto-center-setup.jpg",
+    "22-ekran-pered-goto-center-setup-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 23,
+   "title": "Экран перед «click» locator('[data-step=people]').getByRole('button')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/setup",
+   "shots": [
+    "23-ekran-pered-click-locator-data-step-peop.jpg",
+    "23-ekran-pered-click-locator-data-step-peop-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/setup",
+   "shots": [
+    "24-konec-gotovogo-testa.jpg",
+    "24-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
