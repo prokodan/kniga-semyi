@@ -1,0 +1,636 @@
+{
+ "scenario": "суперадминка: сотрудники, break-glass до журнала владельца, роли и провайдеры",
+ "file": "b33-g-staff",
+ "role": "суперадмин",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /admin/staff",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-goto-admin-staff.jpg",
+    "02-ekran-pered-goto-admin-staff-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /admin/staff",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/staff",
+   "shots": [
+    "03-ekran-pered-goto-admin-staff.jpg",
+    "03-ekran-pered-goto-admin-staff-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /login?next=%2Fadmin",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/staff",
+   "shots": [
+    "04-ekran-pered-goto-login-next-2fadmin.jpg",
+    "04-ekran-pered-goto-login-next-2fadmin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/login",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('admin-nav').getByRole('link', { name: 'Настройк",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-admin-nav.jpg",
+    "06-ekran-pered-click-getbytestid-admin-nav-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByTestId('admin-nav-items').getByRole('link', { name: 'Со",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "07-ekran-pered-click-getbytestid-admin-nav.jpg",
+    "07-ekran-pered-click-getbytestid-admin-nav-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «goto» /admin/staff",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/admin/staff",
+   "shots": [
+    "08-ekran-pered-goto-admin-staff.jpg",
+    "08-ekran-pered-goto-admin-staff-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «goto» /admin/staff",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/admin/staff",
+   "shots": [
+    "09-ekran-pered-goto-admin-staff.jpg",
+    "09-ekran-pered-goto-admin-staff-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «selectOption» locator('form:has(input[name=\"email\"])').locator('select[nam",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/staff",
+   "shots": [
+    "10-ekran-pered-selectoption-locator-form-ha.jpg",
+    "10-ekran-pered-selectoption-locator-form-ha-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «goto» /admin/staff",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/admin/staff",
+   "shots": [
+    "11-ekran-pered-goto-admin-staff.jpg",
+    "11-ekran-pered-goto-admin-staff-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «selectOption» locator('form:has(input[name=\"email\"])').locator('select[nam",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/staff",
+   "shots": [
+    "12-ekran-pered-selectoption-locator-form-ha.jpg",
+    "12-ekran-pered-selectoption-locator-form-ha-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "13-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "13-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "14-ekran-pered-click-getbyrole-button-name.jpg",
+    "14-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран перед «goto» /account/books/eb0a39be…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "15-ekran-pered-goto-account-books-eb0a39be.jpg",
+    "15-ekran-pered-goto-account-books-eb0a39be-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Экран перед «goto» /admin/families",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/staff",
+   "shots": [
+    "16-ekran-pered-goto-admin-families.jpg",
+    "16-ekran-pered-goto-admin-families-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "17-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Экран перед «goto» /admin/families",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "18-ekran-pered-goto-admin-families.jpg",
+    "18-ekran-pered-goto-admin-families-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "Экран перед «goto» /login?next=%2Fadmin%2Faccess%3Ffamily%3Deb0a39be-a7a1-425e-",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/families",
+   "shots": [
+    "19-ekran-pered-goto-login-next-2fadmin-2fac.jpg",
+    "19-ekran-pered-goto-login-next-2fadmin-2fac-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/login",
+   "shots": [
+    "20-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "Экран перед «selectOption» support_request",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/admin/access",
+   "shots": [
+    "21-ekran-pered-selectoption-support-request.jpg",
+    "21-ekran-pered-selectoption-support-request-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "Экран перед «click» locator('[data-grants=\"pending\"] [data-grant]').getByRole('b",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/access",
+   "shots": [
+    "22-ekran-pered-click-locator-data-grants-pe.jpg",
+    "22-ekran-pered-click-locator-data-grants-pe-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 23,
+   "title": "Экран перед «goto» /admin/families",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/access",
+   "shots": [
+    "23-ekran-pered-goto-admin-families.jpg",
+    "23-ekran-pered-goto-admin-families-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/login",
+   "shots": [
+    "24-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 25,
+   "title": "Экран перед «click» locator('[data-grants=\"pending\"] [data-grant=\"9f60f81f-6196-",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/access",
+   "shots": [
+    "25-ekran-pered-click-locator-data-grants-pe.jpg",
+    "25-ekran-pered-click-locator-data-grants-pe-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 26,
+   "title": "Экран перед «goto» /admin/families",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/access",
+   "shots": [
+    "26-ekran-pered-goto-admin-families.jpg",
+    "26-ekran-pered-goto-admin-families-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "Экран перед «goto» /admin/families",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/families",
+   "shots": [
+    "27-ekran-pered-goto-admin-families.jpg",
+    "27-ekran-pered-goto-admin-families-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 28,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/families",
+   "shots": [
+    "28-ekran-pered-reload-object-object.jpg",
+    "28-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 29,
+   "title": "Экран перед «goto» /admin/access",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/families",
+   "shots": [
+    "29-ekran-pered-goto-admin-access.jpg",
+    "29-ekran-pered-goto-admin-access-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 30,
+   "title": "Экран перед «goto» /admin/families",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/access",
+   "shots": [
+    "30-ekran-pered-goto-admin-families.jpg",
+    "30-ekran-pered-goto-admin-families-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 31,
+   "title": "Экран перед «goto» /account/books/eb0a39be…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/eb0a39be…",
+   "shots": [
+    "31-ekran-pered-goto-account-books-eb0a39be.jpg",
+    "31-ekran-pered-goto-account-books-eb0a39be-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 32,
+   "title": "Экран перед «goto» /login?next=%2Fadmin%2Femail-change",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/families",
+   "shots": [
+    "32-ekran-pered-goto-login-next-2fadmin-2fem.jpg",
+    "32-ekran-pered-goto-login-next-2fadmin-2fem-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 33,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/login",
+   "shots": [
+    "33-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 34,
+   "title": "Экран перед «click» getByTestId('email-change-find').getByRole('button')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/email-change",
+   "shots": [
+    "34-ekran-pered-click-getbytestid-email-chan.jpg",
+    "34-ekran-pered-click-getbytestid-email-chan-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 35,
+   "title": "Экран перед «selectOption» getByTestId('email-change-start').locator('select[name=\"basi",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/email-change",
+   "shots": [
+    "35-ekran-pered-selectoption-getbytestid-ema.jpg",
+    "35-ekran-pered-selectoption-getbytestid-ema-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 36,
+   "title": "Экран перед «goto» /email-change/confirm/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/eb0a39be…",
+   "shots": [
+    "36-ekran-pered-goto-email-change-confirm.jpg",
+    "36-ekran-pered-goto-email-change-confirm-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 37,
+   "title": "Экран перед «click» getByTestId('email-change-submit')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/email-change/confirm/<токен>",
+   "shots": [
+    "37-ekran-pered-click-getbytestid-email-chan.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 38,
+   "title": "Экран перед «click» getByTestId('email-change-submit')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/email-change/confirm/<токен>",
+   "shots": [
+    "38-ekran-pered-click-getbytestid-email-chan.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 39,
+   "title": "Экран перед «goto» /admin/email-change",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/email-change",
+   "shots": [
+    "39-ekran-pered-goto-admin-email-change.jpg",
+    "39-ekran-pered-goto-admin-email-change-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 40,
+   "title": "Экран перед «goto» /login?next=%2Fadmin%2Femail-change",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/families",
+   "shots": [
+    "40-ekran-pered-goto-login-next-2fadmin-2fem.jpg",
+    "40-ekran-pered-goto-login-next-2fadmin-2fem-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 41,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 4,
+   "page": "/login",
+   "shots": [
+    "41-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 42,
+   "title": "Экран перед «click» locator('[data-step=\"approve\"]').getByRole('button')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/email-change",
+   "shots": [
+    "42-ekran-pered-click-locator-data-step-appr.jpg",
+    "42-ekran-pered-click-locator-data-step-appr-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 43,
+   "title": "Экран перед «goto» /email-change/stop/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/email-change/confirm/<токен>",
+   "shots": [
+    "43-ekran-pered-goto-email-change-stop.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 44,
+   "title": "Экран перед «click» getByTestId('email-change-stop-button')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/email-change/stop/<токен>",
+   "shots": [
+    "44-ekran-pered-click-getbytestid-email-chan.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 45,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/email-change",
+   "shots": [
+    "45-ekran-pered-reload-object-object.jpg",
+    "45-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 46,
+   "title": "Экран перед «goto» /admin/providers",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/email-change",
+   "shots": [
+    "46-ekran-pered-goto-admin-providers.jpg",
+    "46-ekran-pered-goto-admin-providers-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 47,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/login",
+   "shots": [
+    "47-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 48,
+   "title": "Экран перед «goto» /admin/chapters",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "48-ekran-pered-goto-admin-chapters.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 49,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/login",
+   "shots": [
+    "49-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 50,
+   "title": "Экран перед «goto» /admin/chapters",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "50-ekran-pered-goto-admin-chapters.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 51,
+   "title": "Экран перед «goto» /admin/staff",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/chapters",
+   "shots": [
+    "51-ekran-pered-goto-admin-staff.jpg",
+    "51-ekran-pered-goto-admin-staff-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 52,
+   "title": "Экран перед «goto» /admin/access",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "52-ekran-pered-goto-admin-access.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 53,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/providers",
+   "shots": [
+    "53-konec-gotovogo-testa.jpg",
+    "53-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Pattern attribute value [0-9a-fA-F-]{36} is not a valid regular expression: Uncaught SyntaxError: Invalid regular expression: /[0-9a-fA-F-]{36}/v: Invalid character class"
+ ]
+}

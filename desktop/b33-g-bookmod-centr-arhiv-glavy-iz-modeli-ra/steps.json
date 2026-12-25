@@ -1,0 +1,73 @@
+{
+ "scenario": "центр: архив — главы из модели раскрываются на месте, рассказы ссылками кабинета; центр не правит",
+ "file": "b33-g-bookmod",
+ "role": "PIN-центр",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти', exact: true })",
+   "status": "прошёл",
+   "ms": 5,
+   "page": "/center/aknc",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /center",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "02-ekran-pered-goto-center.jpg",
+    "02-ekran-pered-goto-center-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» locator('article').filter({ hasText: 'Тен Вера Ивановна' }).",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/archive",
+   "shots": [
+    "03-ekran-pered-click-locator-article-filter.jpg",
+    "03-ekran-pered-click-locator-article-filter-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» locator('article').filter({ hasText: 'Тен Вера Ивановна' }).",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/archive",
+   "shots": [
+    "04-ekran-pered-click-locator-article-filter.jpg",
+    "04-ekran-pered-click-locator-article-filter-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/tree/00000000…",
+   "shots": [
+    "05-konec-gotovogo-testa.jpg",
+    "05-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

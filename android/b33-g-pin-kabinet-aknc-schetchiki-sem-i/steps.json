@@ -1,0 +1,59 @@
+{
+ "scenario": "кабинет АКНЦ: счётчики, семьи, архив",
+ "file": "b33-g-pin",
+ "role": "PIN-центр",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти', exact: true })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/aknc",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /center",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center",
+   "shots": [
+    "02-ekran-pered-goto-center.jpg",
+    "02-ekran-pered-goto-center-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /center/families",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/families",
+   "shots": [
+    "03-ekran-pered-goto-center-families.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/center/families",
+   "shots": [
+    "04-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
