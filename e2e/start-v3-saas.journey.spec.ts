@@ -42,8 +42,9 @@ test("Л1c: общая ссылка — карточка, листы, контр
   // образец голоса: готовый клип — ▶, нет — «голос скоро» (в e2e библиотека может быть пустой)
   await expect(page.getByTestId("start-voice-play").or(page.getByTestId("start-voice-soon"))).toBeVisible();
 
-  // компактно: ≤ трети экрана на 390 px; кнопки ≥ 48 px
-  expect((await card.boundingBox())!.height).toBeLessThanOrEqual(PHONE.height / 3);
+  // кнопки ≥ 48 px. П1 (start_short): карточка раскрыта по «Изменить» внутри шага и чуть уже, поэтому до 40 % экрана;
+  // «компактно» на виду теперь отвечает строка «Подобрали так — верно?» (≤ четверти — start-short-saas)
+  expect((await card.boundingBox())!.height).toBeLessThanOrEqual(PHONE.height * 0.4);
   for (const id of ["start-row-spoken-change", "start-row-book-change", "start-row-packs-change", "start-kz-hint"]) {
     expect((await page.getByTestId(id).boundingBox())!.height, id).toBeGreaterThanOrEqual(47.5);
   }
@@ -132,7 +133,7 @@ test("Л1c: ссылка АКНЦ — корё-сарам, рассказ по-�
   await expect(page.getByTestId("start-row-packs-value")).toHaveText("Корё-сарам");
   await expect(page.getByTestId("start-kz-hint")).toHaveCount(0);
   await expect(page.getByLabel(/Имя по-корейски/)).toBeVisible();
-  expect((await page.getByTestId("start-card").boundingBox())!.height).toBeLessThanOrEqual(PHONE.height / 3);
+  expect((await page.getByTestId("start-card").boundingBox())!.height).toBeLessThanOrEqual(PHONE.height * 0.4);
   await page.getByTestId("start-card").scrollIntoViewIfNeeded();
   await shot(page, "390-aknc");
 });
