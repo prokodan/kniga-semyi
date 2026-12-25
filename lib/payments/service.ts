@@ -181,8 +181,10 @@ export interface ReconcileResult {
   expired: number;
   /** оплаченные заказы, которым дописали права */
   regranted: number;
-  /** у провайдера не получилось спросить (ошибка сети / ответа) */
+  /** сколько заказов не получилось сверить: провайдер не ответил или права не записались */
   errors: number;
+  /** #1896: из них — деньги есть, а права не записались: задание помечает заход упавшим, команда получает тревогу */
+  grantErrors: number;
   /** остались created / pending после сверки */
   stillPending: number;
 }
@@ -868,7 +870,7 @@ export function createPayments(deps: PaymentsDeps) {
    *   • created / pending дольше pendingAfterMin → provider.status: paid → оплачен + права, failed → failed;
    *     провайдер не знает или «ещё pending» — ждём;
    *   • всё ещё created / pending дольше expireAfterMin → expired (оплата позже всё равно проведётся: expired → paid);
-   *   • paid без единой строки права → права дописываются (идемпотентно).
+   *   • paid без единой строки права → права дописываются (идемпотентно); ошибка одного заказа не останавливает остальные (#1896).
    * Сумма «оплачено» у провайдера по status() не приходит — сверка по сумме идёт только по уведомлению (handleWebhook).
    */
   async function reconcile(o: ReconcileOptions = {}): Promise<ReconcileResult> {
@@ -876,7 +878,7 @@ export function createPayments(deps: PaymentsDeps) {
     const ago = (min: number) => new Date(t.getTime() - min * 60_000).toISOString();
     const limit = o.limit ?? 50;
     const expireAfter = o.expireAfterMin ?? 24 * 60;
-    const r: ReconcileResult = { checked: 0, paid: 0, failed: 0, expired: 0, regranted: 0, errors: 0, stillPending: 0 };
+    const r: ReconcileResult = { checked: 0, paid: 0, failed: 0, expired: 0, regranted: 0, errors: 0, grantErrors: 0, stillPending: 0 };
 
     for (const order of await store.staleOrders(["created", "pending"], ago(o.pendingAfterMin ?? 15), limit)) {
       r.checked++;
@@ -905,8 +907,14 @@ export function createPayments(deps: PaymentsDeps) {
 
     // Оборванный шаг «оплачено → права»: смотрим двое суток назад — дальше это уже не оборванный шаг, а решение оператора.
     for (const order of await store.paidWithoutRights(ago(48 * 60), limit)) {
-      await store.grant(grantsOf(order));
-      r.regranted++;
+      try {
+        await store.grant(grantsOf(order));
+        r.regranted++;
+      } catch (e) {
+        r.errors++;
+        r.grantErrors++;
+        console.error(`[payments] сверка заказа № ${order.number}: права не записались — ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`);
+      }
     }
     return r;
   }

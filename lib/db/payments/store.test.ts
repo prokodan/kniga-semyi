@@ -43,12 +43,13 @@ const order = (familyId: string, key: string, amount = 14_900): NewOrder => ({
   idempotency_key: key,
 });
 
-function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () => Promise<string> }>) {
+function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () => Promise<string>; drop: (id: string) => Promise<void> }>) {
   describe(`PaymentsStore: ${name}`, () => {
     let s: PaymentsStore;
     let fam: () => Promise<string>;
+    let drop: (id: string) => Promise<void>;
     beforeEach(async () => {
-      ({ s, fam } = await make());
+      ({ s, fam, drop } = await make());
     });
 
     it("заказ: тот же ключ идемпотентности — тот же заказ; № растёт; поиск по id, provider_ref и семье", async () => {
@@ -113,6 +114,21 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       await s.grant([{ family_id: f, sku: "book.digital.standard", source: "order", order_id: a.order.id }]);
       expect(await orphan()).toEqual([]);
       expect(await s.paidWithoutRights(future, 1000)).toEqual([]); // слишком давно — не трогаем
+    });
+
+    it("#1896: paidWithoutRights не берёт заказ удалённой семьи — права ей выдать некому; заказ живой семьи рядом остаётся", async () => {
+      const [gone, alive] = [await fam(), await fam()];
+      const t = new Date().toISOString();
+      const past = new Date(Date.now() - 3_600_000).toISOString();
+      const a = await s.insertOrder(order(gone, `k-${crypto.randomUUID()}`));
+      const b = await s.insertOrder(order(alive, `k-${crypto.randomUUID()}`));
+      for (const o of [a, b]) await s.markPaid(o.order.id, ["created"], { status: "paid", paid_at: t }, []);
+      await drop(gone);
+      const ids = (await s.paidWithoutRights(past, 1000)).map((o) => o.id);
+      expect(ids).toContain(b.order.id);
+      expect(ids).not.toContain(a.order.id);
+      expect((await s.getOrder(a.order.id))?.status).toBe("paid"); // сам заказ остаётся (Р16)
+      await expect(s.grant([{ family_id: gone, sku: "book.digital.standard", source: "order", order_id: a.order.id }])).rejects.toThrow();
     });
 
     it("Т3 метрики: paidBookLines — только позиции книг оплаченных заказов окна, с зачётом, без id семей", async () => {
@@ -293,9 +309,13 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
 
 contract("память", async () => {
   const s = new MemoryPaymentsStore();
-  return { s, fam: async () => crypto.randomUUID() };
+  return { s, fam: async () => crypto.randomUUID(), drop: async (id) => void s.goneFamilies.add(id) };
 });
-contract("Kysely (PGlite)", async () => ({ s: new SqlPaymentsStore(db), fam: () => family() }));
+contract("Kysely (PGlite)", async () => ({
+  s: new SqlPaymentsStore(db),
+  fam: () => family(),
+  drop: async (id) => void (await db.deleteFrom("families").where("id", "=", id).execute()),
+}));
 
 describe("только база", () => {
   it("#997: family_payers — права service_role и RLS; удаление семьи удаляет связь", async () => {

@@ -185,6 +185,12 @@ describe("#1048: dead у book.pdf и family.export", () => {
     expect(a!.text.replace(/<\/?b>/g, "")).toBe("☠️ Задания «PDF книги» (book.pdf) ушли в dead за сутки: 3 — человеку показано «не получилось»");
   });
 
+  it("#1896: сверка оплат упала — тревога, что оплаченное может быть не выдано; про «не получилось» не говорим", () => {
+    const [a] = evaluateAlerts(input({ jobs: { deadKinds: { "payments.reconcile": 80 } } }));
+    expect(a?.key).toBe("jobs_dead:payments.reconcile");
+    expect(a?.text.replace(/<\/?b>/g, "")).toBe("☠️ Задания «сверка оплат» (payments.reconcile) ушли в dead за сутки: 80 — оплаченное могло не выдаться, смотреть логи «[payments] сверка»");
+  });
+
   it("один вид пропал из dead — «прошло» только по нему", () => {
     const both = evaluateAlerts(input({ jobs: { deadKinds: { "book.pdf": 1, "family.export": 1 } } }));
     const p = planAlerts(both, {}, NOW);

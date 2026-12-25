@@ -230,7 +230,10 @@ export interface PaymentsStore {
   legacyAll(): Promise<(LegacyOrder & { is_demo: boolean })[]>;
   /** Т3: заказы в одном из статусов, созданные раньше before (ISO), старые первыми — сверка зависших и тревога бота. */
   staleOrders(statuses: readonly OrderStatus[], before: string, limit: number): Promise<OrderRow[]>;
-  /** Т3: оплаченные с момента since заказы без единой строки права (оборванный шаг «оплачено → права»), старые первыми. */
+  /**
+   * Т3: оплаченные с момента since заказы без единой строки права (оборванный шаг «оплачено → права»), старые первыми.
+   * #1896: только заказы живых семей — заказ удалённой остаётся (Р16), но права ей записать уже некуда.
+   */
   paidWithoutRights(since: string, limit: number): Promise<OrderRow[]>;
   /**
    * Т3, метрики бота: сколько семей (не демо), созданных в [from, to), владеют оплаченной книгой — действующее право
@@ -287,6 +290,8 @@ export class MemoryPaymentsStore implements PaymentsStore {
   payerLinks = new Map<string, string>();
   /** Семьи для метрик бота (в базе — таблица families): без них paidBookFamilies считает 0. */
   families: { id: string; created_at: string; is_demo: boolean }[] = [];
+  /** #1896: удалённые семьи — права им не записать (в базе — внешний ключ entitlements → families). */
+  readonly goneFamilies = new Set<string>();
   private seq = 0;
 
   async prices(at: string) {
@@ -458,6 +463,7 @@ export class MemoryPaymentsStore implements PaymentsStore {
   }
 
   async grant(rows: readonly NewEntitlement[]) {
+    if (rows.some((r) => this.goneFamilies.has(r.family_id))) throw new Error("entitlements_family_id_fkey");
     for (const r of rows) {
       if (r.order_id && this.entitlements.some((x) => x.order_id === r.order_id && x.sku === r.sku)) continue;
       this.entitlements.push({ id: randomUUID(), granted_at: now(), ends_at: null, revoked_at: null, revoke_reason: null, ...r });
@@ -508,7 +514,7 @@ export class MemoryPaymentsStore implements PaymentsStore {
   async paidWithoutRights(since: string, limit: number) {
     return structuredClone(
       this.orders
-        .filter((o) => isPaidStatus(o.status) && o.refund_request_reason !== "duplicate" && (o.paid_at ?? o.created_at) >= since && !this.entitlements.some((e) => e.order_id === o.id))
+        .filter((o) => isPaidStatus(o.status) && o.refund_request_reason !== "duplicate" && (o.paid_at ?? o.created_at) >= since && !this.goneFamilies.has(o.family_id) && !this.entitlements.some((e) => e.order_id === o.id))
         .sort((a, b) => ((a.paid_at ?? a.created_at) < (b.paid_at ?? b.created_at) ? -1 : 1))
         .slice(0, limit),
     );

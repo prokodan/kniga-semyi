@@ -470,6 +470,37 @@ describe("Т3: сверка зависших заказов (reconcile)", () => 
     expect(s.store.entitlements).toHaveLength(1);
   });
 
+  /** Оплачен, а прав нет — оборванный шаг у семьи fam. */
+  async function orphan(s: ReturnType<typeof withClock>, fam: string) {
+    const r = await s.p.createOrder({ familyId: fam, items: [{ sku: "book.digital.standard" }], idempotencyKey: key() });
+    await s.store.setStatus(r.order.id, ["created"], { status: "paid", paid_at: s.advance(1).toISOString() });
+    return r.order;
+  }
+
+  it("#1896: семью удалили сразу после оплаты — её заказ пропущен, живая семья рядом получает права", async () => {
+    const s = withClock("instant");
+    const gone = crypto.randomUUID();
+    const dead = await orphan(s, gone);
+    await orphan(s, FAM);
+    s.store.goneFamilies.add(gone);
+    expect(await s.p.reconcile()).toMatchObject({ regranted: 1, errors: 0, grantErrors: 0 });
+    expect(await s.p.rightState(FAM, "book")).toBe("active");
+    expect((await s.p.getStatus(dead.id))?.status).toBe("paid");
+  });
+
+  it("#1896: права по одному заказу не записались — остальные заказы всё равно чинятся, ошибка посчитана", async () => {
+    const s = withClock("instant");
+    const bad = await orphan(s, crypto.randomUUID());
+    await orphan(s, FAM);
+    const grant = s.store.grant.bind(s.store);
+    s.store.grant = async (rows) => {
+      if (rows.some((r) => r.order_id === bad.id)) throw new Error("internal");
+      return grant(rows);
+    };
+    expect(await s.p.reconcile()).toMatchObject({ regranted: 1, errors: 1, grantErrors: 1 });
+    expect(await s.p.rightState(FAM, "book")).toBe("active");
+  });
+
   it("провайдер не отвечает — ошибка в счётчике, заказ остаётся ждать", async () => {
     const s = withClock("instant");
     const o = await pendingOrder(s);
