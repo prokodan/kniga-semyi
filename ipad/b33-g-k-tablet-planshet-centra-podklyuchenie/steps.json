@@ -1,0 +1,449 @@
+{
+ "scenario": "планшет центра: подключение, код, запись, конец дня, пауза, отключение",
+ "file": "b33-g-k-tablet",
+ "role": "волонтёр",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /center/volunteers",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center",
+   "shots": [
+    "02-ekran-pered-goto-center-volunteers.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByRole('button', { name: 'Добавить волонтёра' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/volunteers",
+   "shots": [
+    "03-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /center/tablets",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/volunteers",
+   "shots": [
+    "04-ekran-pered-goto-center-tablets.jpg",
+    "04-ekran-pered-goto-center-tablets-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByRole('button', { name: 'Добавить планшет' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/tablets",
+   "shots": [
+    "05-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('kiosk-connect')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-kiosk-conn.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByRole('button', { name: 'Подключить' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/connect",
+   "shots": [
+    "07-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByRole('button', { name: 'Начать' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/connect",
+   "shots": [
+    "08-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» getByTestId('kiosk-langs').getByRole('button', { name: 'Қаза",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "09-ekran-pered-click-getbytestid-kiosk-lang.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByTestId('kiosk-langs').getByRole('button', { name: 'Русс",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "10-ekran-pered-click-getbytestid-kiosk-lang.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «goto» /kiosk/queue",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "11-ekran-pered-goto-kiosk-queue.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «goto» /kiosk/new",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/code",
+   "shots": [
+    "12-ekran-pered-goto-kiosk-new.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «click» getByTestId('kiosk-home-record')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk",
+   "shots": [
+    "13-ekran-pered-click-getbytestid-kiosk-home.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «click» getByTestId('kiosk-code-go')",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "/kiosk/code",
+   "shots": [
+    "14-ekran-pered-click-getbytestid-kiosk-code.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран перед «click» getByTestId('kiosk-code-go')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/code",
+   "shots": [
+    "15-ekran-pered-click-getbytestid-kiosk-code.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Экран перед «goto» /kiosk",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/queue",
+   "shots": [
+    "16-ekran-pered-goto-kiosk.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Экран перед «goto» /kiosk/session/8dcdf45f…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "17-ekran-pered-goto-kiosk-session-8dcdf45f.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Экран перед «check» getByRole('checkbox').first()",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/session/8dcdf45f…",
+   "shots": [
+    "18-ekran-pered-check-getbyrole-checkbox-fir.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "Экран перед «click» getByTestId('kiosk-consent-next')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/8dcdf45f…",
+   "shots": [
+    "19-ekran-pered-click-getbytestid-kiosk-cons.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "Экран перед «click» getByRole('button', { name: 'Начать запись' })",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/kiosk/session/8dcdf45f…",
+   "shots": [
+    "20-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "Экран перед «click» getByRole('button', { name: 'Готово' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/session/8dcdf45f…",
+   "shots": [
+    "21-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "Экран перед «click» getByRole('button', { name: 'Начать запись' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/8dcdf45f…",
+   "shots": [
+    "22-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 23,
+   "title": "Экран перед «click» getByRole('button', { name: 'Готово' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/8dcdf45f…",
+   "shots": [
+    "23-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "Экран перед «click» getByTestId('kiosk-finish')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/session/8dcdf45f…",
+   "shots": [
+    "24-ekran-pered-click-getbytestid-kiosk-fini.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 25,
+   "title": "Экран перед «click» getByTestId('kiosk-done-close')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/8dcdf45f…",
+   "shots": [
+    "25-ekran-pered-click-getbytestid-kiosk-done.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 26,
+   "title": "Экран перед «click» getByTestId('kiosk-end-day')",
+   "status": "прошёл",
+   "ms": 6,
+   "page": "/kiosk",
+   "shots": [
+    "26-ekran-pered-click-getbytestid-kiosk-end.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "Экран перед «click» getByTestId('kiosk-end-day-yes')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk",
+   "shots": [
+    "27-ekran-pered-click-getbytestid-kiosk-end.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 28,
+   "title": "Экран перед «click» getByTestId('kiosk-home-record')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk",
+   "shots": [
+    "28-ekran-pered-click-getbytestid-kiosk-home.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 29,
+   "title": "Экран перед «click» getByTestId('kiosk-code-go')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/code",
+   "shots": [
+    "29-ekran-pered-click-getbytestid-kiosk-code.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 30,
+   "title": "Экран перед «click» getByTestId('kiosk-code-go')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/code",
+   "shots": [
+    "30-ekran-pered-click-getbytestid-kiosk-code.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 31,
+   "title": "Экран перед «click» getByTestId('kiosk-code-go')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/code",
+   "shots": [
+    "31-ekran-pered-click-getbytestid-kiosk-code.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 32,
+   "title": "Экран перед «click» getByTestId('kiosk-code-go')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/code",
+   "shots": [
+    "32-ekran-pered-click-getbytestid-kiosk-code.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 33,
+   "title": "Экран перед «click» getByTestId('kiosk-code-go')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/code",
+   "shots": [
+    "33-ekran-pered-click-getbytestid-kiosk-code.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 34,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/code",
+   "shots": [
+    "34-ekran-pered-reload-object-object.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 35,
+   "title": "Экран перед «goto» /center/tablets",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/tablets",
+   "shots": [
+    "35-ekran-pered-goto-center-tablets.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 36,
+   "title": "Экран перед «click» getByTestId('tablet-list').locator('li').filter({ hasText: '",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/tablets",
+   "shots": [
+    "36-ekran-pered-click-getbytestid-tablet-lis.jpg",
+    "36-ekran-pered-click-getbytestid-tablet-lis-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 37,
+   "title": "Экран перед «click» getByTestId('tablet-list').locator('li').filter({ hasText: '",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/tablets",
+   "shots": [
+    "37-ekran-pered-click-getbytestid-tablet-lis.jpg",
+    "37-ekran-pered-click-getbytestid-tablet-lis-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 38,
+   "title": "Экран перед «goto» /kiosk",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/code",
+   "shots": [
+    "38-ekran-pered-goto-kiosk.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 39,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk",
+   "shots": [
+    "39-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+  "консоль: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+ ]
+}
