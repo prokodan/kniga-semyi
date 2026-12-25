@@ -7,6 +7,7 @@
 // Галочки и выбор в списках — с force: пока скрипты задержаны, WebKit может не нарисовать ни одного кадра (#1220).
 import { expect, test, type Page } from "@playwright/test";
 import { FIXTURE_FAMILY, FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
+import { openFold } from "./plan-shop";
 import { typedEarly } from "./support";
 
 const T = FIXTURE_FAMILY.access_token;
@@ -22,8 +23,9 @@ async function newFamily(page: Page): Promise<string> {
 
 test("оплата: код общины, набранный до гидрации, включает «Применить»", async ({ page }) => {
   const code = page.locator("#community-code");
-  const apply = page.getByRole("button", { name: "Применить" });
+  const apply = page.locator("#community-code + button");
   await typedEarly(page, `/checkout/${T}`, apply, async () => {
+    await openFold(page, "codes", { early: true });
     await code.fill("РАННИЙ-КОД");
   });
   await expect(code).toHaveValue("РАННИЙ-КОД");

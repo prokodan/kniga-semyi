@@ -6,6 +6,7 @@ import { E2E_ENV } from "../../env";
 import { campaign, db, kzt, member, must, newBook, orders, pay, readyStories, refund, seen, signedIn, type Family } from "../b31";
 import { expect, osmotr } from "../stand";
 import { fillDelivery } from "../../delivery";
+import { openPromo } from "../../plan-shop";
 
 const total = (p: Page) => p.getByTestId("checkout-total");
 const buy = async (p: Page, f: Family, plan: string, sum: number) => {
@@ -143,8 +144,7 @@ osmotr("5-21 5-22 5-26 Промокод по ссылке: 11 920 ₸, втор�
 });
 
 const promo = async (p: Page, code: string) => {
-  const open = p.getByTestId("promo-open");
-  if (await open.isVisible().catch(() => false)) await open.click();
+  if (!(await p.locator("#promo-code").isVisible().catch(() => false))) await openPromo(p);
   await p.locator("#promo-code").fill(code);
   await p.getByTestId("promo-apply").click();
   await expect(p.getByTestId("promo-status").first()).toBeVisible({ timeout: 20_000 });

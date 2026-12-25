@@ -75,6 +75,10 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.agree": "Kabul ediyorum",
   "pay.saving": "Kaydediyoruz…",
   "pay.cancel": "Vazgeç",
+  "pay.one.print": "Basılı kitap — {price} başlayan fiyatlarla",
+  "pay.one.code": "Topluluk kodu veya promosyon kodu",
+  "pay.one.more": "Hediye ve yakında gelecekler",
+  "pay.one.extras": "Kitabın dilleri, sesli kitap ve masal →",
   "pay.important": "Önemli.",
   // промокод (строка «Есть промокод?»)
   "pay.promo.open": "Promosyon kodunuz var mı?",
