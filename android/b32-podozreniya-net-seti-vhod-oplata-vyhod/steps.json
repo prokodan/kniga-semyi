@@ -1,0 +1,146 @@
+{
+ "scenario": "Нет сети: вход, оплата, выход",
+ "file": "b32-podozreniya",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Страница входа",
+   "status": "прошёл",
+   "ms": 162,
+   "page": "/login",
+   "shots": [
+    "01-stranica-vhoda.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-07 9-05 П-02 Без сети «Получить код»: сказано по-русски, почта на месте",
+   "status": "прошёл",
+   "ms": 2559,
+   "page": "/login",
+   "shots": [
+    "02-11-07-9-05-p-02-bez-seti-poluchit-kod-sk.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи. Проверьте интернет и попробуйте ещё раз."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "9-05 Сеть вернулась: код пришёл",
+   "status": "прошёл",
+   "ms": 63,
+   "page": "/login",
+   "shots": [
+    "03-9-05-set-vernulas-kod-prishel.jpg",
+    "03-9-05-set-vernulas-kod-prishel-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 740,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-kniga-vladel-ca.jpg",
+    "04-kniga-vladel-ca-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран оплаты",
+   "status": "прошёл",
+   "ms": 106,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "05-ekran-oplaty.jpg",
+    "05-ekran-oplaty-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "11-08 П-02 Без сети «Оплатить»: сказано по-русски",
+   "status": "прошёл",
+   "ms": 2545,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "06-11-08-p-02-bez-seti-oplatit-skazano-po-r.jpg",
+    "06-11-08-p-02-bez-seti-oplatit-skazano-po-r-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи. Проверьте интернет и попробуйте ещё раз."
+   ]
+  },
+  {
+   "n": 7,
+   "title": "11-08 Сеть вернулась: оплата прошла, заказ один",
+   "status": "прошёл",
+   "ms": 154,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "07-11-08-set-vernulas-oplata-proshla-zakaz.jpg",
+    "07-11-08-set-vernulas-oplata-proshla-zakaz-ves.jpg"
+   ],
+   "remarks": [
+    "адрес перед нажатием: http:"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Кабинет перед выходом",
+   "status": "прошёл",
+   "ms": 88,
+   "page": "/account",
+   "shots": [
+    "08-kabinet-pered-vyhodom.jpg",
+    "08-kabinet-pered-vyhodom-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "11-16 П-24 Без сети «Выйти»: сказано, что выход не удался",
+   "status": "прошёл",
+   "ms": 3041,
+   "page": "/account",
+   "shots": [
+    "09-11-16-p-24-bez-seti-vyyti-skazano-chto-v.jpg",
+    "09-11-16-p-24-bez-seti-vyyti-skazano-chto-v-ves.jpg"
+   ],
+   "remarks": [
+    "английское: нет"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "11-16 Сеть вернулась: видно, вышли или нет",
+   "status": "прошёл",
+   "ms": 1558,
+   "page": "/account",
+   "shots": [
+    "10-11-16-set-vernulas-vidno-vyshli-ili-net.jpg",
+    "10-11-16-set-vernulas-vidno-vyshli-ili-net-ves.jpg"
+   ],
+   "remarks": [
+    "человек всё ещё в кабинете"
+   ]
+  }
+ ],
+ "books": [
+  "8cc526cd"
+ ],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}

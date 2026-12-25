@@ -1,0 +1,120 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.0.141.253:3000
+[32m[1m✓[22m[39m Ready in 75ms
+[32m[1m✓[22m[39m Running next.config.ts took 31ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 685 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 593 мс
+[sql] область payments: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[mail] console login_code h:0b6f652b
+[mail] console owner_claimed h:0b6f652b
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[mail] console login_code h:f394dee2
+[mail] console login_code h:5c570483
+[sql] область links: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[mail] console owner_transfer_ask h:f394dee2
+[mail] console login_code h:041f4ef2
+[mail] console login_code h:ab5b1c16
+[mail] console owner_claimed h:ab5b1c16
+[sql] область tree: Kysely (unknown)
+[mail] console login_code h:544f7d0e
+[mail] console owner_claimed h:544f7d0e
+[mail] console login_code h:f865773b
+[mail] console login_code h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console login_code h:d3f883b5
+[mail] console owner_claimed h:d3f883b5
+[spelling] 82696ff6: «во всех книгах» — оставили как есть (TakenError)
+[mail] console login_code h:0e72602c
+[mail] console owner_claimed h:0e72602c
+[mail] console owner_claimed h:0e72602c
+[mail] console owner_claimed h:0e72602c
+[book] e6f3468c…: 1 глав (рассказов 1), 5 стр., 52 КБ, 113 мс
+[book] 1c40ac4d…: 1 глав (рассказов 1), 5 стр., 48 КБ, 80 мс
+[family-pdf] e6f3468c: книг в древе 2, 6 стр., 54 КБ
+[book] e6f3468c…: 1 глав (рассказов 1), 5 стр., 52 КБ, 93 мс
+[mail] console login_code h:d79590ae
+[mail] console owner_claimed h:c40638ed
+[mail] console login_code h:d2271bf2
+[mail] console login_code h:d3102ce4
+[mail] console owner_claimed h:d3102ce4
+[mail] console owner_claimed h:d3102ce4
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console owner_claimed h:c40638ed
+[mail] console login_code h:b1d0363a
+[mail] console login_code h:f892ede9
+[mail] console login_code h:6c7d9177
+[mail] console owner_transfer_ask h:6c7d9177
+[mail] console owner_transferred h:d3102ce4
+[mail] console owner_transferred h:6c7d9177

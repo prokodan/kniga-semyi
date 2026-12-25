@@ -1,0 +1,111 @@
+{
+ "scenario": "Род: двойные нажатия",
+ "file": "b32-podozreniya",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Первая семья",
+   "status": "прошёл",
+   "ms": 542,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-pervaya-sem-ya.jpg",
+    "01-pervaya-sem-ya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Приглашение: кого зовём",
+   "status": "прошёл",
+   "ms": 942,
+   "page": "/account/rod/invite",
+   "shots": [
+    "02-priglashenie-kogo-zovem.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-31 П-14 Двойное нажатие «Получить ссылку»",
+   "status": "прошёл",
+   "ms": 2133,
+   "page": "/account/rod/invite",
+   "shots": [
+    "03-11-31-p-14-dvoynoe-nazhatie-poluchit-ssy.jpg"
+   ],
+   "remarks": [
+    "приглашений в базе: 1"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-31 П-14 Ссылка одна",
+   "status": "прошёл",
+   "ms": 5,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Вторая семья",
+   "status": "прошёл",
+   "ms": 559,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "05-vtoraya-sem-ya.jpg",
+    "05-vtoraya-sem-ya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Вторая семья просится в Род",
+   "status": "прошёл",
+   "ms": 462,
+   "page": "/account/rod",
+   "shots": [
+    "06-vtoraya-sem-ya-prositsya-v-rod.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Первая семья видит просьбу",
+   "status": "прошёл",
+   "ms": 3071,
+   "page": "/account/rod",
+   "shots": [
+    "07-pervaya-sem-ya-vidit-pros-bu.jpg",
+    "07-pervaya-sem-ya-vidit-pros-bu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "11-31 П-14 Двойное «Да, это наши»: ответ не пугает",
+   "status": "прошёл",
+   "ms": 3061,
+   "page": "/account/rod",
+   "shots": [
+    "08-11-31-p-14-dvoynoe-da-eto-nashi-otvet-ne.jpg",
+    "08-11-31-p-14-dvoynoe-da-eto-nashi-otvet-ne-ves.jpg"
+   ],
+   "remarks": [
+    "семей в Роде: 1; видно: отказа нет"
+   ]
+  }
+ ],
+ "books": [
+  "bdd92b44",
+  "c0953f87"
+ ],
+ "site": []
+}

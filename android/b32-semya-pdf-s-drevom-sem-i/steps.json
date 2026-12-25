@@ -1,0 +1,175 @@
+{
+ "scenario": "PDF с древом семьи",
+ "file": "b32-semya",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Бабушкина книга",
+   "status": "прошёл",
+   "ms": 504,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дедушкина книга",
+   "status": "прошёл",
+   "ms": 63,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Книга чужой родни",
+   "status": "прошёл",
+   "ms": 61,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "3-50 Галочка «Добавить древо семьи»",
+   "status": "прошёл",
+   "ms": 329,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "04-3-50-galochka-dobavit-drevo-sem-i.jpg",
+    "04-3-50-galochka-dobavit-drevo-sem-i-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "3-50 «Собрать PDF с древом семьи»: файл с датой и страницами",
+   "status": "прошёл",
+   "ms": 266,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "05-3-50-sobrat-pdf-s-drevom-sem-i-fayl-s-da.jpg",
+    "05-3-50-sobrat-pdf-s-drevom-sem-i-fayl-s-da-ves.jpg"
+   ],
+   "remarks": [
+    "PDF с древом семьи Собран 25 декабря в 18:17, 6 стр. Сам он не меняется: появились новые родные — соберите ещё раз. Открыть с древом (PDF) Скачать с древом"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "3-50 Обычный PDF прежний; файл с древом другой",
+   "status": "прошёл",
+   "ms": 269,
+   "page": "",
+   "shots": [
+    "06-pdf-str-01.jpg",
+    "06-pdf-str-02.jpg",
+    "06-pdf-str-03.jpg",
+    "06-pdf-str-04.jpg",
+    "06-pdf-str-05.jpg",
+    "06-pdf-str-06.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 6"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "3-51 Книги не связаны: файл не собирается, есть ссылка",
+   "status": "прошёл",
+   "ms": 512,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "07-3-51-knigi-ne-svyazany-fayl-ne-sobiraets.jpg",
+    "07-3-51-knigi-ne-svyazany-fayl-ne-sobiraets-ves.jpg"
+   ],
+   "remarks": [
+    "Другие ваши книги пока не связаны с этой, поэтому древо вышло бы таким же, как в обычной книге. Свяжите книги и попробуйте снова. Как связаны книги"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "3-52 По ссылке без входа: ни галочки, ни файла",
+   "status": "прошёл",
+   "ms": 165,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "08-3-52-po-ssylke-bez-vhoda-ni-galochki-ni.jpg",
+    "08-3-52-po-ssylke-bez-vhoda-ni-galochki-ni-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "3-52 По ссылке без входа: нет «Писать так…»",
+   "status": "прошёл",
+   "ms": 819,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "09-3-52-po-ssylke-bez-vhoda-net-pisat-tak.jpg",
+    "09-3-52-po-ssylke-bez-vhoda-net-pisat-tak-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "3-52 Соавтор: ни галочки, ни файла",
+   "status": "прошёл",
+   "ms": 108,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "10-3-52-soavtor-ni-galochki-ni-fayla.jpg",
+    "10-3-52-soavtor-ni-galochki-ni-fayla-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "3-52 Соавтор: нет «Писать так…»",
+   "status": "прошёл",
+   "ms": 826,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "11-3-52-soavtor-net-pisat-tak.jpg",
+    "11-3-52-soavtor-net-pisat-tak-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "3-52 Читатель: ни галочки, ни файла",
+   "status": "прошёл",
+   "ms": 161,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "12-3-52-chitatel-ni-galochki-ni-fayla.jpg",
+    "12-3-52-chitatel-ni-galochki-ni-fayla-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "3-52 Читатель: нет «Писать так…»",
+   "status": "прошёл",
+   "ms": 796,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "13-3-52-chitatel-net-pisat-tak.jpg",
+    "13-3-52-chitatel-net-pisat-tak-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "fa4d2cc6",
+  "9b7ddbf1",
+  "719ddcbc"
+ ],
+ "site": []
+}
