@@ -1,0 +1,26 @@
+{
+ "scenario": "голос родного: «Готово» отправляет само; без согласия отсчёта нет; потерянный ответ — голос один",
+ "file": "n1-gotovo",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «selectOption» granddaughter",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/voices/<ссылка>",
+   "shots": [
+    "01-ekran-pered-selectoption-granddaughter.jpg",
+    "01-ekran-pered-selectoption-granddaughter-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
