@@ -1,0 +1,40 @@
+{
+ "scenario": "8-42 П-11 Очередь дня в Нью-Йорке: дата и начатая утром книга",
+ "file": "b33-k-kniga",
+ "role": "волонтёр",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Дата в очереди — местная",
+   "status": "прошёл",
+   "ms": 202,
+   "page": "/kiosk/queue",
+   "shots": [
+    "01-data-v-ocheredi-mestnaya.jpg"
+   ],
+   "remarks": [
+    "Нью-Йорк: пятница, 25 декабря; Алматы: пятница, 25 декабря; книга начата в 2026-12-24T18:30:00.000Z"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Книга, начатая сегодня по местным часам, есть в «Продолжить книгу»",
+   "status": "прошёл",
+   "ms": 4,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-kniga-nachataya-segodnya-po-mestnym-chas.jpg"
+   ],
+   "remarks": [
+    "книга начата вчера по часам Нью-Йорка"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,100 @@
+{
+ "scenario": "8-10 8-13 8-14 8-15 8-19 Новый человек: пустая очередь, страна, фото, «Назад»",
+ "file": "b33-k-kniga",
+ "role": "волонтёр",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Центр без книг: «Сегодня пока никого», одна главная кнопка",
+   "status": "прошёл",
+   "ms": 337,
+   "page": "/kiosk/queue",
+   "shots": [
+    "01-centr-bez-knig-segodnya-poka-nikogo-odna.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Страна, где мы пока не работаем: объяснение без полей, книги нет",
+   "status": "прошёл",
+   "ms": 500,
+   "page": "/kiosk/new",
+   "shots": [
+    "02-strana-gde-my-poka-ne-rabotaem-ob-yasnen.jpg"
+   ],
+   "remarks": [
+    "стран в списке: 11"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Карточка: имя, год, место, пол; файл не картинка — «Снимок не открылся»",
+   "status": "прошёл",
+   "ms": 2729,
+   "page": "/kiosk/new",
+   "shots": [
+    "03-kartochka-imya-god-mesto-pol-fayl-ne-kar.jpg",
+    "03-kartochka-imya-god-mesto-pol-fayl-ne-kar-ves.jpg"
+   ],
+   "remarks": [
+    "испорченный png: «Снимок не открылся» 0, картинка на карточке 1"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Фото: снимок на карточке, «Переснять»",
+   "status": "прошёл",
+   "ms": 42,
+   "page": "/kiosk/new",
+   "shots": [
+    "04-foto-snimok-na-kartochke-peresnyat.jpg",
+    "04-foto-snimok-na-kartochke-peresnyat-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "«Можно записать?» → «← Назад»: имя, год и фото на месте",
+   "status": "прошёл",
+   "ms": 167,
+   "page": "/kiosk/new",
+   "shots": [
+    "05-mozhno-zapisat-nazad-imya-god-i-foto-na.jpg",
+    "05-mozhno-zapisat-nazad-imya-god-i-foto-na-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Ответы даны, книга одна, фото в ней, открылся первый вопрос",
+   "status": "прошёл",
+   "ms": 642,
+   "page": "/kiosk/session/cf26bf28…",
+   "shots": [
+    "06-otvety-dany-kniga-odna-foto-v-ney-otkryl.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Запрос без ответов — отказ, без согласия — 403, книг не прибавилось",
+   "status": "прошёл",
+   "ms": 61,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ответы: 403, 400, 400, 400"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "ошибка страницы: ResizeObserver loop completed with undelivered notifications."
+ ]
+}

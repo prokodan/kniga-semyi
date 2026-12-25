@@ -1,0 +1,148 @@
+{
+ "scenario": "8-36 8-37 8-38 «Показ» и «Чтение»: отзыв, нет сети, выход по коду, чужих книг нет",
+ "file": "b33-k-ekran",
+ "role": "гость, планшет",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Показ»: полка своих книг, закрытых и чужих нет",
+   "status": "прошёл",
+   "ms": 671,
+   "page": "/kiosk/show",
+   "shots": [
+    "01-pokaz-polka-svoih-knig-zakrytyh-i-chuzhi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "«Показ»: книга раскрыта",
+   "status": "прошёл",
+   "ms": 6216,
+   "page": "/kiosk/show",
+   "shots": [
+    "02-pokaz-kniga-raskryta.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Разрешение отозвано: книга пропала",
+   "status": "прошёл",
+   "ms": 8435,
+   "page": "/kiosk/show",
+   "shots": [
+    "03-razreshenie-otozvano-kniga-propala.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Нет сети больше минуты: книг на экране нет",
+   "status": "прошёл",
+   "ms": 63394,
+   "page": "/kiosk/show",
+   "shots": [
+    "04-net-seti-bol-she-minuty-knig-na-ekrane-n.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Сеть вернулась: показ снова идёт сам",
+   "status": "прошёл",
+   "ms": 1339,
+   "page": "/kiosk/show",
+   "shots": [
+    "05-set-vernulas-pokaz-snova-idet-sam.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "«Выйти» → «Вернуться к показу»",
+   "status": "прошёл",
+   "ms": 517,
+   "page": "/kiosk/code",
+   "shots": [
+    "06-vyyti-vernut-sya-k-pokazu.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Без кода запись закрыта; возврат ведёт к показу",
+   "status": "прошёл",
+   "ms": 1281,
+   "page": "/kiosk/show",
+   "shots": [
+    "07-bez-koda-zapis-zakryta-vozvrat-vedet-k-p.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Верный код волонтёра открывает очередь",
+   "status": "прошёл",
+   "ms": 1256,
+   "page": "/kiosk/queue",
+   "shots": [
+    "08-vernyy-kod-volontera-otkryvaet-ochered.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "«Чтение»: полка, только разрешённые книги",
+   "status": "прошёл",
+   "ms": 350,
+   "page": "/kiosk/read",
+   "shots": [
+    "09-chtenie-polka-tol-ko-razreshennye-knigi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Книга открыта, листаем вперёд и назад",
+   "status": "прошёл",
+   "ms": 4823,
+   "page": "/kiosk/read",
+   "shots": [
+    "10-kniga-otkryta-listaem-vpered-i-nazad.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "«О рассказчике»",
+   "status": "прошёл",
+   "ms": 223,
+   "page": "/kiosk/read",
+   "shots": [
+    "11-o-rasskazchike.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Закрыть, «‹ Назад к полкам»",
+   "status": "прошёл",
+   "ms": 1110,
+   "page": "/kiosk/read",
+   "shots": [
+    "12-zakryt-nazad-k-polkam.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}
