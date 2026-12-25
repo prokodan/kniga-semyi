@@ -1,0 +1,66 @@
+{
+ "scenario": "7-14, 7-15, 7-16 Кабинет АКНЦ по общему PIN",
+ "file": "b33-c-lyudi",
+ "role": "PIN-центр",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Адрес АКНЦ без входа",
+   "status": "прошёл",
+   "ms": 287,
+   "page": "/center/aknc",
+   "shots": [
+    "01-adres-aknc-bez-vhoda.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Пять неверных PIN подряд",
+   "status": "прошёл",
+   "ms": 6814,
+   "page": "/center/aknc",
+   "shots": [
+    "02-pyat-nevernyh-pin-podryad.jpg"
+   ],
+   "remarks": [
+    "ответы на неверный PIN: 401, 401, 401, 401, 429, 429",
+    "верный PIN во время паузы: 429"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Верный PIN с другого места",
+   "status": "прошёл",
+   "ms": 1121,
+   "page": "/center",
+   "shots": [
+    "03-vernyy-pin-s-drugogo-mesta.jpg",
+    "03-vernyy-pin-s-drugogo-mesta-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "7-14 «Выйти» из кабинета АКНЦ",
+   "status": "прошёл",
+   "ms": 1684,
+   "page": "/center",
+   "shots": [
+    "04-7-14-vyyti-iz-kabineta-aknc.jpg"
+   ],
+   "remarks": [
+    "после выхода: /center/aknc"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+ ]
+}

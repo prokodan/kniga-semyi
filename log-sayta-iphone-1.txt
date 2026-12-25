@@ -1,0 +1,142 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.23:3000
+[32m[1m✓[22m[39m Ready in 122ms
+[32m[1m✓[22m[39m Running next.config.ts took 46ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 1001 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 874 мс
+[sql] область centers: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[mail] console login_code h:<код>
+[mail] console login_code h:32c08a09
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[tick] расписание: —; выполнено 1/1 (centers.charge×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (centers.charge×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (centers.charge×1); повтор 0, dead 0
+[sql] область family: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[mail] console login_code h:606b5f77
+[sql] область keys: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[mail] console center_mail h:32c08a09
+[sql] область move: Kysely (unknown)
+[mail] console lc_first_chapter h:606b5f77
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console center_mail h:04650060
+[tick] расписание: —; выполнено 2/2 (mail.lifecycle×1, centers.charge×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (centers.charge×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (centers.charge×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (centers.balance_check×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (centers.balance_check×1); повтор 0, dead 0
+[sql] область tree: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[mail] console login_code h:66350ff0
+[mail] console center_mail h:32c08a09
+[mail] console login_code h:0a944f72
+[mail] console center_mail h:32c08a09
+[mail] console login_code h:a83dfc0e
+[mail] console center_mail h:32c08a09
+[sql] область voice: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[mail] console owner_claimed h:a83dfc0e
+[sql] область community: Kysely (unknown)
+[mail] console lc_welcome h:a83dfc0e
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 2/2 (mail.lifecycle×1, centers.charge×1); повтор 0, dead 0
+[sql] область promo: Kysely (unknown)
+[mail] console login_code h:817209af
+[mail] console center_mail h:32c08a09
+[mail] console login_code h:7dbb47f4
+[mail] console center_mail h:32c08a09
+[mail] console login_code h:f592e2a8
+[mail] console login_code h:2740d290
+[mail] console login_code h:8842c6f6
+[mail] console lc_first_chapter h:f592e2a8
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 2/2 (centers.elders×1, mail.lifecycle×1); повтор 0, dead 0
+[2m[sql] область analytics: Kysely (unknown)[22m[2m[22m
+[mail] console login_code h:a9109c1a
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0
+[sql] область entities: Kysely (unknown)
+[mail] console login_code h:71adaad1
+[mail] console login_code h:3e51c47d
+[mail] console login_code h:db0fa337
+[mail] console center_mail h:91548de6
+[mail] console login_code h:191d24fe
+[mail] console login_code h:91548de6
+[mail] console login_code h:191d24fe
+[mail] console center_mail h:398035cb
+[mail] console center_mail h:c6ae80ea
+[mail] console center_mail h:ef1c63ee
+[sql] область decisions: Kysely (unknown)
+[mail] console login_code h:13bb5293
+[mail] console login_code h:29be6f00
+[mail] console login_code h:e55f68c8
+[sql] область admin: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[mail] console login_code h:76d483fe
+[mail] console center_mail h:76d483fe
+[mail] console center_mail h:76d483fe
+[mail] console center_mail h:53f90a93
+[mail] console center_mail h:13bb5293
+[mail] console login_code h:1004f8b8
+[mail] console login_code h:4470d884
+[mail] console login_code h:55b2e077
+[mail] console login_code h:7333473c
+[mail] console center_mail h:7333473c
+[mail] console login_code h:<код>
+[mail] console login_code h:4672c6e8
+[mail] console login_code h:dae546bd
+[mail] console login_code h:f3fddee2
+[mail] console center_mail h:dae546bd
+[mail] console center_mail h:dae546bd
+[mail] console login_code h:b6d022da
+[mail] console login_code h:3801e005
+[mail] console login_code h:4f68b058

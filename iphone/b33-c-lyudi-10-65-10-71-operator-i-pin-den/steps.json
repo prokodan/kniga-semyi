@@ -1,0 +1,56 @@
+{
+ "scenario": "10-65, 10-71 Оператор и PIN: деньги центра",
+ "file": "b33-c-lyudi",
+ "role": "оператор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Оператор видит счёт без кнопки оплаты",
+   "status": "прошёл",
+   "ms": 269,
+   "page": "/admin/centers/invoices",
+   "shots": [
+    "01-operator-vidit-schet-bez-knopki-oplaty.jpg",
+    "01-operator-vidit-schet-bez-knopki-oplaty-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Оператор: карточка АКНЦ, перевод на баланс",
+   "status": "прошёл",
+   "ms": 2261,
+   "page": "/admin/centers/aknc",
+   "shots": [
+    "02-operator-kartochka-aknc-perevod-na-balan.jpg",
+    "02-operator-kartochka-aknc-perevod-na-balan-ves.jpg"
+   ],
+   "remarks": [
+    "блок перевода у оператора: 1",
+    "ответ: ?err=Нет+прав+на+это+действие+или+сессия+истекла+—+войдите+в+/admin+ещё+раз."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "По запасному PIN: «Оплачено» не проходит",
+   "status": "прошёл",
+   "ms": 2726,
+   "page": "/admin/centers/invoices",
+   "shots": [
+    "03-po-zapasnomu-pin-oplacheno-ne-prohodit.jpg",
+    "03-po-zapasnomu-pin-oplacheno-ne-prohodit-ves.jpg"
+   ],
+   "remarks": [
+    "кнопка оплаты по PIN видна: 1",
+    "ответ: ?err=Нет+прав+на+это+действие+или+сессия+истекла+—+войдите+в+/admin+ещё+раз."
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
