@@ -7,6 +7,7 @@ import { cardCls } from "@/components/ui/Card";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { DeliveryFields, EMPTY_DELIVERY, focusDelivery } from "@/components/pay/DeliveryFields";
 import { checkDelivery, type DeliveryField } from "@/lib/payments/delivery";
+import { payErrorText } from "@/lib/payments/screen";
 import { useT } from "@/lib/i18n/client";
 
 /** print — подарили печатную книгу: спросим, куда её отправить (#1910) */
@@ -48,7 +49,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
         if (res.ok && data.gift) setGift(data.gift);
         else setError(data.message ?? t("api.promo.notValid"));
       })
-      .catch(() => alive && setError(t("pay.err.netShort")));
+      .catch((e: unknown) => alive && setError(payErrorText(e, t, "pay.err.server", "pay.err.netShort")));
     return () => {
       alive = false;
     };
@@ -65,7 +66,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
       setGift(data.gift);
     } catch (e) {
       setGift(null);
-      setError(e instanceof Error ? e.message : t("pay.err.netShort"));
+      setError(payErrorText(e, t, "pay.err.server", "pay.err.netShort")); // #1909: слова браузера («Failed to fetch») не показываем
     } finally {
       setBusy(false);
     }
@@ -87,7 +88,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
       if (!res.ok || data.status !== "paid") throw new Error(data.message ?? t("pay.gift.failed"));
       setDone({ title: data.title ?? gift.title });
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("pay.err.netShort"));
+      setError(payErrorText(e, t, "pay.gift.failed", "pay.err.netShort"));
     } finally {
       setBusy(false);
     }
