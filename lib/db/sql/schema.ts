@@ -365,6 +365,7 @@ export interface FamilyConsents {
   consent_version: string;
   method: string;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  action: Generated<string>;
 }
 
 export interface FamilyDecisions {

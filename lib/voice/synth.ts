@@ -220,7 +220,7 @@ function synthesize(store: VoiceStore, req: ClipRequest, hash: string, family: s
         "tts",
         // Г3 (#1631): язык фразы не ru — во вход tts (Vertex → speechConfig.languageCode); ru — вход прежний
         { text: req.synthText, voice: spec.voice, style: spec.style, ...(langCodeOf(req.lang) ? { lang: req.lang as StyleLang } : {}) },
-        { ...(req.familyId ? { familyId: req.familyId } : {}), deadline: Math.min(Date.now() + 55_000, req.deadline ?? Infinity), avoidModels: await onlyModel(req.spec.model) },
+        { ...(req.familyId ? { familyId: req.familyId } : isPublicKind(req.kind) ? { publicText: true } : {}), deadline: Math.min(Date.now() + 55_000, req.deadline ?? Infinity), avoidModels: await onlyModel(req.spec.model) },
       );
       const wav = Buffer.from(res.output.audioBase64, "base64");
       // оригинал — для переобработки и пар «оригинал → итог»; итог — обработанный MP3 (чистота, громкость, размер)

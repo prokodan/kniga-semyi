@@ -2,14 +2,18 @@
 // Запись рассказчика разрешена, если есть согласие любого вида: прежнее голосовое (storytellers.consent_at) или галочка
 // (строка family_consents — за этого рассказчика или за всю семью, storyteller_id = null).
 
-/** Где дано согласие: start — галочка при создании книги на /start; screen — запасной экран перед страницей семьи / записью. */
-export const CONSENT_METHODS = ["start", "screen"] as const;
+/** Где дано согласие: start — галочка при создании книги на /start; screen — запасной экран перед страницей семьи / записью;
+ * cabinet — экран второго согласия и отзыва из кабинета семьи (#1715). */
+export const CONSENT_METHODS = ["start", "screen", "cabinet"] as const;
 export type ConsentMethod = (typeof CONSENT_METHODS)[number];
 
-/** Вид согласия: recording — «рассказчик знает, что рассказ записывается для семейной книги, и согласен» + обработка ПД. */
-export type ConsentKind = "recording";
+/** Вид согласия: recording — «рассказчик знает, что рассказ записывается для семейной книги, и согласен» + обработка ПД;
+ * cross_border — передача за рубеж (#1715, ./cross-border.ts). */
+export type ConsentKind = "recording" | "cross_border";
+/** given — дано; withdrawn — отозвано (только cross_border). */
+export type ConsentAction = "given" | "withdrawn";
 
-/** Строка `family_consents` (миграция 20261202110000). */
+/** Строка `family_consents` (миграции 20261202110000, 20261226010000). */
 export interface FamilyConsent {
   id: string;
   family_id: string;
@@ -18,6 +22,7 @@ export interface FamilyConsent {
   policy_version: string;
   consent_version: string;
   method: ConsentMethod;
+  action: ConsentAction;
   created_at: string;
 }
 
