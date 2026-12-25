@@ -4,11 +4,11 @@
 // Каждый тест: скрипты задержаны → набрано → кнопка выключена (серверная разметка) → скрипты отпущены → кнопка включена,
 // набранное на месте. Ничего не отправляем: демо-семья общая. /start, /login, PIN киоска и центра — свои спеки
 // (start-early-input, email-early-input, kiosk-pin-early); кабинет центра — early-input-forms.center, админка — early-input-admin.
-// Галочки и выбор в списках — с force: пока скрипты задержаны, WebKit может не нарисовать ни одного кадра (#1220).
+// Галочки — checkEarly, выбор в списках — с force: пока скрипты задержаны, WebKit может не нарисовать ни одного кадра (#1220).
 import { expect, test, type Page } from "@playwright/test";
 import { FIXTURE_FAMILY, FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { openFold } from "./plan-shop";
-import { holdScripts, typedEarly } from "./support";
+import { checkEarly, holdScripts, typedEarly } from "./support";
 
 const T = FIXTURE_FAMILY.access_token;
 
@@ -25,7 +25,11 @@ test("оплата: код общины, набранный до гидраци�
   const code = page.locator("#community-code");
   const apply = page.locator("#community-code + button");
   await typedEarly(page, `/checkout/${T}`, apply, async () => {
-    await openFold(page, "codes", { early: true });
+    // блок кодов приходит в разметке позже кнопки оплаты: пока его нет, openFold выходит сразу, поэтому повторяем
+    await expect(async () => {
+      await openFold(page, "codes", { early: true });
+      await expect(code).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
     await code.fill("РАННИЙ-КОД");
   });
   await expect(code).toHaveValue("РАННИЙ-КОД");
@@ -81,7 +85,7 @@ test("согласие /consent: галочка, поставленная до �
   const go = page.getByRole("button", { name: "Продолжить к записи" });
   await typedEarly(page, `/consent/${token}?next=record`, go, async () => {
     await expect(box).toBeVisible();
-    await box.check({ force: true });
+    await checkEarly(box);
   });
   await expect(box).toBeChecked();
 });
@@ -92,7 +96,7 @@ test("смена языков книги: галочка, поставленна
   const change = page.getByRole("button", { name: "Сменить языки книги" });
   await typedEarly(page, `/consent/${token}/langs?to=${encodeURIComponent("ru,kk")}`, change, async () => {
     await expect(box).toBeVisible();
-    await box.check({ force: true });
+    await checkEarly(box);
   });
   await expect(box).toBeChecked();
 });
@@ -102,7 +106,7 @@ test("«Добавить язык»: галочка, поставленная д
   const pay = page.getByTestId("lang-pay");
   await typedEarly(page, `/checkout/${T}/lang?add=kk`, pay, async () => {
     await expect(box).toBeVisible();
-    await box.check({ force: true });
+    await checkEarly(box);
   });
   await expect(box).toBeChecked();
 });
@@ -150,7 +154,7 @@ test("аудиокнига: пункты, отмеченные до гидрац
   const a = audiobooks.find((x) => x.track === "A")!;
   const boxes = ["chapters", "people", "places", "dates"].map((k) => page.getByTestId(`ab-check-${k}`).locator("input"));
   await typedEarly(page, `/f/${token}/audiobook/confirm/${a.id}`, page.getByTestId("ab-confirm-go"), async () => {
-    for (const b of boxes) await b.check({ force: true });
+    for (const b of boxes) await checkEarly(b);
   });
   for (const b of boxes) await expect(b).toBeChecked();
 });

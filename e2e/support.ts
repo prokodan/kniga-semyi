@@ -386,6 +386,17 @@ export async function holdScripts(page: Page): Promise<() => void> {
 }
 
 /**
+ * Галочка до гидрации. Страница ещё достраивается, а WebKit без скриптов может не рисовать кадры (#1220): нажатие по координатам
+ * (`check({ force: true })`) тогда иногда уходит мимо, и отметка не ставится. Нажимаем сам элемент, как openFold, и проверяем, что отметка встала.
+ */
+export async function checkEarly(box: Locator) {
+  await expect(async () => {
+    if (!(await box.isChecked({ timeout: 2_000 }))) await box.evaluate((el: HTMLElement) => el.click());
+    expect(await box.isChecked()).toBe(true);
+  }).toPass({ timeout: 30_000 });
+}
+
+/**
  * #1243: форма с кнопкой, которая включается по состоянию поля. Открыть страницу при задержанных скриптах, набрать (`type`),
  * проверить, что кнопка выключена (серверная разметка), отпустить скрипты — после гидрации кнопка должна включиться.
  */

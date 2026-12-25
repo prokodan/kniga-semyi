@@ -7,7 +7,7 @@
 // зовёт, и первый ререндер снимал отметки (кнопка «Создать книгу» без согласия оставалась недоступной).
 // #2080: и почта с «Позже» (accounts_v1): набранный адрес остаётся, а нажатие «Позже» не пропадает (laterBeforeHydration).
 import { expect, type Page } from "@playwright/test";
-import { holdScripts, skipOwnerEmail, startFormReady } from "./support";
+import { checkEarly, holdScripts, skipOwnerEmail, startFormReady } from "./support";
 
 const CONSENT = /знает, что (его|её|его \(её\)) рассказ записывается/;
 
@@ -88,9 +88,9 @@ export async function laterBeforeHydration(page: Page, path: string) {
   await expect(email).toBeVisible();
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Вера");
   const later = page.getByTestId("start-email-later");
-  // force — см. #1220 выше; стили ждём сами: до них разметка ещё съезжает и нажатие по старым координатам уходит мимо
+  // стили ждём сами: до них «Позже» — обычная галочка, а не кнопка поверх строки
   await expect(later).toHaveCSS("position", "absolute");
-  await later.check({ force: true });
+  await checkEarly(later);
   await expect(email).toBeHidden(); // видно, что нажатие сработало, хотя JS ещё нет
   await expect(page.locator("form[data-ready]")).toHaveCount(0);
 
