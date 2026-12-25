@@ -75,7 +75,8 @@ osmotr("Прежний кабинет: книги, настройки, архи�
   });
   await osm.check("9-38 PDF небольшой книги: кнопка не зависает", async () => {
     await page.goto(`/book/${a.token}`);
-    await page.getByRole("button", { name: /Собрать/ }).first().click();
+    // steps_forward: первый PDF собирается сам, тогда кнопка — «Пересобрать»
+    await page.getByRole("button", { name: /^(Собрать|Пересобрать)/ }).first().click();
     const l = page.getByRole("link", { name: /Открыть/ }).first();
     await expect(l).toBeVisible({ timeout: 180_000 });
     await osm.pdf((await l.getAttribute("href"))!);

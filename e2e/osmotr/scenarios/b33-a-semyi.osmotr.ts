@@ -218,6 +218,7 @@ osmotr("10-33, 10-34 Возврат целиком и частью", { role: "PI
       await open(p, a.id);
       const box = card(p, a.id).locator(`[data-partial-refund="${n}"]`);
       await box.locator("summary").click();
+      await box.locator("[name=amount]").click(); // как человек: раздел раскрывается плавно, до конца пробел из «5 000» попадал в заголовок и закрывал его
       await box.locator("[name=amount]").pressSequentially(typed);
       osm.note(`в поле: «${await box.locator("[name=amount]").inputValue()}»; подсказка: ${await box.locator("[name=amount]").evaluate((e: HTMLInputElement) => e.validationMessage)}`);
       await box.locator("select[name=reason]").selectOption("family_request");
