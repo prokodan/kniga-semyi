@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { TransportMailer, hashTag, type DeliverDeps } from "./deliver";
 import { MemoryMailLog } from "./log";
 import { MailError } from "./port";
-import { MAIL_JOB_ATTEMPTS, MailTemporary, runMailJob, sealMail, unsealMail } from "./retry";
+import { CODE_TEMPLATES, NO_RETRY_TEMPLATES, type MailTemplate } from "./port";
+import { MAIL_JOB_ATTEMPTS, MailTemporary, RETRYABLE, runMailJob, sealMail, unsealMail } from "./retry";
 import type { Delivery, Envelope, Transport } from "./transport";
 
 const HMAC = "ab".repeat(32);
@@ -143,6 +144,19 @@ describe("запечатанное письмо для очереди", () => {
     expect(unsealMail(key, [...parts.slice(0, 3), ct.toString("base64url")].join("."))).toBeNull();
     expect(unsealMail(key, undefined)).toBeNull();
     expect(unsealMail(key, 42)).toBeNull();
+  });
+
+  it("#1775: каждое письмо, которое deliver ставит в очередь, очередь умеет повторить", () => {
+    // запись по всем шаблонам: новый шаблон без строки здесь не соберётся (tsc)
+    const ALL: Record<MailTemplate, true> = {
+      login_code: true, owner_claimed: true, receipt: true, deletion_scheduled: true, export_ready: true, export_failed: true,
+      email_change_code: true, email_changed: true, link_reissued: true, invite: true, lc_welcome: true, lc_first_chapter: true,
+      lc_inactive: true, lc_roots_ready: true, lc_book_ready: true, promo_code: true, reviewer_reward: true, owner_transfer_ask: true,
+      owner_transferred: true, account_deleted: true, rod_notice: true, rod_reminder: true, center_mail: true,
+    };
+    const queued = (Object.keys(ALL) as MailTemplate[]).filter((x) => !CODE_TEMPLATES.has(x) && !NO_RETRY_TEMPLATES.has(x));
+    expect([...RETRYABLE].sort()).toEqual([...queued].sort());
+    for (const template of queued) expect(unsealMail(key, sealMail(key, { template, to: ADDR, params: { masked: "a***" } })), template).not.toBeNull();
   });
 
   it("шаблоны с кодом и неизвестные из очереди не принимаются", () => {

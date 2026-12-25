@@ -12,7 +12,7 @@ import { getT } from "@/lib/i18n/server";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("acc.claim.meta"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: t("acc.claim.meta"), robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // S1б (флаг accounts_v1): «Сделать меня владельцем» для книги, открытой по ссылке (Р8: почта плательщика → почта из
