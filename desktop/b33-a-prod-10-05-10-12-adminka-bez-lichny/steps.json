@@ -1,0 +1,54 @@
+{
+ "scenario": "10-05 / 10-12 Админка без личных аккаунтов",
+ "file": "b33-a-prod",
+ "role": "гость",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Разделы по адресу без входа → пульт с PIN",
+   "status": "прошёл",
+   "ms": 569,
+   "page": "/admin",
+   "shots": [
+    "01-razdely-po-adresu-bez-vhoda-pul-t-s-pin.jpg"
+   ],
+   "remarks": [
+    "/admin/families: 200 → /admin",
+    "/admin/ai: 200 → /admin",
+    "/admin/quality: 200 → /admin",
+    "/admin/voice: 200 → /admin",
+    "/admin/reviews: 200 → /admin",
+    "/admin/centers: 404",
+    "/admin/staff: 200 → /admin",
+    "/admin/providers: 200 → /admin",
+    "/admin/log: 404",
+    "/admin/promo: 200 → /admin",
+    "/admin/feedback: 404",
+    "/admin/mail-preview: 200 → /admin",
+    "вход: КНИГА СЕМЬИ · АДМИНКА Вход в админку PIN администратора Войти; «Войти кодом на почту»: 0"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-12: поддельная cookie предпросмотра",
+   "status": "прошёл",
+   "ms": 81,
+   "page": "/",
+   "shots": [
+    "02-10-12-poddel-naya-cookie-predprosmotra.jpg"
+   ],
+   "remarks": [
+    "вид не изменился"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}
