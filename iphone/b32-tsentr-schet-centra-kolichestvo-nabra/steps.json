@@ -1,0 +1,47 @@
+{
+ "scenario": "Счёт центра: количество набрано, пока страница ещё грузится",
+ "file": "b32-tsentr",
+ "role": "руководитель центра",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Руководитель входит",
+   "status": "прошёл",
+   "ms": 2026,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Медленная сеть: количество набрано до загрузки скриптов",
+   "status": "прошёл",
+   "ms": 263,
+   "page": "/center/balance/buy",
+   "shots": [
+    "02-medlennaya-set-kolichestvo-nabrano-do-za.jpg",
+    "02-medlennaya-set-kolichestvo-nabrano-do-za-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "На экране 3 книги: сумма посчитана, «Получить счёт» работает",
+   "status": "прошёл",
+   "ms": 189,
+   "page": "/center/balance/buy",
+   "shots": [
+    "03-na-ekrane-3-knigi-summa-poschitana-poluc.jpg",
+    "03-na-ekrane-3-knigi-summa-poschitana-poluc-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

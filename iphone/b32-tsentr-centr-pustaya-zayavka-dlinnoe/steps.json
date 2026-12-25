@@ -1,0 +1,131 @@
+{
+ "scenario": "Центр: пустая заявка, длинное название, логотип",
+ "file": "b32-tsentr",
+ "role": "руководитель центра",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "11-48 Заявка: страна",
+   "status": "прошёл",
+   "ms": 1155,
+   "page": "/centers/start",
+   "shots": [
+    "01-11-48-zayavka-strana.jpg",
+    "01-11-48-zayavka-strana-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-48 Заявка без полей: понятный отказ",
+   "status": "прошёл",
+   "ms": 95,
+   "page": "/centers/start",
+   "shots": [
+    "02-11-48-zayavka-bez-poley-ponyatnyy-otkaz.jpg",
+    "02-11-48-zayavka-bez-poley-ponyatnyy-otkaz-ves.jpg"
+   ],
+   "remarks": [
+    "Напишите название центра, до 120 знаков и без ссылок."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "11-48 Название в сто знаков",
+   "status": "прошёл",
+   "ms": 2572,
+   "page": "/center",
+   "shots": [
+    "03-11-48-nazvanie-v-sto-znakov.jpg",
+    "03-11-48-nazvanie-v-sto-znakov-ves.jpg"
+   ],
+   "remarks": [
+    "в поле 100 знаков",
+    "Центр: Б3-2 Областной ордена Дружбы народов историко-краеведческий музей и дом культуры города iphoneыыыыыы · Руководитель O Разделы: Сводка ▾ Сводка На проверке Центр на проверке Пока можно заполнить оформление. Остальные разделы откроются после подтверждения"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Руководитель входит",
+   "status": "прошёл",
+   "ms": 922,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-48 Логотип не картинка: понятный отказ",
+   "status": "прошёл",
+   "ms": 307,
+   "page": "/center/settings/brand",
+   "shots": [
+    "05-11-48-logotip-ne-kartinka-ponyatnyy-otka.jpg",
+    "05-11-48-logotip-ne-kartinka-ponyatnyy-otka-ves.jpg"
+   ],
+   "remarks": [
+    "Подойдёт только картинка PNG или JPEG. Другие файлы, в том числе SVG, не принимаем."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "11-48 Приветствие с переносами сохранилось",
+   "status": "прошёл",
+   "ms": 3347,
+   "page": "/center/settings/brand",
+   "shots": [
+    "06-11-48-privetstvie-s-perenosami-sohranilo.jpg",
+    "06-11-48-privetstvie-s-perenosami-sohranilo-ves.jpg"
+   ],
+   "remarks": [
+    "Центр: Б3-2 Областной ордена Дружбы народов историко-краеведческий музей и дом культуры · Руководитель O Разделы: Настройки ▾ Профиль и оформление Так центр увидят гости на планшете, семьи и сотрудники. Сохранили. Логотип Логотипа пока нет: на экране будет наз"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "11-48 Длинное название в шапке кабинета",
+   "status": "прошёл",
+   "ms": 62,
+   "page": "/center",
+   "shots": [
+    "07-11-48-dlinnoe-nazvanie-v-shapke-kabineta.jpg",
+    "07-11-48-dlinnoe-nazvanie-v-shapke-kabineta-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "11-48 Длинное название и приветствие на планшете",
+   "status": "прошёл",
+   "ms": 193,
+   "page": "/kiosk",
+   "shots": [
+    "08-11-48-dlinnoe-nazvanie-i-privetstvie-na.jpg",
+    "08-11-48-dlinnoe-nazvanie-i-privetstvie-na-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "11-48 Карточка А6 с длинным названием",
+   "status": "прошёл",
+   "ms": 534,
+   "page": "/center/books/c93d7fe4…/handover",
+   "shots": [
+    "09-11-48-kartochka-a6-s-dlinnym-nazvaniem.jpg",
+    "09-11-48-kartochka-a6-s-dlinnym-nazvaniem-ves.jpg",
+    "09-pdf-str-01.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 1"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

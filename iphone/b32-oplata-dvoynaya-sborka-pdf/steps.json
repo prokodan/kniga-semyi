@@ -1,0 +1,70 @@
+{
+ "scenario": "Двойная сборка PDF",
+ "file": "b32-oplata",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 810,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-30 Двойное нажатие сборки",
+   "status": "прошёл",
+   "ms": 3565,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "02-11-30-dvoynoe-nazhatie-sborki.jpg",
+    "02-11-30-dvoynoe-nazhatie-sborki-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-30 Второе устройство тоже нажало: «уже собирается», файл один",
+   "status": "прошёл",
+   "ms": 396,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "03-11-30-vtoroe-ustroystvo-tozhe-nazhalo-uz.jpg",
+    "03-11-30-vtoroe-ustroystvo-tozhe-nazhalo-uz-ves.jpg",
+    "03-pdf-str-01.jpg",
+    "03-pdf-str-02.jpg",
+    "03-pdf-str-03.jpg",
+    "03-pdf-str-04.jpg"
+   ],
+   "remarks": [
+    "ответы: 200 без слов · 200 без слов",
+    "PDF: страниц 4"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-30 PDF с древом: двойное нажатие",
+   "status": "прошёл",
+   "ms": 5,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "04-11-30-pdf-s-drevom-dvoynoe-nazhatie.jpg",
+    "04-11-30-pdf-s-drevom-dvoynoe-nazhatie-ves.jpg"
+   ],
+   "remarks": [
+    "галочки «с древом» у книги без древа нет"
+   ]
+  }
+ ],
+ "books": [
+  "ebed5cc7"
+ ],
+ "site": []
+}

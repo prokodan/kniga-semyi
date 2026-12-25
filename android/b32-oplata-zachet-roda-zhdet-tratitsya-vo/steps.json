@@ -1,0 +1,130 @@
+{
+ "scenario": "Зачёт Рода: ждёт, тратится, возврат, брошенная оплата",
+ "file": "b32-oplata",
+ "role": "приглашённый",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пригласившая семья",
+   "status": "прошёл",
+   "ms": 607,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Приглашение",
+   "status": "прошёл",
+   "ms": 468,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Приглашённая семья",
+   "status": "прошёл",
+   "ms": 503,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-46 Книга оплачена до ответа, потом «Да, это наши»",
+   "status": "прошёл",
+   "ms": 1172,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-4-46-kniga-oplachena-do-otveta-potom-da.jpg",
+    "04-4-46-kniga-oplachena-do-otveta-potom-da-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-46 Зачёт 2 980 ₸ ждёт сборки книги",
+   "status": "прошёл",
+   "ms": 100,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "05-4-46-zachet-2-980-zhdet-sborki-knigi.jpg",
+    "05-4-46-zachet-2-980-zhdet-sborki-knigi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-46 Книга собрана: аудиокнига и печать с зачётом",
+   "status": "прошёл",
+   "ms": 90,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "06-4-46-kniga-sobrana-audiokniga-i-pechat-s.jpg",
+    "06-4-46-kniga-sobrana-audiokniga-i-pechat-s-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "4-46 Печать: зачёт отдельной строкой",
+   "status": "прошёл",
+   "ms": 111,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "07-4-46-pechat-zachet-otdel-noy-strokoy.jpg",
+    "07-4-46-pechat-zachet-otdel-noy-strokoy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "4-47 Бросили оплату печати: у другой покупки зачёт держится полчаса",
+   "status": "прошёл",
+   "ms": 72,
+   "page": "/checkout/<скрыто>/audiobook",
+   "shots": [
+    "08-4-47-brosili-oplatu-pechati-u-drugoy-pok.jpg",
+    "08-4-47-brosili-oplatu-pechati-u-drugoy-pok-ves.jpg"
+   ],
+   "remarks": [
+    "аудиокнига: Оплатить 3 920 ₸ (демо); заказы: paid 14900"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "4-46 Аудиокнига: списано 3 920 ₸",
+   "status": "прошёл",
+   "ms": 433,
+   "page": "/checkout/<скрыто>/audiobook",
+   "shots": [
+    "09-4-46-audiokniga-spisano-3-920.jpg",
+    "09-4-46-audiokniga-spisano-3-920-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "4-46 Зачёт потрачен: печать по обычной цене",
+   "status": "прошёл",
+   "ms": 99,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "10-4-46-zachet-potrachen-pechat-po-obychnoy.jpg",
+    "10-4-46-zachet-potrachen-pechat-po-obychnoy-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "c91d95e5",
+  "9a1c27bc"
+ ],
+ "site": []
+}
