@@ -58,7 +58,8 @@ function patch(page: Page, browser: Browser) {
   };
 }
 
-/** Прежняя форма /start (start_v3 выключен, как в проде и в обычном e2e): на стенде со всеми флагами её нет. Эти тесты идут в n1-bez-start. */
+/** Спеки проходят прежнюю форму /start (start_v3 выключен, как в проде и в обычном e2e): на стенде со всеми флагами её нет — тесты идут в n1-bez-start.
+ *  #572 там же: он ждёт файл вопроса прямо из хранилища, а при files_enc файлы отдаёт само приложение. */
 const PREZHNIY_START = [
   "/start на en проходит до книги",
   "казахская семья: выбор на старте",
@@ -69,7 +70,19 @@ const PREZHNIY_START = [
   "RU + KR: первая глава → смена закрыта",
   "ссылка центра АКНЦ: книга в центре",
   "книга RU + KZ: глава RU | KZ",
+  "книга RU + KZ: без корейского",
+  "книга только RU: без корейского",
+  "новая семья: старт → согласие",
+  "запись (RU + KZ): закрыли вкладку",
+  "запись (только RU): закрыли вкладку",
+  "/admin/families: режимов версий нет",
+  "/start: политика в той же вкладке",
+  "приглашение команды: билет",
+  "интервью «дедушки» от /start",
+  "#572: вопрос звучит хорошим голосом",
 ];
+/** Эти спеки в n1-bez-start берём только ради тестов из списка: остальное в них от /start не зависит и идёт в b3-1-g*. */
+const TOLKO_START = /[\\/](family|(recorder|langs-ui|version|interview-walk|question-voice)\.family)\.spec\.ts$/;
 const BEZ_START = (process.env.OSM_SCENARIOS ?? "").includes("n1-bez-start");
 
 /** Подключить съёмку к файлу. project — имя проекта, под которое написан спек (часть тестов идёт «только на iphone»). */
@@ -79,7 +92,11 @@ export function gotovye(role: string, o: { project?: string; byFile?: Record<str
   test.beforeEach(async ({ page, browser }, info) => {
     const project = Object.entries(o.byFile ?? {}).find(([f]) => info.file.includes(f))?.[1] ?? o.project ?? "iphone";
     if (info.project.name !== project) Object.defineProperty(info.project, "name", { value: project, configurable: true, writable: true });
-    test.skip(!BEZ_START && PREZHNIY_START.some((t) => info.title.startsWith(t)), "прежняя форма /start — сценарий n1-bez-start");
+    const start = PREZHNIY_START.some((t) => info.title.startsWith(t));
+    test.skip(!BEZ_START && start, "прежняя форма /start — сценарий n1-bez-start");
+    test.skip(BEZ_START && !start && TOLKO_START.test(info.file), "от формы /start не зависит — сценарии b3-1-g*");
+    // сказки для этого теста пишет tales.family.spec, а он подключён к админке только в b33-g-admin
+    test.skip(info.title.startsWith("#614 сказки") && info.file.endsWith("admin.spec.ts") && project !== "admin", "нужны написанные сказки — сценарий b33-g-admin");
     patch(page, browser);
     const size = deviceUse(DEVICE).viewport;
     // ownSize: спек сам перебирает размеры экрана и ждёт на каждом своё — размер устройства стенда их бы сломал
