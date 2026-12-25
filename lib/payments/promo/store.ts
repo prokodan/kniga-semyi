@@ -65,6 +65,8 @@ export interface PromoStore {
   reserve(i: ReserveInput): Promise<ReserveResult>;
   /** У семьи или аккаунта уже есть оплаченная активация кампании (один код кампании на аккаунт и на семью). */
   usedBy(campaignId: string, familyId: string, accountId: string | null): Promise<boolean>;
+  /** #1990: сколько бюджета кампании уже держат живые брони этой семьи или аккаунта — новая бронь их заменит. */
+  heldBy(campaignId: string, familyId: string, accountId: string | null): Promise<number>;
   /** Привязать заказ к брони. */
   attachOrder(redemptionId: string, orderId: string): Promise<void>;
   /**
@@ -217,6 +219,11 @@ export class MemoryPromoStore implements PromoStore {
     };
     this.redemptions.push(row);
     return { ok: true, redemption: structuredClone(row) };
+  }
+
+  async heldBy(campaignId: string, familyId: string, accountId: string | null) {
+    const mine = (r: Redemption) => r.campaign_id === campaignId && r.status === "reserved" && (r.family_id === familyId || (accountId !== null && r.account_id === accountId));
+    return this.redemptions.filter(mine).reduce((s, r) => s + r.discount_kzt, 0);
   }
 
   async usedBy(campaignId: string, familyId: string, accountId: string | null) {

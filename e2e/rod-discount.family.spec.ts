@@ -97,7 +97,7 @@ async function pay(page: Page, b: Book, sum: number) {
   await expect(page.getByTestId("checkout-total")).toHaveText(kzt(sum));
   const before = (await paid(b)).length;
   await page.getByTestId("checkout-pay").click();
-  await page.waitForURL(/\/extras\/[^/?]+\?paid=1/);
+  await page.waitForURL(/\/f\/[^/?]+\?paid=1/);
   const all = await paid(b);
   expect(all).toHaveLength(before + 1);
   expect(all.at(-1)!.amount_kzt, "списано столько, сколько было на экране").toBe(sum);

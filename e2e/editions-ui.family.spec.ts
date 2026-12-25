@@ -133,8 +133,9 @@ test("версии книги: «Корни» → стена с тремя ве�
     await expect(page.getByTestId("edition-card-standard")).toContainText("полная цена");
     await expect(page.getByTestId("edition-radio-standard")).toBeChecked();
     await page.getByTestId("checkout-pay").click();
-    // В3a: доплата со строки апгрейда на хабе — назад на хаб (не в «Покупки»)
-    await page.waitForURL(/\/f\/[^/?]+$/);
+    // после оплаты — сразу в книгу (решение 25.12), там «Спасибо» и дополнения
+    await page.waitForURL(/\/f\/[^/?]+\?paid=1$/);
+    await expect(page.getByTestId("hub-paid")).toHaveAttribute("data-state", "paid");
     // и «В главе «…» добавилось N вопросов» — и в новой сессии (перезагрузка), пока на них нет рассказов
     await expect(page.getByTestId("edition-added")).toContainText(/В главе «.+» добавил(ся|ось) \d+ вопрос/);
     await page.reload();

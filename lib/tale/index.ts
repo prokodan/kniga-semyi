@@ -98,6 +98,7 @@ import {
   type TaleText,
   type TaleLang,
   type TaleThreshold,
+  thresholdVars,
   type TaleView,
 } from "./types";
 
@@ -459,6 +460,11 @@ async function accessOf(familyId: string, src: TaleSource, kind: TaleKind, curre
     // S1а (флаг payments_v2): открыта, если право tale2 действует (возврат закрывает); цена — из prices
     const open = await tale2Paid(familyId, Boolean(row));
     const priceKzt = paymentsV2() ? ((await loadPriceBook(serverPayments().store)).amounts["extra.tale2"] ?? TALE2_EXTRA_KZT) : TALE2_EXTRA_KZT;
+    // #1901 (старый путь оплаты): доп «Сказка для внуков», оплаченный с книгой, — это она и есть: порог набран — открыта, нет — «оплачена, откроется, когда…»
+    if (!open && !paymentsV2() && (await taleExtraPaid(familyId))) {
+      const ready = thresholdOf(src).open;
+      return { view: { open: ready, source: ready ? "order" : null, rewritesLeft, book: bookView, priceKzt, ...(ready ? {} : { paid: true as const }) }, grantAs: ready ? "order" : null };
+    }
     return { view: { open, source: open && row ? row.source : null, rewritesLeft, book: bookView, priceKzt }, grantAs: null };
   }
   if (row) return { view: { open: true, source: row.source, rewritesLeft, book: bookView }, grantAs: null };
@@ -827,21 +833,20 @@ export interface WriteTaleOptions extends TaleViewer {
  * #532: купить «Сказку 2.0» (демо-оплата, lib/payments). Только с флагом tales_v2 и после порога материала.
  * Ни одного вызова ИИ: сказку пишет следующий запрос (action write) — страница шлёт его сразу после покупки.
  */
-export async function buyTale(familyId: string, viewer: TaleViewer = {}, expectKzt?: number): Promise<TaleView> {
+export async function buyTale(familyId: string, viewer: TaleViewer = {}, expectKzt?: number, origin?: string): Promise<TaleView & { redirectUrl?: string }> {
   const src = await loadSource(familyId);
   if (!taleBaseOn(flagCtx(src), "tale2")) throw taleErr("off", "api.tale.off");
   const t = thresholdOf(src);
   if (!t.open) throw taleErr("not_enough", "api.tale.threshold", thresholdVars(t));
-  await buyTale2(familyId, expectKzt);
-  return getTaleView(familyId, "tale2", viewer);
+  const { redirectUrl } = await buyTale2(familyId, expectKzt, origin && viewer.token ? { origin, token: viewer.token } : null);
+  const view = await getTaleView(familyId, "tale2", viewer);
+  return redirectUrl ? { ...view, redirectUrl } : view;
 }
 
 /** «Сказка откроется, когда…» — что сказать семье, пока порог «Сказки 2.0» не набран. */
 export function thresholdMessage(t: TaleThreshold): string {
   return translate("ru", "api.tale.threshold", thresholdVars(t));
 }
-const thresholdVars = (t: TaleThreshold): Vars => ({ needStories: t.needStories, needSections: t.needSections, stories: t.stories, sections: t.sections });
-
 /** Написать текст сказки (шаг tale / tale_v2). again — новая версия мимо кэша, старые картинки удаляются. */
 export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): Promise<TaleView> {
   const kind = opts.kind ?? "little";

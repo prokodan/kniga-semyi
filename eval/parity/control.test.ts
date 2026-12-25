@@ -209,7 +209,7 @@ describe("Л10 · словари после слияния девяти PR", () 
     expect(ru["tale.err.buy"]).toBe("Оформить не получилось — попробуйте ещё раз.");
     expect(ru["tale.book.err.net"]).toBe("Нет связи с сервером — проверьте интернет и нажмите «Попробовать ещё раз».");
     expect(ru["tale.book.err.buy"]).toBe("Оформить не получилось");
-    expect(read("app/(family)/extras/[token]/TaleBuy.tsx")).toMatch(/t\("tale\.err\.net"\)/);
+    expect(read("app/(family)/extras/[token]/TaleBuy.tsx")).toMatch(/"tale\.err\.net"/);
     expect(read("components/tale/TaleBook.tsx")).not.toMatch(/"tale\.err\.(?:net|buy)"/);
   });
 

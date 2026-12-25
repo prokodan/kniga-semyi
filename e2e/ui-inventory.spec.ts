@@ -39,7 +39,15 @@ const RENAMED_V3: Record<string, Record<string, string>> = {
  * (флаг включён). А-шапка (#1663, флаг account_nav, решение Данила 20.12): «Напоминания» — из /account в «Настройки».
  */
 const SETTINGS_DOOR = { "testid:account-reminders-toggle": "testid:account-settings-link" };
+/** 2А (#1918): у книги с версиями (флаг book_editions) тариф показан один раз — карточкой версии, без второй такой же строки. */
+const EDITION_CARDS = {
+  "testid:shop-cta[digital-1]": "testid:edition-choose-short",
+  "testid:shop-cta[digital-2]": "testid:edition-choose-standard",
+  "testid:shop-cta[digital-3]": "testid:edition-choose-full",
+};
 const MOVED: Record<string, Record<string, string>> = {
+  "checkout-plan@390": EDITION_CARDS,
+  "checkout-plan@1280": EDITION_CARDS,
   "account@390": SETTINGS_DOOR,
   "account@1280": SETTINGS_DOOR,
 };

@@ -47,6 +47,7 @@ export default async function TalesRoute({ params }: { params: Promise<{ token: 
         open: Boolean(tale2?.access?.open),
         price: tale2?.access?.priceKzt ?? TALE2_EXTRA_KZT,
         threshold: tale2?.threshold ?? null,
+        ...(tale2?.access?.paid ? { paid: true } : {}),
         href: `/extras/${t}/tale2`,
         // Ф2 (флаг payments_v2): покупка — на экране «Тариф и покупки», «Дополнения» — только купленное
         ...(paymentsV2() ? { buyHref: `/checkout/${t}/plan#tale`, shop: true } : { buyHref: `/extras/${t}#tale` }),

@@ -3,6 +3,7 @@
 import { test, type Page } from "@playwright/test";
 import { ago, byPin, DAY, db, expect, must, press, runJob, seen, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
+import { planOffer } from "../../plan-shop";
 import { fillDelivery } from "../../delivery";
 
 test.describe.configure({ mode: "default" });
@@ -15,11 +16,11 @@ const state = async (family: string) => `${(await orders(family)).map((o) => `�
 /** Купить с экрана «Тариф и покупки», демо-оплата. */
 async function buy(page: Page, token: string, plan: string) {
   await page.goto(`/checkout/${token}/plan`);
-  await page.locator(`[data-testid="shop-row"][data-row="${plan}"]`).getByTestId("shop-cta").click();
+  await planOffer(page, plan).cta.click();
   await page.waitForURL(new RegExp(`/checkout/${token}\\?plan=${plan}$`));
   await fillDelivery(page);
   await page.getByRole("button", { name: "Оплатить (демо)" }).click();
-  await page.waitForURL(new RegExp(`/extras/${token}\\?paid=1`));
+  await page.waitForURL(new RegExp(`/f/${token}\\?paid=1`));
 }
 const open = (p: Page, id: string) => p.goto(`/admin/families?lab=${id.slice(0, 8)}`);
 const card = (p: Page, id: string) => p.locator(`[data-family="${id}"]`);

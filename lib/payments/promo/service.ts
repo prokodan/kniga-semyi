@@ -65,7 +65,8 @@ export interface Who {
 }
 
 export type CheckResult =
-  | { ok: true; campaign: PromoCampaign; code: PromoCode; offer: PromoOffer }
+  /** leftKzt — сколько ₸ скидки ещё даст бюджет кампании этой семье (#1990); null — без бюджета */
+  | { ok: true; campaign: PromoCampaign; code: PromoCode; offer: PromoOffer; leftKzt: number | null }
   | { ok: false; message: string; reason: Refusal };
 
 export interface CampaignInput {
@@ -121,7 +122,7 @@ export function createPromo(deps: PromoDeps) {
     return { ok: false, message: NOT_VALID_RU, reason };
   }
 
-  /** Проверить код для семьи. Лимит и бюджет здесь — только «уже кончились»; держит их бронь (reserve). */
+  /** Проверить код для семьи. Лимит здесь — только «уже кончился», остаток бюджета — для показа (leftKzt); держит их бронь (reserve). */
   async function check(input: string, w: Who): Promise<CheckResult> {
     const at = now();
     const keys = attemptKeys(w);
@@ -131,14 +132,16 @@ export function createPromo(deps: PromoDeps) {
     if (!normalizePromo(input) || normalizePromo(input).length > 24) return failed(keys, at, "unknown");
     let hit = await lookup(input);
     if (!hit) return failed(keys, at, "unknown");
-    // лимит «кончился» мог держаться погасшими бронями — погасить их и перечитать код
-    const full = (h: typeof hit) => (h!.code.max_uses !== null && h!.code.uses >= h!.code.max_uses) || (h!.campaign.budget_kzt !== null && h!.campaign.budget_used_kzt >= h!.campaign.budget_kzt);
+    // лимит и бюджет могли держаться погасшими бронями — погасить их и перечитать код
+    const full = (h: typeof hit) => (h!.code.max_uses !== null && h!.code.uses >= h!.code.max_uses) || h!.campaign.budget_kzt !== null;
     if (full(hit) && (await store.sweepExpired(at.toISOString(), 50, hit.campaign.budget_kzt !== null ? undefined : hit.code.id)) > 0) hit = (await lookup(input)) ?? hit;
     const why = refusalOf({ campaign: hit.campaign, code: hit.code, at, account: w.account, firstPurchase: w.firstPurchase });
     if (why) return failed(keys, at, why);
     if (await store.usedBy(hit.campaign.id, w.familyId, w.account?.id ?? null)) return failed(keys, at, "used_by_family");
     await store.recordAttempt([...keys, ALL], true, at.toISOString());
-    return { ok: true, campaign: hit.campaign, code: hit.code, offer: offerOf(hit.campaign, hit.code) };
+    const c = hit.campaign;
+    const leftKzt = c.budget_kzt === null ? null : c.budget_kzt - c.budget_used_kzt + (await store.heldBy(c.id, w.familyId, w.account?.id ?? null));
+    return { ok: true, campaign: c, code: hit.code, offer: offerOf(c, hit.code), leftKzt };
   }
 
   /** Бронь кода на заказ: скидка заказа уже посчитана (pricing.ts). */

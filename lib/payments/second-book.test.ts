@@ -307,6 +307,10 @@ describe("сбои и выключенный флаг", () => {
     expect(await newBookOffer(null)).toBeNull();
     vi.stubEnv("FLAGS_ON", "accounts_v1,books_nav");
     expect(await newBookOffer(null)).toEqual({ discount: false });
+    // #1755: без payments_v2 цену считает старый расчёт без скидок — не обещаем и при выключенном books_nav (древо, /start, страница книги)
+    vi.stubEnv("FLAGS_ON", "accounts_v1");
+    expect(await newBookOffer(null)).toEqual({ discount: false });
+    expect(await newBookOffer("любая-ссылка")).toEqual({ discount: false });
   });
 });
 

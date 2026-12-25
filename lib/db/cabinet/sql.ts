@@ -25,7 +25,7 @@ export interface CabinetOrder {
   number: number;
   mode: string;
   status: string;
-  items: { sku?: string; title?: string; totalKzt?: number }[];
+  items: { sku?: string; title?: string; unitKzt?: number; totalKzt?: number }[];
   amount_kzt: number;
   discount_kzt: number;
   created_at: string;

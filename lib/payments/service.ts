@@ -268,6 +268,9 @@ export function editionOfRights(rows: readonly EntitlementRow[], at: Date): Edit
   return best ? editionOfSku(best) : null;
 }
 
+/** 2А: заказ закрыт, и денег по нему нет — повтор покупки его не возвращает. */
+const CLOSED_UNPAID: ReadonlySet<OrderStatus> = new Set(["failed", "cancelled", "expired"]);
+
 export function createPayments(deps: PaymentsDeps) {
   const { store } = deps;
   const now = deps.now ?? (() => new Date());
@@ -476,7 +479,8 @@ export function createPayments(deps: PaymentsDeps) {
     // та же корзина → тот же заказ. Другая корзина на тот же товар (другой тариф, гонка повышений) → прежний открытый заказ
     // закрываем (cancelled) и считаем заново: если его всё же оплатят, settlePaid увидит «двойную оплату» и вернёт деньги.
     const openKey = openKeyOf(i.items);
-    for (let attempt = 0; attempt < 3; attempt++) {
+    let idemKey = i.idempotencyKey;
+    for (let attempt = 0; attempt < 5; attempt++) {
       const open = await store.openOrder(i.familyId, openKey);
       if (open) {
         if (open.idempotency_key === i.idempotencyKey || sameCart(open, q)) return holdRod({ order: open, created: false }, i);
@@ -491,15 +495,20 @@ export function createPayments(deps: PaymentsDeps) {
         price_version: q.version,
         discount_rule: q.rule,
         provider: p.name,
-        idempotency_key: i.idempotencyKey,
+        idempotency_key: idemKey,
         open_key: openKey,
         // время заказа — по часам сервиса, как paid_at: «перекрыт ли заказ» сравнивает их (часы базы могут расходиться)
         created_at: at.toISOString(),
         ...(i.orgRef ? { org_ref: i.orgRef } : {}),
       });
+      // 2А (#1978): тот же ключ, а заказ уже закрыт отказом банка — семья пробует снова: новый заказ, а не «оплата не прошла» ещё минуту
+      if (!r.created && r.order.idempotency_key === idemKey && CLOSED_UNPAID.has(r.order.status)) {
+        idemKey = `${i.idempotencyKey}:r${attempt + 1}`.slice(-120);
+        continue;
+      }
       // вставили, тот же ключ идемпотентности, или параллельный вызов успел с той же корзиной — готово;
       // параллельный вызов успел с ДРУГОЙ корзиной — ещё круг (его заказ закроется, последняя корзина побеждает)
-      if (r.created || r.order.idempotency_key === i.idempotencyKey || sameCart(r.order, q) || r.order.open_key !== openKey) return holdRod(r, i);
+      if (r.created || r.order.idempotency_key === idemKey || sameCart(r.order, q) || r.order.open_key !== openKey) return holdRod(r, i);
     }
     throw PaymentError.of("not_sellable", "api.pay.busy");
   }

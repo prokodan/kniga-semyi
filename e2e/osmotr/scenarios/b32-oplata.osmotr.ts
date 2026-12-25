@@ -21,7 +21,7 @@ const kupit = async (page: Page, b: Kniga, sum?: number) => {
   if (sum) await expect(page.getByTestId("checkout-total")).toHaveText(kzt(sum));
   const n = (await oplachennye(b.id)).length;
   await page.getByTestId("checkout-pay").click();
-  await page.waitForURL(/\/extras\/[^/?]+\?paid=1/);
+  await page.waitForURL(/\/f\/[^/?]+\?paid=1/);
   const all = await oplachennye(b.id);
   expect(all).toHaveLength(n + 1);
   if (sum) expect(all.at(-1)!.amount_kzt).toBe(sum);
@@ -82,7 +82,7 @@ osmotr("Нет сети и двойное нажатие: язык, аудиок
     if (dva) await k.dblclick();
     else await k.click();
   };
-  await bezSeti("11-27", "Книга", () => naOplatu(page, T), nazhat("checkout-pay"), () => page.waitForURL(/\/extras\/[^/?]+\?paid=1/), "")();
+  await bezSeti("11-27", "Книга", () => naOplatu(page, T), nazhat("checkout-pay"), () => page.waitForURL(/\/f\/[^/?]+\?paid=1/), "")();
   // до языка: пока главы переводятся, сказка закрыта (#1944)
   await bezSeti("11-28", "Сказка", async () => void (await page.goto(`/checkout/${T}/plan`)), nazhat("tale-buy"), () => page.waitForURL(/tale=ok/), "extra.tale")();
   await osm.check("11-28 Сказка написана", async () => {
@@ -153,7 +153,7 @@ osmotr("Оплата: закрыли вкладку, ответ потерян, 
   });
   await osm.step("11-09 Нажали «Оплатить» ещё раз: заказ тот же", async () => {
     if (!/paid=1/.test(page.url())) await page.getByTestId("checkout-pay").click();
-    await page.waitForURL(/\/extras\/[^/?]+\?paid=1/);
+    await page.waitForURL(/\/f\/[^/?]+\?paid=1/);
   });
   await osm.check("11-09 11-21 Один заказ, одно списание", async () => {
     const z = await zakazy(b.id);
