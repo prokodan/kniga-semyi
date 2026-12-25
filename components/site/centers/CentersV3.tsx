@@ -64,7 +64,6 @@ export function CentersV3({ facts, showLogin, connect }: { facts: CenterFacts; s
                 Как это устроено
               </a>
             </div>
-            <p className="text-sm text-on-dark-muted">Первый партнёр — Алматинский корейский национальный центр (АКНЦ).</p>
           </div>
           <div className="relative min-w-0 lg:flex-1">
             <Shelf label={copy.shelfLabel} caption={copy.shelfCaption} />
@@ -112,7 +111,7 @@ export function CentersV3({ facts, showLogin, connect }: { facts: CenterFacts; s
                 tone="dark"
                 className="items-center"
                 title="Соберём голоса вашей общины вместе"
-                lead="Напишите — покажем киоск и кабинет на примере АКНЦ."
+                lead="Напишите — покажем киоск и кабинет."
               />
             </Rise>
             <div className="flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row">

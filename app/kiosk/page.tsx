@@ -9,14 +9,11 @@ import { KV3 } from "@/components/kiosk/v3";
 import { isKiosk, isKioskConfigured } from "@/app/api/kiosk/_lib/session";
 import { cardCls } from "@/components/ui/Card";
 import { designV3 } from "@/lib/flags/preview";
-import { CenterNameLine } from "@/components/center/CenterName";
 import { pinLoginOpen } from "@/lib/authz/center-actor";
 import { AKNC } from "@/lib/centers/ids";
 import { kioskT } from "@/lib/centers/kiosk/brand";
 import { kioskNow, kioskOrg, lockedToShow } from "@/lib/centers/kiosk/tablet";
-import { NO_TITLE } from "@/lib/centers/name";
 import { centersOn } from "@/lib/centers/on";
-import { orgTitle } from "@/lib/centers/title";
 import { requireTabletStore } from "@/lib/db/centers/kiosk";
 
 export const dynamic = "force-dynamic";
@@ -25,6 +22,7 @@ export const dynamic = "force-dynamic";
 // Д4a (флаг design_v3): тёмный экран v3 — memoroots, эмблема «Книга семьи», поле PIN на карточке; та же форма и проверка.
 // Ц4 (флаг centers_v1): планшет центра и вошедшие по PIN видят главный экран — «Записать рассказ», «Показ», «Чтение»; отключённый планшет —
 // что он отключён, без названия центра и имён; ничей — «Подключить планшет» и, пока у АКНЦ открыт общий вход, форму PIN.
+// Ф0: экран до входа видит любой прохожий — названия центра на нём нет; после входа оно на своих местах.
 export default async function KioskPinPage() {
   const centers = centersOn();
   const k = await kioskNow();
@@ -40,7 +38,6 @@ export default async function KioskPinPage() {
     if (k.kind === "revoked") return <KioskGone pin={k.orgId === AKNC && isKioskConfigured() && (await pinLoginOpen())} />;
   } else if (await isKiosk()) redirect("/kiosk/queue");
   const { orgId } = await kioskOrg();
-  const org = orgId ? await orgTitle(orgId) : NO_TITLE;
   const { t } = await kioskT(orgId);
   const connect = centers ? (
     <Link href="/kiosk/connect" data-testid="kiosk-connect" className={KV3.secondary}>
@@ -50,15 +47,10 @@ export default async function KioskPinPage() {
   if (await designV3()) {
     return (
       <main className={`${KV3.main} min-h-dvh`}>
-        <KioskBrandV3 sub={orgId ? `Киоск ${org.of}` : t("ki.connect.sub")} />
+        <KioskBrandV3 sub={orgId ? "Киоск" : t("ki.connect.sub")} />
         <div className="flex flex-1 flex-col items-center justify-center gap-10 py-6 text-center">
           <div className="flex flex-col items-center gap-4">
             <Image src="/brand/kniga-semyi-emblem-light.svg" alt="" width={72} height={72} unoptimized className="size-18" />
-            {orgId && (
-              <p className={KV3.eyebrow}>
-                <CenterNameLine value={org} />
-              </p>
-            )}
             <h1 className={KV3.h1}>Книга семьи</h1>
             {orgId && (
               <p className="font-display text-3xl text-on-dark" lang="ko">
@@ -86,7 +78,7 @@ export default async function KioskPinPage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col items-center justify-center gap-8 px-5 text-center sm:px-8">
       <div className="flex flex-col gap-2">
-        <p className="tracking-widest text-muted uppercase">{org.native ? `${org.name} · ${org.native.text}` : org.name}</p>
+        <p className="tracking-widest text-muted uppercase">Киоск</p>
         <h1 className="font-serif text-5xl">Книга семьи</h1>
         <p className="text-ink-soft" lang="ko">
           가족의 책
