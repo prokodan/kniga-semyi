@@ -1,0 +1,38 @@
+{
+ "scenario": "Двойная сборка PDF",
+ "file": "b32-oplata",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 1024,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-30 Двойное нажатие сборки",
+   "status": "упал",
+   "ms": 20122,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "02-11-30-dvoynoe-nazhatie-sborki-upal.jpg",
+    "02-11-30-dvoynoe-nazhatie-sborki-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.dblclick: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: /Собрать/ }).first()\n"
+  }
+ ],
+ "books": [
+  "0f8c17da"
+ ],
+ "site": []
+}

@@ -1,0 +1,54 @@
+{
+ "scenario": "Двое правят одно и то же",
+ "file": "b32-zapis",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 839,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-55 Глава: двое правят абзац — второму говорят обновить",
+   "status": "упал",
+   "ms": 21323,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-11-55-glava-dvoe-pravyat-abzac-vtoromu-g-upal.jpg",
+    "02-11-55-glava-dvoe-pravyat-abzac-vtoromu-g-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('chapter-edit-result')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 3,
+   "title": "11-55 Рассказ: двое правят — второму говорят обновить",
+   "status": "прошёл",
+   "ms": 4740,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "03-11-55-rasskaz-dvoe-pravyat-vtoromu-govor.jpg",
+    "03-11-55-rasskaz-dvoe-pravyat-vtoromu-govor-ves.jpg"
+   ],
+   "remarks": [
+    "в базе: Дом стоял у самой реки. Первый дописал.; второму: Пока вы правили, этот рассказ изменили на другом устройстве. Ваш текст не потерялся — выберите, какой оставить."
+   ]
+  }
+ ],
+ "books": [
+  "fc46fd16"
+ ],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 409 (Conflict)"
+ ]
+}

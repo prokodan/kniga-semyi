@@ -1,0 +1,316 @@
+{
+ "scenario": "Полоска книги и переключение",
+ "file": "b32-knigi",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга Анны",
+   "status": "прошёл",
+   "ms": 1445,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-kniga-anny.jpg",
+    "01-kniga-anny-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-11 Одна книга: «Пока это ваша единственная книга.»",
+   "status": "прошёл",
+   "ms": 822,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-3-11-odna-kniga-poka-eto-vasha-edinstven.jpg",
+    "02-3-11-odna-kniga-poka-eto-vasha-edinstven-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Книга Бориса",
+   "status": "прошёл",
+   "ms": 168,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "3-09 Полоска книги: книга",
+   "status": "прошёл",
+   "ms": 275,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-3-09-poloska-knigi-kniga.jpg",
+    "04-3-09-poloska-knigi-kniga-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "3-09 Полоска книги: древо",
+   "status": "прошёл",
+   "ms": 309,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "05-3-09-poloska-knigi-drevo.jpg",
+    "05-3-09-poloska-knigi-drevo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "3-09 Полоска книги: имена",
+   "status": "прошёл",
+   "ms": 151,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "06-3-09-poloska-knigi-imena.jpg",
+    "06-3-09-poloska-knigi-imena-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "3-09 Полоска книги: запись",
+   "status": "прошёл",
+   "ms": 211,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "07-3-09-poloska-knigi-zapis.jpg",
+    "07-3-09-poloska-knigi-zapis-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "3-09 Полоска книги: согласие",
+   "status": "прошёл",
+   "ms": 216,
+   "page": "/consent/<скрыто>",
+   "shots": [
+    "08-3-09-poloska-knigi-soglasie.jpg",
+    "08-3-09-poloska-knigi-soglasie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "3-09 Полоска книги: оплата",
+   "status": "прошёл",
+   "ms": 180,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "09-3-09-poloska-knigi-oplata.jpg",
+    "09-3-09-poloska-knigi-oplata-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "3-09 Полоска книги: допы",
+   "status": "прошёл",
+   "ms": 219,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "10-3-09-poloska-knigi-dopy.jpg",
+    "10-3-09-poloska-knigi-dopy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "3-09 Полоска книги: PDF",
+   "status": "прошёл",
+   "ms": 135,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "11-3-09-poloska-knigi-pdf.jpg",
+    "11-3-09-poloska-knigi-pdf-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "3-09 Полоска книги: глава",
+   "status": "прошёл",
+   "ms": 181,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "12-3-09-poloska-knigi-glava.jpg",
+    "12-3-09-poloska-knigi-glava-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "3-09 Полоска книги: черновик",
+   "status": "прошёл",
+   "ms": 166,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "13-3-09-poloska-knigi-chernovik.jpg",
+    "13-3-09-poloska-knigi-chernovik-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "3-10 Список книг: обе, текущая помечена",
+   "status": "прошёл",
+   "ms": 811,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "14-3-10-spisok-knig-obe-tekuschaya-pomechen.jpg",
+    "14-3-10-spisok-knig-obe-tekuschaya-pomechen-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "3-10 «Перейти»: другая книга",
+   "status": "прошёл",
+   "ms": 272,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "15-3-10-pereyti-drugaya-kniga.jpg",
+    "15-3-10-pereyti-drugaya-kniga-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "3-10 «Все книги» ведёт в кабинет",
+   "status": "прошёл",
+   "ms": 442,
+   "page": "/account",
+   "shots": [
+    "16-3-10-vse-knigi-vedet-v-kabinet.jpg",
+    "16-3-10-vse-knigi-vedet-v-kabinet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "3-11 Сеть сломана: «Попробовать ещё раз», повтор грузит",
+   "status": "прошёл",
+   "ms": 381,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "17-3-11-set-slomana-poprobovat-esche-raz-po.jpg",
+    "17-3-11-set-slomana-poprobovat-esche-raz-po-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "3-11 Сеть вернулась: список загрузился",
+   "status": "прошёл",
+   "ms": 85,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "18-3-11-set-vernulas-spisok-zagruzilsya.jpg",
+    "18-3-11-set-vernulas-spisok-zagruzilsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "3-11 Без входа: приглашение войти",
+   "status": "прошёл",
+   "ms": 910,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "19-3-11-bez-vhoda-priglashenie-voyti.jpg",
+    "19-3-11-bez-vhoda-priglashenie-voyti-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "3-12 Запись другой книги: «Сейчас записываем: … Верно?»",
+   "status": "прошёл",
+   "ms": 470,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "20-3-12-zapis-drugoy-knigi-seychas-zapisyva.jpg",
+    "20-3-12-zapis-drugoy-knigi-seychas-zapisyva-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "3-12 «Выбрать другую книгу» открывает список",
+   "status": "прошёл",
+   "ms": 475,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "21-3-12-vybrat-druguyu-knigu-otkryvaet-spis.jpg",
+    "21-3-12-vybrat-druguyu-knigu-otkryvaet-spis-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "3-12 Выбрали другую: рассказ уходит в неё",
+   "status": "прошёл",
+   "ms": 289,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "22-3-12-vybrali-druguyu-rasskaz-uhodit-v-ne.jpg",
+    "22-3-12-vybrali-druguyu-rasskaz-uhodit-v-ne-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 23,
+   "title": "3-12 «Да» пускает к записи",
+   "status": "прошёл",
+   "ms": 503,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "23-3-12-da-puskaet-k-zapisi.jpg",
+    "23-3-12-da-puskaet-k-zapisi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "3-13 Идёт запись: в другую книгу не пускает",
+   "status": "прошёл",
+   "ms": 487,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "24-3-13-idet-zapis-v-druguyu-knigu-ne-puska.jpg",
+    "24-3-13-idet-zapis-v-druguyu-knigu-ne-puska-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 25,
+   "title": "3-13 Лист закрыт: запись идёт, отправилась в свою книгу",
+   "status": "прошёл",
+   "ms": 2369,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "25-3-13-list-zakryt-zapis-idet-otpravilas-v.jpg",
+    "25-3-13-list-zakryt-zapis-idet-otpravilas-v-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "06b5690c",
+  "13563d66"
+ ],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}
