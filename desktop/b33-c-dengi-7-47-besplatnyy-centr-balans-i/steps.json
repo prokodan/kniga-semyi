@@ -1,0 +1,72 @@
+{
+ "scenario": "7-47 Бесплатный центр: баланс и допы",
+ "file": "b33-c-dengi",
+ "role": "руководитель",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Баланс",
+   "status": "прошёл",
+   "ms": 65,
+   "page": "/center/balance",
+   "shots": [
+    "01-balans.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "«Купить» по прямому адресу",
+   "status": "прошёл",
+   "ms": 54,
+   "page": "/center/balance",
+   "shots": [
+    "02-kupit-po-pryamomu-adresu.jpg"
+   ],
+   "remarks": [
+    "200 → /center/balance"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Карточка книги с допами",
+   "status": "прошёл",
+   "ms": 57,
+   "page": "/center/books/11d3cb9c…",
+   "shots": [
+    "03-kartochka-knigi-s-dopami.jpg",
+    "03-kartochka-knigi-s-dopami-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Доп «аудиокнига»",
+   "status": "прошёл",
+   "ms": 57,
+   "page": "/center/books/11d3cb9c…/extras/audio",
+   "shots": [
+    "04-dop-audiokniga.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Печать у бесплатного центра",
+   "status": "прошёл",
+   "ms": 29,
+   "page": "/center/print",
+   "shots": [
+    "05-pechat-u-besplatnogo-centra.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,290 @@
+{
+ "scenario": "7-38…7-41, 10-69, 10-70 Счёт, отмена, оплата, исправление",
+ "file": "b33-c-dengi",
+ "role": "руководитель, суперадмин",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пустой баланс",
+   "status": "прошёл",
+   "ms": 144,
+   "page": "/center/balance",
+   "shots": [
+    "01-pustoy-balans.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-38 29 и 30 книг: сумма до нажатия",
+   "status": "прошёл",
+   "ms": 1885,
+   "page": "/center/balance/buy",
+   "shots": [
+    "02-7-38-29-i-30-knig-summa-do-nazhatiya.jpg",
+    "02-7-38-29-i-30-knig-summa-do-nazhatiya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "7-39 Все виды товаров сразу",
+   "status": "прошёл",
+   "ms": 44,
+   "page": "/center/balance/buy",
+   "shots": [
+    "03-7-39-vse-vidy-tovarov-srazu.jpg",
+    "03-7-39-vse-vidy-tovarov-srazu-ves.jpg"
+   ],
+   "remarks": [
+    "товары: book, print, set, audio, tale, lang; итог на экране: 180080"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "7-39 Итог экрана равен счёту",
+   "status": "прошёл",
+   "ms": 143,
+   "page": "/center/balance",
+   "shots": [
+    "04-7-39-itog-ekrana-raven-schetu.jpg",
+    "04-7-39-itog-ekrana-raven-schetu-ves.jpg"
+   ],
+   "remarks": [
+    "в счёте 180080, демо true"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "7-38 PDF счёта: пометка «Демо-счёт, не для оплаты»",
+   "status": "прошёл",
+   "ms": 61,
+   "page": "/center/balance",
+   "shots": [
+    "05-7-38-pdf-scheta-pometka-demo-schet-ne-dl.jpg",
+    "05-7-38-pdf-scheta-pometka-demo-schet-ne-dl-ves.jpg",
+    "05-pdf-str-01.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 1"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "7-39 Количество: 0",
+   "status": "прошёл",
+   "ms": 2330,
+   "page": "/center/balance/buy",
+   "shots": [
+    "06-7-39-kolichestvo-0.jpg",
+    "06-7-39-kolichestvo-0-ves.jpg"
+   ],
+   "remarks": [
+    "в поле «00», итог «0 ₸», кнопка неактивна",
+    "счетов стало 1"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "7-39 Количество: дробь",
+   "status": "прошёл",
+   "ms": 3976,
+   "page": "/center/balance",
+   "shots": [
+    "07-7-39-kolichestvo-drob.jpg",
+    "07-7-39-kolichestvo-drob-ves.jpg"
+   ],
+   "remarks": [
+    "в поле «1», итог «11 920 ₸», кнопка активна",
+    "после нажатия: ?r=issued",
+    "счетов стало 2"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "7-39 Количество: слишком много",
+   "status": "прошёл",
+   "ms": 3969,
+   "page": "/center/balance",
+   "shots": [
+    "08-7-39-kolichestvo-slishkom-mnogo.jpg",
+    "08-7-39-kolichestvo-slishkom-mnogo-ves.jpg"
+   ],
+   "remarks": [
+    "в поле «500», итог «5 215 000 ₸», кнопка активна",
+    "после нажатия: ?r=issued",
+    "счетов стало 2"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "7-39 Количество: минус",
+   "status": "прошёл",
+   "ms": 3891,
+   "page": "/center/balance",
+   "shots": [
+    "09-7-39-kolichestvo-minus.jpg",
+    "09-7-39-kolichestvo-minus-ves.jpg"
+   ],
+   "remarks": [
+    "в поле «03», итог «35 760 ₸», кнопка активна",
+    "после нажатия: ?r=issued",
+    "счетов стало 2"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "7-39 Количество: буквы",
+   "status": "прошёл",
+   "ms": 2431,
+   "page": "/center/balance/buy",
+   "shots": [
+    "10-7-39-kolichestvo-bukvy.jpg",
+    "10-7-39-kolichestvo-bukvy-ves.jpg"
+   ],
+   "remarks": [
+    "в поле «0», итог «0 ₸», кнопка неактивна",
+    "счетов стало 1"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "7-40 «Отменить счёт»",
+   "status": "прошёл",
+   "ms": 657,
+   "page": "/center/balance",
+   "shots": [
+    "11-7-40-otmenit-schet.jpg",
+    "11-7-40-otmenit-schet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Новый счёт на 5 книг и 1 печать",
+   "status": "прошёл",
+   "ms": 1903,
+   "page": "/center/balance",
+   "shots": [
+    "12-novyy-schet-na-5-knig-i-1-pechat.jpg",
+    "12-novyy-schet-na-5-knig-i-1-pechat-ves.jpg"
+   ],
+   "remarks": [
+    "письма руководителю: [mail] console login_code | [mail] console center_mail | [mail] console center_mail | [mail] console center_mail | [mail] console center_mail | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "7-41 Суперадмин открывает «Отметить оплату»",
+   "status": "прошёл",
+   "ms": 288,
+   "page": "/admin/centers/invoices",
+   "shots": [
+    "13-7-41-superadmin-otkryvaet-otmetit-oplatu.jpg",
+    "13-7-41-superadmin-otkryvaet-otmetit-oplatu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "7-41 «Оплачено» дважды быстро: книги один раз",
+   "status": "прошёл",
+   "ms": 2060,
+   "page": "/admin/centers/invoices",
+   "shots": [
+    "14-7-41-oplacheno-dvazhdy-bystro-knigi-odin.jpg",
+    "14-7-41-oplacheno-dvazhdy-bystro-knigi-odin-ves.jpg"
+   ],
+   "remarks": [
+    "письма руководителю: [mail] console login_code | [mail] console center_mail | [mail] console center_mail | [mail] console center_mail | [mail] console center_mail | [mail] console center_mail | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "7-41 Руководитель видит пополнение в истории",
+   "status": "прошёл",
+   "ms": 108,
+   "page": "/center/balance",
+   "shots": [
+    "15-7-41-rukovoditel-vidit-popolnenie-v-isto.jpg",
+    "15-7-41-rukovoditel-vidit-popolnenie-v-isto-ves.jpg"
+   ],
+   "remarks": [
+    "история: Оплачен счёт Книги · 25 декабря +5 стало 5"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "7-40 Отмена уже оплаченного счёта со старой вкладки",
+   "status": "прошёл",
+   "ms": 2087,
+   "page": "/center/balance",
+   "shots": [
+    "16-7-40-otmena-uzhe-oplachennogo-scheta-so.jpg",
+    "16-7-40-otmena-uzhe-oplachennogo-scheta-so-ves.jpg"
+   ],
+   "remarks": [
+    "ответ: ?r=gone"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "10-70 Исправление баланса: форма",
+   "status": "прошёл",
+   "ms": 326,
+   "page": "/admin/centers/invoices",
+   "shots": [
+    "17-10-70-ispravlenie-balansa-forma.jpg",
+    "17-10-70-ispravlenie-balansa-forma-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "10-70 Подарить 2 книги: дважды быстро — один раз",
+   "status": "прошёл",
+   "ms": 3052,
+   "page": "/admin/centers/invoices",
+   "shots": [
+    "18-10-70-podarit-2-knigi-dvazhdy-bystro-odi.jpg",
+    "18-10-70-podarit-2-knigi-dvazhdy-bystro-odi-ves.jpg"
+   ],
+   "remarks": [
+    "ответ: ?ok=Готово:+прибавили+2+книги., баланс 7/0"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "10-70 Убавить больше, чем есть",
+   "status": "прошёл",
+   "ms": 2286,
+   "page": "/admin/centers/invoices",
+   "shots": [
+    "19-10-70-ubavit-bol-she-chem-est.jpg",
+    "19-10-70-ubavit-bol-she-chem-est-ves.jpg"
+   ],
+   "remarks": [
+    "ответ: ?err=Не+изменили:+у+центра+нет+столько+на+балансе+или+книги+для+него+бесплатны."
+   ]
+  },
+  {
+   "n": 20,
+   "title": "История баланса глазами центра",
+   "status": "прошёл",
+   "ms": 39,
+   "page": "/center/balance",
+   "shots": [
+    "20-istoriya-balansa-glazami-centra.jpg",
+    "20-istoriya-balansa-glazami-centra-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

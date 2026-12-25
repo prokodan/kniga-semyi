@@ -1,0 +1,135 @@
+{
+ "scenario": "7-87, 7-102, 10-74 Помощь",
+ "file": "b33-c-prochee",
+ "role": "руководитель, сотрудник, оператор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Помощь: пустой список",
+   "status": "прошёл",
+   "ms": 75,
+   "page": "/center/help",
+   "shots": [
+    "01-pomosch-pustoy-spisok.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-87 Вопрос отправлен",
+   "status": "прошёл",
+   "ms": 357,
+   "page": "/center/help/112bf054…",
+   "shots": [
+    "02-7-87-vopros-otpravlen.jpg"
+   ],
+   "remarks": [
+    "письма: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-74 Список обращений",
+   "status": "прошёл",
+   "ms": 47,
+   "page": "/admin/centers/help",
+   "shots": [
+    "03-10-74-spisok-obrascheniy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "10-74 «Отправить ответ»",
+   "status": "прошёл",
+   "ms": 346,
+   "page": "/admin/centers/help",
+   "shots": [
+    "04-10-74-otpravit-otvet.jpg"
+   ],
+   "remarks": [
+    "письма: [mail] console login_code | [mail] console center_mail | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "7-87 Ответ виден, «Дописать»",
+   "status": "прошёл",
+   "ms": 2182,
+   "page": "/center/help/112bf054…",
+   "shots": [
+    "05-7-87-otvet-viden-dopisat.jpg",
+    "05-7-87-otvet-viden-dopisat-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Ответ команды",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/help/112bf054…",
+   "shots": [
+    "06-otvet-komandy.jpg"
+   ],
+   "remarks": [
+    "статус после «Дописать»: new"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "7-87 «Вопрос решён, закрыть»",
+   "status": "прошёл",
+   "ms": 1922,
+   "page": "/center/help",
+   "shots": [
+    "07-7-87-vopros-reshen-zakryt.jpg"
+   ],
+   "remarks": [
+    "статус: closed"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "10-74 Просрочено и «Закрыть без ответа»",
+   "status": "прошёл",
+   "ms": 2865,
+   "page": "/admin/centers/help",
+   "shots": [
+    "08-10-74-prosrocheno-i-zakryt-bez-otveta.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ · АДМИНКА Обращения центров Ждут ответа Центру обещан ответ за один рабочий день, пн–пт. № 2 · ПР-Центр, киоск, админка Помощь desktop 51789588374 Киоск Ждёт ответа ответить до пн, 28 декабря Отвеченные и закрытые № 1 · ПР-Центр, киоск, админка Помощь desktop 51789588374 Оплата Закрыто"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Просроченное обращение",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/centers/help",
+   "shots": [
+    "09-prosrochennoe-obraschenie.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Обращение: «Закрыть без ответа»",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/centers/help",
+   "shots": [
+    "10-obraschenie-zakryt-bez-otveta.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,113 @@
+{
+ "scenario": "7-79, 7-80, 7-81 Допы книги центра",
+ "file": "b33-c-dengi",
+ "role": "руководитель, сотрудник",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга без глав: доп недоступен",
+   "status": "прошёл",
+   "ms": 70,
+   "page": "/center/books/90c0432b…/extras/audio",
+   "shots": [
+    "01-kniga-bez-glav-dop-nedostupen.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Карточка готовой книги",
+   "status": "прошёл",
+   "ms": 131,
+   "page": "/center/books/b384e18b…",
+   "shots": [
+    "02-kartochka-gotovoy-knigi.jpg",
+    "02-kartochka-gotovoy-knigi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Аудиокнига: добавить один раз",
+   "status": "прошёл",
+   "ms": 526,
+   "page": "/center/books/b384e18b…/extras/audio",
+   "shots": [
+    "03-audiokniga-dobavit-odin-raz.jpg",
+    "03-audiokniga-dobavit-odin-raz-ves.jpg"
+   ],
+   "remarks": [
+    "баланс аудио 0/0"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "7-81 Аудиокнига: проверки перед озвучкой",
+   "status": "прошёл",
+   "ms": 100,
+   "page": "/center/books/b384e18b…/extras/audio",
+   "shots": [
+    "04-7-81-audiokniga-proverki-pered-ozvuchkoy.jpg",
+    "04-7-81-audiokniga-proverki-pered-ozvuchkoy-ves.jpg"
+   ],
+   "remarks": [
+    "Записи Голос рассказчика · русский Ждём книгу: соберём, как только появятся готовые рассказы. Ничего делать не нужно. Книга вслух · русский Ждёт вашей проверки"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Сказка: добавить",
+   "status": "прошёл",
+   "ms": 2346,
+   "page": "/center/books/b384e18b…/extras/tale",
+   "shots": [
+    "05-skazka-dobavit.jpg"
+   ],
+   "remarks": [
+    "баланс сказок 0/0"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Язык: список и согласие",
+   "status": "прошёл",
+   "ms": 344,
+   "page": "/center/books/b384e18b…/extras/lang",
+   "shots": [
+    "06-yazyk-spisok-i-soglasie.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Язык: без галочки согласия",
+   "status": "прошёл",
+   "ms": 1044,
+   "page": "/center/books/b384e18b…/extras/lang",
+   "shots": [
+    "07-yazyk-bez-galochki-soglasiya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "7-81 Сотрудник: доп без траты баланса",
+   "status": "прошёл",
+   "ms": 83,
+   "page": "/center/books/b384e18b…/extras/lang",
+   "shots": [
+    "08-7-81-sotrudnik-dop-bez-traty-balansa.jpg"
+   ],
+   "remarks": [
+    "Ещё один язык книги ← К карточке книги Книга: Пример Допов Сейчас книга на языках: русский. Какой язык добавить? английский казахский корейский украинский турецкий"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

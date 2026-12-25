@@ -1,0 +1,86 @@
+{
+ "scenario": "10-67 Закрытие центра командой",
+ "file": "b33-c-knigi",
+ "role": "суперадмин, оператор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран оператора",
+   "status": "прошёл",
+   "ms": 103,
+   "page": "/admin/centers/edesktopmy30gi9qpjhe/leave",
+   "shots": [
+    "01-ekran-operatora.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Неточное название не проходит",
+   "status": "прошёл",
+   "ms": 2059,
+   "page": "/admin/centers/edesktopmy30gi9qpjhe/leave",
+   "shots": [
+    "02-netochnoe-nazvanie-ne-prohodit.jpg"
+   ],
+   "remarks": [
+    "?err=Название+не+совпало.+Напишите+его+точно+как+на+экране."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Точное название, вход давно (больше 10 минут)",
+   "status": "прошёл",
+   "ms": 2118,
+   "page": "/admin/centers/edesktopmy30gi9qpjhe/leave",
+   "shots": [
+    "03-tochnoe-nazvanie-vhod-davno-bol-she-10-m.jpg"
+   ],
+   "remarks": [
+    "статус центра после нажатия с давним входом: leaving; ?ok=Закрытие+началось.+Руководителям+отправили+письмо."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Центр закрывается: экран оператора",
+   "status": "прошёл",
+   "ms": 535,
+   "page": "/admin/centers/edesktopmy30gi9qpjhe/leave",
+   "shots": [
+    "04-centr-zakryvaetsya-ekran-operatora.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Что видит руководитель",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/center",
+   "shots": [
+    "05-chto-vidit-rukovoditel.jpg"
+   ],
+   "remarks": [
+    "письма: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "«Отменить закрытие»",
+   "status": "прошёл",
+   "ms": 1826,
+   "page": "/admin/centers/edesktopmy30gi9qpjhe/leave",
+   "shots": [
+    "06-otmenit-zakrytie.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,74 @@
+{
+ "scenario": "П-08 Начатый подарок старше 90 дней нельзя отозвать",
+ "file": "b33-c-podozr",
+ "role": "руководитель",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Подарить книгу",
+   "status": "прошёл",
+   "ms": 435,
+   "page": "/center/links",
+   "shots": [
+    "01-podarit-knigu.jpg",
+    "01-podarit-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Получатель начинает книгу",
+   "status": "прошёл",
+   "ms": 1636,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-poluchatel-nachinaet-knigu.jpg",
+    "02-poluchatel-nachinaet-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Прошло 100 дней, первой главы нет",
+   "status": "прошёл",
+   "ms": 72,
+   "page": "/center/links",
+   "shots": [
+    "03-proshlo-100-dney-pervoy-glavy-net.jpg",
+    "03-proshlo-100-dney-pervoy-glavy-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "У начатого подарка есть «Отозвать подарок»",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "/center/links",
+   "shots": [
+    "04-u-nachatogo-podarka-est-otozvat-podarok.jpg",
+    "04-u-nachatogo-podarka-est-otozvat-podarok-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Отозвал подарок: книга вернулась на баланс",
+   "status": "прошёл",
+   "ms": 401,
+   "page": "/center/links",
+   "shots": [
+    "05-otozval-podarok-kniga-vernulas-na-balans.jpg",
+    "05-otozval-podarok-kniga-vernulas-na-balans-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

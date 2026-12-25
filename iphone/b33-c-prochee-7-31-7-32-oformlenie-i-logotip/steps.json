@@ -1,0 +1,161 @@
+{
+ "scenario": "7-31, 7-32 Оформление и логотип",
+ "file": "b33-c-prochee",
+ "role": "руководитель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "7-31 Экран оформления",
+   "status": "прошёл",
+   "ms": 202,
+   "page": "/center/settings/brand",
+   "shots": [
+    "01-7-31-ekran-oformleniya.jpg",
+    "01-7-31-ekran-oformleniya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-31 Цвет, языки, наборы, приветствие: предпросмотр",
+   "status": "прошёл",
+   "ms": 231,
+   "page": "/center/settings/brand",
+   "shots": [
+    "02-7-31-cvet-yazyki-nabory-privetstvie-pred.jpg",
+    "02-7-31-cvet-yazyki-nabory-privetstvie-pred-ves.jpg"
+   ],
+   "remarks": [
+    "наборы: Корё-сарам, Казахские, Украинские, Турецкие"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "7-31 «Сохранить» и вид на планшете",
+   "status": "прошёл",
+   "ms": 720,
+   "page": "/center/settings/brand",
+   "shots": [
+    "03-7-31-sohranit-i-vid-na-planshete.jpg",
+    "03-7-31-sohranit-i-vid-na-planshete-ves.jpg"
+   ],
+   "remarks": [
+    "ответ ?r=saved"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Планшет в новом оформлении",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk",
+   "shots": [
+    "04-planshet-v-novom-oformlenii.jpg",
+    "04-planshet-v-novom-oformlenii-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "7-31 Без единого языка сохранить нельзя",
+   "status": "прошёл",
+   "ms": 487,
+   "page": "/center/settings/brand",
+   "shots": [
+    "05-7-31-bez-edinogo-yazyka-sohranit-nel-zya.jpg",
+    "05-7-31-bez-edinogo-yazyka-sohranit-nel-zya-ves.jpg"
+   ],
+   "remarks": [
+    "ошибка: «Отметьте хотя бы один язык.»; приветствие в поле: «Здравствуйте! Рады вам в нашем центре»"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "7-32 PNG принят",
+   "status": "прошёл",
+   "ms": 3981,
+   "page": "/center/settings/brand",
+   "shots": [
+    "06-7-32-png-prinyat.jpg",
+    "06-7-32-png-prinyat-ves.jpg"
+   ],
+   "remarks": [
+    "logo.png, 2 КБ: без ошибки; логотип в предпросмотре: 1"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "8-31 Логотип на планшете",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk",
+   "shots": [
+    "07-8-31-logotip-na-planshete.jpg",
+    "07-8-31-logotip-na-planshete-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "7-32 JPEG принят",
+   "status": "прошёл",
+   "ms": 3560,
+   "page": "/center/settings/brand",
+   "shots": [
+    "08-7-32-jpeg-prinyat.jpg",
+    "08-7-32-jpeg-prinyat-ves.jpg"
+   ],
+   "remarks": [
+    "logo.jpg, 1 КБ: без ошибки; логотип в предпросмотре: 1"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "7-32 SVG отклонён",
+   "status": "прошёл",
+   "ms": 3640,
+   "page": "/center/settings/brand",
+   "shots": [
+    "09-7-32-svg-otklonen.jpg",
+    "09-7-32-svg-otklonen-ves.jpg"
+   ],
+   "remarks": [
+    "logo.svg, 0 КБ: ошибка «Подойдёт только картинка PNG или JPEG. Другие файлы, в том числе SVG, не принимаем.»; логотип в предпросмотре: 1"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "7-32 Файл больше 1 МБ отклонён",
+   "status": "прошёл",
+   "ms": 687,
+   "page": "/center/settings/brand",
+   "shots": [
+    "10-7-32-fayl-bol-she-1-mb-otklonen.jpg",
+    "10-7-32-fayl-bol-she-1-mb-otklonen-ves.jpg"
+   ],
+   "remarks": [
+    "кнопка неактивна",
+    "big.png, 1439 КБ: ошибка «Файл больше 1 МБ. Уменьшите картинку и загрузите ещё раз.»; логотип в предпросмотре: 1"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "7-32 «Убрать» логотип",
+   "status": "прошёл",
+   "ms": 2298,
+   "page": "/center/settings/brand",
+   "shots": [
+    "11-7-32-ubrat-logotip.jpg",
+    "11-7-32-ubrat-logotip-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

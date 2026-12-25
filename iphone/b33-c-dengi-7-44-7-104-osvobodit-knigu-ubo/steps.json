@@ -1,0 +1,57 @@
+{
+ "scenario": "7-44, 7-104 Освободить книгу; уборка получателей",
+ "file": "b33-c-dengi",
+ "role": "руководитель, система",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Кнопка только у старой книги без первой главы",
+   "status": "прошёл",
+   "ms": 192,
+   "page": "/center/balance",
+   "shots": [
+    "01-knopka-tol-ko-u-staroy-knigi-bez-pervoy.jpg",
+    "01-knopka-tol-ko-u-staroy-knigi-bez-pervoy-ves.jpg"
+   ],
+   "remarks": [
+    "Ждут первой главы Эти книги начали больше 30 дней назад, но первой главы так и нет. Книга № 1 начата 24 ноября Освободить книгу",
+    "книги: старая № 1, новая № 2, с главой № 3"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Освободить книгу» → «Да, освободить книгу»",
+   "status": "прошёл",
+   "ms": 372,
+   "page": "/center/balance",
+   "shots": [
+    "02-osvobodit-knigu-da-osvobodit-knigu.jpg",
+    "02-osvobodit-knigu-da-osvobodit-knigu-ves.jpg"
+   ],
+   "remarks": [
+    "баланс 3/2, ответ ?r=freed"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "7-104 Получатель подарка стёрт через 90 дней после отзыва",
+   "status": "прошёл",
+   "ms": 1329,
+   "page": "/center/links",
+   "shots": [
+    "03-7-104-poluchatel-podarka-stert-cherez-90.jpg",
+    "03-7-104-poluchatel-podarka-stert-cherez-90-ves.jpg"
+   ],
+   "remarks": [
+    "{\"elders\":0,\"phones\":0,\"recipients\":1}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
