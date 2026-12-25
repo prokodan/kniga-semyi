@@ -1,7 +1,7 @@
 // S1а: хранилище заказов и прав на Kysely + pg (каркас А3в, docs/REPOSITORY.md). Тот же контракт PaymentsStore, что у
 // памяти и supabase-js — один контрактный тест (lib/db/payments/store.test.ts, PGlite). Отличие: «оплачено → права» и
 // «возврат → снять права» — одной транзакцией (withTx), а не двумя шагами.
-import { linesOf, NET_REFUND, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
+import { linesOf, NET_REFUND, NO_PRINT_REASONS, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
 import type {
   EntitlementRow,
   LegacyOrder,
@@ -176,6 +176,7 @@ export class SqlPaymentsStore implements PaymentsStore {
         .select(this.cols)
         .where("status", "in", [...PAID_STATUSES])
         .where((eb) => eb.or([eb("print_stage", "is", null), eb("print_stage", "<>", "shipped")]))
+        .where((eb) => eb.or([eb("refund_request_reason", "is", null), eb("refund_request_reason", "not in", [...NO_PRINT_REASONS])]))
         .where(jsonArrayHasPrefix("items", "sku", "book.print."))
         .orderBy("paid_at", "asc")
         .limit(limit)

@@ -13,10 +13,14 @@ export interface DeliveryRow {
   delivery_enc: string;
 }
 
-/** Когда стирать без отметки оператора: заказ закрыт без печати раньше closedBefore или отправлен семье раньше shippedBefore. */
+/**
+ * Когда стирать без отметки оператора: заказ закрыт без печати раньше closedBefore; отправлен семье раньше shippedBefore;
+ * #2052: часть денег вернули, книгу не отправили, и заказ не менялся с partlyBefore.
+ */
 export interface EraseBefore {
   closedBefore: string;
   shippedBefore: string;
+  partlyBefore: string;
 }
 
 export interface DeliveryStore {
@@ -80,6 +84,11 @@ export class SqlDeliveryStore implements DeliveryStore {
               eb.or([
                 eb.and([eb("orders.status", "in", [...CLOSED]), eb("orders.updated_at", "<", b.closedBefore)]),
                 eb.and([eb("orders.print_stage", "=", "shipped"), eb("orders.print_stage_at", "<", b.shippedBefore)]),
+                eb.and([
+                  eb("orders.status", "=", "partially_refunded"),
+                  eb.or([eb("orders.print_stage", "is", null), eb("orders.print_stage", "<>", "shipped")]),
+                  eb("orders.updated_at", "<", b.partlyBefore),
+                ]),
               ]),
             )
             .returning("print_deliveries.order_id")
@@ -111,7 +120,8 @@ export class MemoryDeliveryStore implements DeliveryStore {
       const o = await memoryPaymentsStore().getOrder(id);
       const closed = o && (CLOSED as readonly string[]).includes(o.status) && o.updated_at < b.closedBefore;
       const shipped = o?.print_stage === "shipped" && (o.print_stage_at ?? "") < b.shippedBefore;
-      if ((!o || closed || shipped) && this.rows.delete(id)) n++;
+      const partly = o?.status === "partially_refunded" && o.print_stage !== "shipped" && o.updated_at < b.partlyBefore;
+      if ((!o || closed || shipped || partly) && this.rows.delete(id)) n++;
     }
     return n;
   }

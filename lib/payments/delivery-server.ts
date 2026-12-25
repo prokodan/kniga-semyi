@@ -22,6 +22,8 @@ const DAY = 86_400_000;
 export const SHIPPED_KEEP_DAYS = 30;
 /** Заказ закрыт без печати: сутки — столько же, сколько живёт неоплаченный заказ (запоздалая оплата ещё найдёт адрес). */
 export const CLOSED_KEEP_DAYS = 1;
+/** #2052: часть денег вернули, книгу так и не отправили, заказ с тех пор не трогали. Печатаем всё-таки — семья укажет адрес заново. */
+export const PARTLY_KEEP_DAYS = 60;
 
 const aad = (o: { family_id: string; order_id: string }) => `print:${o.family_id.toLowerCase()}:${o.order_id.toLowerCase()}:delivery`;
 
@@ -134,7 +136,7 @@ export async function eraseDelivery(orderId: string): Promise<boolean> {
 /** Стереть то, что больше не нужно (зовёт сверка оплат). */
 export async function eraseStaleDeliveries(now: Date = new Date()): Promise<number> {
   const ago = (days: number) => new Date(now.getTime() - days * DAY).toISOString();
-  return (await deliveryStore()?.eraseStale({ closedBefore: ago(CLOSED_KEEP_DAYS), shippedBefore: ago(SHIPPED_KEEP_DAYS) })) ?? 0;
+  return (await deliveryStore()?.eraseStale({ closedBefore: ago(CLOSED_KEEP_DAYS), shippedBefore: ago(SHIPPED_KEEP_DAYS), partlyBefore: ago(PARTLY_KEEP_DAYS) })) ?? 0;
 }
 
 /** Очередь печати для команды: ждут типографии или отправки, плюс отправленные, у которых адрес ещё не стёрт (ждут «Вручена»). */
