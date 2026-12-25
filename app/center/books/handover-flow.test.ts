@@ -238,6 +238,17 @@ describe("три способа передают книгу", () => {
     expect(await owner(b.id)).toBe(family.id);
   });
 
+  it("«кому книга» решает передача: «пока в центре» становится «семье позже», выбор сотрудника не трогаем", async () => {
+    const [b, own] = [await book(), await book(A, "Пример Второй")];
+    await employee(A);
+    expect(b.row().plan).toBe("center");
+    await made("card", b.id);
+    expect(b.row()).toMatchObject({ plan: "later", custody: "center" });
+    own.row().plan = "now";
+    await made("link", own.id);
+    expect(own.row().plan).toBe("now");
+  });
+
   it("ссылка: письмо семье с адресом /take, не больше трёх; плохой адрес не уходит", async () => {
     const b = await book();
     await employee(A);

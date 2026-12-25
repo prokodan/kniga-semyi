@@ -11,6 +11,7 @@ import type { AuthService } from "@/lib/auth/service";
 import { getFamilyStore } from "@/lib/db/access";
 import { deletionScheduledAt } from "@/lib/db/cabinet";
 import { requireCenterStore, type CenterActor } from "@/lib/db/centers";
+import { requireCenterBooksStore } from "@/lib/db/centers/books";
 import { handoverStore, requireHandoverStore, type Handed, type HandoverView, type StaleHandover } from "@/lib/db/centers/handover";
 import { indexTokenHash, tokenHmac } from "@/lib/db/region-index";
 import { familyRegion } from "@/lib/db/region-scope";
@@ -99,7 +100,23 @@ export async function createHandover(i: NewTake, now: Date = new Date()): Promis
     actor: i.actor,
     team: i.team,
   });
-  return r.r === "ok" ? { ok: true, view: r.view, path: `/take/${token}` } : no(r.r);
+  if (r.r !== "ok") return no(r.r);
+  await toFamily(i.orgId, [main, ...rest], i.actor);
+  return { ok: true, view: r.view, path: `/take/${token}` };
+}
+
+/**
+ * «Кому книга» планшет не спрашивает: решение видно по передаче. Книгу, которая была «пока в центре», начали отдавать — помечаем
+ * «семье позже», и она стоит в «Ждут передачи семье», даже если код не открыли. Пометка прав не даёт: не записалась — передача идёт.
+ */
+async function toFamily(orgId: string, familyIds: readonly string[], actor: CenterActor): Promise<void> {
+  try {
+    const rows = await requireCenterStore().rowsOf(familyIds);
+    const books = requireCenterBooksStore();
+    for (const f of familyIds) if ((rows.get(f)?.plan ?? "center") === "center") await books.setPlan(orgId, f, "later", actor);
+  } catch (e) {
+    said("пометка «семье позже»")(e);
+  }
 }
 
 /**

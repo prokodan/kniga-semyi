@@ -66,6 +66,20 @@ export function chooseFit(boxes: readonly [AskBox, AskBox, AskBox], h: number, o
   return { level: 2, sticky: false, scroll: b.bottom <= h ? 0 : Math.max(0, Math.min(b.headTop - PAD, Math.max(b.top - PAD, b.bottom - h + PAD))) };
 }
 
+/**
+ * #2036: куда прокрутить экран, когда размеры блоков пришли позже (шрифт, перевод, полоска под микрофоном): null — не трогать.
+ * placed — где экран оставили мы; человек с тех пор прокрутил сам — его место не меняем. to — сколько нужно по замеру (AskFit.scroll).
+ */
+export function lateScroll(o: { y: number; placed: number; to: number; seen: boolean }): number | null {
+  if (Math.abs(o.y - o.placed) > 1) return null;
+  return targetScroll(o);
+}
+
+/** Прокрутка к вопросу: замер велит — точно туда; не велит — только если вопрос за краем. null — экран уже на месте. */
+export function targetScroll(o: { y: number; to: number; seen: boolean }): number | null {
+  return (o.to > 0 ? Math.abs(o.y - o.to) > 1 : !o.seen) ? o.to : null;
+}
+
 /** Высота окна, когда панели Safari развёрнуты (100svh): прокрутка их сворачивает, и подгонка не должна от этого прыгать. */
 function windowHeight(): number {
   const probe = document.createElement("div");
@@ -116,6 +130,8 @@ function measure(root: HTMLElement, question: HTMLElement, dock: "sticky" | "flo
  */
 export function useAskFit(ask: string | null, live: boolean, dock: "sticky" | "flow" = "sticky"): RefObject<HTMLElement | null> {
   const rootRef = useRef<HTMLElement | null>(null);
+  /** Где экран стоял после нашей последней прокрутки: стоит в другом месте — человек прокрутил сам */
+  const placed = useRef(0);
   const last = useRef<{ ask: string | null; width: number; height: number; small: boolean; sig: string; scroll: number }>({ ask: null, width: 0, height: 0, small: false, sig: "", scroll: 0 });
 
   const fit = useCallback(() => {
@@ -159,17 +175,21 @@ export function useAskFit(ask: string | null, live: boolean, dock: "sticky" | "f
     last.current = { ask, width: window.innerWidth, height: window.innerHeight, small: f.level === 2, sig: `${ask}|${sign()}`, scroll: f.scroll };
   }, [ask, live, dock]);
 
-  /** Вопрос за краем (новый вопрос, началась запись, повернули экран) — показать его целиком. */
-  const reveal = useCallback(() => {
+  /** Вопрос за краем (новый вопрос, началась запись, повернули экран) — показать его целиком. late — только пришли новые размеры. */
+  const reveal = useCallback((late = false) => {
     const q = rootRef.current?.querySelector('[data-ask="question"]')?.getBoundingClientRect();
     if (!q) return;
-    const seen = q.top >= -1 && q.bottom <= window.innerHeight + 1;
-    const to = last.current.scroll;
-    if (to > 0 ? Math.abs(window.scrollY - to) > 1 : !seen) window.scrollTo({ top: to, behavior: "instant" });
+    const now = { y: window.scrollY, to: last.current.scroll, seen: q.top >= -1 && q.bottom <= window.innerHeight + 1 };
+    const to = late ? lateScroll({ ...now, placed: placed.current }) : targetScroll(now);
+    if (to !== null) window.scrollTo({ top: to, behavior: "instant" });
+    if (!late || to !== null) placed.current = window.scrollY;
   }, []);
 
   // после каждой отрисовки экрана: сообщение, предложение или ошибка над вопросом тоже сдвигают его
-  useLayoutEffect(fit);
+  useLayoutEffect(() => {
+    fit();
+    if (ask !== null) reveal(true);
+  });
   useLayoutEffect(() => {
     if (ask !== null) reveal();
   }, [ask, live, reveal]);
@@ -180,12 +200,15 @@ export function useAskFit(ask: string | null, live: boolean, dock: "sticky" | "f
     let width = window.innerWidth;
     const onResize = () => {
       fit();
-      if (window.innerWidth !== width) reveal();
+      reveal(window.innerWidth === width);
       width = window.innerWidth;
     };
     window.addEventListener("resize", onResize);
     // шрифт догрузился, у записи сменилось состояние, перевод вопроса пришёл позже
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => fit());
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      fit();
+      reveal(true);
+    });
     for (const el of root.querySelectorAll('[data-ask="question"], [data-ask="dock"]')) ro?.observe(el);
     return () => {
       window.removeEventListener("resize", onResize);

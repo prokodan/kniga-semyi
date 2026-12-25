@@ -1,4 +1,4 @@
-// Ц5 (docs/v3/CENTERS.md §4.3–§4.6, §14.3): книга от «Кому книга» на планшете до карточки в кабинете и ответа семьи. Ручка, страницы и
+// Ц5 (docs/v3/CENTERS.md §4.3–§4.6, §14.3): книга от вопросов на планшете до карточки в кабинете и ответа семьи. Ручка, страницы и
 // действия — настоящие, хранилище — память процесса, имена вымышлены. Запись без согласия невозможна и прямым запросом.
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -60,6 +60,7 @@ import { getKioskStore } from "@/app/api/kiosk/_lib/store";
 import { TABLET_COOKIE } from "@/lib/centers/cookies";
 import { addElder, centerDay } from "@/lib/centers/elders";
 import { AKNC } from "@/lib/centers/ids";
+import { dayStart } from "@/lib/centers/kiosk/day";
 import { registerCenterDoor } from "@/lib/centers/lock";
 import { requireFamilyActor } from "@/lib/authz/server";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
@@ -167,7 +168,7 @@ describe("планшет: ручка", () => {
       const r = await start({ ...rest, ...(consent === undefined ? {} : { consent }) });
       expect([r.status, r.body.error], String(consent)).toEqual([403, "consent_required"]);
     }
-    for (const bad of [{ plan: "" }, { plan: "никому" }, { showStaff: "" }, { showScreen: "maybe" }]) expect(await start({ ...YES, ...bad }), JSON.stringify(bad)).toMatchObject({ status: 400, body: { error: "answers_required" } });
+    for (const bad of [{ plan: "никому" }, { showStaff: "" }, { showScreen: "maybe" }]) expect(await start({ ...YES, ...bad }), JSON.stringify(bad)).toMatchObject({ status: 400, body: { error: "answers_required" } });
     expect(families().families.size).toBe(before);
     expect(center.rows.size).toBe(0);
   });
@@ -179,6 +180,36 @@ describe("планшет: ручка", () => {
     expect(r.status).toBe(201);
     expect(rowOf(r.body.familyId!)).toMatchObject({ org_id: A, plan: "later", custody: "center", link_open: false, show_staff: true, show_screen: false, volunteer_id: volunteer.id, origin: "kiosk" });
     expect(center.consentLog).toMatchObject([{ staff: true, screen: false, by: "narrator" }]);
+  });
+
+  it("«Кому будет книга?» планшет не спрашивает: книга «пока в центре», согласия нужны все; вопросы начинаются с записи", async () => {
+    await tablet();
+    const { plan: _, ...noPlan } = YES;
+    const r = await start(noPlan);
+    expect(r.status).toBe(201);
+    expect(rowOf(r.body.familyId!)).toMatchObject({ plan: "center", custody: "center", show_staff: false, show_screen: false });
+    const { showStaff: __, ...silent } = noPlan;
+    expect(await start(silent)).toMatchObject({ status: 400, body: { error: "answers_required" } });
+    const { StartFlow } = await import("@/components/kiosk/start/StartFlow");
+    const html = await new Response(await renderToReadableStream(createElement(StartFlow, { elderName: NAME, create: async () => ({ familyId: "f" }), onReady: () => undefined, onCancel: () => undefined }))).text();
+    expect(html).toContain('data-testid="start-record"');
+    expect(html).not.toContain("start-plan");
+    expect(html).not.toContain("Кому будет книга");
+  });
+
+  it("#1993: «сегодня» на планшете — по часам центра, а не по Алматы", async () => {
+    await tablet();
+    const org = center.orgs.get(A)!;
+    const was = org.tz;
+    org.tz = "America/New_York";
+    try {
+      const queue = vi.spyOn(getKioskStore(), "queue");
+      const html = await open("app/kiosk/queue/page.tsx");
+      expect(queue.mock.calls[0]![1].toISOString()).toBe(dayStart(new Date(), "America/New_York").toISOString());
+      expect(html).toContain(new Date().toLocaleDateString("ru", { day: "numeric", month: "long", weekday: "long", timeZone: "America/New_York" }));
+    } finally {
+      org.tz = was;
+    }
   });
 
   it("второе нажатие с тем же ключом — та же книга, ответы — последние", async () => {

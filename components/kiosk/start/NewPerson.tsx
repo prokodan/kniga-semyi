@@ -19,7 +19,6 @@ export function NewPerson({ region, initialName, initialBirthYear, elderId, v3 =
     const body = new FormData();
     for (const [k, v] of person!.entries()) body.append(k, v);
     body.set("consent", "yes"); // сюда попадают только после «Да, записывайте»
-    body.set("plan", a.plan);
     body.set("showStaff", yes(a.showStaff));
     body.set("showScreen", yes(a.showScreen));
     if (elderId) body.set("elderId", elderId);

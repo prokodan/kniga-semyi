@@ -1,6 +1,6 @@
 // А3 (#1876): какая плотность экрана записи подходит, чтобы вопрос и «Прослушать вопрос» были видны целиком.
 import { describe, expect, it } from "vitest";
-import { chooseFit, type AskBox } from "./ask-fit";
+import { chooseFit, lateScroll, type AskBox } from "./ask-fit";
 
 /** Вопрос с кнопкой, сразу под ним панель: main — высота главного действия, dock — всей панели. */
 const box = (top: number, question: number, main: number, dock: number): AskBox => ({
@@ -54,5 +54,21 @@ describe("chooseFit", () => {
   it("тот же вопрос: уменьшенный кегль обратно не растёт", () => {
     const b = box(180, 260, 170, 300);
     expect(chooseFit([b, b, b], 844, { ...PORTRAIT, min: 2 }).level).toBe(2);
+  });
+});
+
+describe("#2036: размеры пришли после отрисовки", () => {
+  const seen = { y: 0, placed: 0, seen: true };
+  it("замер велит прокрутить — экран прокручивается, хотя вопрос и так виден («Готово» ушло за край)", () => {
+    expect(lateScroll({ ...seen, to: 85 })).toBe(85);
+    expect(lateScroll({ y: 85, placed: 85, to: 120, seen: true })).toBe(120);
+  });
+  it("экран на месте — не дёргаем", () => {
+    expect(lateScroll({ ...seen, to: 0 })).toBeNull();
+    expect(lateScroll({ y: 85, placed: 85, to: 85, seen: true })).toBeNull();
+  });
+  it("человек прокрутил сам — его место не меняем", () => {
+    expect(lateScroll({ y: 300, placed: 0, to: 85, seen: false })).toBeNull();
+    expect(lateScroll({ y: 0, placed: 85, to: 85, seen: true })).toBeNull();
   });
 });

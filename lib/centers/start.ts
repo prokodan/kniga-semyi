@@ -27,10 +27,11 @@ const isPlan = (v: string | undefined): v is BookPlan => (BOOK_PLANS as readonly
 const yesNo = (v: string | undefined): boolean | null => (v === "yes" ? true : v === "no" ? false : null);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Ответы из запроса. «Да» на запись — первым: без него остальное не смотрим. Молчание о показе — не «нет», а «не спросили». */
+/** Ответы из запроса. «Да» на запись — первым: без него остальное не смотрим. Молчание о показе — не «нет», а «не спросили».
+ *  «Кому книга» планшет не спрашивает (решение 25.12): нет ответа — «пока в центре». Страница, открытая до обновления, ответ ещё пришлёт. */
 export function readAnswers(e: TabletEntry, get: (k: string) => string | undefined): ElderAnswers | AnswersError {
   if (get("consent") !== "yes") return "consent_required";
-  const plan = get("plan");
+  const plan = get("plan") ?? "center";
   const staff = yesNo(get("showStaff"));
   const screen = yesNo(get("showScreen"));
   if (!isPlan(plan) || staff === null || screen === null) return "answers_required";
