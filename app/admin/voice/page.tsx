@@ -32,10 +32,10 @@ import { fileOf, libraryView } from "@/lib/voice/synth";
 import { isLab, isAdminConfigured } from "../ai/_lib/session";
 import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
 import { playingIndex } from "@/lib/voice/best-take";
-import { checkHeard, checkReason, isListen } from "@/lib/voice/check";
+import { canVouch, checkHeard, checkReason, isListen } from "@/lib/voice/check";
 import { issueLabels, JUDGE_LOW } from "@/lib/voice/judge";
 import { BAD_MARKS, filterItems, filterQuery, hasByEar, hasFailedCheck, hasLowJudge, LISTEN_LANG_NAMES, LISTEN_LAYERS, listenCounts, listenFilter } from "./_lib/listen";
-import { fillWordsAction, markBadAction, regenerateAction, saveNarratorAction, saveStyleAction, upgradeAudioAction } from "./actions";
+import { fillWordsAction, markBadAction, regenerateAction, saveNarratorAction, saveStyleAction, soundsRightAction, upgradeAudioAction } from "./actions";
 import { LibraryRunner } from "./_ui/LibraryRunner";
 import { PlayQueue } from "./_ui/PlayQueue";
 import { ResynthRunner } from "./_ui/ResynthRunner";
@@ -162,6 +162,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       <p lang={it.lang ?? "ru"}>{it.text}</p>
       {it.takes.length ? (
         <TakePicker
+          onVouch={soundsRightAction}
           textKey={it.key}
           chosen={it.row?.chosen ?? null}
           best={playingIndex(null, it.takes)}
@@ -170,7 +171,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             url: c?.status === "ready" && c.path ? (takeUrls.get(c.path) ?? null) : null,
             via: c?.status === "ready" ? providerLabel(c) : null,
             viaKey: clipProvider(c),
-            check: c?.check_status ? { status: isListen(c) ? ("listen" as const) : c.check_status, reason: checkReason(c.check_note), heard: checkHeard(c.check_note) } : null,
+            check: c?.check_status ? { status: isListen(c) ? ("listen" as const) : c.check_status, reason: checkReason(c.check_note), heard: checkHeard(c.check_note), vouch: canVouch(c) } : null,
             // Г4: оценка «звучит как носитель» и значки проблем (пояснения судьи — во всплывающей подсказке)
             judge:
               typeof c?.judge_native === "number"

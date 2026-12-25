@@ -24,7 +24,7 @@ import { voiceReads } from "@/lib/db/voice";
 import type { PhraseLang } from "@/lib/interview/phrases/types";
 import { AUDIO_VERSION } from "./audio";
 import { playingIndex } from "./best-take";
-import { CHECK_ATTEMPTS, checkedNow, checkReason, isListen, retakeIndex, retakeNumber } from "./check";
+import { CHECK_ATTEMPTS, checkedNow, checkReason, isListen, isVouched, retakeIndex, retakeNumber } from "./check";
 import { breathStale, clipBreath, isBreathFault } from "./breath";
 import { checkClip, checkSound, heardBefore, type HearFn } from "./check-run";
 import { addJudge, emptyLangJudge, issueLabels, JUDGE_LOW, type LangJudge } from "./judge";
@@ -973,8 +973,10 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
   const normNow = () => pitchNorm(new Map([...snap.clips, ...pairs.map((p) => [p.clip.hash, p.clip] as const)]).values(), voice);
   const norm = normNow();
   // [А4] дыхание меряем у всех; порог сменился — судим заново по записанным числам
+  // #1822: одобренный человеком дубль — решённый
   const todo = (p: { clip: ClipRow; lang: PhraseLang }, n: number | null) =>
-    breathStale(p.clip) || (p.lang !== "ru" && (!checkedNow(p.clip) || (p.clip.voice === voice && pitchStale(p.clip, n))));
+    !isVouched(p.clip) &&
+    (breathStale(p.clip) || (p.lang !== "ru" && (!checkedNow(p.clip) || (p.clip.voice === voice && pitchStale(p.clip, n)))));
   let checked = 0;
   let down = false;
   const one = async (p: (typeof pairs)[number]) => {
