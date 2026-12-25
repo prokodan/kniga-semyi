@@ -1,0 +1,64 @@
+{
+ "scenario": "П-26 Книга удаляется: QR рассказа и голоса родного",
+ "file": "b3-1-s1",
+ "role": "гость с QR",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "До удаления QR голоса открывается",
+   "status": "прошёл",
+   "ms": 304,
+   "page": "/listen/voice/f46dc3ca…/2c00e688…",
+   "shots": [
+    "01-do-udaleniya-qr-golosa-otkryvaetsya.jpg",
+    "01-do-udaleniya-qr-golosa-otkryvaetsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Владелец просит удалить книгу",
+   "status": "прошёл",
+   "ms": 438,
+   "page": "/account/books/f46dc3ca…",
+   "shots": [
+    "02-vladelec-prosit-udalit-knigu.jpg",
+    "02-vladelec-prosit-udalit-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Ссылка семьи во время удаления",
+   "status": "прошёл",
+   "ms": 166,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-ssylka-sem-i-vo-vremya-udaleniya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "QR голоса родного во время удаления закрыт",
+   "status": "прошёл",
+   "ms": 47,
+   "page": "/listen/voice/f46dc3ca…/2c00e688…",
+   "shots": [
+    "04-qr-golosa-rodnogo-vo-vremya-udaleniya-za.jpg"
+   ],
+   "remarks": [
+    "ответ 404"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

@@ -1,0 +1,26 @@
+{
+ "scenario": "/start v2: имя, название и год, набранные до гидрации, остаются; книга создаётся с ними",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 2,
+   "page": "/start",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.waitForLoadState: Timeout 10000ms exceeded."
+   ],
+   "error": "Test timeout of 480000ms exceeded."
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,50 @@
+{
+ "scenario": "главная: что это, три шага, цены, вопросы; кнопки ведут на /start и /login",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('site-menu-button')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-site-menu.jpg",
+    "01-ekran-pered-click-getbytestid-site-menu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByText('Нужно ли регистрироваться?')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "02-ekran-pered-click-getbytext-nuzhno-li-re.jpg",
+    "02-ekran-pered-click-getbytext-nuzhno-li-re-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "03-konec-gotovogo-testa.jpg",
+    "03-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,35 @@
+{
+ "scenario": "№3 Голос родного: записал и закрыл вкладку до отправки",
+ "file": "b3-1-s1",
+ "role": "родной",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Ссылка родных: согласие",
+   "status": "прошёл",
+   "ms": 897,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "01-ssylka-rodnyh-soglasie.jpg",
+    "01-ssylka-rodnyh-soglasie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Записал голос, остановил",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
