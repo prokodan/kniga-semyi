@@ -1,0 +1,118 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.0.136.85:3000
+[32m[1m✓[22m[39m Ready in 76ms
+[32m[1m✓[22m[39m Running next.config.ts took 34ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 702 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 623 мс
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[mail] console login_code h:d27b37f2
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[mail] console owner_claimed h:d27b37f2
+[sql] область staff: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[assemble] 9f88e2b7/roots assemble → assembling (дальше)
+[assemble] 9f88e2b7/childhood assemble → assembling (дальше)
+[admin/chapters] собрать сейчас: 9f88e2b7 разделов 2
+[assemble] 9f88e2b7/childhood retry → rejected
+[assemble] 9f88e2b7/roots retry → rejected
+[mail] console login_code h:e2345dcf
+[mail] console login_code h:31118d96
+[mail] console owner_claimed h:31118d96
+[assemble] 9f88e2b7/roots — → rejected
+[assemble] 9f88e2b7/childhood — → rejected
+[admin/chapters] собрать сейчас: 9f88e2b7 разделов 2
+[mail] console login_code h:cb4f6d02
+[mail] console owner_claimed h:cb4f6d02
+[mail] console login_code h:0f460c3e
+[assemble] 9f88e2b7/roots assemble → assembling (дальше)
+[assemble] 9f88e2b7/childhood assemble → assembling (дальше)
+[admin/chapters] собрать сейчас: 9f88e2b7 разделов 2, заново 2
+[assemble] 9f88e2b7/childhood retry → rejected
+[assemble] 9f88e2b7/roots retry → rejected
+[sql] область decisions: Kysely (unknown)
+[assemble] 6a4f0cbe/roots assemble → assembling (дальше)
+[assemble] 6a4f0cbe/childhood assemble → assembling (дальше)
+[assemble] 6a4f0cbe/love assemble → assembling (дальше)
+[admin/chapters] собрать сейчас: 6a4f0cbe разделов 3
+[assemble] 6a4f0cbe/roots retry → rejected
+[assemble] 6a4f0cbe/childhood retry → rejected
+[assemble] 6a4f0cbe/love retry → rejected
+[mail] console login_code h:b9faaa86
+[admin/chapters] 6a4f0cbe/roots: stories — Осмотр Б3-3
+[assemble] 6a4f0cbe/roots link → связки нет — перед главой нет главы (дальше)
+[assemble] 6a4f0cbe/roots — → готово
+[admin/chapters] 6a4f0cbe/roots: reset
+[assemble] 6a4f0cbe/roots — → готово
+[admin/chapters] 6a4f0cbe/childhood: chapter — Осмотр Б3-3
+[assemble] 6a4f0cbe/childhood translate:ko → checking (дальше)
+[assemble] 6a4f0cbe/childhood back:ko → ready (дальше)
+[assemble] 6a4f0cbe/childhood link → связка готова (дальше)
+[assemble] 6a4f0cbe/childhood link:ko → связка переведена (дальше)
+[assemble] 6a4f0cbe/childhood — → готово
+[admin/chapters] 6a4f0cbe/roots: chapter — Осмотр Б3-3
+[assemble] 6a4f0cbe/roots — → готово
+[voice-library] пачка 1: готово 0/1350, упало 0, осталось 1350; дублей +1038, падений 0, лимит 0; stopped
+[voice-library] пачка 1: готово 0/1350, упало 0, осталось 1350; дублей +1245, падений 0, лимит 0; running
+[voice-library] пачка 2: готово 933/1350, упало 0, осталось 417; дублей +1351, падений 0, лимит 0; running
+[voice-library] пачка 3: готово 1350/1350, упало 0, осталось 0; дублей +416, падений 0, лимит 0; done
+[voice-library] пачка 1: готово 1350/1350, упало 0, осталось 0; дублей +4, падений 0, лимит 0; done
+[mail] console login_code h:f768a4c8

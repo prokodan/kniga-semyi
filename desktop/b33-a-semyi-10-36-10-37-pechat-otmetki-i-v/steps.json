@@ -1,0 +1,106 @@
+{
+ "scenario": "10-36, 10-37 Печать: отметки и возврат",
+ "file": "b33-a-semyi",
+ "role": "владелец, PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-36 Книга, зачтённая в печати",
+   "status": "прошёл",
+   "ms": 460,
+   "page": "/admin/families",
+   "shots": [
+    "01-10-36-kniga-zachtennaya-v-pechati.jpg",
+    "01-10-36-kniga-zachtennaya-v-pechati-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки «Вернуть заказ № 6» в карточке нет; есть: Вернуть заказ № 7 | Вернуть часть заказа № 7 | Показать данные семьи | Перевыпустить ссылку | Удалить по обращению | Флаги семьи · включено 5 из 42",
+    "№ 6 paid 0/14900; № 7 paid 0/25000; права: book.print.standard, book.standard"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-37 «Передано в типографию»: спрашивает, потом отмечает",
+   "status": "упал",
+   "ms": 20244,
+   "page": "/admin/families",
+   "shots": [
+    "02-10-37-peredano-v-tipografiyu-sprashivaet-upal.jpg",
+    "02-10-37-peredano-v-tipografiyu-sprashivaet-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toHaveAttribute(expected) failed\n\nLocator: locator('[data-print-order=\"7\"]')\nExpected: \"paid\"\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 3,
+   "title": "10-37 Семья видит «в типографии», возврата нет",
+   "status": "упал",
+   "ms": 20215,
+   "page": "/account/books/fff8848b…",
+   "shots": [
+    "03-10-37-sem-ya-vidit-v-tipografii-vozvrata-upal.jpg",
+    "03-10-37-sem-ya-vidit-v-tipografii-vozvrata-upal-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 7\nоплачен\n\nПечатная · Стандарт — с зачётом цифровой «Стандарт»\n\nПечать: оплачена, готовим к печати\n\nАдрес доставки сохранён в зашифрованном виде. После вручения мы его сотрём.\n\nИзменить адрес\n\n25 000 ₸ (скидка и зачёт 14 900 ₸) · 25 декабря 2026 г.\n\nДемо-чек\nЗапросить возврат"
+   ],
+   "error": "expect(locator).toHaveAttribute(expected) failed\n\nLocator:  locator('[data-order=\"7\"]').getByTestId('print-status')\nExpected: \"sent_to_print\"\nReceived: \"paid\"\nTimeout:  20000ms\n\nCall log:"
+  },
+  {
+   "n": 4,
+   "title": "10-36 Возврат печати из типографии: просьба семьи",
+   "status": "упал",
+   "ms": 2030,
+   "page": "/admin/families",
+   "shots": [
+    "04-10-36-vozvrat-pechati-iz-tipografii-pros-upal.jpg",
+    "04-10-36-vozvrat-pechati-iz-tipografii-pros-upal-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 7: возврат проведён, права сняты"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: \"paid\"\nReceived: \"refunded\""
+  },
+  {
+   "n": 5,
+   "title": "10-37 «Отправлено семье»",
+   "status": "упал",
+   "ms": 20257,
+   "page": "/admin/families",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.waitForLoadState: Test ended."
+   ],
+   "error": "locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('[data-print-order=\"7\"]').getByRole('button', { name: 'Отправлено семье' })\n"
+  },
+  {
+   "n": 6,
+   "title": "10-37 Кабинет семьи: отправлено",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 7,
+   "title": "10-36 Возврат печати: брак",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [
+  "fff8848b"
+ ],
+ "site": []
+}

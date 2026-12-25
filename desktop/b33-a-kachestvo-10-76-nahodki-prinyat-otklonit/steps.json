@@ -1,0 +1,99 @@
+{
+ "scenario": "10-76 Находки: принять, отклонить, второй, вернуть, собрать · А-2",
+ "file": "b33-a-kachestvo",
+ "role": "суперадмин, лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Три находки на экране",
+   "status": "прошёл",
+   "ms": 150,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "01-tri-nahodki-na-ekrane.jpg",
+    "01-tri-nahodki-na-ekrane-ves.jpg"
+   ],
+   "remarks": [
+    "мелочь RU → KZ · Промпт перевода · текстов 1 · Б. З. было Было так: обращение к внукам → стало Стало так: обращение к внукам обращение к внукам где: Промпт перевода → prompts/translate.<язык>.md · текст «Выдуманная глава» id 0f7f3d8b… Принять Отклонить Спросить второго носителя"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "А-2: лаборатория видит, но не решает",
+   "status": "прошёл",
+   "ms": 125,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "02-a-2-laboratoriya-vidit-no-ne-reshaet.jpg",
+    "02-a-2-laboratoriya-vidit-no-ne-reshaet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Суперадмин принимает, отклоняет, спрашивает второго",
+   "status": "прошёл",
+   "ms": 1401,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "03-superadmin-prinimaet-otklonyaet-sprashiv.jpg",
+    "03-superadmin-prinimaet-otklonyaet-sprashiv-ves.jpg"
+   ],
+   "remarks": [
+    "принять: Принято — войдёт в следующую правку и в образцы для проверок. → accepted/accepted",
+    "отклонить: Отклонено — в правки не попадёт. → dismissed/rejected",
+    "второй: Спросим второго носителя — слово войдёт в следующую ссылку «слова». → new/second"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "«Вернуть к решению»",
+   "status": "прошёл",
+   "ms": 1680,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "04-vernut-k-resheniyu.jpg",
+    "04-vernut-k-resheniyu-ves.jpg"
+   ],
+   "remarks": [
+    "кнопок «Вернуть»: 2",
+    "вернуть: Замечание снова ждёт решения. → new, new/second"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "«Собрать предложение … из N принятых»",
+   "status": "прошёл",
+   "ms": 2974,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "05-sobrat-predlozhenie-iz-n-prinyatyh.jpg",
+    "05-sobrat-predlozhenie-iz-n-prinyatyh-ves.jpg"
+   ],
+   "remarks": [
+    "Принято — войдёт в следующую правку и в образцы для проверок.",
+    "ответ: Правка не собралась: этот сайт не может запустить сборку. Попробуйте ещё раз или запустите её вручную по ссылке внизу страницы."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "«Правки перед выпуском» → «Прошлые»",
+   "status": "прошёл",
+   "ms": 73,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "06-pravki-pered-vypuskom-proshlye.jpg"
+   ],
+   "remarks": [
+    "Правки перед выпуском Ждут выпуска Прошлые Все пары RU → KR RU → KZ KZ → RU Прошлые правки Что меняли, по каким отзывам и как изменились проверки пары. Пока ничего не решали. Первые записи появятся, когда правку сольют или отклонят."
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
