@@ -2,6 +2,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
+import { useT } from "@/lib/i18n/client";
+import { errorText, isNetError } from "@/lib/net-error";
 import { btnCls, centerSend, inputCls } from "./ui";
 import { CV3 } from "./v3";
 
@@ -9,6 +11,7 @@ import { CV3 } from "./v3";
 // Д4a (флаг design_v3): v3 — те же поле, ошибка и кнопка, вид карточки v3.
 export function PinForm({ v3 = false }: { v3?: boolean }) {
   const router = useRouter();
+  const { t } = useT();
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,8 +27,8 @@ export function PinForm({ v3 = false }: { v3?: boolean }) {
       await centerSend("/api/center/login", "POST", { pin });
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "PIN не подошёл");
-      setPin("");
+      setError(errorText(err, t("act.err.net"), "PIN не подошёл"));
+      if (!isNetError(err)) setPin(""); // без связи PIN не проверяли — набирать заново незачем
     } finally {
       setBusy(false);
     }

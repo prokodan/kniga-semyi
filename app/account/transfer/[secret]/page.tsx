@@ -13,6 +13,7 @@ import { rodService } from "@/lib/rod/service";
 import { enterFamilyRegion } from "@/lib/voices/server";
 import { dayText } from "../../_lib/labels";
 import { confirmTransferAction } from "./actions";
+import { SwitchAccount } from "./SwitchAccount";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -104,9 +105,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
           </ActionForm>
         </>
       ) : err === "other_account" ? (
-        <Link href={`/login?next=${encodeURIComponent(here)}`} className={c.link} data-testid="transfer-switch">
-          {t("at.trp.switch")}
-        </Link>
+        <SwitchAccount next={here} className={c.link} />
       ) : null}
       <Link href="/account" className={c.link}>
         {t("an.back")}

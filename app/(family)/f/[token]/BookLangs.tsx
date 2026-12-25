@@ -12,6 +12,7 @@ import { formatKzt } from "@/lib/payments/plans";
 import { LANG_LOCK_WARNING, type AddLangOffer } from "@/lib/payments/langs";
 import { BOOK_LANG_CHOICES, type BookLangChoice } from "@/lib/pipeline/langs";
 import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
 import { phrase } from "@/lib/i18n/phrases";
 
 export interface BookLangsChange {
@@ -153,7 +154,7 @@ function BookLangsFree({ token, current }: { token: string; current: BookLangCho
       });
       router.refresh();
     } catch (e) {
-      setNote({ ok: false, text: e instanceof Error ? e.message : t("pay.err.net") });
+      setNote({ ok: false, text: errorText(e, t("act.err.net"), t("pay.err.save")) });
     } finally {
       setBusy(false);
     }

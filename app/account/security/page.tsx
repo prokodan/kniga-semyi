@@ -11,6 +11,7 @@ import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
+import { SUPPORT_EMAIL } from "@/lib/mail/layout";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -100,6 +101,13 @@ export default async function SecurityPage() {
         <h2 id="email-h" className={c.h2}>{t("acc.sec.email.title")}</h2>
         <p className={c.soft}>{t("acc.sec.email.text")}</p>
         <ChangeEmailForm />
+        {/* #1057, решение Данила 11.12: прежний ящик не открывается — смена только через поддержку, с записью в журнале */}
+        <div className={c.card} data-testid="email-lost">
+          <p className={c.text}>{t("acc.sec.email.lost")}</p>
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex min-h-12 w-fit items-center text-ink underline underline-offset-4">
+            {SUPPORT_EMAIL}
+          </a>
+        </div>
       </section>
 
       <section className={c.danger} aria-labelledby="danger-h">

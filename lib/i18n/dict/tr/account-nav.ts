@@ -11,6 +11,7 @@ export const accountNav: Record<keyof typeof RU, string> = {
   "an.menu.orders": "Satın alımlar",
   "an.menu.settings": "Ayarlar",
   "an.menu.logout": "Çıkış yap",
+  "an.logout.fail": "Çıkış yapamadık. İnternetinizi kontrol edip yeniden deneyin.",
   "an.menu.loggingOut": "Çıkış yapılıyor…",
   "an.back": "← Kitaplarım",
   "an.orders.meta": "Satın alımlar",

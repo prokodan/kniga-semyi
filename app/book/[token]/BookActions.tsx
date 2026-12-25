@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import type { BookProgress } from "@/lib/book/progress";
 import { useT } from "@/lib/i18n/client";
+import { refreshOnline } from "@/lib/net-error";
 import type { T } from "@/lib/i18n/translate";
 
 // D2: главное действие экрана — одно (тень MAIN), остальное — secondary
@@ -97,10 +98,13 @@ export function BookActions({
         return; // дальше — опрос; busy остаётся, пока задание идёт
       }
     } catch {
+      // #1909: без связи router.refresh() уводит на пустой экран браузера — остаёмся на странице с причиной
       setMessage(t("pdf.err.net"));
+      setBusy(false);
+      return;
     }
     setBusy(false);
-    router.refresh();
+    refreshOnline(router);
   }
 
   // Р4б: книга с древом семьи — отдельный файл: обычный PDF, его кнопки и ход сборки не трогаем
@@ -116,10 +120,13 @@ export function BookActions({
       else if (!res.ok || !data) setMessage(t("pdf.err.build"));
       else setTreeNote({ unlinked: data.kind === "unlinked", left: data.left ?? [] });
     } catch {
+      // #1909: без связи router.refresh() уводит на пустой экран браузера — остаёмся на странице с причиной
       setMessage(t("pdf.err.net"));
+      setBusy(false);
+      return;
     }
     setBusy(false);
-    router.refresh();
+    refreshOnline(router);
   }
 
   return (

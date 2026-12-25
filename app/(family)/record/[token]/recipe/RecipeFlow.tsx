@@ -19,6 +19,7 @@ import { RECIPE_PHRASES, type RecipeItem, type RecipeLine } from "@/content/ques
 import type { FamilyRecipe } from "@/lib/book/level/recipe";
 import { recipeSay, recipeText, type RecipeAskLang } from "@/lib/interview/recipe-lang";
 import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
 import type { T } from "@/lib/i18n/translate";
 import { canSpeak, setBrowserFallback, setSpeechLang, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked } from "../../../_ui/speak";
 
@@ -104,7 +105,7 @@ export function RecipeFlow({
         }
         setState(s);
       },
-      (e: unknown) => setError(e instanceof Error ? e.message : t("rcp.err.open2")),
+      (e: unknown) => setError(errorText(e, t("act.err.net"), t("rcp.err.open2"))),
     );
   }, [token, storyteller.id, autoStart, t, postJson]);
 
@@ -141,7 +142,7 @@ export function RecipeFlow({
         setState(await postJson<State>("/api/recipe", token, { storytellerId: storyteller.id, ...body }));
         return true;
       } catch (e) {
-        setError(e instanceof Error ? e.message : t("rcp.err.generic"));
+        setError(errorText(e, t("act.err.net"), t("rcp.err.generic")));
         return false;
       } finally {
         setBusy(false);

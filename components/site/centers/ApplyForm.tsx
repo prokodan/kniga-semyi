@@ -1,28 +1,18 @@
 "use client";
-// Ц3 (docs/v3/CENTERS.md §12.5): «Расскажите о центре». Ошибка — одной строкой над кнопкой, написанное остаётся: форма уходит через
-// startTransition, поэтому React её не очищает. Без JS форма тоже отправится. Проверяет поля сервер (lib/centers/apply.ts).
-import { startTransition, useActionState } from "react";
+// Ц3 (docs/v3/CENTERS.md §12.5): «Расскажите о центре». Ошибка — одной строкой над кнопкой, написанное остаётся: поля после
+// ответа не очищаем (keep). Без JS форма тоже отправится. Проверяет поля сервер (lib/centers/apply.ts).
 import { applyAction } from "@/app/(centers)/centers/start/actions";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
-import { SubmitButton } from "@/components/ui/form";
+import { ActionForm, SubmitButton, useAnswer } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { ORG_KINDS } from "@/lib/types";
 
 export function ApplyForm({ country }: { country: string }) {
   const { t } = useT();
-  const [state, send, busy] = useActionState(applyAction, { error: null });
+  const [state, form] = useAnswer(applyAction, { error: null });
   const e = state.error;
   return (
-    <form
-      action={send}
-      onSubmit={(ev) => {
-        ev.preventDefault();
-        const fd = new FormData(ev.currentTarget);
-        startTransition(() => send(fd));
-      }}
-      className={ENTRY_V3.block}
-      data-testid="center-apply"
-    >
+    <ActionForm {...form} keep className={ENTRY_V3.block} data-testid="center-apply">
       <input type="hidden" name="country" value={country} />
       <label className={ENTRY_V3.label}>
         {t("cs.start.name")}
@@ -52,7 +42,7 @@ export function ApplyForm({ country }: { country: string }) {
         <input name="phone" type="tel" required maxLength={24} autoComplete="tel" aria-invalid={e === "phone"} className={ENTRY_V3.field} />
         <span className={ENTRY_V3.hint}>{t("cs.start.phone.hint")}</span>
       </label>
-      {e && !busy && (
+      {e && (
         <p role="alert" className={ENTRY_V3.error} data-testid="center-apply-error" data-error={e}>
           {t(e === "closed" ? "cs.start.closed" : `cs.start.e.${e}`)}
         </p>
@@ -61,6 +51,6 @@ export function ApplyForm({ country }: { country: string }) {
         {t("cs.start.send")}
       </SubmitButton>
       <p className={ENTRY_V3.hint}>{t("cs.start.send.hint")}</p>
-    </form>
+    </ActionForm>
   );
 }

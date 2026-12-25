@@ -165,6 +165,12 @@ test("вошедший → кружок → меню → «Покупки» → 
 
   // «Выйти» из меню — книга по ссылке остаётся открытой, в шапке — «Войти» (у книги есть владелец)
   await page.getByTestId("account-nav-avatar").click();
+  // #1928: обрыв связи — слова в меню, человек всё ещё в аккаунте
+  await page.route("**/api/auth/logout", (r) => r.abort("internetdisconnected"));
+  await page.getByTestId("account-nav-logout").click();
+  await expect(page.getByTestId("account-nav-menu").getByTestId("logout-fail")).toContainText("Выйти не получилось");
+  await expect(page.getByTestId("account-nav")).toHaveAttribute("data-state", "menu");
+  await page.unroute("**/api/auth/logout");
   await page.getByTestId("account-nav-logout").click();
   await expect(page.getByTestId("account-nav")).toHaveAttribute("data-state", "login");
   await expect(page.getByRole("heading", { name: title })).toBeVisible();

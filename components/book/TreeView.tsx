@@ -188,16 +188,19 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
   const [view, setView] = useState<"tree" | "list">("tree");
   const [selected, setSelected] = useState<string | null>(own?.hints.find((h) => h.id === own.openHint)?.personId ?? null);
   const [mode, setMode] = useState<Mode>(selected && caps.canEdit ? "edit" : "view");
-  const [notice, setNotice] = useState<TreeOpResult | null>(null);
+  // #1926: отказ показываем там, где человек нажал: в открытом листе или в форме «Добавить», а не над древом под листом
+  const [notice, setNotice] = useState<(TreeOpResult & { add?: boolean }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [rodError, setRodError] = useState<string | null>(null);
   const islands = family?.rod?.islands;
   const everyone = useMemo(() => [model, ...(islands ?? []).map((i) => i.model)].flatMap((m) => [...m.nodes, ...m.hidden, ...m.others]), [model, islands]);
   const node = everyone.find((n) => n.id === selected) ?? null;
 
-  const done = (r: TreeOpResult) => {
+  const refusal = notice && !notice.ok ? notice : null;
+
+  const done = (r: TreeOpResult, add = false) => {
     setBusy(false);
-    setNotice(r);
+    setNotice({ ...r, add });
     if (r.ok) {
       setMode("view");
       setSelected(null);
@@ -207,20 +210,23 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
   };
 
   const run = async (op: TreeOp) => {
+    const add = op.op === "add";
     setBusy(true);
+    setNotice(null);
     try {
-      if (!edit) return done({ ok: false, message: tt("tree.err.readonly") });
+      if (!edit) return done({ ok: false, message: tt("tree.err.readonly") }, add);
       const r = await edit.tree(op);
       // Р5г: пришли по подсказке родни и поправили этого человека — подсказка учтена
       if (r.ok && op.op === "update" && own?.hints.some((h) => h.id === own.openHint && h.personId === op.id)) await own.act({ op: "hint.answer", id: own.openHint!, ok: true }).catch(() => null);
-      return done(r);
+      return done(r, add);
     } catch {
-      return done({ ok: false, message: tt("tree.err.net") });
+      return done({ ok: false, message: tt("tree.err.net") }, add);
     }
   };
 
   const photo = async (id: string, file: File | null) => {
     setBusy(true);
+    setNotice(null);
     try {
       const fd = new FormData();
       fd.set("id", id);
@@ -284,8 +290,8 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
 
   return (
     <div className="flex flex-col gap-5">
-      {notice && (
-        <div role="status" className={`rounded-card border px-4 py-3 ${notice.ok ? "border-jade/50 bg-paper" : "border-danger/50 bg-paper text-danger"}`}>
+      {notice && !(refusal && (node || refusal.add)) && (
+        <div role={notice.ok ? "status" : "alert"} className={`rounded-card border px-4 py-3 ${notice.ok ? "border-jade/50 bg-paper" : "border-danger/50 bg-paper text-danger"}`}>
           {notice.ok ? "✓ " : ""}
           {notice.message}
         </div>
@@ -384,7 +390,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
         </section>
       )}
 
-      {edit ? <AddPerson nodes={model.nodes} busy={busy} onSubmit={run} /> : null}
+      {edit ? <AddPerson nodes={model.nodes} busy={busy} onSubmit={run} refusal={refusal?.add ? refusal.message : null} /> : null}
 
       {edit && links.names ? (
         <p className="text-sm text-muted">
@@ -397,13 +403,13 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
       ) : null}
 
       {node && (
-        <Sheet onClose={() => (setSelected(null), setMode("view"))}>
+        <Sheet onClose={() => (setSelected(null), setMode("view"), setNotice(null))}>
           <PersonSheet
             key={`${node.id}:${mode}`}
             n={node}
             photo={photos[node.id]}
             mode={mode}
-            setMode={setMode}
+            setMode={(m) => (setMode(m), setNotice(null))}
             busy={busy}
             links={links}
             canEdit={!!edit}
@@ -420,6 +426,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
             own={own}
             onRod={act}
             rodError={rodError}
+            refusal={refusal && !refusal.add ? refusal.message : null}
             onSeparate={separate}
             onSpell={spell}
           />
@@ -1070,6 +1077,7 @@ export function PersonSheet({
   own = null,
   onRod,
   rodError,
+  refusal = null,
   onSeparate,
   onSpell,
 }: {
@@ -1093,6 +1101,8 @@ export function PersonSheet({
   own?: TreeRodOwn | null;
   onRod?: (op: RodCardOp) => Promise<boolean>;
   rodError?: string | null;
+  /** #1926: правку, фото или слияние не приняли — почему; рядом с нажатой кнопкой */
+  refusal?: string | null;
   onSeparate?: (person: PersonRef) => Promise<boolean>;
   onSpell?: (person: PersonRef, name: string) => Promise<boolean>;
 }) {
@@ -1151,6 +1161,7 @@ export function PersonSheet({
 
       {mode === "view" && (
         <div className="flex flex-col gap-3">
+          <Refusal text={refusal} />
           {family && card && <FamilyFacts card={card} family={family} />}
           {family?.spell && card && onSpell && card.otherNames.length > 0 && !n.kinOnly && n.realName && (
             <SpellEverywhere card={card} name={n.realName} family={family} busy={busy} onSpell={onSpell} />
@@ -1306,6 +1317,7 @@ export function PersonSheet({
               </button>
             ))}
           </div>
+          <Refusal text={refusal} />
           <div className="flex flex-wrap gap-3">
             <button type="submit" className={primary} disabled={busy}>
               {busy ? tt("tree.saving") : tt("tree.save")}
@@ -1332,6 +1344,7 @@ export function PersonSheet({
             </select>
           </label>
           {target && <p className="text-sm text-ink-soft">{tt("tree.merge.stays", { name: target.name })}</p>}
+          <Refusal text={refusal} />
           <div className="flex flex-wrap gap-3">
             <button type="button" className={primary} disabled={busy || !into} onClick={() => (sure ? void onSubmit({ op: "merge", id: n.id, into }) : setSure(true))}>
               {busy ? tt("tree.merge.busy") : sure ? tt("tree.merge.sure") : tt("tree.merge.do")}
@@ -1368,6 +1381,7 @@ export function PersonSheet({
               ))}
           </select>
           <p className="text-sm text-muted">{tt("tree.place.replaced")}</p>
+          <Refusal text={refusal} />
           <div className="flex flex-wrap gap-3">
             <button type="button" className={primary} disabled={busy || !role || !other} onClick={() => role && void onSubmit({ op: "place", id: n.id, role, other })}>
               {busy ? tt("tree.saving") : tt("tree.place.do")}
@@ -1382,7 +1396,18 @@ export function PersonSheet({
   );
 }
 
-function AddPerson({ nodes, busy, onSubmit }: { nodes: TreeNode[]; busy: boolean; onSubmit: (op: TreeOp) => Promise<boolean> }) {
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
+/** Отказ рядом с кнопкой; лист длиннее экрана — подводим к нему (один раз, когда появился). */
+function Refusal({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <p role="alert" ref={intoView} className="rounded-card border border-danger/50 bg-paper px-4 py-3 text-danger" data-testid="tree-refusal">
+      {text}
+    </p>
+  );
+}
+
+function AddPerson({ nodes, busy, onSubmit, refusal }: { nodes: TreeNode[]; busy: boolean; onSubmit: (op: TreeOp) => Promise<boolean>; refusal: string | null }) {
   const { t: tt, locale } = useT();
   const empty = { name: "", nameKo: "", birthYear: "", deathYear: "", role: "" as PlaceRole | "", other: "" };
   const [form, setForm] = useState(empty);
@@ -1425,6 +1450,7 @@ function AddPerson({ nodes, busy, onSubmit }: { nodes: TreeNode[]; busy: boolean
           <input name="birthYear" value={form.birthYear} onChange={(e) => setForm({ ...form, birthYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder={tt("tree.f.birth")} disabled={busy} aria-label={tt("tree.f.birth")} />
           <input name="deathYear" value={form.deathYear} onChange={(e) => setForm({ ...form, deathYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder={tt("tree.f.death")} disabled={busy} aria-label={tt("tree.f.death")} />
         </div>
+        <Refusal text={refusal} />
         <button type="submit" className={`${primary} self-start`} disabled={busy || !form.name.trim() || !form.role || !form.other}>
           {busy ? tt("tree.add.busy") : tt("tree.add.do")}
         </button>

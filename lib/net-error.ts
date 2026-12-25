@@ -16,3 +16,22 @@ export function failKind(error: unknown): FailKind {
 }
 
 export const isNetError = (error: unknown): boolean => failKind(error) === "net";
+
+/** Ошибки самого браузера и нашего кода: их текст — английский и не для человека. */
+const FOREIGN = new Set(["TypeError", "SyntaxError", "ReferenceError", "RangeError", "AbortError", "TimeoutError", "NetworkError", "NotAllowedError", "InvalidStateError"]);
+
+/**
+ * #1909: что написать человеку, когда отправка своим fetch не удалась. Обрыв связи — net; ответ нашего сервера (throw new Error(data.message)) —
+ * как есть, он уже на языке сайта; всё остальное — fallback.
+ */
+export function errorText(error: unknown, net: string, fallback: string): string {
+  if (isNetError(error)) return net;
+  const e = error as { name?: unknown; message?: unknown } | null | undefined;
+  return typeof e?.message === "string" && e.message && !FOREIGN.has(String(e.name)) ? e.message : fallback;
+}
+
+/** router.refresh() без связи уводит со страницы на пустой экран браузера: перечитываем, только когда сеть есть. */
+export function refreshOnline(router: { refresh: () => void }, error?: unknown): void {
+  if (offline() || (error !== undefined && isNetError(error))) return;
+  router.refresh();
+}

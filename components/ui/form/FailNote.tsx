@@ -3,11 +3,12 @@
 import { useT } from "@/lib/i18n/client";
 import type { FailKind } from "@/lib/net-error";
 
-export function FailNote({ kind }: { kind: FailKind }) {
+/** text — свои слова отказа («Выйти не получилось…»), иначе общие по виду отказа. */
+export function FailNote({ kind = "fail", text, testId = "form-fail" }: { kind?: FailKind; text?: string; testId?: string }) {
   const { t } = useT();
   return (
-    <p role="alert" data-testid="form-fail" className="w-full rounded-card border border-danger/40 bg-paper px-4 py-3 text-left text-base font-normal text-danger">
-      {t(kind === "net" ? "act.err.net" : "act.err.save")}
+    <p role="alert" data-testid={testId} className="w-full rounded-card border border-danger/40 bg-paper px-4 py-3 text-left text-base font-normal text-danger">
+      {text ?? t(kind === "net" ? "act.err.net" : "act.err.save")}
     </p>
   );
 }

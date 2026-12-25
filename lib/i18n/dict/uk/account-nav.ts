@@ -11,6 +11,7 @@ export const accountNav: Record<keyof typeof RU, string> = {
   "an.menu.orders": "Покупки",
   "an.menu.settings": "Налаштування",
   "an.menu.logout": "Вийти",
+  "an.logout.fail": "Вийти не вдалося. Перевірте інтернет і спробуйте ще раз.",
   "an.menu.loggingOut": "Виходимо…",
   "an.back": "← Мої книги",
   "an.orders.meta": "Покупки",

@@ -32,6 +32,7 @@ import { useStartDraft } from "./useStartDraft";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { GoogleButton, GoogleLabel, googleButtonClass, startGoogle } from "@/app/(auth)/_ui/GoogleButton";
 import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
 import { phrase } from "@/lib/i18n/phrases";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
@@ -408,7 +409,7 @@ export function StartFormV2({
       if (ownerEmail && data.token) return setCreated({ url: data.url, token: data.token });
       router.push(rod && signedIn ? `/rod/${rod}` : `${data.url}?new=1`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("start.err.create"));
+      setError(errorText(err, t("act.err.net"), t("start.err.create")));
       setBusy(false);
     }
   }
