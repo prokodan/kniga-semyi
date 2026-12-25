@@ -1,0 +1,92 @@
+{
+ "scenario": "А1б: ссылка семьи только хэшем; «Перевыпустить ссылку» → новая один раз, старая «устарела», access_log",
+ "file": "b33-g-admin",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «goto» /admin",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/consent/<ссылка>",
+   "shots": [
+    "01-ekran-pered-goto-admin.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /admin/families?source=family",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "03-ekran-pered-goto-admin-families-source-f.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» locator('[data-family=\"31ce1406…\"",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/families",
+   "shots": [
+    "04-ekran-pered-click-locator-data-family-31.jpg",
+    "04-ekran-pered-click-locator-data-family-31-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /record/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "05-ekran-pered-goto-record.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /f/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "06-ekran-pered-goto-f.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/consent/<ссылка>",
+   "shots": [
+    "07-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
