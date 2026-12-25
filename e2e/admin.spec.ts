@@ -99,7 +99,7 @@ test("носители #232: ссылка в /admin/reviews → правка и 
   // с review_v2 форма «Новая ссылка» (v1) скрыта — запасной вход ?old=1; список прежних ссылок виден всегда
   await page.goto("/admin/reviews?old=1");
   await page.getByLabel("Проверяющий — только инициалы").fill("Тест Евал");
-  await page.getByRole("button", { name: "Создать ссылку" }).click();
+  await page.getByRole("button", { name: "Создать ссылку", exact: true }).click();
   const created = page.getByTestId("review-new-link");
   await expect(created).toContainText("Ссылка для Т. Е. (ru-ko");
   const href = await created.getByRole("link").getAttribute("href");
