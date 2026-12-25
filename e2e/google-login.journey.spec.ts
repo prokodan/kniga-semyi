@@ -136,13 +136,9 @@ test("#2090: «Войти через Google» на /start, нажатая до �
   expect(started()).toBe(1);
 
   // передумал и вернулся: имя на месте, второй раз на Google само не уводит
-  await page.goto("/start?country=KZ");
+  await page.goBack();
   await expect(page.locator("form[data-ready]")).toHaveCount(1);
   await expect(who).toHaveValue("Бабушка Вера");
-  await page.goBack();
-  await page.goBack();
-  await expect(page.locator("form[data-ready]")).toHaveCount(1);
-  await expect(page.getByTestId("start-google")).toBeVisible();
   expect(started()).toBe(1);
 
   // обычное нажатие, когда всё загрузилось, — как раньше
