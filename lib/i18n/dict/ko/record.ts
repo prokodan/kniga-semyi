@@ -31,6 +31,7 @@ export const record: Partial<Record<keyof typeof RU, string>> = {
   "record.paywall.title": "「뿌리」 장을 녹음했어요",
   "record.chooseBook": "책 고르기",
   "record.paywall.thanks": "고맙습니다! 이야기는 모두 저장됐어요.",
+  "record.paywall.today": "오늘은 여기까지예요. 페이지를 닫으셔도 돼요. 가족이 책을 고르면 이 링크를 다시 열어 주세요. 같은 곳부터 이어 갈게요.",
   "record.paywall.see": "「뿌리」 장 보기",
   "record.paywall.note": "책을 고른 뒤 「녹음 이어 하기」를 누르세요 — 같은 곳부터 이어 가요.",
   "record.thanks": "고맙습니다, {name}!",

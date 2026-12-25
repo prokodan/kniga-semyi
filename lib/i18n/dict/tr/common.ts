@@ -20,4 +20,6 @@ export const common: Partial<Record<keyof typeof RU, string>> = {
   "act.slow": "Her zamankinden uzun sürüyor. Lütfen sayfayı kapatmayın.",
   "act.err.net": "Bağlantı yok. İnternetinizi kontrol edip tekrar deneyin.",
   "act.err.save": "Kaydedilemedi. Hiçbir şey kaybolmadı, lütfen tekrar deneyin.",
+  "act.err.late": "Sunucu uzun süredir yanıt vermiyor. Lütfen tekrar deneyin.",
+  "act.err.latePay": "Sunucu uzun süredir yanıt vermiyor. Önce kitap sayfasına bakın: satın aldığınız orada görünüyorsa tekrar ödemeniz gerekmez.",
 };

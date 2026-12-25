@@ -47,7 +47,7 @@ export function LogoutAllButton() {
   return (
     <div className={c.box} data-testid="logout-all-confirm">
       <p className={c.text}>{t("acc.sec.logoutAll.text")}</p>
-      {error && <p className={c.err}>{error}</p>}
+      {error && <p role="alert" className={c.err}>{error}</p>}
       <div className="flex flex-col gap-2 sm:flex-row">
         <button
           type="button"

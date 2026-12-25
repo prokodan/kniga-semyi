@@ -2,12 +2,13 @@
 // D1 (флаг book_nav): «Оформить · 6 900 ₸» в карточке «Сказка» допов — та же демо-покупка, что раньше была внутри
 // страницы сказки (POST /api/extras/tale { action: "buy", kind: "tale2" }; ИИ не зовём). После покупки — страница допов
 // с плашкой «Сказка оформлена (демо)» и «К сказке».
+import { FailNote, SlowNote } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatKzt } from "@/lib/payments/plans";
-import { isNetError } from "@/lib/net-error";
-import { payErrorText } from "@/lib/payments/screen";
+import { answerIn, isLate, isNetError } from "@/lib/net-error";
+import { payFailText } from "@/lib/payments/screen";
 import { PriceChanged, priceChangeOf, type PriceChange } from "@/components/pay/PriceChanged";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 
@@ -44,6 +45,7 @@ export function TaleBuy({
         method: "POST",
         headers: { "content-type": "application/json", "x-family-token": token },
         body: JSON.stringify({ action: "buy", kind: "tale2", ...(expectKzt !== undefined ? { expectKzt: change ? change.nowKzt : expectKzt } : {}) }),
+        signal: answerIn(),
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => null)) as { message?: string } | null;
@@ -64,9 +66,9 @@ export function TaleBuy({
       router.replace(doneHref);
       router.refresh();
     } catch (e) {
-      setError(payErrorText(e, t, "tale.err.buy", "tale.err.net"));
+      setError(payFailText(e, t, "tale.err.buy", "tale.err.net"));
       // #1909: без сети обновлять страницу нельзя — браузер ушёл бы с неё
-      if (expectKzt !== undefined && !isNetError(e)) router.refresh(); // цена могла измениться — показать новую
+      if ((expectKzt !== undefined || isLate(e)) && !isNetError(e)) router.refresh(); // цена могла измениться, а покупка — пройти без ответа (#2007)
       setBusy(false);
     }
   }
@@ -74,6 +76,8 @@ export function TaleBuy({
   return (
     <div className="flex flex-col gap-2">
       {change ? <PriceChanged change={change} t={t} v3={v3} /> : null}
+      {error ? <FailNote text={error} testId="tale-buy-error" /> : null}
+      <SlowNote busy={busy} />
       <button data-testid="tale-buy"
         type="button"
         onClick={() => void buy()}
@@ -83,11 +87,6 @@ export function TaleBuy({
         {busy ? t("tale.buying") : change ? t("tale.buy", { price: formatKzt(change.nowKzt) }) : (label ?? t("tale.buy", { price: formatKzt(price) }))}
       </button>
       <p className="text-sm text-muted">{t("tale.demo")}</p>
-      {error ? (
-        <p role="alert" className="text-danger">
-          {error}
-        </p>
-      ) : null}
     </div>
   );
 }

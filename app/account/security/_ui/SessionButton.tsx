@@ -34,7 +34,7 @@ export function SessionButton({ id, label }: { id: string; label: string }) {
       >
         {busy ? t("acc.sec.signingOut") : t("acc.sec.session.out")}
       </button>
-      {error && <p className={v3 ? "text-body-v3 text-danger" : "text-sm text-danger"}>{error}</p>}
+      {error && <p role="alert" className={v3 ? "text-body-v3 text-danger" : "text-sm text-danger"}>{error}</p>}
     </div>
   );
 }

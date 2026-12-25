@@ -41,7 +41,7 @@ const LEGACY = {
   final: "rounded-card bg-paper-deep p-4 text-ink-soft",
   changed: "rounded-card bg-paper-deep p-4 text-ink",
   alert: "flex flex-col gap-3 rounded-card border border-danger/40 bg-paper p-4",
-  writingBar: "h-full w-1/3 animate-pulse rounded-button bg-seal",
+  writingBar: "h-full w-1/3 motion-safe:animate-pulse rounded-button bg-seal",
   book: "flex snap-x snap-mandatory overflow-x-auto rounded-card bg-paper shadow-card [scrollbar-width:none]",
   dot: (active: boolean) => `h-2.5 w-2.5 rounded-button ${active ? "bg-seal" : "bg-line"}`,
 };

@@ -58,7 +58,7 @@ export const REC_V3 = {
   round:
     "group flex flex-col items-center gap-2 self-center rounded-card-v3 px-6 pt-2 pb-1 text-xl font-semibold text-paper focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-copper-light disabled:opacity-60",
   circleBox: "relative grid size-28 place-items-center",
-  circle: "relative grid size-28 place-items-center rounded-full bg-copper shadow-card transition-transform group-active:scale-95 motion-reduce:transition-none",
+  circle: "relative grid size-28 place-items-center rounded-full bg-copper shadow-card",
   /** статус записи и время; время — Inter (как в макете): у Cormorant «1» похожа на «I» («0:0I»), пожилому человеку не прочесть */
   status: `${TEXT} text-center text-on-dark`,
   timer: "font-sans text-5xl leading-none font-semibold tabular-nums",

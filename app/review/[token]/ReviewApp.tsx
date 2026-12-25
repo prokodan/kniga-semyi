@@ -2,6 +2,7 @@
 // #232: экран носителя — тексты по одному: абзац оригинала | абзац перевода, тап → правка, оценки 1–5, комментарий,
 // «не знаю, пропустить». Каждое действие сразу уходит в POST /api/review (токен — в заголовке), можно закрыть и вернуться.
 import { useMemo, useState } from "react";
+import { scrollMotion } from "@/components/ui/motion/scroll";
 import type { BookLang, ReviewAxis, ReviewRatings } from "@/lib/types";
 import type { L, ReviewDictionary } from "../_lib/strings";
 
@@ -129,7 +130,7 @@ export function ReviewApp({
   const go = (i: number) => {
     setEditing(null);
     setIndex(i);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: scrollMotion() });
   };
 
   return (

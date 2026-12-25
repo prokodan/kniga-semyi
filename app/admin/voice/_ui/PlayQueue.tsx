@@ -2,6 +2,7 @@
 // Л3c: «▶ подряд» — прослушать показанные фразы библиотеки одну за другой (тот дубль, который играет продукт: выбранный,
 // не выбран — лучший). Между фразами — короткая пауза; карточка текущей фразы подъезжает к глазам, рядом её «👎 плохо».
 import { useEffect, useRef, useState } from "react";
+import { scrollMotion } from "@/components/ui/motion/scroll";
 import { btnCls, btnGhostCls } from "@/components/admin/ui";
 
 export interface QueueItem {
@@ -25,7 +26,7 @@ export function PlayQueue({ items }: { items: QueueItem[] }) {
 
   function show(key: string) {
     const card = document.getElementById(`t-${key}`);
-    card?.scrollIntoView({ behavior: "smooth", block: "center" });
+    card?.scrollIntoView({ behavior: scrollMotion(), block: "center" });
     document.querySelectorAll("[data-queue-now]").forEach((el) => {
       el.removeAttribute("data-queue-now");
       el.classList.remove("ring-2", "ring-seal");
