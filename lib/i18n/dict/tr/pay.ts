@@ -46,6 +46,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.err.retryDash": "Olmadı — lütfen tekrar deneyin.",
   "pay.err.net": "Bağlantı yok. İnternetinizi kontrol edip tekrar deneyin.",
   "pay.failed": "Ödeme gerçekleşmedi, paranız çekilmedi. Tekrar deneyebilirsiniz.",
+  "pay.owned": "Bu sürüm zaten sizin",
   "pay.err.netShort": "Bağlantı yok — lütfen tekrar deneyin",
   "pay.err.save": "Kaydedilemedi. Lütfen tekrar deneyin.",
   "pay.thanks": "Teşekkürler! Kitap sipariş edildi (demo) ✓",

@@ -46,6 +46,7 @@ export const pay: Record<keyof typeof RU, string> = {
   "pay.err.retryDash": "Something went wrong — please try again.",
   "pay.err.net": "No connection. Check your internet and try again.",
   "pay.failed": "The payment didn't go through and you weren't charged. You can try again.",
+  "pay.owned": "You already have this version",
   "pay.err.netShort": "No connection — please try again",
   "pay.err.save": "Couldn't save. Please try again.",
   "pay.thanks": "Thank you! Your book is ordered (demo) ✓",

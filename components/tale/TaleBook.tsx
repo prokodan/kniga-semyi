@@ -230,7 +230,11 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
     setBusy(true);
     setError(null);
     try {
-      const view = await call<TaleView>(token, { action: "buy", kind });
+      const { redirectUrl, ...view } = await call<TaleView & { redirectUrl?: string | null }>(token, { action: "buy", kind });
+      if (redirectUrl) {
+        window.location.assign(redirectUrl); // #1900: страница банка; сказку открывает подтверждённая оплата
+        return;
+      }
       setTale(view);
     } catch (e) {
       setError(e instanceof Error ? e.message : tt("tale.book.err.buy"));

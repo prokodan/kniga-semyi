@@ -46,6 +46,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.err.retryDash": "잘 안 됐어요. 다시 시도해 주세요.",
   "pay.err.net": "연결이 없어요. 인터넷을 확인하고 다시 시도해 주세요.",
   "pay.failed": "결제가 되지 않았고 돈은 빠져나가지 않았어요. 다시 시도하실 수 있어요.",
+  "pay.owned": "이미 가지고 계신 책이에요",
   "pay.err.netShort": "연결이 없어요. 다시 시도해 주세요",
   "pay.err.save": "저장하지 못했어요. 다시 시도해 주세요.",
   "pay.thanks": "감사합니다! 책을 주문했어요(데모) ✓",

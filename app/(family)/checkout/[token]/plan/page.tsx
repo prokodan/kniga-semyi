@@ -8,6 +8,7 @@ import { payGate } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { addLangOffers, langsLocked } from "@/lib/payments/langs";
+import { payFailed } from "@/lib/payments/paths";
 import { formatKzt } from "@/lib/payments/plans";
 import { langPriceKzt, loadPriceBook, ownedBooks, paidBooksCount, paymentsV2, plansFrom, priceRecheckOn, serverPayments } from "@/lib/payments/server";
 import { digitalRows, hasBook, langRows, printRows, taleRow, type ShopRow } from "@/lib/payments/shop";
@@ -51,8 +52,9 @@ export async function generateMetadata(): Promise<Metadata> {
 // за цифру), языки книги, «Сказка» (закрыта — «откроется после N историй, осталось K»). Цены — из каталога (prices) тем же
 // quote(), что считает сервер (lib/payments/shop.ts); оплата — прежние экраны /checkout (тариф выбран заранее), /checkout/lang
 // и демо-покупка сказки. Купленное и открытое — «Дополнения» (/extras). Без флага — прежний экран оплаты.
-export default async function PlanPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function PlanPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ pay?: string | string[] }> }) {
   const { token } = await params;
+  const failed = payFailed((await searchParams).pay);
   await toFamilyRegion(token, `/checkout/${token}/plan`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   if (!paymentsV2()) redirect(`/checkout/${token}`);
   const view = await getFamilyByToken(token);
@@ -111,6 +113,11 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
 
   const body = (
     <>
+      {failed ? (
+        <p role="alert" data-testid="pay-failed" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-ink", "border-gold/50")}>
+          {t("pay.failed")}
+        </p>
+      ) : null}
       <p role="note" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-sm text-ink-soft", "border-gold/50")}>
         {t("plan.demo")}
       </p>

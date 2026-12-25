@@ -6,6 +6,8 @@ import { useT } from "@/lib/i18n/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatKzt } from "@/lib/payments/plans";
+import { isNetError } from "@/lib/net-error";
+import { payErrorText } from "@/lib/payments/screen";
 import { PriceChanged, priceChangeOf, type PriceChange } from "@/components/pay/PriceChanged";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 
@@ -54,11 +56,17 @@ export function TaleBuy({
         }
         throw new Error(data?.message ?? t("tale.err.buy"));
       }
+      const paid = (await res.json().catch(() => null)) as { redirectUrl?: string | null } | null;
+      if (paid?.redirectUrl) {
+        window.location.assign(paid.redirectUrl); // #1900: страница банка; сказку открывает подтверждённая оплата
+        return;
+      }
       router.replace(doneHref);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error && e.message !== "Failed to fetch" ? e.message : t("tale.err.net"));
-      if (expectKzt !== undefined) router.refresh(); // цена могла измениться — показать новую
+      setError(payErrorText(e, t, "tale.err.buy", "tale.err.net"));
+      // #1909: без сети обновлять страницу нельзя — браузер ушёл бы с неё
+      if (expectKzt !== undefined && !isNetError(e)) router.refresh(); // цена могла измениться — показать новую
       setBusy(false);
     }
   }
