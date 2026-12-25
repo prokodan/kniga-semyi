@@ -2,6 +2,7 @@
 // сменился, стенд снимает его (маски, замечания и проверка секретов — те же, что у своих сценариев). Код спеков не меняем.
 import { test, type Browser, type Page } from "@playwright/test";
 import { DEVICE, deviceUse } from "./run";
+import { redact } from "./secrets";
 import { Osm } from "./stand";
 
 type State = { osm: Osm; last: string; shots: number; max: number; busy: boolean };
@@ -23,7 +24,7 @@ async function snap(page: Page, title: string) {
     if (now && now !== s.last) {
       s.last = now;
       s.shots += 1;
-      await s.osm.step(title.slice(0, 90), async () => undefined, { page });
+      await s.osm.step(redact(title).slice(0, 90), async () => undefined, { page });
     }
   } catch {
     /* снимок не должен ронять готовый тест */
@@ -66,7 +67,7 @@ export function gotovye(role: string, o: { project?: string; max?: number; seria
     const size = deviceUse(DEVICE).viewport;
     if (size) await page.setViewportSize(size);
     const osm = new Osm(page, browser, info, info.title, role);
-    await osm.watch(page);
+    await osm.watch(page, { hold: false }); // готовые спеки сами знают про «Готово» с отсчётом (#816)
     state = { osm, last: "", shots: 0, max: o.max ?? 14, busy: false };
   });
   test.afterEach(async ({ page }, info) => {

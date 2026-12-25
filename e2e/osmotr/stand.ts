@@ -246,8 +246,8 @@ export class Osm {
   }
 
   /** Консоль, ответы 5xx, запрет записи на staging-read. */
-  async watch(page: Page) {
-    await holdAutoSend(page); // #816: сценарии сами решают, когда отправить рассказ
+  async watch(page: Page, o: { hold?: boolean } = {}) {
+    if (o.hold !== false) await holdAutoSend(page); // #816: сценарии сами решают, когда отправить рассказ
     const add = (s: string) => {
       const line = this.clean(s).slice(0, 300);
       if (this.row.site.length < 40 && !this.row.site.includes(line)) this.row.site.push(line);
