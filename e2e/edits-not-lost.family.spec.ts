@@ -54,9 +54,10 @@ const nextDialog = (page: Page, accept: boolean) =>
   );
 
 test.describe("1Б: правки не теряются", () => {
-  test.describe.configure({ mode: "serial" });
-  test.beforeAll(seed);
-  test.beforeEach(({ page }) => page.setViewportSize(SIZE));
+  test.beforeEach(async ({ page }) => {
+    await seed(); // своя семья заново: проверки не зависят друг от друга
+    await page.setViewportSize(SIZE);
+  });
 
   test("рассказ: «Уйти без сохранения?» на ссылке и «Назад»; чужая правка — выбор, а не затирание", async ({ page, context }) => {
     const { STORY, TOKEN } = keys();
@@ -77,7 +78,7 @@ test.describe("1Б: правки не теряются", () => {
     await test.step("ссылка и «Назад» с несохранённой правкой — вопрос; «нет» — правка на месте", async () => {
       await text(page).fill(`${TEXT} Правка сына.`);
       let asked = nextDialog(page, false);
-      await page.getByRole("link", { name: "Отмена" }).click();
+      await page.getByRole("link", { name: "Отменить" }).click();
       expect(await asked).toBe(LEAVE);
       await expect(text(page)).toHaveValue(/Правка сына/);
       asked = nextDialog(page, false);
@@ -100,8 +101,11 @@ test.describe("1Б: правки не теряются", () => {
       await expect(text(page)).toHaveValue(/Правка сына/);
       await conflict.getByRole("button", { name: "Сохранить мой текст" }).click();
       await page.waitForURL(/\/chapter\//, { timeout: 60_000 });
-      await page.goto(draft);
-      await expect(text(page)).toHaveValue(/Правка сына/, { timeout: 60_000 });
+      // пока рассказ «в работе», вместо поля стоит «подождите» — открываем, пока поле не появится
+      await expect(async () => {
+        await page.goto(draft);
+        await expect(text(page)).toHaveValue(/Правка сына/, { timeout: 5_000 });
+      }).toPass({ timeout: 45_000 });
     });
 
     await test.step("нет связи — говорим, текст в поле", async () => {
