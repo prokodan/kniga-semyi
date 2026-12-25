@@ -1,0 +1,40 @@
+{
+ "scenario": "Пересборка по списку: «было и стало» ничего не меняет",
+ "file": "n3-adminka",
+ "role": "суперадмин",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Страница открыта, книга в списке, просмотр показывает итог по ней",
+   "status": "прошёл",
+   "ms": 592,
+   "page": "/admin/chapters/relayout",
+   "shots": [
+    "01-stranica-otkryta-kniga-v-spiske-prosmotr.jpg"
+   ],
+   "remarks": [
+    "fam-tjxhuj рассказчик ничего не изменится"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Без галочки «посмотрел» пересборка не уходит, глава прежняя",
+   "status": "прошёл",
+   "ms": 11,
+   "page": "/admin/chapters/relayout",
+   "shots": [
+    "02-bez-galochki-posmotrel-peresborka-ne-uho.jpg"
+   ],
+   "remarks": [
+    "менять в этой книге нечего: кнопки нет"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
