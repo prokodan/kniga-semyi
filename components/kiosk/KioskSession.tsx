@@ -35,6 +35,7 @@ import { WaitSkip } from "@/app/(family)/_ui/WaitSkip";
 import { spokenPrompt } from "@/app/(family)/record/[token]/kk-voice";
 import { QuestionLines, useQuestionLine, type LineLang } from "@/app/(family)/record/[token]/question-line";
 import { ConsentCheck } from "@/components/legal/ConsentCheck";
+import { CrossBorderCheck, type CrossBorderText } from "@/components/legal/CrossBorderCheck";
 import { agreesWord } from "@/lib/consent/rules";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { cardCls } from "@/components/ui/Card";
@@ -113,6 +114,8 @@ export interface KioskSessionProps {
   familyId: string;
   /** gender — пол рассказчика: «согласна ли» / «согласен ли»; не указан — оба */
   storyteller: { id: string; name: string; consented: boolean; gender?: "f" | "m" | null };
+  /** #1715 (флаг consent_v3): книга хранится в Казахстане, а второго согласия нет — текст для второй галочки; null — не спрашиваем */
+  abroad?: CrossBorderText | null;
   archive: boolean;
   volunteerId: string | null;
   initialCovered: LifeBlock[];
@@ -145,14 +148,14 @@ export function KioskSession(props: KioskSessionProps) {
   // #2096: у книги без корейского раздел приходит без корейского имени (lib/interview/bank.ts) — берём из словаря разделов, а не русское
   const blockName = (b: BlockTitleView) => (center && locale !== "ru" ? b[locale] || blockNameIn(locale, b.ru) : b.ru);
   const koTail = (b: BlockTitleView) => (ask ? (ask.lines.includes("ko") && locale !== "ko" ? b.ko : "") : b.ko);
-  const { token, familyId, storyteller } = props;
+  const { token, familyId, storyteller, abroad = null } = props;
   const postJson = usePostJson(); // Л11c (#1459): ошибки загрузки — на языке киоска (провайдер ru), не браузера планшета
   useQuestionVoice(true, token); // #572: вопрос звучит хорошим голосом (аудио с сервера)
   useVoiceSync(true); // U2: экран следующего вопроса — под голос (та же очередь звука, что у семьи)
   const listening = useVoiceListening(); // #775: фразы-ожидания кончились — тихое «Слушаю…», как у семьи
   const storageKey = `ks:kiosk:${storyteller.id}`;
 
-  const [phase, setPhase] = useState<Phase>(storyteller.consented ? "loading" : "consent");
+  const [phase, setPhase] = useState<Phase>(storyteller.consented && !abroad ? "loading" : "consent");
   const [archive, setArchive] = useState(props.archive);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [current, setCurrent] = useState<Current | null>(null);
@@ -163,6 +166,11 @@ export function KioskSession(props: KioskSessionProps) {
   const recording = useSpeechBlocked(); // #100: идёт запись — «Озвучить» недоступна
   const [count, setCount] = useState(0);
   const [agreed, setAgreed] = useState(false);
+  // #1715: вторая галочка — передача данных за рубеж; первая уже стоит (согласие дали раньше) — спрашиваем только её
+  const [far, setFar] = useState(false);
+  const consentReady = (storyteller.consented || agreed) && (!abroad || far);
+  const consentHint =
+    abroad && !storyteller.consented ? tr("consent.abroad.both") : say("Поставьте галочку согласия — тогда можно начать запись.", "ki.rec.consent.need");
   const [agreeBusy, setAgreeBusy] = useState(false);
 
   // Ц4: на планшете центра запись не пропадает, если его отключили посреди рассказа; всплывёт она только в этой же книге на этом же вопросе
@@ -337,11 +345,11 @@ export function KioskSession(props: KioskSessionProps) {
 
   // #587: галочка согласия — та же ручка, что у запасного экрана семьи
   async function agreeConsent() {
-    if (!agreed || agreeBusy) return;
+    if (!consentReady || agreeBusy) return;
     setAgreeBusy(true);
     setError(null);
     try {
-      await postJson("/api/consent/agree", token, { storytellerId: storyteller.id, agree: true });
+      await postJson("/api/consent/agree", token, { storytellerId: storyteller.id, agree: true, ...(abroad ? { abroad: true } : {}) });
       setPhase("loading");
     } catch (e) {
       setError(errorText(e, tr("ki.err.net"), say("Не сохранилось. Нажмите ещё раз.", "ki.err")));
@@ -548,10 +556,10 @@ export function KioskSession(props: KioskSessionProps) {
         {/* #587: согласие галочкой — как на /start; архив АКНЦ — отдельной галочкой, как раньше */}
         {phase === "consent" && (
           <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr] lg:gap-10">
-            <section className="flex min-h-0 flex-col gap-5">
-              <h1 className={KV3.h1Sm}>{say("Согласие на запись", "ki.rec.consent")}</h1>
+            <section className={`flex min-h-0 flex-col gap-5${abroad ? " lg:overflow-y-auto" : ""}`}>
+              <h1 className={KV3.h1Sm}>{storyteller.consented ? tr("consent.abroad.screen") : say("Согласие на запись", "ki.rec.consent")}</h1>
               <p className={KV3.lead}>
-                {center ? (
+                {storyteller.consented ? null : center ? (
                   tr("ki.rec.consent.text", { name: storyteller.name })
                 ) : (
                   <>
@@ -559,19 +567,24 @@ export function KioskSession(props: KioskSessionProps) {
                   </>
                 )}
               </p>
-              {center ? (
+              {storyteller.consented ? null : center ? (
                 <CenterConsent checked={agreed} onChange={setAgreed} from={`/kiosk/session/${familyId}`} />
               ) : (
                 <div className={`${KV3.paper} ${KV3_CONSENT}`}>
                   <ConsentCheck checked={agreed} onChange={setAgreed} from={`/kiosk/session/${familyId}`} screen gender={storyteller.gender} />
                 </div>
               )}
+              {abroad && (
+                <div className={`${KV3.paper} ${KV3_CONSENT}`}>
+                  <CrossBorderCheck text={abroad} need="must" checked={far} onChange={setFar} />
+                </div>
+              )}
             </section>
             <section className="flex min-h-0 flex-col justify-center gap-6">
-              <button data-testid="kiosk-consent-next" type="button" onClick={() => void agreeConsent()} disabled={!agreed || agreeBusy} className={KV3.primary}>
+              <button data-testid="kiosk-consent-next" type="button" onClick={() => void agreeConsent()} disabled={!consentReady || agreeBusy} className={KV3.primary}>
                 {agreeBusy ? say("Сохраняем…", "ki.rec.saving") : say("Дальше — к вопросам", "ki.rec.next")}
               </button>
-              {!agreed && <p className={`${KV3.soft} text-center`}>{say("Поставьте галочку согласия — тогда можно начать запись.", "ki.rec.consent.need")}</p>}
+              {!consentReady && <p className={`${KV3.soft} text-center`}>{consentHint}</p>}
               {error && <FailNote text={error} className={KV3.error} />}
               {/* Ц4: на планшете центра показ сотрудникам и общий экран спрашивают при начале книги (§4.4) */}
               {!center && (
@@ -749,20 +762,29 @@ export function KioskSession(props: KioskSessionProps) {
       {/* #587: согласие галочкой — как на /start; архив АКНЦ — отдельной галочкой, как раньше */}
       {phase === "consent" && (
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr] lg:gap-8">
-          <section className="flex min-h-0 flex-col gap-4">
-            <h1 className="font-serif text-3xl leading-tight sm:text-4xl">Согласие на запись</h1>
-            <p className="text-elder text-ink-soft">
-              Расскажите, что рассказ запишется для книги семьи, и спросите, {agreesWord(storyteller.gender)} ли {storyteller.name}. Если да — поставьте галочку.
-            </p>
-            <div className="text-elder [&_input]:size-8">
-              <ConsentCheck checked={agreed} onChange={setAgreed} from={`/kiosk/session/${familyId}`} screen gender={storyteller.gender} />
-            </div>
+          <section className={`flex min-h-0 flex-col gap-4${abroad ? " lg:overflow-y-auto" : ""}`}>
+            <h1 className="font-serif text-3xl leading-tight sm:text-4xl">{storyteller.consented ? tr("consent.abroad.screen") : "Согласие на запись"}</h1>
+            {!storyteller.consented && (
+              <p className="text-elder text-ink-soft">
+                Расскажите, что рассказ запишется для книги семьи, и спросите, {agreesWord(storyteller.gender)} ли {storyteller.name}. Если да — поставьте галочку.
+              </p>
+            )}
+            {!storyteller.consented && (
+              <div className="text-elder [&_input]:size-8">
+                <ConsentCheck checked={agreed} onChange={setAgreed} from={`/kiosk/session/${familyId}`} screen gender={storyteller.gender} />
+              </div>
+            )}
+            {abroad && (
+              <div className="text-elder [&_input]:size-8">
+                <CrossBorderCheck text={abroad} need="must" checked={far} onChange={setFar} />
+              </div>
+            )}
           </section>
           <section className="flex min-h-0 flex-col justify-center gap-6">
-            <button data-testid="kiosk-consent-next" type="button" onClick={() => void agreeConsent()} disabled={!agreed || agreeBusy} className={kPrimary}>
+            <button data-testid="kiosk-consent-next" type="button" onClick={() => void agreeConsent()} disabled={!consentReady || agreeBusy} className={kPrimary}>
               {agreeBusy ? "Сохраняем…" : "Дальше — к вопросам"}
             </button>
-            {!agreed && <p className="text-center text-ink-soft">Поставьте галочку согласия — тогда можно начать запись.</p>}
+            {!consentReady && <p className="text-center text-ink-soft">{consentHint}</p>}
             {error && <FailNote text={error} className="text-elder text-danger" />}
             <label className={cardCls("paper", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
               <input type="checkbox" checked={archive} onChange={(e) => void toggleArchive(e.target.checked)} className="size-8 shrink-0 accent-jade" />

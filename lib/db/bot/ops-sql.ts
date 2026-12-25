@@ -9,7 +9,7 @@ import type { Limits } from "@/lib/bot/ops";
 import type { JobStats } from "@/lib/jobs/types";
 import { CLOSED_COUNTER_KEY } from "@/lib/book/assemble/refresh-core";
 import { parseRefreshClosed, PROCESSING, type CostRaw, type OpsData, type QueueRaw, type RefreshClosed, type UsageRaw } from "@/lib/bot/ops-data";
-import { BUDGET_WAIT } from "@/lib/pipeline/wait-mark";
+import { BUDGET_WAIT, HOURLY_WAITS } from "@/lib/pipeline/wait-mark";
 import { callJsonFunction } from "../sql/fn";
 import type { DbOrTx } from "../sql/core";
 
@@ -87,7 +87,7 @@ export class SqlOpsData implements OpsData {
           .select((eb) => [eb.fn.countAll<number>().as("n"), eb.fn.min("updated_at").as("oldest")])
           .where("status", "in", PROCESSING)
           .where("updated_at", "<", stuckBefore)
-          .where("error", "is distinct from", BUDGET_WAIT)
+          .where((eb) => eb.or([eb("error", "is", null), eb("error", "not in", HOURLY_WAITS as string[])]))
           .executeTakeFirst())(),
       (async () =>
         this.db

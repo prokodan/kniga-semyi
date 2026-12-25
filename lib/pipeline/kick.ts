@@ -28,6 +28,7 @@ import {
   kickFailedMessage,
   type KickCandidate,
 } from "./kick-rule";
+import { isConsentWait } from "./wait-mark";
 
 export interface KickReport {
   found: number;
@@ -35,6 +36,8 @@ export interface KickReport {
   failed: number;
   lines: string[];
 }
+
+const WAITS_FOR: Record<string, string> = { budget: " (ждёт бюджета ИИ)", consent: " (ждёт согласия семьи)" };
 
 const short = (id: string) => id.slice(0, 8);
 
@@ -84,7 +87,7 @@ export async function runKick(origin: string, opts: { dryRun?: boolean; now?: nu
         report.lines.push(`${tag} → failed (попыток ${action.tries})`);
         return;
       }
-      const label = s.budget ? "ждёт бюджета ИИ, проверка" : `${s.late ? "поздняя попытка" : "перезапуск"} ${action.tries + 1}/${action.of}`;
+      const label = s.budget ? (isConsentWait(s.error) ? "ждёт согласия семьи, проверка" : "ждёт бюджета ИИ, проверка") : `${s.late ? "поздняя попытка" : "перезапуск"} ${action.tries + 1}/${action.of}`;
       if (opts.dryRun) {
         report.lines.push(`${tag} → ${label} (dry run)`);
         return;
@@ -116,10 +119,10 @@ export async function runKick(origin: string, opts: { dryRun?: boolean; now?: nu
       }
       if (reply.waiting) {
         // Не застряла: интервью ещё задаёт уточнения (≤ 5 мин без движения, #296; ≤ 20 мин всего) или кончился бюджет ИИ
-        // (#1925) — попытку не засчитываем
+        // (#1925), или семья не согласилась на передачу за рубеж (#1715) — попытку не засчитываем
         await ops.setAttempts(s.id, action.tries);
       }
-      const flags = `${reply.queued ? " (очередь)" : ""}${reply.running ? " (идёт)" : ""}${reply.waiting ? (reply.waiting === "budget" ? " (ждёт бюджета ИИ)" : " (ждёт интервью)") : ""}`;
+      const flags = `${reply.queued ? " (очередь)" : ""}${reply.running ? " (идёт)" : ""}${reply.waiting ? (WAITS_FOR[reply.waiting] ?? " (ждёт интервью)") : ""}`;
       report.lines.push(`${tag} → ${label}: ${reply.ran ?? "—"}→${reply.status ?? "?"}${flags}`);
     }),
   );

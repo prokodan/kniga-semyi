@@ -10,6 +10,10 @@ import { hasRecordingConsent, type ConsentMethod, type FamilyConsent } from "./r
 import { getConsentStore } from "./store";
 import { crossBorderState, CROSS_BORDER_VERSION, crossBorderVersionOk, type CrossBorderState } from "./cross-border";
 import { getVercelEnv } from "@/lib/env";
+import { needsCrossBorder } from "@/lib/ai/region-policy";
+import { DEFAULT_DATA_REGION, REGIONS } from "@/lib/regions";
+import { flagFor } from "@/lib/source-flag";
+import type { Family } from "@/lib/types";
 
 export { agreesWord, CONSENT_UI, consentCheckbox, hasRecordingConsent, isAgreed, type ConsentGender, type ConsentMethod, type FamilyConsent } from "./rules";
 
@@ -67,3 +71,24 @@ export async function giveCrossBorder(familyId: string, method: ConsentMethod): 
 export async function withdrawCrossBorder(familyId: string, method: ConsentMethod): Promise<FamilyConsent> {
   return getConsentStore().add({ family_id: familyId, storyteller_id: null, kind: "cross_border", action: "withdrawn", method, policy_version: legalVersions().policy_version, consent_version: CROSS_BORDER_VERSION });
 }
+
+/**
+ * #1715 (флаг consent_v3): спрашивать ли семью о передаче данных за рубеж и что она решила.
+ *  must — книга хранится там, где весь ИИ зарубежный (kz1): без согласия запись не открываем;
+ *  ask  — книга пока в общем регионе, а страна семьи — из того региона: просим заранее, ничего не закрываем.
+ * null — не спрашиваем: флаг выключен, текст ещё черновик на настоящем сайте или семья из другой страны.
+ */
+export interface CrossBorderAsk {
+  need: "must" | "ask";
+  state: CrossBorderState;
+}
+
+export async function crossBorderAsk(family: Pick<Family, "id" | "labs" | "source" | "region" | "data_region">): Promise<CrossBorderAsk | null> {
+  const must = needsCrossBorder(family.data_region ?? DEFAULT_DATA_REGION);
+  if (!must && !REGIONS.some((r) => needsCrossBorder(r.id) && r.countries.includes(family.region ?? ""))) return null;
+  if (!crossBorderPublished() || !flagFor("consent_v3", { familyId: family.id, labs: family.labs ?? null, source: family.source })) return null;
+  return { need: must ? "must" : "ask", state: await crossBorderConsent(family.id) };
+}
+
+/** Запись закрыта, пока семья не согласится: книга хранится в Казахстане, а согласия нет или его отозвали. */
+export const crossBorderBlocks = (a: CrossBorderAsk | null): boolean => a?.need === "must" && a.state !== "given";

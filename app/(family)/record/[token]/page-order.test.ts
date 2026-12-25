@@ -16,7 +16,12 @@ vi.mock("next/server", () => ({ after: () => {} }));
 vi.mock("@/lib/i18n/server", () => ({ getT: async () => ({ locale: "ru", t: (k: string) => k, tp: (k: string) => k }) })); // #1177: страница берёт язык для подписей петли записи
 
 const recordingAllowed = vi.fn();
-vi.mock("@/lib/consent", () => ({ recordingAllowed: (...a: unknown[]) => recordingAllowed(...a) }));
+const crossBorderAsk = vi.fn<() => Promise<{ need: string; state: string } | null>>(async () => null);
+vi.mock("@/lib/consent", () => ({
+  recordingAllowed: (...a: unknown[]) => recordingAllowed(...a),
+  crossBorderAsk: () => crossBorderAsk(),
+  crossBorderBlocks: (a: { need: string; state: string } | null) => a?.need === "must" && a.state !== "given",
+}));
 
 const storyLocaleOf = vi.fn<() => string | null>(() => null);
 const getFamilyByToken = vi.fn();
@@ -87,6 +92,17 @@ describe("/record: согласие раньше приветствия (#951)",
     getFamilyByToken.mockResolvedValue(view());
     recordingAllowed.mockResolvedValue(false);
     await expect(render({ welcome: "done" })).rejects.toThrow(REDIRECT + "/consent/tok?next=record");
+  });
+
+  it("#1715: книга хранится в Казахстане без второго согласия — тоже /consent; семье, которую только просим, запись открыта", async () => {
+    getFamilyByToken.mockResolvedValue(view());
+    recordingAllowed.mockResolvedValue(true);
+    for (const state of ["none", "withdrawn"]) {
+      crossBorderAsk.mockResolvedValueOnce({ need: "must", state });
+      await expect(render({ welcome: "done" })).rejects.toThrow(REDIRECT + "/consent/tok?next=record");
+    }
+    crossBorderAsk.mockResolvedValueOnce({ need: "ask", state: "none" });
+    expect(await render({ welcome: "done" })).toBe(RecordFlow);
   });
 
   it("с согласием и без историй — приветствие", async () => {

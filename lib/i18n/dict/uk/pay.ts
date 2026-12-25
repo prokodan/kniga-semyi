@@ -207,6 +207,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.langs.noChapter": "Першого розділу ще немає — мови книги поки можна просто вибрати на сторінці книги",
   "api.consent.tick": "Поставте позначку «Згоден» під текстом згоди",
   "api.consent.noStoryteller": "У книзі ще немає оповідача",
+  "api.consent.abroadOff": "Ця згода зараз не потрібна. Оновіть сторінку.",
   "api.story.needConsent": "Спершу потрібна згода оповідача на запис",
   "api.story.badPath": "Неправильний шлях запису",
   "api.story.badParts": "Неправильні частини запису",

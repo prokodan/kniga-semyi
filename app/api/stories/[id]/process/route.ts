@@ -58,8 +58,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       : await pipeline.runStep(id, { step: body.step, token, restart: body.restart });
     if (res.next && !res.queued && !res.running && !res.waiting && res.status !== "failed") continueInBackground(req, id, token, chainDepth(req));
     // #166: ИИ недоступен — сервер сам повторит шаг через ~30 с (не ждём экран и kick-stuck)
-    // #1925: кончился бюджет ИИ — через 30 с он не появится: дальше раз в час пробует подстраховка (lib/pipeline/kick.ts)
-    if (res.queued && res.waiting !== "budget") retryQueuedLater(req, id, token, startedAt);
+    // #1925: кончился бюджет ИИ — через 30 с он не появится: дальше раз в час пробует подстраховка (lib/pipeline/kick.ts);
+    // #1715: так же ждём, пока семья не согласится на передачу данных за рубеж
+    if (res.queued && res.waiting !== "budget" && res.waiting !== "consent") retryQueuedLater(req, id, token, startedAt);
     // #98: поздний ответ на уточнение — основная глава сброшена на edit, сервер её пересобирает
     if (res.rebuildParent) continueInBackground(req, res.rebuildParent, token);
     // чат T (флаг chapter_fast): история только что стала готовой, а её раздел уже отмечен — глава собирается сразу.

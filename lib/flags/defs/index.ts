@@ -11,6 +11,7 @@ import books_nav from "./books_nav";
 import bot_v2 from "./bot_v2";
 import careful_talk from "./careful_talk";
 import centers_v1 from "./centers_v1";
+import consent_v3 from "./consent_v3";
 import country_gate_v1 from "./country_gate_v1";
 import design_v3 from "./design_v3";
 import family_names from "./family_names";
@@ -76,6 +77,7 @@ export const DEFS = {
   bot_v2,
   careful_talk,
   centers_v1,
+  consent_v3,
   country_gate_v1,
   design_v3,
   family_names,

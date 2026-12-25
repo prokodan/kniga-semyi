@@ -215,6 +215,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.langs.noChapter": "Henüz ilk bölüm yok — kitabın dillerini şimdilik kitap sayfasında seçmeniz yeterli",
   "api.consent.tick": "Onay metninin altındaki “Kabul ediyorum” kutusunu işaretleyin",
   "api.consent.noStoryteller": "Kitapta henüz anlatıcı yok",
+  "api.consent.abroadOff": "Bu onaya şu anda gerek yok. Lütfen sayfayı yenileyin.",
   "api.story.needConsent": "Önce anlatıcının kayda onayı gerekiyor",
   "api.story.badPath": "Kaydın yolu hatalı",
   "api.story.badParts": "Kaydın parçaları hatalı",

@@ -207,6 +207,7 @@ export const pay: Record<keyof typeof RU, string> = {
   "api.langs.noChapter": "There's no first chapter yet — for now you can simply choose the book's languages on the book page",
   "api.consent.tick": "Please tick “I agree” under the consent text",
   "api.consent.noStoryteller": "The book has no storyteller yet",
+  "api.consent.abroadOff": "This consent isn't needed right now. Please refresh the page.",
   "api.story.needConsent": "The storyteller's consent to record is needed first",
   "api.story.badPath": "Invalid recording path",
   "api.story.badParts": "Invalid recording parts",

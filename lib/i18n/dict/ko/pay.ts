@@ -207,6 +207,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.langs.noChapter": "아직 첫 장이 없어요. 지금은 책 페이지에서 책의 언어를 그냥 고르면 돼요",
   "api.consent.tick": "동의 문구 아래 「동의해요」에 체크해 주세요",
   "api.consent.noStoryteller": "아직 책에 이야기하는 분이 없어요",
+  "api.consent.abroadOff": "지금은 이 동의가 필요하지 않아요. 페이지를 새로고침해 주세요.",
   "api.story.needConsent": "먼저 이야기하는 분의 녹음 동의가 필요해요",
   "api.story.badPath": "녹음 경로가 올바르지 않아요",
   "api.story.badParts": "녹음 조각이 올바르지 않아요",

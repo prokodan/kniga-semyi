@@ -1,7 +1,8 @@
 // #1914: временный сбой хранилища не роняет главу. #1925: кончился бюджет ИИ — глава ждёт без ошибки и продолжается сама.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PROVIDERS } from "@/lib/ai/config";
-import { isBudgetRefusal } from "@/lib/ai/error-code";
+import { isBudgetRefusal, isConsentRefusal } from "@/lib/ai/error-code";
+import { familyConsentBar } from "@/lib/ai/region-policy";
 import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import { AiUnavailableError, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
@@ -9,7 +10,7 @@ import type { AiProvider } from "@/lib/ai/types";
 import type { Story } from "@/lib/types";
 import { createPipeline } from "./engine";
 import { AudioFileError, MemoryPipelineRepo } from "./repo";
-import { BUDGET_MESSAGE, BUDGET_WAIT, isBudgetWait, publicError, STORAGE_WAIT } from "./wait-mark";
+import { BUDGET_MESSAGE, BUDGET_WAIT, CONSENT_MESSAGE, CONSENT_WAIT, isBudgetWait, publicError, STORAGE_WAIT } from "./wait-mark";
 
 function story(over: Partial<Story> = {}): Story {
   const now = new Date().toISOString();
@@ -136,5 +137,45 @@ describe("#1925: кончился бюджет ИИ", () => {
     expect(publicError(null)).toBeNull();
     expect(isBudgetWait(BUDGET_WAIT)).toBe(true);
     expect(isBudgetWait(STORAGE_WAIT)).toBe(false);
+  });
+});
+
+describe("#1715: семья не согласилась на передачу данных за рубеж", () => {
+  const no = "передача за рубеж закрыта (нет согласия семьи)";
+  const off = "передача за рубеж закрыта (семья отозвала согласие)";
+
+  it("isConsentRefusal: только решение семьи; вызов без семьи и сбой моделей — нет", () => {
+    expect(isConsentRefusal(refusal("edit", no))).toBe(true);
+    expect(isConsentRefusal(refusal("edit", off, "нет ключа"))).toBe(true);
+    expect(isConsentRefusal(refusal("edit", no, "timeout: x"))).toBe(false);
+    expect(isConsentRefusal(refusal("edit", "передача за рубеж закрыта (вызов без семьи)"))).toBe(false);
+    expect(isConsentRefusal(refusal("edit", "регион kz1: передача за рубеж закрыта (нет согласия v3)"))).toBe(false);
+    expect(isBudgetRefusal(refusal("edit", no))).toBe(false);
+  });
+
+  it("настоящий роутер с отказом familyConsentBar даёт такой отказ, провайдера не зовёт", async () => {
+    for (const s of ["none", "withdrawn"] as const) {
+      const store = new MemoryStore();
+      const provider = { name: "gemini", isConfigured: () => true, supports: () => true, hosts: () => ["generativelanguage.googleapis.com"], call: async () => { throw new Error("не должно вызываться"); } } as unknown as AiProvider;
+      const router = createRouter({
+        store, providers: { gemini: provider }, mode: () => "auto", loadPrompt: async () => ({ version: "t", text: "t" }) as never,
+        policy: () => null, familyPolicy: familyConsentBar(async () => s),
+      });
+      const e = await router.run("translate", { title: "Т", text_ru: "Текст", quote: "", to: "ko" } as never, { familyId: "f1" }).catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(AiUnavailableError);
+      expect(isConsentRefusal(e)).toBe(true);
+    }
+  });
+
+  it("рассказ цел и ждёт на шаге, причина понятна; согласились — собирается сам", async () => {
+    let state: string | null = off;
+    const { pipeline, repo } = setup({ ai: () => (state ? refusal("transcribe", state) : null) });
+    repo.add(story());
+    expect(await pipeline.runStep("s1")).toMatchObject({ status: "transcribing", queued: true, waiting: "consent", next: "transcribe", error: null, message: CONSENT_MESSAGE });
+    expect(await repo.getStory("s1")).toMatchObject({ status: "transcribing", error: CONSENT_WAIT, step_started_at: null });
+    expect(await pipeline.view("s1")).toMatchObject({ waiting: "consent", message: CONSENT_MESSAGE, error: null });
+    state = null;
+    expect(await pipeline.processStory("s1")).toMatchObject({ status: "ready", error: null });
+    expect((await pipeline.view("s1")).waiting ?? null).toBeNull();
   });
 });

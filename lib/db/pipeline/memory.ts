@@ -1,5 +1,5 @@
 // А3-3: PipelineOps в памяти — вторая сторона контрактного теста (память = Kysely на PGlite). Только тесты; в проде не используется.
-import { BUDGET_WAIT } from "@/lib/pipeline/wait-mark";
+import { HOURLY_WAITS } from "@/lib/pipeline/wait-mark";
 import type { FamilyLangsRow, HealRow, KickRow, PipelineOps } from "./types";
 
 export interface MemoryStoryRow extends KickRow {
@@ -20,14 +20,14 @@ export class MemoryPipelineOps implements PipelineOps {
 
   async stuckStories(q: { statuses: readonly string[]; before: string; limit: number }) {
     return [...this.stories.values()]
-      .filter((s) => q.statuses.includes(s.status) && this.t(s.updated_at) < this.t(q.before) && s.error !== BUDGET_WAIT)
+      .filter((s) => q.statuses.includes(s.status) && this.t(s.updated_at) < this.t(q.before) && !HOURLY_WAITS.includes(s.error ?? ""))
       .sort((a, b) => this.t(a.updated_at) - this.t(b.updated_at))
       .slice(0, q.limit)
       .map(kickRow);
   }
   async budgetWaiting(q: { statuses: readonly string[]; before: string; limit: number }) {
     return [...this.stories.values()]
-      .filter((s) => s.error === BUDGET_WAIT && q.statuses.includes(s.status) && this.t(s.updated_at) < this.t(q.before))
+      .filter((s) => HOURLY_WAITS.includes(s.error ?? "") && q.statuses.includes(s.status) && this.t(s.updated_at) < this.t(q.before))
       .sort((a, b) => this.t(a.updated_at) - this.t(b.updated_at))
       .slice(0, q.limit)
       .map(kickRow);
