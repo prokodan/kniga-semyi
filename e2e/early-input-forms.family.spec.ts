@@ -28,10 +28,9 @@ test("оплата: код общины, набранный до гидраци�
     // блок кодов приходит в разметке позже кнопки оплаты: пока его нет, openFold выходит сразу, поэтому повторяем
     await expect(async () => {
       await openFold(page, "codes", { early: true });
-      await expect(page.getByTestId("checkout-fold-codes").locator("#community-code")).toHaveCount(1, { timeout: 1_000 });
+      await expect(code).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 30_000 });
-    // #2119: блок раскрыт (openFold это проверил), но WebKit без скриптов может ещё не нарисовать кадр, и поле считается невидимым
-    await code.fill("РАННИЙ-КОД", { force: true });
+    await code.fill("РАННИЙ-КОД");
   });
   await expect(code).toHaveValue("РАННИЙ-КОД");
 });
