@@ -1,0 +1,65 @@
+{
+ "scenario": "Древо: пустое и первая глава",
+ "file": "b32-drevo",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Новая книга",
+   "status": "прошёл",
+   "ms": 1213,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-17 Древо без глав",
+   "status": "прошёл",
+   "ms": 308,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "02-3-17-drevo-bez-glav.jpg",
+    "02-3-17-drevo-bez-glav-ves.jpg"
+   ],
+   "remarks": [
+    "сказано про первую главу: 0; карточек на древе: 1"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "3-16 Записать первую главу",
+   "status": "прошёл",
+   "ms": 2654,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-3-16-zapisat-pervuyu-glavu.jpg",
+    "03-3-16-zapisat-pervuyu-glavu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "3-16 Люди из главы на древе",
+   "status": "прошёл",
+   "ms": 641,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-3-16-lyudi-iz-glavy-na-dreve.jpg",
+    "04-3-16-lyudi-iz-glavy-na-dreve-ves.jpg"
+   ],
+   "remarks": [
+    "на древе: П ПР0 Вымышленная Мария 📖 КНИГА · А Аппади ПАПА · О Омани МАМА"
+   ]
+  }
+ ],
+ "books": [
+  "a6486c8d"
+ ],
+ "site": []
+}
