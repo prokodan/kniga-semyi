@@ -130,8 +130,8 @@ const rows = async <R = Record<string, unknown>>(pg: PGlite, sql: string, params
 const enc = (id: string, aad: string, text: string) => encryptField(sides[id]!.accountKey!, text, aad);
 const h64 = () => randomBytes(32).toString("hex");
 
-async function account(where = "eu", hmac = h64()): Promise<{ id: string; hmac: string }> {
-  const id = randomUUID();
+async function account(where = "eu", first = "8"): Promise<{ id: string; hmac: string }> {
+  const [id, hmac] = [randomUUID().replace(/^./, first), h64()];
   await (where === "eu" ? pgEu! : pgKz!).query("insert into accounts (id, email_hmac, email_enc) values ($1, $2, $3)", [id, hmac, enc(where, emailAad(hmac), `${id}@example.test`)]);
   return { id, hmac };
 }
@@ -204,8 +204,8 @@ describe("переезд центра: всё его хозяйство — в �
   world();
 
   it("план ничего не меняет; отказы — кодом; после переезда всё на месте, старые планшет и ссылки работают", async () => {
-    const [boss, kept, twin] = [await account(), await account(), await account("kz1")];
-    // второй сотрудник: в новом регионе у него уже есть аккаунт с той же почтой
+    const [boss, kept, twin] = [await account(), await account(), await account("kz1", "f")];
+    // второй сотрудник: в новом регионе у него уже есть аккаунт с той же почтой; здесь он по порядку первый, там — последний
     await pgEu!.query("insert into accounts (id, email_hmac, email_enc) values ($1, $2, $3)", [kept.id.replace(/^./, "0"), twin.hmac, enc("eu", emailAad(twin.hmac), "twin@example.test")]);
     const second = kept.id.replace(/^./, "0");
     const [b, other] = [await book(), await book(B)];
@@ -253,6 +253,7 @@ describe("переезд центра: всё его хозяйство — в �
     await pgEu!.query("update org_books set first_chapter_at = null where id = $1", [b.row]);
 
     const done = await toEnd();
+    expect([done.reason, done.message]).toEqual([undefined, undefined]);
     expect(done).toMatchObject({ ok: true, state: "moved", renumbered: 1, rows: { org_books: 2, org_tablets: 1, org_balance: 1 } });
     expect(await place(pgEu!)).toEqual({ status: "closed", closed_at: null, data_region: "kz1" });
     expect(await place(pgKz!)).toEqual({ status: "active", closed_at: null, data_region: "kz1" });

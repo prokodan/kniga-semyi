@@ -282,8 +282,10 @@ async function copyCenter(d: CenterMoveDeps, g: Ground): Promise<{ rows: Record<
           if (t.number && list.length) await advanceNumber(dst, t.name, t.number);
           rows[t.name] = list.length;
           const back = await centerRows(dst, t, g.org);
-          const bare = (r: Row) => canon(t.dropId ? { ...r, id: null } : r);
-          if (back.length !== list.length || back.some((r, i) => bare(r) !== bare(list[i]!))) throw stop(`verify:${t.name}`);
+          // журналы — в прежнем порядке; у остальных порядок ключа мог смениться: сотрудник с аккаунтом в новом регионе приехал под тем id
+          const bare = (rs: readonly Row[]) => (t.dropId ? rs.map((r) => canon({ ...r, id: null })) : rs.map((r) => canon(r)).sort());
+          const want = bare(list);
+          if (back.length !== want.length || bare(back).some((r, i) => r !== want[i])) throw stop(`verify:${t.name}`);
         }
         if (await balanceGaps(dst, g.org)) throw stop("center:balance");
         await restoreVolunteers(dst, sessions);
