@@ -12,6 +12,9 @@ const nextConfig: NextConfig = {
   ...(process.env.VERCEL ? {} : { output: "standalone" as const }),
   // Ц3: логотип центра до 1 МБ уходит серверным действием, а вместе с полями формы запрос чуть больше прежнего предела в 1 МБ.
   experimental: { serverActions: { bodySizeLimit: "2mb" } },
+  // П3 № 6: в браузер — словарь одного языка (≈ 80 КБ gzip), а не всех шести (≈ 440). Сервер берёт lib/i18n/dicts.ts, браузерная
+  // сборка вместо него — dicts.browser.ts. Сторож после сборки: scripts/one-language.mjs (npm run build).
+  turbopack: { resolveAlias: { "@/lib/i18n/dicts": { browser: "./lib/i18n/dicts.browser.ts" } } },
   headers: securityHeaders,
   // Л1: страницы с *.vercel.app → домен (APP_ORIGIN), только Production и только если APP_ORIGIN задан; /api/* не трогаем.
   // Читается при сборке — смена APP_ORIGIN вступает в силу после Redeploy (docs/LAUNCH.md).

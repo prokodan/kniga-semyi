@@ -12,6 +12,7 @@ import { REASON_CODES, REASON_RU, REVEAL_MINUTES } from "@/lib/privacy/config";
 import { gapsLabel, priceLabel, type AdminFamily, type FamilyPrice } from "../_lib/families";
 import { REFUND_REASONS, REFUND_REASON_RU } from "../_lib/refund";
 import { DELETE_REASONS, DELETE_REASON_RU } from "@/app/account/_lib/labels";
+import { LabToggles } from "./LabToggles";
 import { ReissueForm, type ReissueState } from "./ReissueForm";
 
 type Action = (fd: FormData) => void | Promise<void>;
@@ -30,55 +31,21 @@ const date = (iso: string) =>
 
 const link = "flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm";
 
+/** Флаги, которые включаются семьёй. #587: у глобальных кнопок в карточке нет. */
+const FAMILY_FLAGS = FLAG_NAMES.filter((n) => FLAGS[n].scope !== "global");
+
 /**
- * #871: кнопки флагов (≈ 9–35 на карточку × 65+ семей) — в закрытом <details>: закрытый блок браузер не раскладывает и не рисует,
- * пока его не откроют, поэтому слабый телефон не раскладывает сотни кнопок на каждое обновление страницы. В HTML они остаются
- * (серверный рендер тот же), после действия блок этой семьи открыт (`labsOpen`, ?lab=<id>) — чтобы переключить следующий флаг.
+ * #871: кнопки флагов — в закрытом <details>: закрытый блок браузер не раскладывает и не рисует, пока его не откроют. После действия блок
+ * этой семьи открыт (`labsOpen`, ?lab=<id>) — чтобы переключить следующий флаг. #868: одна форма на карточку, флаг и действие — в name / value
+ * нажатой кнопки (см. labAction). Сами кнопки — в ./LabToggles (#1781).
  */
-function LabToggles({ f, returnTo, labAction, open }: { f: AdminFamily; returnTo: string; labAction: Action; open: boolean }) {
-  // #587: глобальные флаги семьёй не включаются — кнопок для них нет
-  const names = FLAG_NAMES.filter((n) => FLAGS[n].scope !== "global");
-  if (names.length === 0) return null;
-  // #868: одна форма на карточку, флаг и действие — в name/value нажатой кнопки (см. labAction)
-  const onCount = names.filter((n) => f.labs.includes(n) || Boolean(FLAGS[n].v2plus && !isLabOff(f.labs, n))).length;
-  return (
-    <details className="disclosure text-sm" data-labs={f.id} open={open || undefined}>
-      <summary className="flex min-h-12 cursor-pointer items-center underline-offset-4 hover:underline">
-        Флаги семьи · включено {onCount} из {names.length}
-      </summary>
-      <ActionForm action={labAction} className="disclosure-body flex flex-wrap gap-2">
-      <input type="hidden" name="family" value={f.id} />
-      <input type="hidden" name="return" value={returnTo} />
-      {names.map((n) => {
-        // флаг, включённый всем по умолчанию, у семьи включён и без записи в labs — пока нет «!имя»; «выключить» ставит «!имя»
-        const on = f.labs.includes(n) || Boolean(FLAGS[n].v2plus && !isLabOff(f.labs, n));
-        // «!имя» в labs — флаг выключен семье поверх окружения; кнопка снимает запрет
-        if (!on && isLabOff(f.labs, n)) {
-          return (
-            <SubmitButton busy="save"
-              key={n}
-              name="lab"
-              value={`clear:${n}`}
-              className="flex min-h-12 items-center rounded-button border border-dashed border-line bg-paper-deep px-4 text-sm text-ink-soft"
-            >
-              ⊘ {n} — выключен семье, снять запрет
-            </SubmitButton>
-          );
-        }
-        return (
-          <SubmitButton busy="save"
-            key={n}
-            name="lab"
-            value={`${on ? "off" : "on"}:${n}`}
-            className={`flex min-h-12 items-center rounded-button border px-4 text-sm ${on ? "border-ink bg-ink text-paper" : "border-line bg-paper text-ink"}`}
-          >
-            {on ? `✓ ${n} — выключить семье` : `${n} — включить семье`}
-          </SubmitButton>
-        );
-      })}
-      </ActionForm>
-    </details>
-  );
+function Labs({ f, returnTo, labAction, open }: { f: AdminFamily; returnTo: string; labAction: Action; open: boolean }) {
+  if (FAMILY_FLAGS.length === 0) return null;
+  // флаг, включённый всем по умолчанию, у семьи включён и без записи в labs — пока нет «!имя»; «выключить» ставит «!имя»
+  const on = FAMILY_FLAGS.filter((n) => f.labs.includes(n) || Boolean(FLAGS[n].v2plus && !isLabOff(f.labs, n)));
+  // «!имя» в labs — флаг выключен семье поверх окружения; кнопка снимает запрет
+  const blocked = FAMILY_FLAGS.filter((n) => !on.includes(n) && isLabOff(f.labs, n));
+  return <LabToggles family={f.id} returnTo={returnTo} names={FAMILY_FLAGS.join(" ")} on={on.join(" ")} blocked={blocked.join(" ")} open={open} action={labAction} />;
 }
 
 /** А1е: раскрытие до суперадминки (А5) — причина обязательна, номер обращения без ПД. */
@@ -465,7 +432,7 @@ export function FamilyCard({
         </ActionForm>
       ) : null}
       <DeleteForm f={f} returnTo={returnTo} deleteAction={deleteAction} />
-      {labAction ? <LabToggles f={f} returnTo={returnTo} labAction={labAction} open={labsOpen} /> : null}
+      {labAction ? <Labs f={f} returnTo={returnTo} labAction={labAction} open={labsOpen} /> : null}
     </li>
   );
 }
