@@ -68,7 +68,7 @@ test("вход от АКНЦ (?pack=koryo) остаётся прежним пе�
 test("цены v3: тарифы из каталога, кнопки выбора ведут на /start; 390 / 768 / 1440 — без прокрутки вбок, цены в одну строку", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/pricing");
-  await expect(page.getByRole("heading", { level: 1, name: "Платите один раз — книга остаётся навсегда" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Платите один раз — книга остаётся у вас" })).toBeVisible();
   for (const id of ["digital-1", "digital-2", "digital-3", "print-1", "print-2"]) {
     await expect(page.locator(`[data-offer="${id}"]`)).toBeVisible();
   }

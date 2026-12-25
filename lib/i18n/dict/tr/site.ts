@@ -32,7 +32,6 @@ export const site: Partial<Record<keyof typeof RU, string>> = {
     "Kitaptaki her bölümün yanında bir QR kod var. Bu kod, hikâyeyi anlatan kişinin kendi sesinden dinleyebileceğiniz bir sayfaya götürür. Giriş yapmadan, uygulama indirmeden: telefon kamerası yeterli.",
   "home.voice.listen": "Örnek kitaptan bir kayıt dinleyin",
   "home.voice.demoNote": "Bu bir örnek kitaptır: hikâye örnek olsun diye kaydedildi.",
-  "home.voice.soon": "Örnek kitaptan bir ses kaydı yakında burada olacak.",
   "home.who.title": "Kimler için",
   "home.who.1": "Büyükanne ve büyükbaba anlatıyor, torunlar ise başka bir şehirde ya da ülkede yaşıyor.",
   "home.who.2": "Ailede iki dil konuşuluyor — örneğin Koryo-saram ailelerinde ya da evde ana dilin konuşulduğu ailelerde.",
@@ -76,7 +75,7 @@ export const site: Partial<Record<keyof typeof RU, string>> = {
   "pricing.secondBook": "Aile için ikinci kitap — %{pct} indirimli.",
   "pricing.noSignup": "Kitaba kayıt olmadan başlayabilirsiniz.",
   // Д2б (флаг design_v3): /pricing в дизайне v3 — docs/design/v3/source/Pricing.html
-  "pricing.v3.title": "Bir kez ödeyin — kitap sonsuza dek sizin",
+  "pricing.v3.title": "Bir kez ödeyin — kitap sizde kalsın",
   "pricing.v3.lead": "İlk bölüm “Kökler” ücretsiz, ödeme ve kart gerekmez. Beğenirseniz kitabınızı seçin.",
   "pricing.v3.leadCredit": "Daha üst bir pakete geçerseniz ödediğiniz tutar hesaba katılır.",
   "pricing.v3.choose": "Seçin",

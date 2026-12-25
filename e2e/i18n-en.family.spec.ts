@@ -73,8 +73,8 @@ test("переключатель в шапке: русский по умолча
   expect((await page.context().cookies()).find((c) => c.name === "ui_locale")?.value).toBe("en");
 
   await page.goto("/pricing");
-  await expect(page.getByRole("heading", { name: "Pay once — the book stays with you forever", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Pay once — the book is yours to keep", level: 1 })).toBeVisible();
   await openSiteMenu(page);
   await pickSiteLocale(page, "ru");
-  await expect(page.getByRole("heading", { name: "Платите один раз — книга остаётся навсегда", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Платите один раз — книга остаётся у вас", level: 1 })).toBeVisible();
 });

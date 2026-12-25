@@ -3,7 +3,7 @@ import type { homeV3 as RU } from "../ru/home-v3";
 
 export const homeV3: Partial<Record<keyof typeof RU, string>> = {
   "v3home.nav.how": "Nasıl çalışır",
-  "v3home.nav.languages": "Diller ve kültürler",
+  "v3home.nav.languages": "Diller",
 
   "v3home.hero.eyebrow": "Sesli aile hikâyeleri",
   "v3home.hero.title": "Büyüklerin sesi bir kitapta —",
@@ -11,17 +11,17 @@ export const homeV3: Partial<Record<keyof typeof RU, string>> = {
   "v3home.hero.lead":
     "Babaanne, anneanne ya da dede kendi dilinde anlatır — evde nasıl konuşuyorsa öyle. Bölümleri birinci ağızdan derliyor, kitabı torunların diline çeviriyor ve canlı sesi çalan QR kodlar ekliyoruz.",
   "v3home.hero.how": "Nasıl çalışır",
-  "v3home.hero.spoken": "Hikâye:",
+  "v3home.hero.spoken": "Diller:",
   "v3home.hero.telling": "Anlatan",
   "v3home.hero.rec": "Kayıt",
   "v3home.hero.story": "Hikâye",
   "v3home.hero.book": "Kitap",
-  "v3home.hero.quotes": "Örnek: tek hikâye, üç dilde",
+  "v3home.hero.quotes": "Hikâye örneği",
 
   "v3home.how.eyebrow": "Nasıl çalışır",
   "v3home.how.title": "Sesten bölüme, bölümden kitaba",
   "v3home.how.lead":
-    "Kitaptaki her cümleyi anlatıcı söyledi. Hiçbir şey uydurmuyoruz: adları, tarihleri ve yerleri kayıtların kendisinden kontrol ediyoruz.",
+    "Kitabı anlatılanlardan hazırlıyoruz. Adları, tarihleri ve yerleri kayıtlarla karşılaştırıyoruz; aile her şeyi düzeltebilir.",
   "v3home.how.question": "Soru: “{q}”",
   "v3home.how.chapter": "Bölüm {n} · {block}",
   "v3home.how.voice": "ses",
@@ -30,21 +30,10 @@ export const homeV3: Partial<Record<keyof typeof RU, string>> = {
   "v3home.how.2.title": "2. Bölüm",
   "v3home.how.2.text": "Yanıtlardan birinci ağızdan akıcı bir bölüm. Aile adları ve tarihleri doğrudan metinde düzeltir.",
   "v3home.how.3.title": "3. Kitap",
-  "v3home.how.3.text": "İki dilde karşılıklı sayfalar, her bölümde bir QR kod — ve torunlar canlı sesi duyar.",
+  "v3home.how.3.text": "Bir ya da birkaç dilde kitap, her bölümde bir QR kod — ve torunlar canlı sesi duyar.",
 
-  "v3home.langs.eyebrow": "Diller ve kültürler",
-  "v3home.langs.title": "Her aile kendi dilinde konuşur. Kitap da öyle.",
-  "v3home.langs.lead":
-    "Anlatıcı evde nasıl konuşuyorsa öyle konuşur. Kitap iki dilde çıkar: anlatıcının ana dilinde ve torunların dilinde. Hitapları, bayramları ve aileye özgü sözleri koruyoruz.",
-  "v3home.langs.table": "Diller: hazır olanlar, yakında gelenler ve hazırladıklarımız",
-  "v3home.langs.1.title": "Yakınlara hitap",
-  "v3home.langs.1.text": "Äje, apa, halmoni — kitapta, ailenin kendi büyüklerine seslendiği sözlerle kalır.",
-  "v3home.langs.2.title": "Sorularda gelenekler",
-  "v3home.langs.2.text": "Sorular toy ve asyandi'yi, aile mutfağını ve taşınmaları bilir — ve bunları yerinde sorar.",
-  "v3home.langs.3.title": "Ailemizin sözleri",
-  "v3home.langs.3.text": "Hikâyelerdeki özel sözler, anlamlarını ailenin kendisinin yazdığı küçük bir sözlükte toplanır.",
-  "v3home.langs.4.title": "Kontrollü çeviri",
-  "v3home.langs.4.text": "Her bölümü geri çeviriyle kontrol ediyoruz. Anlam kaydıysa göstermiyor, yeniden çeviriyoruz.",
+  "v3home.langs.title": "Diller",
+  "v3home.langs.on": "kullanımda",
 
   "v3home.book.eyebrow": "Kitabın içinde neler var",
   "v3home.book.title": "Köklerden torunlara sözlere, koca bir hayat",

@@ -2,7 +2,7 @@ import type { homeV3 as RU } from "../ru/home-v3";
 
 export const homeV3: Record<keyof typeof RU, string> = {
   "v3home.nav.how": "How it works",
-  "v3home.nav.languages": "Languages and cultures",
+  "v3home.nav.languages": "Languages",
 
   "v3home.hero.eyebrow": "Family stories, in their own voice",
   "v3home.hero.title": "Your elders' voices in a book",
@@ -10,17 +10,17 @@ export const homeV3: Record<keyof typeof RU, string> = {
   "v3home.hero.lead":
     "Grandma or Grandpa tell their stories in their own language, the way they speak at home. We gather chapters in their own words, translate the book into the grandchildren's language and add QR codes that play the living voice.",
   "v3home.hero.how": "How it works",
-  "v3home.hero.spoken": "Storytelling in:",
+  "v3home.hero.spoken": "Languages:",
   "v3home.hero.telling": "Telling a story",
   "v3home.hero.rec": "Recording",
   "v3home.hero.story": "Story",
   "v3home.hero.book": "Book",
-  "v3home.hero.quotes": "Example: one story in three languages",
+  "v3home.hero.quotes": "Example of a story",
 
   "v3home.how.eyebrow": "How it works",
   "v3home.how.title": "From voice to chapter, from chapter to book",
   "v3home.how.lead":
-    "Every sentence in the book was spoken by the storyteller. We make nothing up: names, dates and places are checked against the recordings themselves.",
+    "The book is built from what was told. We check names, dates and places against the recordings, and the family can correct anything.",
   "v3home.how.question": "Question: “{q}”",
   "v3home.how.chapter": "Chapter {n} · {block}",
   "v3home.how.voice": "voice",
@@ -29,21 +29,10 @@ export const homeV3: Record<keyof typeof RU, string> = {
   "v3home.how.2.title": "2. Chapter",
   "v3home.how.2.text": "The answers become a connected chapter in the storyteller's own words. The family fixes names and dates right in the text.",
   "v3home.how.3.title": "3. Book",
-  "v3home.how.3.text": "A two-language spread with a QR code for every chapter, so the grandchildren hear the living voice.",
+  "v3home.how.3.text": "A book in one or more languages with a QR code for every chapter, so the grandchildren hear the living voice.",
 
-  "v3home.langs.eyebrow": "Languages and cultures",
-  "v3home.langs.title": "Every family speaks its own way. So does the book.",
-  "v3home.langs.lead":
-    "The storyteller speaks the way they speak at home. The book comes in two languages: their native one and the grandchildren's. We keep the family's forms of address, holidays and special words.",
-  "v3home.langs.table": "Languages: what is available, coming soon and in progress",
-  "v3home.langs.1.title": "How we call our relatives",
-  "v3home.langs.1.text": "Äje, apa, halmoni stay in the book as the words the family really uses for its own people.",
-  "v3home.langs.2.title": "Traditions in the questions",
-  "v3home.langs.2.text": "The questions know about toi and asyandi, family cooking and moving house, and ask about them at the right moment.",
-  "v3home.langs.3.title": "Our family's words",
-  "v3home.langs.3.text": "Special words from the stories are gathered into a small glossary, with meanings written by the family itself.",
-  "v3home.langs.4.title": "Translation, double-checked",
-  "v3home.langs.4.text": "Every chapter is checked by translating it back. If the meaning drifts, we translate again instead of showing it.",
+  "v3home.langs.title": "Languages",
+  "v3home.langs.on": "available",
 
   "v3home.book.eyebrow": "Inside the book",
   "v3home.book.title": "A whole life, from roots to words for the grandchildren",

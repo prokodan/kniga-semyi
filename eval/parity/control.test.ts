@@ -197,10 +197,9 @@ describe("Л10 · словари после слияния девяти PR", () 
     }
   });
 
-  it("английский, корейский и турецкий словари — без кириллицы (кроме образцов текста на главной v3)", () => {
-    const SAMPLES_OK = new Set(["v3home.langs.1.text", "v3home.langs.2.text"]);
+  it("английский, корейский и турецкий словари — без кириллицы", () => {
     for (const lang of ["en", "ko", "tr"] as const) {
-      expect(Object.entries(DICTS[lang]).filter(([k, v]) => !SAMPLES_OK.has(k) && /[А-Яа-яЁё]{3,}/.test(v ?? "")).map(([k]) => k), lang).toEqual([]);
+      expect(Object.entries(DICTS[lang]).filter(([, v]) => /[А-Яа-яЁё]{3,}/.test(v ?? "")).map(([k]) => k), lang).toEqual([]);
     }
   });
 

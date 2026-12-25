@@ -2,7 +2,7 @@ import type { homeV3 as RU } from "../ru/home-v3";
 
 export const homeV3: Partial<Record<keyof typeof RU, string>> = {
   "v3home.nav.how": "이렇게 만들어요",
-  "v3home.nav.languages": "언어와 문화",
+  "v3home.nav.languages": "언어",
 
   "v3home.hero.eyebrow": "목소리로 남기는 가족 이야기",
   "v3home.hero.title": "어르신의 목소리를 담아",
@@ -10,17 +10,17 @@ export const homeV3: Partial<Record<keyof typeof RU, string>> = {
   "v3home.hero.lead":
     "할머니, 할아버지가 집에서 늘 하시던 말 그대로, 자기 언어로 이야기하세요. 저희는 1인칭으로 장을 엮고, 책을 손주의 언어로 옮기고, 생생한 목소리가 들리는 QR 코드를 붙여요.",
   "v3home.hero.how": "이렇게 만들어요",
-  "v3home.hero.spoken": "이야기:",
+  "v3home.hero.spoken": "언어:",
   "v3home.hero.telling": "이야기하는 분",
   "v3home.hero.rec": "녹음",
   "v3home.hero.story": "이야기",
   "v3home.hero.book": "책",
-  "v3home.hero.quotes": "예시: 한 이야기를 세 언어로",
+  "v3home.hero.quotes": "이야기 예시",
 
   "v3home.how.eyebrow": "이렇게 만들어요",
   "v3home.how.title": "목소리에서 장으로, 장에서 책으로",
   "v3home.how.lead":
-    "책의 모든 문장은 이야기하는 분이 직접 하신 말이에요. 저희는 아무것도 지어내지 않아요. 이름, 날짜, 장소는 녹음 자체로 확인해요.",
+    "책은 들려주신 이야기로 만들어요. 이름, 날짜, 장소는 녹음과 맞춰 보고, 가족이 무엇이든 고칠 수 있어요.",
   "v3home.how.question": "질문: 「{q}」",
   "v3home.how.chapter": "{n}장 · {block}",
   "v3home.how.voice": "목소리",
@@ -29,21 +29,10 @@ export const homeV3: Partial<Record<keyof typeof RU, string>> = {
   "v3home.how.2.title": "2. 장",
   "v3home.how.2.text": "답변으로 1인칭의 매끄러운 장을 만들어요. 가족이 글 안에서 이름과 날짜를 바로 고쳐요.",
   "v3home.how.3.title": "3. 책",
-  "v3home.how.3.text": "두 언어로 펼쳐지는 지면, 장마다 QR 코드 — 손주가 생생한 목소리를 들어요.",
+  "v3home.how.3.text": "한 언어 또는 여러 언어로 된 책, 장마다 QR 코드 — 손주가 생생한 목소리를 들어요.",
 
-  "v3home.langs.eyebrow": "언어와 문화",
-  "v3home.langs.title": "가족마다 말하는 방식이 달라요. 책도 그래요.",
-  "v3home.langs.lead":
-    "이야기하는 분은 집에서 말하듯 이야기해요. 책은 두 언어로 나와요: 그분의 모국어와 손주의 언어로요. 가족을 부르는 말, 명절, 가족만의 낱말을 소중히 지켜요.",
-  "v3home.langs.table": "언어: 지금 있는 것, 곧 나올 것, 준비 중인 것",
-  "v3home.langs.1.title": "가족을 부르는 말",
-  "v3home.langs.1.text": "әже, апа, 할머니 — 가족이 서로를 부르는 말 그대로 책에 남아요.",
-  "v3home.langs.2.title": "질문 속의 전통",
-  "v3home.langs.2.text": "질문은 카자흐 잔치 토이와 돌잔치(асянди), 가족의 음식과 이주를 알고 있어요 — 알맞은 때에 물어봐요.",
-  "v3home.langs.3.title": "우리 가족의 낱말",
-  "v3home.langs.3.text": "이야기 속 특별한 낱말은 가족이 직접 뜻을 적는 작은 사전에 모여요.",
-  "v3home.langs.4.title": "검증한 번역",
-  "v3home.langs.4.text": "모든 장을 역번역으로 확인해요. 뜻이 흐트러지면 보여 드리지 않고 다시 번역해요.",
+  "v3home.langs.title": "언어",
+  "v3home.langs.on": "사용 가능",
 
   "v3home.book.eyebrow": "책 속에는",
   "v3home.book.title": "뿌리에서 손주에게 남기는 말까지, 한 사람의 삶",

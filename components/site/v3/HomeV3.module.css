@@ -387,6 +387,10 @@
   .quote:nth-child(3) {
     animation-delay: -4s;
   }
+  /* одна цитата (не все языки включены) — стоит на месте, ей не с кем меняться */
+  .quote:only-child {
+    animation: none;
+  }
 
   .scene1 {
     animation: scene1 9s infinite;
