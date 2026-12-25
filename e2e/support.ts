@@ -105,6 +105,20 @@ export async function openSiteMenu(page: Page) {
   if ((await page.getByTestId("site-menu").getAttribute("open")) === null) await button.click();
 }
 
+/** Ссылка шапки на анкету: в меню телефона — «Создать книгу», в строке компьютера — «Начать». */
+export async function headerStart(page: Page) {
+  await openSiteMenu(page);
+  const menu = page.getByTestId("site-menu-button");
+  const row = (await menu.count()) > 0 && !(await menu.isVisible()); // шапка v3 шире 820 px
+  return page.getByRole("banner").getByRole("link", { name: row ? "Начать" : "Создать книгу", exact: true });
+}
+
+/** Страница главы на другом языке: на телефоне — вкладкой, шире 768 px обе страницы уже рядом (что она видна, проверяет спек). */
+export async function showLang(page: Page, name: string) {
+  const tab = page.getByRole("tab", { name });
+  if (await tab.isVisible()) await tab.click();
+}
+
 /** «Записать» через заглушку: старт → подождать → «Готово». */
 export async function recordWithMic(page: Page, startLabel: string, ms: number) {
   await page.getByRole("button", { name: startLabel }).click();

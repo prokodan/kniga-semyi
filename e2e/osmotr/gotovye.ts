@@ -84,6 +84,7 @@ const PREZHNIY_START = [
 ];
 /** Эти спеки в n1-bez-start берём только ради тестов из списка: остальное в них от /start не зависит и идёт в b3-1-g*. */
 const TOLKO_START = /[\\/](family|(recorder|langs-ui|version|interview-walk|question-voice)\.family)\.spec\.ts$/;
+const APPLE = /^(iphone|ipad)/.test(DEVICE);
 const BEZ_START = (process.env.OSM_SCENARIOS ?? "").includes("n1-bez-start");
 
 /** Свой предел времени спек считает без съёмки: на длинных страницах админки снимки съедают минуты. Меньше обычного предела стенда не даём. */
@@ -95,11 +96,14 @@ test.setTimeout = (ms) => ownTimeout(ms && Math.max(ms, 8 * 60_000));
 export function gotovye(role: string, o: { project?: string; byFile?: Record<string, string>; max?: number; serial?: boolean; ownSize?: boolean } = {}) {
   if (!o.serial) test.describe.configure({ mode: "default" });
   test.beforeEach(async ({ page, browser }, info) => {
-    const project = Object.entries(o.byFile ?? {}).find(([f]) => info.file.includes(f))?.[1] ?? o.project ?? "iphone";
+    // подсказка про микрофон Safari бывает только у iPhone и iPad: на остальных спек идёт как в CI под «pixel» — без этих шагов
+    const own = !APPLE && info.file.includes("interview-resume.family") ? "pixel" : undefined;
+    const project = Object.entries(o.byFile ?? {}).find(([f]) => info.file.includes(f))?.[1] ?? own ?? o.project ?? "iphone";
     if (info.project.name !== project) Object.defineProperty(info.project, "name", { value: project, configurable: true, writable: true });
     const start = PREZHNIY_START.some((t) => info.title.startsWith(t));
     test.skip(!BEZ_START && start, "прежняя форма /start — сценарий n1-bez-start");
     test.skip(BEZ_START && !start && TOLKO_START.test(info.file), "от формы /start не зависит — сценарии b3-1-g*");
+    test.skip(!APPLE && info.title.startsWith("#593: "), "голос вопроса на телефоне Apple — проверка для iPhone: так же в спеке и в CI");
     // сказки для этого теста пишет tales.family.spec, а он подключён к админке только в b33-g-admin
     test.skip(info.title.startsWith("#614 сказки") && info.file.endsWith("admin.spec.ts") && project !== "admin", "нужны написанные сказки — сценарий b33-g-admin");
     patch(page, browser);

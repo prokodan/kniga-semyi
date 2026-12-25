@@ -5,7 +5,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { langRows } from "../components/site/v3/home-v3";
 import { E2E_FLAGS_ON } from "./env";
-import { openSiteMenu } from "./support";
+import { headerStart } from "./support";
 
 const WIDTHS = [390, 768, 1440] as const;
 
@@ -81,8 +81,7 @@ test("главная v3: разделы, «Языки и культуры» — 
   // прежние кнопки и ссылки на месте (полная сверка — e2e/ui-inventory)
   await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
   await expect(page.getByRole("link", { name: "Начать книгу" })).toHaveAttribute("href", "/start");
-  await openSiteMenu(page);
-  await expect(page.getByRole("banner").getByRole("link", { name: "Создать книгу" })).toHaveAttribute("href", "/start");
+  await expect(await headerStart(page)).toHaveAttribute("href", "/start");
   await expect(page.getByRole("link", { name: "Книга семьи", exact: true })).toHaveAttribute("href", "/");
 
   // вопросы — как раньше: раскрываются без JS, и JSON-LD для поиска на месте
@@ -93,6 +92,7 @@ test("главная v3: разделы, «Языки и культуры» — 
 
 test("главная v3: при prefers-reduced-motion ничего не движется, без него — волна и цикл идут", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 664 }); // окно iPhone 13: на экране выше оба раздела видны сразу и сцена идёт с начала
   await page.goto("/");
   await expect(page.getByTestId("home-v3")).toBeVisible();
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);

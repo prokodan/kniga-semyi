@@ -181,3 +181,73 @@ osmotr("Страница книги: только что сохранённое 
     await expect(page.getByTestId("section-page")).toContainText("Второй рассказ о реке");
   });
 });
+
+osmotr("Рано: вопрос внука отправлен, пока страница ещё грузится", { role: "внук" }, async ({ osm }) => {
+  const own = await signedIn(osm);
+  const f = await newBook(osm, own, { what: "рано вопрос" });
+  await readyStories(f, 1);
+  await pay(own, f, "digital-3");
+  const kin = await own.request.get(`/api/families/${f.token}/kin`);
+  expect(kin.status()).toBe(200);
+  const { link } = (await kin.json()) as { link: string };
+  osm.secret(link);
+  const page = await osm.person();
+  const ask = page.locator('[data-kin-form] textarea[name="question"]');
+  const release = await holdScripts(page);
+  await osm.step("Медленная сеть: вопрос и имя вписаны, «Отправить» нажата до загрузки скриптов", async () => {
+    await page.goto(`/kin/${link}`, { waitUntil: "commit" });
+    await ask.fill("Какую песню вы пели в детстве?");
+    await page.locator('[data-kin-form] input[name="name"]').fill("Аня");
+    await page.locator('[data-kin-form] button[type="submit"]').click({ force: true, noWaitAfter: true });
+    await page.waitForTimeout(1_500);
+    release();
+  }, { page });
+  await osm.check("Вопрос и имя не попали в адрес страницы", async () => {
+    await page.waitForLoadState("networkidle").catch(() => undefined);
+    expect(new URL(page.url()).search, "адрес без набранного").toBe("");
+  }, { page });
+  await osm.check("Набранное на месте или уже отправлено", async () => {
+    const sent = page.locator("[data-kin-sent]");
+    if (!(await sent.isVisible())) {
+      await expect(ask).toHaveValue("Какую песню вы пели в детстве?");
+      await page.locator('[data-kin-form] button[type="submit"]').click();
+    }
+    await expect(sent).toBeVisible({ timeout: 20_000 });
+  }, { page });
+});
+
+osmotr("Рано: код подарка набран, пока страница ещё грузится", { role: "семья" }, async ({ osm }) => {
+  const page = await signedIn(osm);
+  const f = await newBook(osm, page, { what: "рано подарок" });
+  const release = await holdScripts(page);
+  await osm.step("Медленная сеть: код вписан до загрузки скриптов", async () => {
+    await page.goto(`/checkout/${f.token}/gift`, { waitUntil: "commit" });
+    await page.locator("#gift-code").fill("РАННИЙ-КОД");
+    release();
+  });
+  await osm.check("Код на месте, «Проверить» нажимается", async () => {
+    await expect(page.getByTestId("gift-check")).toBeEnabled({ timeout: 20_000 });
+    await expect(page.locator("#gift-code")).toHaveValue("РАННИЙ-КОД");
+  });
+});
+
+osmotr("Рано: пункты перед озвучкой отмечены, пока страница ещё грузится", { role: "владелец" }, async ({ osm }) => {
+  const page = await signedIn(osm);
+  const f = await newBook(osm, page, { what: "рано аудио" });
+  await readyStories(f, 4);
+  const buy = await page.request.post(`/api/families/${f.token}/audiobook/buy`, { data: { kind: "base", lang: "ru" } });
+  expect(buy.status()).toBe(201);
+  await page.goto(`/f/${f.token}/audiobook`);
+  const href = await page.getByTestId("ab-confirm-link").first().getAttribute("href", { timeout: 30_000 });
+  const boxes = ["chapters", "people", "places", "dates"].map((k) => page.getByTestId(`ab-check-${k}`).locator("input"));
+  const release = await holdScripts(page);
+  await osm.step("Медленная сеть: четыре пункта отмечены до загрузки скриптов", async () => {
+    await page.goto(href!, { waitUntil: "commit" });
+    for (const b of boxes) await b.check({ force: true });
+    release();
+  });
+  await osm.check("Отметки на месте, озвучку можно начать", async () => {
+    await expect(page.getByTestId("ab-confirm-go")).toBeEnabled({ timeout: 20_000 });
+    for (const b of boxes) await expect(b).toBeChecked();
+  });
+});

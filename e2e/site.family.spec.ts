@@ -3,7 +3,7 @@
 // нет корейской привязки в главном сообщении, цены читаются из каталога, юридические страницы помечены «ждёт юриста» и не индексируются.
 import { expect, test, type Page } from "@playwright/test";
 import { CENTERS_ON } from "./centers-support";
-import { openSiteMenu } from "./support";
+import { headerStart } from "./support";
 
 async function noHScroll(page: Page) {
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -31,8 +31,7 @@ test("главная: что это, три шага, цены, вопросы; 
     await expect(page.getByRole("heading", { name: "Как это работает" })).toBeVisible();
   }
   await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
-  await openSiteMenu(page); // design_v3 на телефоне: «Создать книгу» и «Войти» — в меню
-  await expect(page.getByRole("banner").getByRole("link", { name: "Создать книгу" })).toHaveAttribute("href", "/start");
+  await expect(await headerStart(page)).toHaveAttribute("href", "/start");
   await expect(page.getByRole("banner").getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/login");
   // Ц3 (centers_v1): у блока центров свой вход — в кабинет центра, а не в книги семьи
   if (CENTERS_ON) await expect(page.getByTestId("home-v3-centers").getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/center");
