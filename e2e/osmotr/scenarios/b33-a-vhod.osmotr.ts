@@ -113,25 +113,27 @@ osmotr("10-09, 10-10 Фикстура и голос", { role: "PIN-админк�
     expect(bad, "ссылки с ошибкой").toEqual([]);
     expect(links.length).toBeGreaterThan(3);
   }, { page: p, shot: false });
-  const send = async (o: { key?: boolean; file?: { name: string; mimeType: string; buffer: Buffer }; consent?: boolean; force?: boolean }) => {
-    await p.goto("/admin?view=tools");
-    const f = p.locator("form", { has: p.locator("select[name=key]") });
+  const send = async (o: { key?: boolean; file?: { name: string; mimeType: string; buffer: Buffer }; consent?: boolean; force?: boolean }, w = p) => {
+    await w.goto("/admin?view=tools");
+    const f = w.locator("form", { has: w.locator("select[name=key]") });
     if (o.key) await f.locator("select[name=key]").selectOption({ index: 1 });
     if (o.file) await f.locator("input[name=file]").setInputFiles(o.file);
     if (o.consent) await f.locator("input[name=consent]").check();
     if (o.force) await f.evaluate((e: HTMLFormElement) => (e.noValidate = true));
-    return press(p, f.getByRole("button", { name: "Загрузить голос" }));
+    return press(w, f.getByRole("button", { name: "Загрузить голос" }));
   };
   const small = await osm.voice(3);
   await osm.check("10-10 Без галочки согласия", async () => osm.note(await send({ key: true, file: small, force: true })), { page: p });
   await osm.check("10-10 Без файла", async () => osm.note(await send({ key: true, consent: true, force: true })), { page: p });
   await osm.check("10-10 Файл больше 1 МБ", async () => osm.note(await send({ key: true, consent: true, file: { name: "bolshoy.wav", mimeType: "audio/wav", buffer: Buffer.alloc(1_300_000, 1) } })), { page: p });
   await osm.check("10-10 Файл больше 2 МБ", async () => osm.note(await send({ key: true, consent: true, file: { name: "ogromny.wav", mimeType: "audio/wav", buffer: Buffer.alloc(3_000_000, 1) } })), { page: p });
+  // отдельная вкладка: прежняя после файла больше предела (2 МБ) остаётся на странице сбоя с незаконченной отправкой
+  const w = await p.context().newPage();
   await osm.check("10-10 Голос загружен", async () => {
-    const t = await send({ key: true, consent: true, file: small });
+    const t = await send({ key: true, consent: true, file: small }, w);
     osm.note(t);
     expect(t).toContain("загружен");
-  }, { page: p });
+  }, { page: w });
 });
 
 osmotr("10-11 Предпросмотр v3", { role: "оператор" }, async ({ page, osm }) => {
