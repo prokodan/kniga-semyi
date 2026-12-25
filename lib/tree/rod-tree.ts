@@ -13,7 +13,7 @@ import type { Claim, TreeEdge, TreeSource } from "./build";
 import { parseKin, type Kin } from "./kinship";
 import { parseKinPhrase } from "./kin-phrase";
 import { labelFor } from "./labels";
-import { bookPeople, byDistance, cardOf, claimPath, Kinship, mainMember, mergeEntity, People, reachFrom, stepGraph, type FamilyBranch, type FamilyCard, type LayerBook, type Member, type PersonSide, type Step, type Steps, type TiePath } from "./layers";
+import { bookPeople, byDistance, cardOf, claimPath, Kinship, mainMember, mergeEntity, People, reachFrom, softStepParent, stepGraph, type FamilyBranch, type FamilyCard, type LayerBook, type Member, type PersonSide, type Step, type Steps, type TiePath } from "./layers";
 import { layoutTree, type LayoutOptions, type TreeModel } from "./layout";
 import type { RodBook } from "./project";
 
@@ -147,6 +147,7 @@ export function assembleRod(home: LayerBook, others: readonly RodBook[], rod: { 
       const m = g.find((x) => x.familyId === home.familyId) ?? null;
       n.ownPhoto = Boolean(m?.entity.photo_url);
       n.storytellerId = m?.node.storytellerId ?? null;
+      softStepParent(n, key, root, people, kin, (group) => group.filter(seen));
       n.gender = g.find((x) => x.node.gender)?.node.gender ?? null; // пол ребёнка чужой книги — только внутри слова «внучка»
       if (!m) {
         const who = main(g);
