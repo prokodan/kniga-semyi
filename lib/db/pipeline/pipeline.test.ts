@@ -5,7 +5,8 @@ import { randomUUID } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadNameHints } from "@/lib/interview/names-db";
-import { MemoryPipelineRepo, type PipelineRepo } from "@/lib/pipeline/repo";
+import { AudioFileError, MemoryPipelineRepo, type PipelineRepo } from "@/lib/pipeline/repo";
+import { BUDGET_WAIT, STORAGE_WAIT } from "@/lib/pipeline/wait-mark";
 import type { FamilyEntity, Story } from "@/lib/types";
 import { FakeSupabase } from "../testing/fake-supabase";
 import { json } from "../sql/core";
@@ -605,6 +606,32 @@ describe("SqlPipelineRepo: то, чего нет у памяти", () => {
     await expect(w.repo.loadAudio("fam/none.webm")).rejects.toThrow("аудио из хранилища");
   });
 
+  it("#1914: беда с самим файлом — AudioFileError (повтор не поможет); сбой хранилища — обычная ошибка (повторим)", async () => {
+    const w = sqlWorld();
+    await store.put("audio", "fam/empty2.webm", new Uint8Array([]), { contentType: "audio/webm" });
+    await expect(w.repo.loadAudio("fam/empty2.webm")).rejects.toBeInstanceOf(AudioFileError);
+    await expect(w.repo.loadAudio("fam/none2.webm")).rejects.toBeInstanceOf(AudioFileError);
+    const get = vi.spyOn(store, "get").mockRejectedValue(new Error("503 Service Unavailable"));
+    const down = await w.repo.loadAudio("fam/story.webm").catch((e: unknown) => e);
+    get.mockRestore();
+    expect(down).toBeInstanceOf(Error);
+    expect(down).not.toBeInstanceOf(AudioFileError);
+  });
+
+  it("#1914: запись по ссылке: 404 — беда с файлом, 503 и 429 — повторим", async () => {
+    const w = sqlWorld();
+    const http = async (status: number) => {
+      vi.stubGlobal("fetch", async () => new Response("", { status }));
+      try {
+        return await w.repo.loadAudio("https://files.example/a.webm").catch((e: unknown) => e);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    };
+    expect(await http(404)).toBeInstanceOf(AudioFileError);
+    for (const s of [503, 429, 408]) expect(await http(s)).not.toBeInstanceOf(AudioFileError);
+  });
+
   it("ошибки базы — «<что>: <текст>», без данных семьи; пустой патч только двигает updated_at", async () => {
     const w = sqlWorld();
     await expect(w.repo.getStory("не-uuid")).rejects.toThrow(/^чтение истории: /);
@@ -732,8 +759,28 @@ describe.each([
     expect(ids(await w.ops.stuckStories({ ...q, limit: 1 }))).toEqual([d]);
     expect(await w.ops.stuckStories({ ...q, statuses: [] })).toEqual([]);
     const row = (await w.ops.stuckStories(q))[0]!;
-    expect(row).toEqual({ id: d, family_id: f, status: "translating", kick_attempts: 0 });
+    expect(row).toEqual({ id: d, family_id: f, status: "translating", kick_attempts: 0, error: null });
     void b;
+  });
+
+  it("#1925: главы, которые ждут бюджета ИИ, — не застрявшие: у них своя выборка, старые первыми, предел", async () => {
+    const { ago } = clock();
+    const w = make();
+    const f = await w.family();
+    const plain = await w.story({ family_id: f, status: "editing", updated_at: ago(70) });
+    const storage = await w.story({ family_id: f, status: "transcribing", updated_at: ago(80), error: STORAGE_WAIT });
+    const b1 = await w.story({ family_id: f, status: "editing", updated_at: ago(90), error: BUDGET_WAIT });
+    const b2 = await w.story({ family_id: f, status: "translating", updated_at: ago(100), error: BUDGET_WAIT });
+    await w.story({ family_id: f, status: "editing", updated_at: ago(30), error: BUDGET_WAIT }); // пробовали меньше часа назад
+    await w.story({ family_id: f, status: "failed", updated_at: ago(95), error: BUDGET_WAIT }); // не на шаге
+    const statuses = ["transcribing", "editing", "translating"];
+    const stuck = await w.ops.stuckStories({ statuses, before: ago(5), limit: 10 });
+    expect(stuck.map((r) => r.id)).toEqual([storage, plain]);
+    expect(stuck[0]!.error).toBe(STORAGE_WAIT);
+    const q = { statuses, before: ago(60), limit: 10 };
+    expect((await w.ops.budgetWaiting(q)).map((r) => r.id)).toEqual([b2, b1]);
+    expect((await w.ops.budgetWaiting({ ...q, limit: 1 })).map((r) => r.id)).toEqual([b2]);
+    expect(await w.ops.budgetWaiting({ ...q, statuses: [] })).toEqual([]);
   });
 
   it("lateFailedStories: failed по перегрузке, не уточнения, не пробовали недавно, не старше окна, попыток меньше предела", async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cronAuthorized, kickAction, kickCause, kickFailedMessage, KICK_FAILED, KICK_MAX_ATTEMPTS } from "./kick-rule";
+import { STORAGE_WAIT } from "./wait-mark";
 
 // #171: таймер Supabase → /api/cron/kick: те же правила, что у workflow kick-stuck
 describe("kickAction", () => {
@@ -13,6 +14,9 @@ describe("kickAction", () => {
   it("поздняя попытка failed по перегрузке → перезапуск сверх 3", () => {
     expect(kickAction({ ...s, status: "failed", kick_attempts: 4, late: true })).toEqual({ kind: "kick", tries: 4, of: 9 });
   });
+  it("#1925: глава ждёт бюджета ИИ → проверяем снова, сколько бы ни было попыток: failed ей не ставим", () => {
+    for (const kick_attempts of [0, 3, 40]) expect(kickAction({ ...s, kick_attempts, budget: true }).kind).toBe("kick");
+  });
 });
 
 describe("kickFailedMessage", () => {
@@ -24,6 +28,10 @@ describe("kickFailedMessage", () => {
   it("нет записи об ошибке ИИ → шаг не успел запуститься", () => {
     expect(kickCause(null)).toBe("шаг не успел запуститься");
     expect(kickCause({ status: "timeout", error: null })).toBe("модель ИИ не ответила вовремя");
+  });
+  it("#1914: последней помехой было хранилище записей → так и пишем, а не «ИИ»", () => {
+    expect(kickCause({ status: "rate_limited", error: null }, STORAGE_WAIT)).toBe("хранилище записей не отвечало");
+    expect(kickCause(null, STORAGE_WAIT)).toBe("хранилище записей не отвечало");
   });
 });
 

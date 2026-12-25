@@ -4,12 +4,15 @@
 //  2. первая часть (5 минут) уходит на сервер сразу, по ходу записи (POST /api/stories/parts → 202);
 //  3. «Готово» на ≈ 5:30 → запись из двух частей; POST /api/stories несёт обе, расшифровка истории — склейка двух частей;
 //  4. вторая запись (часы × 200) — на 20:00 мягкая остановка с текстом, четыре части.
+//  5. #692: страницу закрыли до «Отправить» — при возврате все части на месте и уходят одним рассказом.
 // Имя *.family.spec.ts — проекты iphone (WebKit) и pixel (Chromium). Снимки 390×844 — e2e-screens/long-record/.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { agreeConsent, continueAfterChapter, SAVED_WAIT, SAVED, startFirstStory } from "./support";
 import { fastMicrophone, tokenColor } from "./long-record.mic";
 
+/** Черновик записи (#65): предложение отправить то, что осталось на телефоне */
+const RESTORED = /Нашли запись, которую вы не успели отправить/;
 const SIZE = { width: 390, height: 844 } as const;
 const FIXTURE = (JSON.parse(readFileSync("fixtures/ai/transcribe.json", "utf8")) as { text: string }).text.trim();
 
@@ -135,5 +138,17 @@ test("длинная запись: после 5:00 запись продолжа
     await expect(page.getByText("Часть 1 из 4")).toBeVisible();
     await expect(page.getByRole("button", { name: "Отправить рассказ" })).toBeVisible();
     await shot(page, "04-stopped-20-00");
+  });
+
+  // #692: рассказ не отправили, а страницу закрыли (сел телефон) — на том же телефоне все части на месте и уходят вместе
+  await test.step("закрыли до «Отправить» → при возврате все четыре части на месте, отправляются одним рассказом", async () => {
+    await page.reload();
+    await expect(page.getByText(RESTORED)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Часть 1 из 4")).toBeVisible();
+    const created = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/stories", { timeout: 60_000 });
+    await page.getByRole("button", { name: "Отправить рассказ" }).click();
+    const res = await created;
+    expect(res.status()).toBe(201);
+    expect((res.request().postDataJSON() as { parts?: unknown[] }).parts).toHaveLength(4);
   });
 });

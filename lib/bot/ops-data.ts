@@ -14,6 +14,8 @@ export type QueueRaw = {
   stuck: { count: number; oldest: string | null } | null;
   failed: number | null;
   refresh: { count: number; oldest: string | null } | null;
+  /** #1925: главы, которые ждут бюджета ИИ (в `stuck` их нет) */
+  budget: number | null;
 };
 
 /** Строка ai_usage для «вызовов за час»: только статус и $. */

@@ -108,6 +108,19 @@ const NOW = new Date("2026-12-10T12:00:00Z");
 const hAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
 const input = (over: Partial<Parameters<typeof evaluateAlerts>[0]> = {}) => ({ now: NOW, limitCfg: { dbBytes: 1, storageBytes: 1 }, ...over });
 
+describe("#1925: кончился бюджет ИИ", () => {
+  const q = { stuck: { count: 0, oldestMin: null }, failed: 0, refresh: null };
+  it("главы ждут бюджета — срочная тревога с числом; никто не ждёт или нет данных — молчим", () => {
+    const a = evaluateAlerts(input({ queue: { ...q, budget: 3 } }));
+    expect(a).toHaveLength(1);
+    expect(a[0]).toMatchObject({ key: "ai_budget", critical: true });
+    expect(a[0]!.text).toContain("Бюджет ИИ кончился: рассказов ждут <b>3</b>");
+    expect(evaluateAlerts(input({ queue: { ...q, budget: 0 } }))).toEqual([]);
+    expect(evaluateAlerts(input({ queue: { ...q, budget: null } }))).toEqual([]);
+    expect(evaluateAlerts(input({ queue: q }))).toEqual([]);
+  });
+});
+
 describe("#1033: рост chapter_refresh_closed за сутки", () => {
   it("рост считается от последней точки не позже «сутки назад»", () => {
     const samples = [

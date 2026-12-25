@@ -12,6 +12,8 @@ export function backPath(hash: string): string {
   } catch {
     return "/";
   }
+  // #1942: браузер молча выбрасывает из адреса табуляцию и переводы строки — путь с ними проверяем не тот, по которому уйдём
+  if (/[\x00-\x1f\x7f]/.test(p)) return "/";
   return p.startsWith("/") && !p.startsWith("//") && !p.includes("\\") ? p : "/";
 }
 

@@ -154,6 +154,14 @@ export function evaluateAlerts(i: AlertInput): Alert[] {
   }
 
   const q = i.queue;
+  // #1925: повторы раз в час ничего не дадут, пока не наступит новый день / месяц или бюджет не поднимут
+  if (q?.budget && q.budget > 0) {
+    out.push({
+      key: "ai_budget",
+      critical: true,
+      text: `💰 Бюджет ИИ кончился: рассказов ждут <b>${q.budget}</b>. Семьям показано «Соберём чуть позже», продолжим сами, когда бюджет появится: в 05:00 по Алматы (дневной), 1-го числа (месячный) или сразу после подъёма в /admin/ai`,
+    });
+  }
   if (q?.stuck && q.stuck.count > 0) {
     out.push({
       key: "stuck",

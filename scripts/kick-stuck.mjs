@@ -22,6 +22,9 @@ const LATE_ATTEMPTS = Number(process.env.KICK_LATE_ATTEMPTS ?? 6);
 const LATE_EVERY_MIN = Number(process.env.KICK_LATE_EVERY_MIN ?? 60);
 const LATE_WINDOW_H = Number(process.env.KICK_LATE_WINDOW_H ?? 72);
 const KICK_FAILED = "Глава не собралась за";
+// Отметки ожидания в stories.error — как в lib/pipeline/wait-mark.ts (#1914, #1925)
+const BUDGET_WAIT = "ai-budget";
+const STORAGE_WAIT = "storage-retry";
 // #176: у job 8 мин, а одна история — до 4 вызовов по 70 с. 25.11 при 13 застрявших главах job обрывался по
 // таймауту, не дойдя до половины (и не записав итог). Новые истории начинаем, только пока есть запас.
 const BUDGET_MS = Number(process.env.KICK_BUDGET_MS ?? 6 * 60_000);
@@ -52,7 +55,7 @@ async function cause(storyId) {
 
 const since = new Date(Date.now() - STALE_MIN * 60_000).toISOString();
 const stuck = await rest(
-  `stories?select=id,family_id,status,kick_attempts,updated_at&status=in.(uploaded,transcribing,editing,translating)&updated_at=lt.${since}&order=updated_at.asc&limit=40`,
+  `stories?select=id,family_id,status,kick_attempts,updated_at,error&status=in.(uploaded,transcribing,editing,translating)&updated_at=lt.${since}&or=(error.is.null,error.neq.${BUDGET_WAIT})&order=updated_at.asc&limit=40`,
 );
 // Поздние попытки: failed по перегрузке ИИ (наша же причина), не чаще раза в час, не дольше 72 ч от записи
 const lateSince = new Date(Date.now() - LATE_EVERY_MIN * 60_000).toISOString();
@@ -61,6 +64,11 @@ const late = await rest(
   `stories?select=id,family_id,status,kick_attempts,updated_at&status=eq.failed&error=like.${encodeURIComponent(KICK_FAILED)}*&parent_story_id=is.null&updated_at=lt.${lateSince}&created_at=gt.${lateFrom}&kick_attempts=lt.${MAX_ATTEMPTS + LATE_ATTEMPTS}&order=updated_at.asc&limit=10`,
 );
 for (const s of late) stuck.push({ ...s, late: true });
+// #1925: ждут бюджета ИИ — раз в час, без траты попыток и без failed
+const broke = await rest(
+  `stories?select=id,family_id,status,kick_attempts,updated_at&status=in.(uploaded,transcribing,editing,translating)&error=eq.${BUDGET_WAIT}&updated_at=lt.${lateSince}&order=updated_at.asc&limit=10`,
+);
+for (const s of broke) stuck.push({ ...s, budget: true });
 
 const lines = [`# kick-stuck · ${new Date().toISOString()} · застряли > ${STALE_MIN} мин: ${stuck.length}`, ""];
 let skippedForTime = 0;
@@ -71,8 +79,8 @@ for (const s of stuck) {
   }
   const tries = s.kick_attempts ?? 0;
   const label = LABEL[s.status] ?? s.status;
-  if (tries >= MAX_ATTEMPTS && !s.late) {
-    const error = `${KICK_FAILED} ${tries} попыт${tries % 10 >= 2 && tries % 10 <= 4 && (tries < 10 || tries > 20) ? "ки" : "ок"} (шаг «${label}»): ${await cause(s.id)}. Запись сохранена — нажмите «Перезапустить сборку».`;
+  if (tries >= MAX_ATTEMPTS && !s.late && !s.budget) {
+    const error = `${KICK_FAILED} ${tries} попыт${tries % 10 >= 2 && tries % 10 <= 4 && (tries < 10 || tries > 20) ? "ки" : "ок"} (шаг «${label}»): ${s.error === STORAGE_WAIT ? "хранилище записей не отвечало" : await cause(s.id)}. Запись сохранена — нажмите «Перезапустить сборку».`;
     if (!DRY)
       await rest(`stories?id=eq.${s.id}&status=eq.${s.status}`, {
         method: "PATCH",
@@ -109,9 +117,9 @@ for (const s of stuck) {
       trail.push(`сеть: ${e.message.slice(0, 60)}`);
       break;
     }
-    trail.push(`${r.ran ?? "—"}→${r.status}${r.queued ? " (очередь)" : ""}${r.running ? " (идёт)" : ""}${r.waiting ? " (ждёт интервью)" : ""}`);
+    trail.push(`${r.ran ?? "—"}→${r.status}${r.queued ? " (очередь)" : ""}${r.running ? " (идёт)" : ""}${r.waiting ? (r.waiting === "budget" ? " (ждёт бюджета ИИ)" : " (ждёт интервью)") : ""}`);
     if (r.waiting) {
-      // Не застряла: интервью ещё задаёт уточнения (≤ 20 мин) — попытку не засчитываем
+      // Не застряла: интервью ещё задаёт уточнения (≤ 20 мин) или кончился бюджет ИИ — попытку не засчитываем
       await rest(`stories?id=eq.${s.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ kick_attempts: tries }) });
       break;
     }

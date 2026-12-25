@@ -9,6 +9,7 @@ import { sqlJobStore } from "@/lib/jobs/sql-store";
 import { callJsonFunction } from "../sql/fn";
 import { json, type Db } from "../sql/core";
 import { migratedPglite, pgliteDb } from "../sql/testing/pglite";
+import { BUDGET_WAIT } from "@/lib/pipeline/wait-mark";
 import { SqlOpsData } from "./ops-sql";
 
 vi.mock("server-only", () => ({}));
@@ -39,9 +40,9 @@ async function family(o: { source?: "family" | "kiosk"; demo?: boolean; at?: str
     .executeTakeFirstOrThrow();
   return f.id;
 }
-async function story(familyId: string, status: string, updatedAt: string) {
+async function story(familyId: string, status: string, updatedAt: string, error: string | null = null) {
   const st = await db.insertInto("storytellers").values({ family_id: familyId, name: "Рассказчик-тест" }).returning("id").executeTakeFirstOrThrow();
-  await db.insertInto("stories").values({ family_id: familyId, storyteller_id: st.id, status: status as never, updated_at: updatedAt }).execute();
+  await db.insertInto("stories").values({ family_id: familyId, storyteller_id: st.id, status: status as never, updated_at: updatedAt, error }).execute();
   return st.id;
 }
 const usage = (o: { provider?: string; status?: string; cost: number; at: string; step?: string; env?: string }) =>
@@ -86,11 +87,20 @@ describe("SqlOpsData через createOps", () => {
     await db.insertInto("chapter_refresh").values({ family_id: f, storyteller_id: st, block: "childhood", first_marked_at: ago(45) }).execute();
     await db.insertInto("chapter_refresh").values({ family_id: f, storyteller_id: st, block: "war", first_marked_at: ago(5) }).execute();
     const q = await ops().queue!(NOW);
-    expect(q).toEqual({ stuck: { count: 2, oldestMin: 95 }, failed: 1, refresh: { count: 1, oldestMin: 45 } });
+    expect(q).toEqual({ stuck: { count: 2, oldestMin: 95 }, failed: 1, refresh: { count: 1, oldestMin: 45 }, budget: 0 });
+  });
+
+  it("#1925: главы, которые ждут бюджета ИИ, — отдельным числом сразу (не через 15 мин) и не в «зависших»", async () => {
+    const f = await family();
+    await story(f, "editing", ago(40));
+    await story(f, "editing", ago(50), BUDGET_WAIT);
+    await story(f, "translating", ago(2), BUDGET_WAIT);
+    await story(f, "failed", ago(300), BUDGET_WAIT); // не на шаге — не ждёт
+    expect(await ops().queue!(NOW)).toMatchObject({ stuck: { count: 1, oldestMin: 40 }, budget: 2 });
   });
 
   it("очередь пуста: нули и oldestMin = null", async () => {
-    expect(await ops().queue!(NOW)).toEqual({ stuck: { count: 0, oldestMin: null }, failed: 0, refresh: { count: 0, oldestMin: null } });
+    expect(await ops().queue!(NOW)).toEqual({ stuck: { count: 0, oldestMin: null }, failed: 0, refresh: { count: 0, oldestMin: null }, budget: 0 });
   });
 
   it("ИИ за час: вызовы без cache_hit, неудачные, расход; окружение — только своё; расходы — шаг, $, время, env", async () => {
@@ -149,7 +159,7 @@ describe("SqlOpsData через createOps", () => {
     expect(await broken.costRows(ago(1))).toBeNull();
     expect(await broken.demoCount()).toBeNull();
     expect(await broken.newFamilies(ago(1))).toBeNull();
-    expect(await broken.queue(ago(1), ago(1), ago(1))).toEqual({ stuck: null, failed: null, refresh: null });
+    expect(await broken.queue(ago(1), ago(1), ago(1))).toEqual({ stuck: null, failed: null, refresh: null, budget: null });
     err.mockRestore();
   });
 

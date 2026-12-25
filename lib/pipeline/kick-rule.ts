@@ -2,6 +2,7 @@
 // Таймер — Supabase pg_cron раз в 5 мин → /api/cron/kick (GitHub cron «*/10» по факту запускался раз в 8–12 ч).
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { StoryStatus } from "@/lib/types";
+import { STORAGE_WAIT } from "./wait-mark";
 
 /** Шаг не закончен */
 export const KICK_ACTIVE: StoryStatus[] = ["uploaded", "transcribing", "editing", "translating"];
@@ -18,6 +19,9 @@ export const KICK_FAILED = "Глава не собралась за";
 /** Не больше историй за один запуск: вызовы /process идут параллельно, а у функции Vercel 60 с */
 export const KICK_MAX_PER_RUN = 8;
 export const KICK_LATE_MAX_PER_RUN = 4;
+/** #1925: главы, которые ждут бюджета ИИ, — раз в час, сверх застрявших: их может накопиться много, а бюджета нет у всех сразу */
+export const KICK_BUDGET_EVERY_MS = 60 * 60_000;
+export const KICK_BUDGET_MAX_PER_RUN = 4;
 /** Сколько ждать ответа /process (шаг ≤ 48 с); дальше шаг идёт без нас, а ручка успевает ответить в 60 с */
 export const KICK_WAIT_MS = 45_000;
 
@@ -34,6 +38,10 @@ export interface KickCandidate {
   status: StoryStatus;
   kick_attempts: number | null;
   late?: boolean;
+  /** #1925: ждёт бюджета ИИ — не застряла, failed ей не ставим */
+  budget?: boolean;
+  /** stories.error: отметка ожидания (lib/pipeline/wait-mark.ts) */
+  error?: string | null;
 }
 
 export type KickAction = { kind: "fail"; tries: number } | { kind: "kick"; tries: number; of: number };
@@ -41,12 +49,13 @@ export type KickAction = { kind: "fail"; tries: number } | { kind: "kick"; tries
 /** Что делать с застрявшей историей: исчерпала попытки → failed; иначе — перезапуск. */
 export function kickAction(s: KickCandidate): KickAction {
   const tries = s.kick_attempts ?? 0;
-  if (!s.late && tries >= KICK_MAX_ATTEMPTS) return { kind: "fail", tries };
+  if (!s.late && !s.budget && tries >= KICK_MAX_ATTEMPTS) return { kind: "fail", tries };
   return { kind: "kick", tries, of: KICK_MAX_ATTEMPTS + (s.late ? KICK_LATE_ATTEMPTS : 0) };
 }
 
-/** Понятная причина по последней неудачной попытке ИИ этой истории. */
-export function kickCause(last: { status: string; error: string | null } | null): string {
+/** Понятная причина по последней неудачной попытке ИИ этой истории; #1914: `mark` — отметка ожидания из stories.error. */
+export function kickCause(last: { status: string; error: string | null } | null, mark?: string | null): string {
+  if (mark === STORAGE_WAIT) return "хранилище записей не отвечало";
   if (!last) return "шаг не успел запуститься";
   if (last.status === "timeout") return "модель ИИ не ответила вовремя";
   if (last.status === "rate_limited" || /HTTP 503|429|high demand/i.test(last.error ?? "")) return "модели ИИ были перегружены";

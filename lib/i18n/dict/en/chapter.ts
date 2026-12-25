@@ -55,6 +55,7 @@ export const chapter: Record<keyof typeof RU, string> = {
   "ch.sw.starting": "Starting…",
   "ch.sw.restart": "Restart the build",
   "ch.sw.usually": "This usually takes 1–3 minutes. You can close the page — the chapter will put itself together.",
+  "ch.sw.later": "We'll put it together a little later — there's nothing you need to press",
   "ch.sw.wait.one": "Waiting for an answer to the follow-up — we'll build the chapter in ~{n} minute",
   "ch.sw.wait.few": "Waiting for an answer to the follow-up — we'll build the chapter in ~{n} minutes",
   "ch.sw.wait.many": "Waiting for an answer to the follow-up — we'll build the chapter in ~{n} minutes",

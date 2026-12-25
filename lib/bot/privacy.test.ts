@@ -12,6 +12,7 @@ import { createBot } from "./handler";
 import { MENU_V2 } from "./keyboards";
 import { EVENTS } from "./notify";
 import { createOps } from "./ops";
+import { BUDGET_WAIT } from "@/lib/pipeline/wait-mark";
 import { familyLabel, kCount, pseudo, scrub } from "./privacy";
 import { MemoryBotStore } from "./store";
 import type { SendOptions, TelegramApi, TgUpdate } from "./telegram";
@@ -43,6 +44,7 @@ function tables(): Record<string, Record<string, unknown>[]> {
     families: [fam(0, "family"), fam(1, "family"), fam(2, "family"), fam(3, "kiosk"), fam(4, "family", true)],
     stories: [
       { id: "s1", family_id: FAMILY_ID, status: "editing", transcript: STORY, text: STORY, error: `AiUnavailable: ${NAME}`, updated_at: ago(40) },
+      { id: "s3", family_id: FAMILY_ID, status: "editing", transcript: STORY, text: STORY, error: BUDGET_WAIT, updated_at: ago(90) },
       { id: "s2", family_id: FAMILY_ID, status: "failed", transcript: STORY, text: STORY, error: `boom ${TOKEN}`, updated_at: ago(10) },
     ],
     chapter_refresh: [{ family_id: FAMILY_ID, storyteller_id: FAMILY_ID, block: STORY, first_marked_at: ago(45), reasons: [NAME] }],
@@ -101,6 +103,13 @@ class Query implements PromiseLike<{ data: Row[] | null; error: null; count: num
   }
   in(c: string, v: unknown[]) {
     this.filters.push((r) => v.includes(r[c]));
+    return this;
+  }
+  /** #1925: «отметки нет или она другая» — единственный вид условия «или» в боте */
+  or(expr: string) {
+    const m = /^(\w+)\.is\.null,\1\.neq\.([\w-]+)$/.exec(expr);
+    if (!m) throw new Error(`неизвестное условие or: ${expr}`);
+    this.filters.push((r) => r[m[1]!] == null || r[m[1]!] !== m[2]);
     return this;
   }
   gte(c: string, v: string | number) {

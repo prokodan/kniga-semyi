@@ -11,7 +11,8 @@ import type { BookLang, Family, FamilyEntity, SpokenLang, Story } from "@/lib/ty
 import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { mergeEntities, type EntityDraft } from "@/lib/pipeline/entities";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
-import { audioMime, COLUMN_LANGS, holdsStory, pendingQuestionFor, type AudioFile, type PipelinePatch, type PipelineRepo, type TextFields, type DropTextsOpts, type SaveTextOpts } from "@/lib/pipeline/repo";
+import { audioEmpty, audioHttpError, audioMime, audioMissing, audioTooBig, COLUMN_LANGS, holdsStory, pendingQuestionFor, type AudioFile, type PipelinePatch, type PipelineRepo, type TextFields, type DropTextsOpts, type SaveTextOpts } from "@/lib/pipeline/repo";
+import { BUDGET_WAIT } from "@/lib/pipeline/wait-mark";
 import { getBytes, getObjectStore } from "../storage";
 import { tokenService } from "../token-service";
 import type { FamilyLangsRow, HealRow, KickRow, PipelineOps, PipelineRepoOptions } from "./types";
@@ -103,7 +104,7 @@ export class SupabasePipelineRepo implements PipelineRepo {
     let type: string;
     if (/^https?:\/\//i.test(audioUrl)) {
       const res = await fetch(audioUrl);
-      if (!res.ok) throw new Error(`аудио по ссылке: HTTP ${res.status}`);
+      if (!res.ok) throw audioHttpError(res.status);
       const blob = await res.blob();
       buf = Buffer.from(await blob.arrayBuffer());
       type = blob.type;
@@ -112,12 +113,12 @@ export class SupabasePipelineRepo implements PipelineRepo {
       const file = await getBytes(getObjectStore(this.db), this.bucket, path).catch((e: unknown) => {
         throw new Error(`аудио из хранилища: ${e instanceof Error ? e.message : String(e)}`);
       });
-      if (!file) throw new Error("аудио из хранилища: файл не найден");
+      if (!file) throw audioMissing();
       buf = Buffer.from(file.bytes);
       type = file.contentType;
     }
-    if (buf.length === 0) throw new Error("аудиофайл пустой");
-    if (buf.length > MAX_AUDIO_BYTES) throw new Error("аудиофайл больше 19 МБ — запишите рассказ частями");
+    if (buf.length === 0) throw audioEmpty();
+    if (buf.length > MAX_AUDIO_BYTES) throw audioTooBig();
     return { base64: buf.toString("base64"), mimeType: audioMime(type, audioUrl), bytes: buf.length };
   }
   async checkFamilyToken(familyId: string, token: string) {
@@ -236,7 +237,7 @@ export class SupabasePipelineRepo implements PipelineRepo {
 
 // ---------------- PipelineOps: запросы kick / heal / языки книги (прежний код из lib/pipeline/kick.ts, heal.ts, book-langs.ts) ----------------
 
-const KICK_COLS = "id, family_id, status, kick_attempts";
+const KICK_COLS = "id, family_id, status, kick_attempts, error";
 
 export class SupabasePipelineOps implements PipelineOps {
   constructor(private db: SupabaseClient) {}
@@ -247,9 +248,23 @@ export class SupabasePipelineOps implements PipelineOps {
       .select(KICK_COLS)
       .in("status", q.statuses as string[])
       .lt("updated_at", q.before)
+      .or(`error.is.null,error.neq.${BUDGET_WAIT}`)
       .order("updated_at", { ascending: true })
       .limit(q.limit);
     if (error) throw new Error(`stories: ${error.message}`);
+    return (data ?? []) as KickRow[];
+  }
+
+  async budgetWaiting(q: { statuses: readonly string[]; before: string; limit: number }) {
+    const { data, error } = await this.db
+      .from("stories")
+      .select(KICK_COLS)
+      .eq("error", BUDGET_WAIT)
+      .in("status", q.statuses as string[])
+      .lt("updated_at", q.before)
+      .order("updated_at", { ascending: true })
+      .limit(q.limit);
+    if (error) throw new Error(`stories (budget): ${error.message}`);
     return (data ?? []) as KickRow[];
   }
 
