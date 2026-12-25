@@ -209,8 +209,10 @@ osmotr("Микрофон запрещён, свернули, медленная 
     await naZapis(page, b.token);
     await page.getByRole("button", { name: "Начать запись" }).click();
     await page.waitForTimeout(2_500);
-    const s = await vidno(page, /микрофон/i);
-    osm.note(s.join(" / ").slice(0, 300));
+    // В движке iPhone на стенде записи звука нет вовсе: там честный ответ — «браузер не умеет, загрузите запись».
+    const can = await page.evaluate(() => typeof MediaRecorder !== "undefined");
+    const s = await vidno(page, can ? /микрофон/i : /не умеет записывать звук.*загрузите/i);
+    osm.note(`${can ? "" : "браузер без записи звука: окно разрешения проверяет только настоящий iPhone; "}${s.join(" / ").slice(0, 300)}`);
     expect(s.length).toBeGreaterThan(0);
     await expect(page.locator('input[type="file"]').first()).toBeAttached();
   });

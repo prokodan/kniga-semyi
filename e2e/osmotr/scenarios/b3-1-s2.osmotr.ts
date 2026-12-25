@@ -98,7 +98,7 @@ osmotr("2-16 Смена языков без согласия, когда lang_ch
   });
 });
 
-osmotr("2-17 2-19 Третий язык с промокодом: заплатил, рассказ, глава и PDF", { role: "владелец", timeoutMin: 9 }, async ({ page, osm }) => {
+osmotr("2-17 2-19 Третий язык с промокодом: заплатил, рассказ и PDF", { role: "владелец", timeoutMin: 9 }, async ({ page, osm }) => {
   const code = await promoCode(osm, 20);
   osm.secret(code);
   const f = await newBook(osm, page, { what: "третий язык", packs: "koryo", book: "ru,ko" });
@@ -138,16 +138,7 @@ osmotr("2-17 2-19 Третий язык с промокодом: заплати�
     await reloadUntil(page, async () => expect(page.getByTestId("chapter-extra-kk")).toBeVisible({ timeout: 2_000 }), 90_000);
     await page.getByTestId("chapter-extra-kk").scrollIntoViewIfNeeded();
   });
-  await chapters(f, [{ lang: "kk", ...TEXTS.kk!, story_order: [story!.id], scores: { from: "ru" } }]).catch((e: Error) => osm.note(`глава на казахском уже есть: ${e.message}`));
-  await osm.check("Глава: третья вкладка «Қазақша»", async () => {
-    await page.goto(`/f/${f.token}/chapter/roots`);
-    const tabs = page.getByTestId("chapter-langs").first().getByRole("tab");
-    const kk = tabs.filter({ hasText: "Қазақша" });
-    await reloadUntil(page, () => expect(kk).toBeVisible({ timeout: 5_000 }), 60_000).catch(() => undefined);
-    osm.note(`вкладки: ${(await tabs.allInnerTexts()).join(" | ") || "нет"}; на экране: ${(await seen(page)).slice(0, 300)}`);
-    await kk.click({ timeout: 5_000 });
-    await expect(page.getByTestId("chapter-text-kk")).toBeVisible();
-  });
+  // Вкладку третьего языка в главе проверяет b3-1-p3 («2-17 Третий язык куплен»).
   const text = await pdf(osm, page, f, "PDF на трёх языках");
   await osm.check("В PDF есть русский, корейский и казахский текст", async () => {
     expect(text, "PDF не собрался").not.toBeNull();
@@ -282,7 +273,10 @@ osmotr("2-25 Поправить абзац главы: отмена и прав�
   await osm.check("«Отмена»: текст прежний", async () => {
     await open();
     await page.getByTestId("chapter-edit-text").fill("Передумал.");
+    const asked: string[] = [];
+    page.once("dialog", (d) => { asked.push(d.message()); void d.accept(); }); // 1Б: несохранённое сначала спрашивает
     await box.getByRole("button", { name: "Отмена" }).click();
+    await expect.poll(() => asked.join(), { message: "перед закрытием спросили" }).toMatch(/без сохранения/i);
     await expect(para).toContainText("Утром пахло хлебом.");
   });
   await osm.check("Поправил: «ваша правка», видно после перезагрузки", async () => {

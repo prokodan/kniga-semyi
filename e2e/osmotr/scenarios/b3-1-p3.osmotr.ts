@@ -64,8 +64,9 @@ async function roots(f: Family, langs: string[], storyIds: string[]) {
 
 osmotr("2-17 Третий язык куплен: что стало с готовой главой и PDF", { role: "владелец", timeoutMin: 8 }, async ({ page, osm }) => {
   const f = await newBook(osm, page, { what: "третий язык в главе", packs: "koryo", book: "ru,ko" });
-  const [story] = await readyStories(f, 1, { block: "roots" });
-  await roots(f, ["ru", "ko"], [story!.id]);
+  // Четыре разных рассказа: после покупки главу собирают заново, а из одного короткого её не связывают (#530).
+  const list = await readyStories(f, 4, { extra: { block: "roots" } });
+  await roots(f, ["ru", "ko"], list.map((x) => x.id));
   const url = `/f/${f.token}/chapter/roots`;
   const tabs = page.getByTestId("chapter-langs").first().getByRole("tab");
   await osm.check("До покупки: в главе две вкладки", async () => {
@@ -84,7 +85,8 @@ osmotr("2-17 Третий язык куплен: что стало с готов
     await page.goto(url);
     await page.waitForTimeout(2_000);
     osm.note(`вкладки: ${(await tabs.allInnerTexts()).join(" | ")}; на экране: ${(await seen(page)).slice(0, 400)}`);
-    await expect(page.locator("main").first()).toContainText("Утром пахло хлебом.", { timeout: 5_000 });
+    await expect(page.getByTestId("chapter-text-ru")).toBeVisible({ timeout: 5_000 });
+    expect((await tabs.allInnerTexts()).length, "вкладок не меньше, чем до покупки").toBeGreaterThanOrEqual(2);
   });
   await osm.check("Через две минуты в главе есть казахский", async () => {
     const until = Date.now() + 120_000;

@@ -447,7 +447,11 @@ osmotr("6-41 6-42 Голоса и вопросы без Полной и без �
     for (const u of [`/f/${f.token}/voices`, `/f/${f.token}/kin`, `/voices/${link}`, `/kin/${kin}`, v.listenUrl]) codes.push((await page.goto(u))!.status());
     osm.note(`в меню: ${/Внуки спрашивают|Голоса семьи/.test(t)}; голоса, вопросы, запись, вопрос, QR: ${codes.join(", ")}`);
     expect(t).not.toMatch(/Внуки спрашивают|Голоса семьи/);
-    expect(codes).toEqual([404, 404, 404, 404, 404]);
+    // Ссылка родных уже у них на руках: страница открывается и говорит, что вопросы выключены; спросить нельзя.
+    expect(codes).toEqual([404, 404, 404, 200, 404]);
+    await page.goto(`/kin/${kin}`);
+    await expect(page.locator("main")).toContainText("пока не включены");
+    await expect(page.locator("textarea")).toHaveCount(0);
   });
 });
 

@@ -8,8 +8,8 @@ import { osmotr } from "../stand";
 /** Прежние адреса, которые команда могла сохранить в закладках: app/admin/_lib/nav.ts, ADMIN_MOVED. */
 const MOVED: readonly (readonly [string, RegExp])[] = [
   ["/admin/tales", /\/admin\/chapters$/],
-  ["/admin/languages/sandbox?lang=kk", /\/admin\/languages\/kk\/story_book\?view=compare/],
-  ["/admin/languages/sandbox", /\/admin\/languages\/[a-z]{2}\/story_book\?view=compare/],
+  ["/admin/languages/sandbox?lang=kk", /\/admin\/languages\/kk\/story_book\?.*view=compare/],
+  ["/admin/languages/sandbox", /\/admin\/languages\/[a-z]{2}\/story_book\?.*view=compare/],
   ["/admin/quality", /\/admin\/languages\/decisions$/],
   ["/admin/quality/checks", /\/admin\/reviews$/],
   ["/admin/quality/findings", /\/admin\/languages\/decisions\?view=list/],
@@ -45,7 +45,7 @@ osmotr("Меню «Меню» на узком экране, прежние ад�
     expect(list.length).toBeGreaterThan(0);
     expect(list.filter((x) => !/^\d+$/.test(x.n)), "«не прочиталось» нет").toEqual([]);
     if (list.every((x) => x.n === "0")) await expect(p.getByTestId("admin-today")).toContainText("Сейчас ничего не ждёт ответа.");
-    for (const x of list.filter((y) => y.href.startsWith("/"))) expect(await where(p, x.href), x.href).toBe("200");
+    for (const x of list.filter((y) => y.href.startsWith("/"))) expect(await where(p, x.href.split("#")[0]!), x.href).toBe("200");
   }, { page: p });
 });
 

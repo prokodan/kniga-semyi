@@ -130,8 +130,15 @@ osmotr("10-89 / 10-91 Слой языка: ступени, откат, журн�
   }, { page: p });
   await osm.check("«Следующий этап» с воротами не зелёными: без причины не включается, с причиной — включается", async () => {
     const next = p.getByTestId("stage-next");
-    await next.locator("summary").click();
     const why = next.locator("input[name=reason]");
+    // Ступень, у которой ворота зелёные, причины не просит: идём до первой не зелёной.
+    for (let i = 0; i < 3; i++) {
+      await p.goto("/admin/languages/ko/story_book");
+      await next.locator("summary").click();
+      if (await why.getAttribute("required") !== null) break;
+      osm.note(`без причины, ворота зелёные: ${await press(p, next.getByRole("button", { name: "Да, включить" }))}`);
+    }
+    await expect(next, "сказано, что проверки не зелёные").toContainText("Проверки языка не зелёные");
     await next.getByRole("button", { name: "Да, включить" }).click();
     expect(await why.evaluate((e: HTMLInputElement) => e.validity.valueMissing), "без причины браузер не отправляет").toBe(true);
     await why.fill("Б3-3: осмотр");

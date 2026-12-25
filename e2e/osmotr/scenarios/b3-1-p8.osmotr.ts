@@ -178,7 +178,8 @@ osmotr("2-22 Книга и оплата при выключенном book_editi
 
 for (const lang of ["en", "ko", "tr", "uk", "kk"] as const)
   osmotr(`2-12 Язык сайта ${lang}: главная, старт, книга, запись без русских остатков`, { role: "гость", timeoutMin: 5 }, async ({ page, osm }) => {
-    const f = await newBook(osm, page, { what: `сайт ${lang}` });
+    // Экран записи говорит на языке рассказчика, а не сайта: рассказчик тоже на этом языке.
+    const f = await newBook(osm, page, { what: `сайт ${lang}`, spoken: lang, book: lang });
     await page.context().addCookies([{ name: "ui_locale", value: lang, url: "http://localhost:3000" }]);
     // У казахского и украинского тоже кириллица, поэтому для них ищем частые русские слова.
     const russian = lang === "kk" || lang === "uk" ? /(?<![а-яёіїєґәғқңөұүһ])(что|это|или|если|можно|книга семьи|нажмите|рассказ[а-я]*|ещё|только|попробуйте)(?![а-яёіїєґәғқңөұүһ])/giu : /[А-Яа-яЁё]{3,}/g;
@@ -188,7 +189,12 @@ for (const lang of ["en", "ko", "tr", "uk", "kk"] as const)
         await expect(page.locator("html")).toHaveAttribute("lang", lang);
         await expect(h1(page).first()).toBeVisible({ timeout: 40_000 });
         const own = [osm.bookName(`сайт ${lang}`), f.name, "Вымышленная Мария", "Вымышленная", "Русский", "Українська", "Қазақша", "Книга семьи"];
-        let text = await seen(page);
+        // По-русски остаются намеренно: пример чужой речи на главной (у него свой lang) и юридический текст согласия (#1970).
+        let text = await page.locator("body").evaluate((body, site) => {
+          const foreign = [...body.querySelectorAll<HTMLElement>("[lang]")].filter((e) => e.lang !== site);
+          for (const e of [...foreign, ...body.querySelectorAll<HTMLElement>('[data-testid="consent-check"]')]) e.style.display = "none";
+          return (body as HTMLElement).innerText;
+        }, lang);
         for (const w of own) text = text.replaceAll(w, " ");
         const found = [...new Set(text.match(russian) ?? [])];
         osm.note(`русские слова: ${found.slice(0, 40).join(", ") || "нет"}`);

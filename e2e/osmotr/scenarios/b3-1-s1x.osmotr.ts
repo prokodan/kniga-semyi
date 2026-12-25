@@ -75,7 +75,8 @@ const ROOTS_KK = "Мен тау бөктеріндегі ауылда тудым
 /** Книга с собранной главой «Корни» и рассказом следующей главы. */
 async function builtBook(osm: Osm, page: Page, what: string): Promise<{ f: Family; ids: string[] }> {
   const f = await newBook(osm, page, { what, book: "ru,kk" });
-  const ids = (await readyStories(f, 2, { block: "roots" })).map((s) => s.id);
+  // Четыре разных рассказа: главу скоро собирают заново, а из одного короткого рассказа её не связывают (#530).
+  const ids = (await readyStories(f, 4, { extra: { block: "roots" } })).map((s) => s.id);
   await readyStories(f, 1, { block: "childhood" });
   await chapters(f, [
     { lang: "ru", title: "Дом у дороги", text: ROOTS_RU, story_order: ids },
@@ -444,6 +445,7 @@ osmotr("1-23 Неверный ключ, без ключа, чужой расск
   for (const [what, url] of cases)
     await osm.check(`Открыл: ${what}`, async () => {
       const r = await page.goto(url);
+      await expect.poll(() => seen(page), { message: "экран не пустой" }).not.toBe("");
       const text = await seen(page);
       const home = await page.locator('a[href="/"]').count();
       osm.note(`ответ ${r?.status()}; ${text.slice(0, 200)}; ссылок на главную: ${home}, кнопка «На главную»: ${(await page.getByRole("link", { name: "На главную" }).count()) ? "есть" : "нет"}`);
@@ -688,25 +690,31 @@ osmotr("1-52 Собранная глава: языки, голос, перехо
     await expect(page).toHaveURL(/\/f\/[0-9a-f]{64}(#.*)?$/);
     await expect(page.getByTestId("toc")).toBeVisible();
   });
-  await osm.step("Дозаписал рассказ в «Корни»", async () => {
-    await openRecord(page, f.token);
-    await tell(page);
-    await expect.poll(async () => (await stories(f)).filter((s) => s.status === "ready").length, { timeout: 120_000, intervals: [3_000] }).toBeGreaterThanOrEqual(4);
-  });
-  const block = await must<{ block: string }[]>("раздел", db().from("stories").select("block").eq("family_id", f.familyId).order("created_at", { ascending: false }).limit(1));
-  osm.note(`новый рассказ попал в раздел «${block[0]?.block}»`);
-  await osm.check("Видно «Записано после сборки…» или ход новой сборки", async () => {
-    await page.goto(`/f/${f.token}/chapter/${block[0]?.block ?? "roots"}`);
-    const later = page.getByText(/Записано после сборки главы/);
-    const going = page.getByTestId("chapter-progress");
-    await tick(page);
-    await reloadUntil(page, () => expect(later.or(going).first()).toBeVisible({ timeout: 3_000 }), 90_000);
-    osm.note(`«Записано после сборки»: ${await later.count()}; ход сборки: ${(await going.count()) ? await going.innerText() : "нет"}`);
-  });
   for (const role of ["owner", "editor"] as const) {
     const m = await member(osm, f, role);
     await osm.check(`Та же глава: ${role === "owner" ? "владелец" : "соавтор"}`, () => look(m.page, m.token), { page: m.page });
   }
+  await osm.step("Дозаписал рассказ в «Корни»", async () => {
+    const before = (await stories(f)).filter((s) => s.status === "ready").length;
+    await openRecord(page, f.token);
+    await tell(page);
+    await expect.poll(async () => (await stories(f)).filter((s) => s.status === "ready").length, { timeout: 120_000, intervals: [3_000] }).toBeGreaterThan(before);
+  });
+  const block = await must<{ id: string; block: string }[]>("раздел", db().from("stories").select("id, block").eq("family_id", f.familyId).order("created_at", { ascending: false }).limit(1));
+  const fresh = block[0]?.id ?? "";
+  osm.note(`новый рассказ попал в раздел «${block[0]?.block}»`);
+  await osm.check("Дозапись видна: «Записано после сборки…», ход новой сборки или уже новая глава", async () => {
+    await page.goto(`/f/${f.token}/chapter/${block[0]?.block ?? "roots"}`);
+    const later = page.getByText(/Записано после сборки главы/);
+    const going = page.getByTestId("chapter-progress");
+    await tick(page);
+    // П3 (#2074, #2083) собирает сразу: новая глава может появиться раньше, чем открыли страницу.
+    const rebuilt = async () => (await must<{ story_order: string[] | null }[]>("глава", db().from("book_chapters").select("story_order").eq("family_id", f.familyId).eq("block", block[0]!.block).eq("status", "ready"))).some((c) => (c.story_order ?? []).includes(fresh));
+    await reloadUntil(page, async () => { if (!(await rebuilt())) await expect(later.or(going).first()).toBeVisible({ timeout: 3_000 }); }, 90_000);
+    osm.note(`глава уже с новым рассказом: ${await rebuilt()}`);
+    await expect(page.getByTestId("section-page"), "глава не рассыпалась на рассказы").toHaveAttribute("data-status", "chapter");
+    osm.note(`«Записано после сборки»: ${await later.count()}; ход сборки: ${(await going.count()) ? await going.innerText() : "нет"}`);
+  });
 });
 
 osmotr("1-55 1-56 PDF: одна сборка, без сети, без глав, пересборка", { role: "владелец", timeoutMin: 9 }, async ({ page, osm }) => {
