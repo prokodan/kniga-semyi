@@ -34,7 +34,12 @@ if (names.some((n) => BEZ[n] || n === "b32-strogo") && !names.every((n) => BEZ[n
 const bez = names.flatMap((n) => BEZ[n] ?? []);
 // сценарии Б3-2 рассчитаны на предел одного действия; у остальных свои пределы, а живой ИИ отвечает дольше 20 с
 const PREDEL = names.every((n) => n.startsWith("b32-")) ? { actionTimeout: 20_000, navigationTimeout: 60_000 } : {};
-const FLAGS_ON = E2E_PROD_MODE ? "none" : FLAG_NAMES.filter((n) => !bez.includes(n)).join(",");
+// Ф10: точный набор партии (поле flags = «партия N») — как есть, без поправок по имени сценария
+const PARTIYA = process.env.OSM_FLAGS || "";
+const FLAGS_ON = E2E_PROD_MODE ? "none" : PARTIYA ? PARTIYA : FLAG_NAMES.filter((n) => !bez.includes(n)).join(",");
+if (mock && PARTIYA) process.env.FLAGS_ON = FLAGS_ON; // помощники e2e видят тот же набор, что сайт
+// закрытый показ, как в проде: центры и Род видит только список. Сценарий сам ведёт список — у остальных всё открыто
+const POKAZ = names.includes("f10-partii") ? { SHOW_CLOSED: "1" } : {};
 
 if (names.some((n) => !/^[a-z0-9-]+$/.test(n))) throw new Error("осмотр: имя сценария — латинские буквы, цифры и дефис");
 
@@ -60,7 +65,7 @@ export default defineConfig({
         url: `${baseURL}/api/health`,
         reuseExistingServer: false,
         timeout: 120_000,
-        env: { ...E2E_ENV, ...E2E_KEYS_ENV, ...STROGO, FLAGS_ON, NEXT_TELEMETRY_DISABLED: "1" },
+        env: { ...E2E_ENV, ...E2E_KEYS_ENV, ...STROGO, ...POKAZ, FLAGS_ON, NEXT_TELEMETRY_DISABLED: "1" },
         stdout: "ignore",
         stderr: "ignore",
       }
