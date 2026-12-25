@@ -201,6 +201,7 @@ describe("повторный прогон (ПР0): docs/qa/progon-2", () => {
         expect(p.place).toBe("mock");
         if (!n.again) got.push(...n.scenarios.split(","));
       }
-    expect([...got].sort()).toEqual(files.filter((f) => !f.includes("live")).sort());
+    // f10-partii — только на точном наборе «партия N» (docs/FLAGS_LAUNCH.md §9), в повторный прогон на всех флагах не входит
+    expect([...got].sort()).toEqual(files.filter((f) => !f.includes("live") && f !== "f10-partii").sort());
   });
 });
