@@ -31,7 +31,7 @@ export const NABORY = {
     { scenarios: "b32-kabinet,b32-akkaunt", devices: PHONES_PC, parts: 1, day: true },
     { scenarios: "b32-zapis,b32-oplata,b32-priglasili,b32-tsentr", devices: PHONES_PC, parts: 2 },
     { scenarios: "b32-semya,b32-drevo,b32-knigi,b32-podozreniya", devices: "основные", parts: 2 },
-    { scenarios: "b32-rod,b32-rod-drevo,b32-dannye,n2-svyaz", devices: PHONES_PC, parts: 2 },
+    { scenarios: "b32-rod,b32-rod-drevo,b32-dannye,n2-svyaz,n2-vyhod", devices: PHONES_PC, parts: 2 },
     { scenarios: "b32-admin", devices: "iphone,ipad,desktop", parts: 1 },
     { scenarios: "b32-planshet", devices: "iphone,ipad,android", parts: 1 },
     { scenarios: "b7-otvet,b7-ozhidanie,b7-vid,a1-skorost-dreva", devices: "iphone,desktop", parts: 1 },
