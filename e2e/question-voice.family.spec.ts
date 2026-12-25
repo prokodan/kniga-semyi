@@ -1,6 +1,6 @@
 // #572 (флаг question_voice) — вопрос звучит хорошим голосом (аудио с сервера), а не голосом браузера. В e2e флаги включены
 // все (FLAGS_ON не задан), AI_MODE=mock: синтез — короткий тихий WAV из заглушки tts, файлы — в бакете voice локального Supabase.
-// Имя *.family.spec.ts — проекты iphone (WebKit, 390×844) и pixel (Chromium).
+// Проекты iphone-voice (WebKit, 390×844; библиотеку до него готовит e2e/voice-library.setup.ts, #1760) и pixel (Chromium).
 //
 // #572 студия (02.12): файлы — обработанные MP3 из памяти браузера; библиотека — без запасного голоса (ждём файл), живой
 // синтез — до 4 с, потом голос браузера; медленная сеть (Slow 3G) — page.route с задержкой и полосой ~50 КБ/с.
@@ -218,7 +218,7 @@ async function slow3g(page: Page) {
 test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из библиотеки звучат синтезом; следующий вопрос — синтезом, браузер молчит", async ({
   page,
 }) => {
-  test.skip(test.info().project.name !== "iphone", "медленная сеть — проверка для iPhone");
+  test.skip(test.info().project.name === "pixel", "медленная сеть — проверка для iPhone: идёт в iphone-voice");
   test.setTimeout(240_000);
   await page.setViewportSize(SIZE);
 
@@ -325,7 +325,7 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
 test("#593: отклик сразу после ответа; живой синтез готовится 6 с (iPhone 390×844) — фраза-ожидание, затем синтез; браузер молчит", async ({
   page,
 }) => {
-  test.skip(test.info().project.name !== "iphone", "проверка для iPhone");
+  test.skip(test.info().project.name === "pixel", "проверка для iPhone: идёт в iphone-voice");
   test.setTimeout(240_000);
   await page.setViewportSize(SIZE);
 
@@ -391,7 +391,7 @@ test("#593: отклик сразу после ответа; живой синт
 });
 
 test("#630 (б): расшифровка зависла — первые ≈ 10 с на экране ожидания индикатор, потом «Дальше, не ждать»", async ({ page }) => {
-  test.skip(test.info().project.name !== "iphone", "один проект: проверяем отсчёт, а не вёрстку");
+  test.skip(test.info().project.name === "pixel", "один проект (iphone-voice): проверяем отсчёт, а не вёрстку");
   test.setTimeout(150_000);
   await page.setViewportSize(SIZE);
   await iosAudio(page);
