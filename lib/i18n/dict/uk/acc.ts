@@ -31,6 +31,7 @@ export const acc: Partial<Record<keyof typeof RU, string>> = {
   "acc.log.member_leave": "вийшов із книги",
   "acc.log.member_role": "змінив роль учасника книги",
   "acc.log.person_request": "опрацював прохання прибрати людину з дерева рідні",
+  "acc.log.family_flag": "увімкнув або вимкнув функцію книги",
   "acc.log.unknown": "виконав дію сервісу",
   "acc.delReason.family_request": "прохання родини",
   "acc.delReason.consent_withdrawn": "відкликання згоди",

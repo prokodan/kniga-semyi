@@ -3,9 +3,18 @@ import "server-only";
 import type { AdminLookupDb, AdminVoiceDb } from "@/lib/db/admin";
 import { priceOf } from "@/lib/ai/config";
 import { TTS_TOKENS_PER_SEC } from "@/lib/ai/providers/gemini";
+import { AUDIO_VERSION } from "@/lib/voice/audio";
 import { ruRule, wordKey } from "@/lib/voice/pronounce";
 import { canSeeFamily, familyTitle } from "@/lib/privacy/label";
 import type { VoiceStore, WordRow } from "@/lib/voice/store";
+
+/** #2065: остались ли записи до студийной обработки. Нет — кнопка «Обработать старые файлы» не нужна; базу не прочитать — кнопка остаётся. */
+export async function hasOldFiles(store: Pick<VoiceStore, "staleClips">): Promise<boolean> {
+  return store.staleClips(AUDIO_VERSION, 1).then(
+    (c) => c.length > 0,
+    () => true,
+  );
+}
 
 export interface FamilyWithWords {
   id: string;

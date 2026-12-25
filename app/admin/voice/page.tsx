@@ -31,7 +31,7 @@ import { realModel } from "@/lib/voice/synth";
 import { getVoiceStore } from "@/lib/voice/store";
 import { fileOf, libraryView } from "@/lib/voice/synth";
 import { isLab, isAdminConfigured } from "../ai/_lib/session";
-import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
+import { familiesWithWords, familyWordsView, hasOldFiles, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
 import { playingIndex } from "@/lib/voice/best-take";
 import { canVouch, checkHeard, checkReason, isListen } from "@/lib/voice/check";
 import { issueLabels, JUDGE_LOW } from "@/lib/voice/judge";
@@ -126,6 +126,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
     error = e instanceof Error ? e.message : String(e);
   }
 
+  const oldFiles = await hasOldFiles(store); // #2065
   const items = lib?.items ?? [];
   const chosenModel = lib ? realModel(lib.spec.model) : "—";
   const done = items.filter((i) => i.takes.length === 3 && (i.takes.every((c) => c?.status === "ready") || isTidied(i.lang, i.takes))).length;
@@ -338,11 +339,11 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
           Каждый файл проходит студийную обработку: тишина по краям срезается, громкость выравнивается,
           края — плавные 15 мс, итог — MP3 64 кбит/с моно 24 кГц (≈ 8 КБ в секунду).
         </p>
-        <ActionForm action={upgradeAudioAction}>
-          <SubmitButton className={btnGhostCls}>
-            Обработать старые файлы (до студийной обработки)
-          </SubmitButton>
-        </ActionForm>
+        {oldFiles && (
+          <ActionForm action={upgradeAudioAction}>
+            <SubmitButton className={btnGhostCls}>Обработать старые файлы (до студийной обработки)</SubmitButton>
+          </ActionForm>
+        )}
       </Section>
 
       <Section
