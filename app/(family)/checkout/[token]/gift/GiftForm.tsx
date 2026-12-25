@@ -5,9 +5,12 @@ import { useEffect, useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
+import { DeliveryFields, EMPTY_DELIVERY, focusDelivery } from "@/components/pay/DeliveryFields";
+import { checkDelivery, type DeliveryField } from "@/lib/payments/delivery";
 import { useT } from "@/lib/i18n/client";
 
-type Gift = { sku: string; title: string; code: string };
+/** print — подарили печатную книгу: спросим, куда её отправить (#1910) */
+type Gift = { sku: string; title: string; code: string; print?: boolean };
 
 /** #1293: книга аккаунта, для которой можно активировать подарок (token — ссылка этой книги, name — её название). */
 export type GiftBook = { token: string; name: string };
@@ -21,6 +24,8 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ title: string } | null>(null);
+  const [delivery, setDelivery] = useState(EMPTY_DELIVERY);
+  const [badDelivery, setBadDelivery] = useState<DeliveryField[]>([]);
   const enc = encodeURIComponent(token);
 
   async function call(body: Record<string, unknown>) {
@@ -68,10 +73,17 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
 
   async function activate() {
     if (busy || !gift) return;
+    const to = gift.print ? checkDelivery(delivery) : null;
+    setBadDelivery(to?.bad ?? []);
+    if (to?.bad.length) {
+      setError(t("api.pay.needDelivery"));
+      focusDelivery(to.bad);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const { res, data } = await call({ code: gift.code });
+      const { res, data } = await call({ code: gift.code, ...(to ? { delivery: to.value } : {}) });
       if (!res.ok || data.status !== "paid") throw new Error(data.message ?? t("pay.gift.failed"));
       setDone({ title: data.title ?? gift.title });
     } catch (e) {
@@ -155,6 +167,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
           <span className="text-sm text-ink-soft">{t("pay.gift.noPay")}</span>
         </section>
       )}
+      {gift?.print && <DeliveryFields value={delivery} onChange={setDelivery} bad={badDelivery} v3={v3} />}
       {error && (
         <p role="alert" className="text-danger">
           {error}

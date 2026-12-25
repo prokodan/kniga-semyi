@@ -13,6 +13,9 @@ import { orderWithPromo, promoView, startPromo, type PromoView } from "@/lib/pay
 import { apiT } from "@/app/api/_lib/t";
 import { paymentErrorResponse } from "@/app/api/_lib/pay-error";
 import type { T } from "@/lib/i18n/translate";
+import { checkDelivery, needsDelivery } from "@/lib/payments/delivery";
+import { deliveryOpen, saveDeliveryOrStop } from "@/lib/payments/delivery-server";
+import { DeliveryInput } from "@/lib/payments/delivery-input";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +44,8 @@ const Body = z.object({
   promo: z.string().max(40).optional(),
   /** Сумма с экрана (Р6б — rod_discount, П2 — price_recheck). Другая — заказ не создаём: «обновите страницу» или 409 price_changed */
   expectKzt: z.number().int().min(0).optional(),
+  /** 2А (#1910), payments_v2: кому и куда отправить печатную книгу — без этого печать не продаём */
+  delivery: DeliveryInput,
 });
 
 // POST /api/checkout — оплата книги по ссылке семьи: { token, plan: "digital-2", extras: [...] }.
@@ -119,6 +124,9 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
   }
   if (promo?.campaign.kind === "gift") throw new AccessError("bad_request", t("api.promo.isGift"));
 
+  const delivery = needsDelivery(sku) ? checkDelivery(body.delivery) : null;
+  if (delivery?.bad.length) throw new AccessError("bad_request", t("api.pay.needDelivery"));
+
   const cart = { familyId, items, community, payerBooks, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, `${body.code ?? ""}${body.promo ?? ""}`), ...(body.expectKzt !== undefined ? { expectKzt: body.expectKzt } : {}) };
   const r = promo ? await orderWithPromo(p, promo, cart) : await p.createOrder(cart);
   if (r.legacy) {
@@ -126,6 +134,8 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
     return ok({ orderId: r.order.id, status: "paid", amountKzt: r.order.amount_kzt, plan: body.plan, demo: true, repeated: true, redirectUrl: null });
   }
   let order = r.order;
+  // адрес — до оплаты: не сохранился — деньги не берём
+  if (delivery && deliveryOpen(order)) await saveDeliveryOrStop(t, order, delivery.value);
   let redirectUrl: string | null = null;
   if (order.status === "created" || order.status === "pending") {
     const origin = new URL(req.url).origin;

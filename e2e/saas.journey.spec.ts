@@ -23,6 +23,7 @@ import { createClient } from "@supabase/supabase-js";
 import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { adminLogin, audioFile, continueAfterChapter, E2E_ENV, familyIdByToken, reloadUntil, SAVED_ANY, SAVED_WAIT, skipOwnerEmail, startFirstStory } from "./support";
 import { pgInsertStories, pgQuery, plainDb } from "./plain-db";
+import { DELIVERY, fillDelivery } from "./delivery";
 
 const DIR = "e2e-screens/saas";
 /** Сумма как на экране (formatKzt: неразрывные пробелы), не часть большей: 6 900 ₸ не находится в «16 900 ₸». */
@@ -89,6 +90,7 @@ async function payFromPlan(
     const line = bar.getByText(want.line.label, { exact: true }).locator("..");
     await expect(line).toContainText(KZT(want.line.kzt));
   }
+  await fillDelivery(page);
   const pay = page.getByRole("button", { name: "Оплатить (демо)" });
   if (screen) await keyScreen(page, screen, [pay]);
   await pay.click();
@@ -702,8 +704,7 @@ test("путь платящей семьи: книга → интервью → 
       expect((await btn.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
       await btn.click();
       await expect(a.getByText(`Заказ № ${printOrder}: печать — ${statusRu}`)).toBeVisible();
-      if (want === "shipped") await expect(a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`)).toHaveCount(0);
-      else await expect(a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`)).toHaveAttribute("data-print-status", want);
+      await expect(a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`)).toHaveAttribute("data-print-status", want);
     };
     const cabinet = async () => {
       await page.goto("/account");
@@ -722,7 +723,15 @@ test("путь платящей семьи: книга → интервью → 
     await expect(page.getByTestId("deletion-request")).toHaveCount(0);
     await keyScreen(page, "07-in-print");
 
+    // 2А (#1910): адрес — по кнопке и с записью в журнал; «Вручена» стирает его, и заказ уходит из очереди
+    const inQueue = a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`);
+    await expect(inQueue).not.toContainText(DELIVERY.phone);
+    await inQueue.getByTestId("print-address-show").click();
+    await expect(inQueue.getByTestId("print-address")).toContainText(DELIVERY.address);
     await mark("Отправлено семье", "shipped", "отправлена вам");
+    await inQueue.getByRole("button", { name: "Вручена" }).click();
+    await expect(a.getByText(`Заказ № ${printOrder}: вручена, адрес доставки стёрт`)).toBeVisible();
+    await expect(inQueue).toHaveCount(0);
     await staff.close();
     print = await cabinet();
     await expect(print.getByTestId("print-status")).toHaveAttribute("data-print-status", "shipped");

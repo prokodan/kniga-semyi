@@ -297,7 +297,10 @@ export function pendingAfterMin(raw: string | undefined = process.env.PAY_PENDIN
 
 /** Сверка зависших заказов (задание payments.reconcile): статус у провайдера → paid / failed, права, expired. */
 export async function reconcilePayments(): Promise<ReconcileResult> {
-  return serverPayments().reconcile({ pendingAfterMin: pendingAfterMin() });
+  const done = await serverPayments().reconcile({ pendingAfterMin: pendingAfterMin() });
+  // 2А (#1910): адреса печати, которые больше не нужны, — стереть; сбой сверку оплат не роняет
+  await (await import("./delivery-server")).eraseStaleDeliveries().catch((e: unknown) => console.error("[payments] стирание адресов:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
+  return done;
 }
 
 /**
@@ -393,7 +396,10 @@ export async function recheckOrder(p: Payments, order: OrderRow): Promise<Rechec
 
 /** П2 (#1762): согласие на новую цену — новый заказ на ту же корзину за expectKzt (прежний закрыт). */
 export async function reissueOrder(p: Payments, order: OrderRow, expectKzt: number): Promise<OrderRow> {
-  return (await p.reissue(order, { payerBooks: await readPayerBooks(order.family_id, (id) => p.ownedBooksOf(id)), expectKzt })).order;
+  const next = (await p.reissue(order, { payerBooks: await readPayerBooks(order.family_id, (id) => p.ownedBooksOf(id)), expectKzt })).order;
+  // 2А (#1910): адрес печати — за новым заказом; не переехал — его спросит кабинет книги
+  await (await import("./delivery-server")).moveDelivery(order, next).catch((e: unknown) => console.error("[payments] перенос адреса:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
+  return next;
 }
 
 /** Сколько РАЗНЫХ книг оплачено в этих семьях (база текущей области запроса). */

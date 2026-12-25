@@ -1031,6 +1031,14 @@ export interface Prices {
   note: string | null;
 }
 
+export interface PrintDeliveries {
+  order_id: string;
+  family_id: string;
+  delivery_enc: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface ProductEvents {
   id: GeneratedAlways<number>;
   family_id: string;
@@ -1735,6 +1743,7 @@ export interface DB {
   person_requests: PersonRequests;
   pin_attempts: PinAttempts;
   prices: Prices;
+  print_deliveries: PrintDeliveries;
   product_events: ProductEvents;
   promo_attempts: PromoAttempts;
   promo_campaigns: PromoCampaigns;

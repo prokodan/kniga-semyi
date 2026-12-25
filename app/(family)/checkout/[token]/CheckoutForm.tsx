@@ -19,6 +19,8 @@ import { expects, rodInputs, type RodView } from "@/lib/payments/rod/view";
 import { useT } from "@/lib/i18n/client";
 import { phrase } from "@/lib/i18n/phrases";
 import { PriceChanged, priceChangeOf, type PriceChange } from "@/components/pay/PriceChanged";
+import { DeliveryFields, EMPTY_DELIVERY, focusDelivery } from "@/components/pay/DeliveryFields";
+import { checkDelivery, needsDelivery, type DeliveryField } from "@/lib/payments/delivery";
 import { PromoRow, type PromoView } from "./PromoRow";
 
 const GROUPS = (["digital", "print"] as const).map((product) => ({ product, ...PRODUCT_TITLES[product] }));
@@ -154,6 +156,9 @@ export function CheckoutForm({
   const [promoActive, setPromoActive] = useState<string | null>(promo?.initial ?? null);
   const [promoFailedFor, setPromoFailedFor] = useState<string | null>(null);
   const [priceChange, setPriceChange] = useState<(PriceChange & { key: string }) | null>(null);
+  // 2А (#1910): кому и куда отправить печатную книгу — до оплаты
+  const [delivery, setDelivery] = useState(EMPTY_DELIVERY);
+  const [badDelivery, setBadDelivery] = useState<DeliveryField[]>([]);
   const sending = useRef(false);
   // S1а: ключ идемпотентности заказа — один на открытие страницы (двойной тап и повтор запроса → тот же заказ)
   const idemKey = useRef<string | null>(null);
@@ -166,6 +171,7 @@ export function CheckoutForm({
   const plan = plans.find((p) => p.id === planId);
   // В1d: версия книги или апгрейд по тарифу (как на сервере, lib/payments/books.ts editionItemFor)
   const sku = plan ? ((editions && v2?.ownedBooks ? editionItemFor(plan.id, v2.ownedBooks) : null) ?? skuOfPlan(plan.id)) : undefined;
+  const printed = Boolean(v2) && needsDelivery(sku);
   const q =
     v2 && sku
       ? // Т3: что куплено — по нему повышение тарифа считается доплатой, печать после цифры — зачётом, а не «второй книгой»
@@ -291,6 +297,13 @@ export function CheckoutForm({
 
   async function pay() {
     if (sending.current || !plan) return;
+    const to = printed ? checkDelivery(delivery) : null;
+    setBadDelivery(to?.bad ?? []);
+    if (to?.bad.length) {
+      setError(t("api.pay.needDelivery"));
+      focusDelivery(to.bad);
+      return;
+    }
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -307,6 +320,7 @@ export function CheckoutForm({
                 ...(community ? { code: community.code } : {}),
                 ...(promoState?.applied && promoState.plan === plan.id ? { promo: promoState.input } : {}),
                 ...(recordHref ? { from: "record" } : {}),
+                ...(to ? { delivery: to.value } : {}),
                 ...expects(rod || recheck, total),
               }
             : { plan: plan.id, extras: chosen },
@@ -416,6 +430,8 @@ export function CheckoutForm({
           </fieldset>
         );
       })}
+
+      {printed && <DeliveryFields value={delivery} onChange={setDelivery} bad={badDelivery} v3={v3} />}
 
       {extras.length > 0 && (
         <fieldset className="flex flex-col gap-3">

@@ -3,6 +3,7 @@
 import { test, type Page } from "@playwright/test";
 import { ago, byPin, DAY, db, expect, must, press, runJob, seen, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
+import { fillDelivery } from "../../delivery";
 
 test.describe.configure({ mode: "default" });
 
@@ -16,6 +17,7 @@ async function buy(page: Page, token: string, plan: string) {
   await page.goto(`/checkout/${token}/plan`);
   await page.locator(`[data-testid="shop-row"][data-row="${plan}"]`).getByTestId("shop-cta").click();
   await page.waitForURL(new RegExp(`/checkout/${token}\\?plan=${plan}$`));
+  await fillDelivery(page);
   await page.getByRole("button", { name: "Оплатить (демо)" }).click();
   await page.waitForURL(new RegExp(`/extras/${token}\\?paid=1`));
 }

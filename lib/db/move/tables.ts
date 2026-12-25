@@ -91,6 +91,8 @@ export const MOVE_TABLES: readonly MoveTable[] = [
   { name: "payment_events", key: ["id"], select: { kind: "via", column: "order_id", parent: "orders" }, dropId: true },
   // Т12 (#1126): возвраты заказа — копируются вместе с заказом (id строки неизменен: provider_refund_id уникален по заказу)
   { name: "refunds", key: ["id"], select: { kind: "via", column: "order_id", parent: "orders" } },
+  // 2А (#1910): адреса печати — шифртекст ключом семьи (переезжает вместе с ним)
+  { name: "print_deliveries", key: ["order_id"], select: { kind: "family", column: "family_id" } },
   { name: "ai_usage", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },
   { name: "access_log", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },
   { name: "product_events", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },

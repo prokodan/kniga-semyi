@@ -2,12 +2,14 @@
 import type { Page } from "@playwright/test";
 import { kzt, labs, newBook, orders, pay, readyStories, refund, seen, signedIn, type Family } from "../b31";
 import { expect, osmotr } from "../stand";
+import { fillDelivery } from "../../delivery";
 
 const total = (p: Page) => p.getByTestId("checkout-total");
 const buy = async (p: Page, f: Family, plan: string, sum: number) => {
   await p.goto(`/checkout/${f.token}?plan=${plan}`);
   await expect(total(p)).toHaveText(kzt(sum));
   const n = (await orders(f)).length;
+  await fillDelivery(p);
   await p.getByTestId("checkout-pay").click();
   await expect.poll(async () => (await orders(f)).filter((o) => o.status === "paid").length, { timeout: 30_000 }).toBe(n + 1);
   expect((await orders(f)).at(-1)!.amount_kzt, "сумма заказа").toBe(sum);
