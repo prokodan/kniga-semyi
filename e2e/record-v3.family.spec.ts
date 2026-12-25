@@ -6,7 +6,7 @@
 // прежние спеки (recorder, family, long-record, question-voice, voice-sync, interview-walk) — с флагом они идут на этом экране.
 // Снимки — e2e-screens/record-v3/ (артефакт CI kiosk-screens).
 import { expect, test, type Page } from "@playwright/test";
-import { agreeConsent, fakeMicrophone, startFirstStory } from "./support";
+import { agreeConsent, fakeMicrophone, holdAutoSend, startFirstStory } from "./support";
 
 const PHONE = { width: 390, height: 844 } as const;
 const SIZES = [PHONE, { width: 768, height: 1024 }] as const;
@@ -122,6 +122,7 @@ test("запись v3: тёмный экран, вопрос крупно, кр�
     }
   });
   await fakeMicrophone(page);
+  await holdAutoSend(page);
   await page.setViewportSize(PHONE);
   await page.goto("/start?country=KZ&pack=koryo"); // RU + KR: под вопросом — корейская строка (самый длинный экран)
   test.skip((await page.locator("html").getAttribute("data-design")) !== "v3", "design_v3 выключен — экран записи прежний");

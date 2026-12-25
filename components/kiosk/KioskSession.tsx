@@ -48,6 +48,7 @@ import { tabletDraft } from "@/lib/centers/kiosk/pass";
 import { useT } from "@/lib/i18n/client";
 import type { Key, Vars } from "@/lib/i18n/translate";
 import { errorText } from "@/lib/net-error";
+import { FailNote } from "@/components/ui/form";
 import type { TabletAsk } from "@/lib/centers/kiosk/ask";
 import { CenterConsent } from "./center/CenterConsent";
 import { Done } from "./center/Done";
@@ -124,6 +125,11 @@ export interface KioskSessionProps {
    * при начале книги, недоговорённая запись остаётся на планшете, экран «Готово» — свой.
    */
   center?: { orgId: string; plan: BookPlan; ask: TabletAsk };
+  /**
+   * #816 (флаг send_on_done): «Готово» само отправляет рассказ через 10 секунд — только планшет центра. На киоске с общим PIN записи
+   * на планшете не остаются (чужая не должна всплыть у следующего старейшины), закрытая вкладка потеряла бы рассказ — там как раньше.
+   */
+  autoSend?: boolean;
 }
 
 export function KioskSession(props: KioskSessionProps) {
@@ -142,7 +148,6 @@ export function KioskSession(props: KioskSessionProps) {
   useQuestionVoice(true, token); // #572: вопрос звучит хорошим голосом (аудио с сервера)
   useVoiceSync(true); // U2: экран следующего вопроса — под голос (та же очередь звука, что у семьи)
   const listening = useVoiceListening(); // #775: фразы-ожидания кончились — тихое «Слушаю…», как у семьи
-  const long = useLongRecord({ token, storytellerId: storyteller.id }); // #677 D: до 20 минут частями по 5
   const storageKey = `ks:kiosk:${storyteller.id}`;
 
   const [phase, setPhase] = useState<Phase>(storyteller.consented ? "loading" : "consent");
@@ -160,6 +165,10 @@ export function KioskSession(props: KioskSessionProps) {
 
   // Ц4: на планшете центра запись не пропадает, если его отключили посреди рассказа; всплывёт она только в этой же книге на этом же вопросе
   const draftKey = center && current ? tabletDraft(center.orgId, familyId, `${current.question.id}:${current.kind}`) : undefined;
+
+  const long = useLongRecord({ token, storytellerId: storyteller.id, draftKey }); // #677 D: до 20 минут частями по 5
+  const [autoBusy, setAutoBusy] = useState(false); // #816: «Отправляем… Отменить» или сама отправка
+  const sendNowRef = useRef<(() => void) | null>(null);
 
   const session = useRef<string | null>(null);
   const local = useRef<{ done: Set<string> }>({ done: new Set(props.answeredQuestionIds) });
@@ -487,6 +496,7 @@ export function KioskSession(props: KioskSessionProps) {
   }
 
   function finish() {
+    sendNowRef.current?.(); // #816: «Завершить» посреди «Отправляем…» — рассказ уходит сразу; не дошёл — остаётся на планшете
     era.current += 1;
     stopSpeaking();
     persist(null);
@@ -560,7 +570,7 @@ export function KioskSession(props: KioskSessionProps) {
                 {agreeBusy ? say("Сохраняем…", "ki.rec.saving") : say("Дальше — к вопросам", "ki.rec.next")}
               </button>
               {!agreed && <p className={`${KV3.soft} text-center`}>{say("Поставьте галочку согласия — тогда можно начать запись.", "ki.rec.consent.need")}</p>}
-              {error && <p className={KV3.error}>{error}</p>}
+              {error && <FailNote text={error} className={KV3.error} />}
               {/* Ц4: на планшете центра показ сотрудникам и общий экран спрашивают при начале книги (§4.4) */}
               {!center && (
                 <label className={cardV3("dark", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
@@ -571,7 +581,7 @@ export function KioskSession(props: KioskSessionProps) {
                   </span>
                 </label>
               )}
-              {archiveError && <p className={KV3.error}>{archiveError}</p>}
+              {archiveError && <FailNote text={archiveError} className={KV3.error} />}
             </section>
           </div>
         )}
@@ -629,16 +639,16 @@ export function KioskSession(props: KioskSessionProps) {
                 </button>
               )}
               {current.pause && <p className="text-elder text-copper-light">{say("Можно передохнуть. Тема тяжёлая — нажмите «Вернуться позже».", "ki.rec.pause")}</p>}
-              {error && <p className={KV3.error}>{error}</p>}
+              {error && <FailNote text={error} className={KV3.error} />}
             </section>
             <section className={`flex min-h-0 flex-col justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 ${KV3_RECORDER}`} data-ask="dock">
-              <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel={say("Сохранить рассказ", "ki.rec.send")} allowFile={false} draftKey={draftKey} v3 />
+              <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel={say("Сохранить рассказ", "ki.rec.send")} allowFile={false} draftKey={draftKey} autoSend={Boolean(center && props.autoSend)} onAutoSend={setAutoBusy} sendNowRef={sendNowRef} v3 />
             </section>
             <div data-ask="more" className="flex flex-col gap-3 self-end sm:flex-row sm:flex-wrap lg:col-start-1 lg:row-start-2 lg:self-auto [&>button]:whitespace-nowrap sm:[&>button]:flex-auto">
-              <button data-testid="kiosk-skip" type="button" onClick={() => void skip("skip")} className={KV3.quiet}>
+              <button data-testid="kiosk-skip" type="button" onClick={() => void skip("skip")} disabled={autoBusy} className={`${KV3.quiet} disabled:opacity-50`}>
                 {say("Пропустить", "ki.rec.skip")}
               </button>
-              <button data-testid="kiosk-later" type="button" onClick={() => void skip("later")} className={KV3.quiet}>
+              <button data-testid="kiosk-later" type="button" onClick={() => void skip("later")} disabled={autoBusy} className={`${KV3.quiet} disabled:opacity-50`}>
                 {say("Вернуться позже", "ki.rec.later")}
               </button>
             </div>
@@ -751,7 +761,7 @@ export function KioskSession(props: KioskSessionProps) {
               {agreeBusy ? "Сохраняем…" : "Дальше — к вопросам"}
             </button>
             {!agreed && <p className="text-center text-ink-soft">Поставьте галочку согласия — тогда можно начать запись.</p>}
-            {error && <p className="text-elder text-danger">{error}</p>}
+            {error && <FailNote text={error} className="text-elder text-danger" />}
             <label className={cardCls("paper", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
               <input type="checkbox" checked={archive} onChange={(e) => void toggleArchive(e.target.checked)} className="size-8 shrink-0 accent-jade" />
               <span>
@@ -759,7 +769,7 @@ export function KioskSession(props: KioskSessionProps) {
                 <span className="block text-base text-muted">Отдельная галочка, по желанию. Можно изменить позже.</span>
               </span>
             </label>
-            {archiveError && <p className="text-danger">{archiveError}</p>}
+            {archiveError && <FailNote text={archiveError} className="text-danger" />}
           </section>
         </div>
       )}
@@ -812,7 +822,7 @@ export function KioskSession(props: KioskSessionProps) {
               </button>
             )}
             {current.pause && <p className="text-elder text-jade">Можно передохнуть. Тема тяжёлая — нажмите «Вернуться позже».</p>}
-            {error && <p className="text-elder text-danger">{error}</p>}
+            {error && <FailNote text={error} className="text-elder text-danger" />}
           </section>
           <section className={`flex min-h-0 flex-col justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 ${kRecorderWrap}`} data-ask="dock">
             <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel="Сохранить рассказ" allowFile={false} />

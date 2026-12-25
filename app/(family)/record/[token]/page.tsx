@@ -219,6 +219,8 @@ export default async function RecordPage({
       {...(kkVoice ? { kkVoice } : {})}
       {...(recipeOn ? { recipeInvite: true } : {})}
       {...(langChip ? { langChip } : {})}
+      // #816: «Готово» само отправляет рассказ (10 секунд на «Отменить»)
+      {...(flagFor("send_on_done", langCtx) ? { autoSend: true } : {})}
       {...(editionWall ? { editionWall } : {})}
       {...(payLocale ? { payIn: { locale: payLocale, text: phrase("paywall:locked", payLocale) } } : {})}
       // Л2d: рассказ на языке без голоса — вопросы только текстом; Л4c: ko / en / uk (ТР4 — tr) с голосом — речь на этом языке

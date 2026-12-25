@@ -29,7 +29,7 @@ function v3Branch(file: string, cond: string, legacyStart: string): string {
 
 const BRANCHES = {
   RecordFlow: v3Branch("app/(family)/record/[token]/RecordFlow.tsx", "props.v3", '<main ref={fitRef} className={`mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-5 py-6 '),
-  Recorder: v3Branch("components/recorder/Recorder.tsx", "v3", '<div className="flex flex-col gap-4">\n      {(r.state === "idle"'),
+  Recorder: v3Branch("components/recorder/Recorder.tsx", "v3", '<div className="flex flex-col gap-4">\n      {fail}\n      {(r.state === "idle"'),
   InterviewProgress: strip(read("app/(family)/_ui/InterviewProgress.tsx").split("function InterviewProgressV3")[1] ?? ""),
   MicHint: v3Branch("components/recorder/MicHint.tsx", "v3", "return (\n    <div className={cardCls("),
   "record-v3.ts": strip(read("components/recorder/record-v3.ts")),

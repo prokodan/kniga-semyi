@@ -308,6 +308,22 @@ export class SqlFamilyStore implements FamilyStore {
     );
     return toStory(row);
   }
+
+  async storyByAudio(familyId: string, storytellerId: string, audioPath: string): Promise<Pick<Story, "id" | "status"> | null> {
+    const row = await step("поиск рассказа по записи", () =>
+      this.db
+        .selectFrom("stories")
+        .select(["id", "status"])
+        .where("family_id", "=", familyId)
+        .where("storyteller_id", "=", storytellerId)
+        .where("audio_url", "=", audioPath)
+        .where("status", "!=", "failed")
+        .orderBy("created_at")
+        .limit(1)
+        .executeTakeFirst(),
+    );
+    return row ? { id: row.id, status: row.status as Story["status"] } : null;
+  }
 }
 
 /** id и labs семьи (озвучка, статус главы, уточнения) — без историй и рассказчиков. */
