@@ -1,0 +1,64 @@
+{
+ "scenario": "8-48 8-49 Флаг включён, АКНЦ по PIN: «Показ» закрывает запись; PIN выключили",
+ "file": "b33-k-pin",
+ "role": "PIN-киоск",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Вход по PIN",
+   "status": "прошёл",
+   "ms": 484,
+   "page": "/kiosk/queue",
+   "shots": [
+    "01-vhod-po-pin.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "«Показ» по прежнему входу",
+   "status": "прошёл",
+   "ms": 114,
+   "page": "/kiosk/show",
+   "shots": [
+    "02-pokaz-po-prezhnemu-vhodu.jpg"
+   ],
+   "remarks": [
+    "адрес после открытия: /kiosk/show"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Из «Показа» к записи — только снова PIN",
+   "status": "прошёл",
+   "ms": 120,
+   "page": "/kiosk/code",
+   "shots": [
+    "03-iz-pokaza-k-zapisi-tol-ko-snova-pin.jpg"
+   ],
+   "remarks": [
+    "адрес: /kiosk/code"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Общий PIN выключен: открытый вход закрыт, новый не принимают",
+   "status": "прошёл",
+   "ms": 719,
+   "page": "/kiosk",
+   "shots": [
+    "04-obschiy-pin-vyklyuchen-otkrytyy-vhod-zak.jpg"
+   ],
+   "remarks": [
+    "ответ входа: 403 {\"error\":\"disabled\",\"message\":\"Общий PIN выключен. Подключите планшет в кабинете центра.\"}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

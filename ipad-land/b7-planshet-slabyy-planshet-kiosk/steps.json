@@ -1,0 +1,265 @@
+{
+ "scenario": "Слабый планшет: киоск",
+ "file": "b7-planshet",
+ "role": "волонтёр",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Главный · ×1 · раз 1",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 2,
+   "title": "Главный · ×1 · раз 2",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 3,
+   "title": "Главный · ×4 · раз 1",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 4,
+   "title": "Главный · ×4 · раз 2",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 5,
+   "title": "Главный · ×6 · раз 1",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 6,
+   "title": "Главный · ×6 · раз 2",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 7,
+   "title": "Главный · ×6 · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 8,
+   "title": "Главный · ×6 · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 9,
+   "title": "Заставка · ×1 · раз 1",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 10,
+   "title": "Заставка · ×1 · раз 2",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 11,
+   "title": "Заставка · ×4 · раз 1",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 12,
+   "title": "Заставка · ×4 · раз 2",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 13,
+   "title": "Заставка · ×6 · раз 1",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 14,
+   "title": "Заставка · ×6 · раз 2",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 15,
+   "title": "Заставка · ×6 · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 16,
+   "title": "Заставка · ×6 · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 17,
+   "title": "Показ · ×1 · раз 1",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 18,
+   "title": "Показ · ×1 · раз 2",
+   "status": "упал",
+   "ms": 6,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 19,
+   "title": "Показ · ×4 · раз 1",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 20,
+   "title": "Показ · ×4 · раз 2",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 21,
+   "title": "Показ · ×6 · раз 1",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 22,
+   "title": "Показ · ×6 · раз 2",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 23,
+   "title": "Показ · ×6 · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 24,
+   "title": "Показ · ×6 · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 25,
+   "title": "Показ: как выглядит",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/",
+   "shots": [
+    "25-pokaz-kak-vyglyadit.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

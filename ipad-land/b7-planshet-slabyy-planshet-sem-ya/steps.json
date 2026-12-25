@@ -1,0 +1,254 @@
+{
+ "scenario": "Слабый планшет: семья",
+ "file": "b7-planshet",
+ "role": "семья",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Главная сайта, прокрутка · ×1 · раз 1",
+   "status": "упал",
+   "ms": 7,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 2,
+   "title": "Главная сайта, прокрутка · ×1 · раз 2",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 3,
+   "title": "Главная сайта, прокрутка · ×4 · раз 1",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 4,
+   "title": "Главная сайта, прокрутка · ×4 · раз 2",
+   "status": "упал",
+   "ms": 6,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 5,
+   "title": "Главная сайта, прокрутка · ×6 · раз 1",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 6,
+   "title": "Главная сайта, прокрутка · ×6 · раз 2",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 7,
+   "title": "Главная сайта, прокрутка · ×6 · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 8,
+   "title": "Главная сайта, прокрутка · ×6 · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 9,
+   "title": "Книга, прокрутка · ×1 · раз 1",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 10,
+   "title": "Книга, прокрутка · ×1 · раз 2",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 11,
+   "title": "Книга, прокрутка · ×4 · раз 1",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 12,
+   "title": "Книга, прокрутка · ×4 · раз 2",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 13,
+   "title": "Книга, прокрутка · ×6 · раз 1",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 14,
+   "title": "Книга, прокрутка · ×6 · раз 2",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 15,
+   "title": "Книга, прокрутка · ×6 · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 16,
+   "title": "Книга, прокрутка · ×6 · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 17,
+   "title": "Идёт запись · ×1 · раз 1",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 18,
+   "title": "Идёт запись · ×1 · раз 2",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 19,
+   "title": "Идёт запись · ×4 · раз 1",
+   "status": "упал",
+   "ms": 5,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 20,
+   "title": "Идёт запись · ×4 · раз 2",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 21,
+   "title": "Идёт запись · ×6 · раз 1",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 22,
+   "title": "Идёт запись · ×6 · раз 2",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 23,
+   "title": "Идёт запись · ×6 · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  },
+  {
+   "n": 24,
+   "title": "Идёт запись · ×6 · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.newCDPSession: CDP session is only available in Chromium"
+  }
+ ],
+ "books": [],
+ "site": []
+}

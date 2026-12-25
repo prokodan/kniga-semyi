@@ -1,0 +1,216 @@
+{
+ "scenario": "Слабый планшет: цена бесконечных анимаций",
+ "file": "b7-planshet",
+ "role": "волонтёр",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Киоск: главный · обычно · раз 1",
+   "status": "упал",
+   "ms": 2132,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 2,
+   "title": "Киоск: главный · обычно · раз 2",
+   "status": "упал",
+   "ms": 2084,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 3,
+   "title": "Киоск: главный · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 2097,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 4,
+   "title": "Киоск: главный · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 2069,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 5,
+   "title": "Киоск: заставка · обычно · раз 1",
+   "status": "упал",
+   "ms": 4471,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 6,
+   "title": "Киоск: заставка · обычно · раз 2",
+   "status": "упал",
+   "ms": 4497,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 7,
+   "title": "Киоск: заставка · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 4467,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 8,
+   "title": "Киоск: заставка · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 4435,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 9,
+   "title": "Главная сайта · обычно · раз 1",
+   "status": "упал",
+   "ms": 2391,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 10,
+   "title": "Главная сайта · обычно · раз 2",
+   "status": "упал",
+   "ms": 2166,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 11,
+   "title": "Главная сайта · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 2141,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 12,
+   "title": "Главная сайта · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 2111,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 13,
+   "title": "Для центров · обычно · раз 1",
+   "status": "упал",
+   "ms": 2107,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 14,
+   "title": "Для центров · обычно · раз 2",
+   "status": "упал",
+   "ms": 2095,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 15,
+   "title": "Для центров · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 2155,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 16,
+   "title": "Для центров · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 2063,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 17,
+   "title": "Идёт запись · обычно · раз 1",
+   "status": "упал",
+   "ms": 2785,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 18,
+   "title": "Идёт запись · обычно · раз 2",
+   "status": "упал",
+   "ms": 2653,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 19,
+   "title": "Идёт запись · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 2310,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  },
+  {
+   "n": 20,
+   "title": "Идёт запись · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 2358,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browser.startTracing: Tracing is only available in Chromium"
+  }
+ ],
+ "books": [],
+ "site": [
+  "ошибка страницы: ResizeObserver loop completed with undelivered notifications."
+ ]
+}
