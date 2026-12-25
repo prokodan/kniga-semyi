@@ -6,7 +6,7 @@
 // Контракт формы тот же: скрытые поля packs (несколько; пусто — general) / spoken / book уходят в POST /api/families, как
 // у прежних галочек и радио. Радио в листах — со своими именами и вне формы (form="start-sheet"): в запрос и черновик не идут.
 // Компактно: карточка ≤ трети экрана на 390 px; смена значения строки — плавная (crossfade), prefers-reduced-motion — без.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LangSheet } from "@/components/lang/LangSheet";
 import { useSamplePlayer } from "@/components/lang/sample-player";
 import { BookLangsSheet } from "@/components/lang/BookLangsSheet";
@@ -53,6 +53,8 @@ export interface BookSetupProps {
   addLangPrice: string;
   /** Л2c (флаг book_any_lang): лист «Книга для внуков» — любые 1–2 языка из реестра; нет — прежние варианты */
   anyLangs?: BookLang[];
+  /** П1 (флаг start_short): сначала одна строка «Подобрали так, верно?», карточка — по «Изменить» */
+  short?: boolean;
 }
 
 /** Плавная смена значения: новый текст проявляется (@starting-style), при reduced-motion — сразу. */
@@ -63,6 +65,13 @@ const playBtn = "flex size-12 shrink-0 items-center justify-center rounded-full 
 export function BookSetupCard(p: BookSetupProps) {
   const { locale, t } = useT();
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [folded, setFolded] = useState(Boolean(p.short));
+  const cardTitle = useRef<HTMLHeadingElement>(null);
+  const unfolded = Boolean(p.short) && !folded;
+  // «Изменить» исчезла вместе со строкой — фокус на заголовок карточки, чтобы экранный диктор не потерял место
+  useEffect(() => {
+    if (unfolded) cardTitle.current?.focus();
+  }, [unfolded]);
   // один плеер образцов на карточку и листы; Л3a (баг ▶): «играет» — по id варианта, а не по адресу клипа (общий клип у ru-вариантов)
   const player = useSamplePlayer();
 
@@ -139,35 +148,51 @@ export function BookSetupCard(p: BookSetupProps) {
       <input type="hidden" name="spoken" value={p.spoken} />
       <input type="hidden" name="book" value={p.book} />
 
-      {p.picked && (
-        <p className="flex items-start gap-2 px-1 text-body-v3 font-semibold text-walnut" data-testid="start-picked">
-          <span aria-hidden className="mt-2.5 size-2 shrink-0 rounded-full bg-copper" />
-          {t("start.v3.picked")}
-        </p>
+      {folded ? (
+        <div className="flex items-start gap-2 rounded-2xl border border-line bg-paper py-2 pr-1 pl-4" data-testid="start-fit">
+          <p className="min-w-0 flex-1 py-1.5 text-body-v3 leading-snug text-ink-soft">
+            <span className="block font-semibold text-walnut">{t("start.short.fit")}</span>
+            <span data-testid="start-fit-value">
+              {t("start.summary", { spoken: spokenText, book: bookText })} · {t("start.short.packs", { packs: packsText })}
+            </span>
+          </p>
+          <button type="button" onClick={() => setFolded(false)} className={changeBtn} aria-label={t("start.v3.changeOf", { what: t("start.block.langs") })} data-testid="start-fit-change">
+            {t("start.v3.change")}
+          </button>
+        </div>
+      ) : (
+        <>
+          {p.picked && (
+            <p className="flex items-start gap-2 px-1 text-body-v3 font-semibold text-walnut" data-testid="start-picked">
+              <span aria-hidden className="mt-2.5 size-2 shrink-0 rounded-full bg-copper" />
+              {t("start.v3.picked")}
+            </p>
+          )}
+          <section className="flex flex-col rounded-card-v3 border border-line bg-linen px-4 pt-3 pb-1" aria-labelledby="start-card-title" data-testid="start-card">
+            <h3 id="start-card-title" ref={cardTitle} {...(unfolded ? { tabIndex: -1 } : {})} className="font-display text-xl font-bold text-walnut">
+              {t("start.v3.card")}
+            </h3>
+            <ul className="flex flex-col divide-y divide-line" aria-live="polite">
+              {row({
+                label: t("start.v3.spoken.row"),
+                value: spokenText,
+                what: "spoken",
+                testId: "start-row-spoken",
+                lead: sample ? play(sample, "start-voice-play") : undefined,
+                // Х2: у языка с голосом вопросов подписи нет (голос — на экране записи)
+                tail: sample || !voiceNote ? undefined : (
+                  <span className="text-muted" data-testid="start-voice-soon">
+                    {" · "}
+                    {t(voiceNote)}
+                  </span>
+                ),
+              })}
+              {row({ label: t("start.v3.book.row"), value: bookText, what: "book", testId: "start-row-book" })}
+              {row({ label: t("start.v3.packs.row"), value: packsText, what: "packs", testId: "start-row-packs" })}
+            </ul>
+          </section>
+        </>
       )}
-      <section className="flex flex-col rounded-card-v3 border border-line bg-linen px-4 pt-3 pb-1" aria-labelledby="start-card-title" data-testid="start-card">
-        <h3 id="start-card-title" className="font-display text-xl font-bold text-walnut">
-          {t("start.v3.card")}
-        </h3>
-        <ul className="flex flex-col divide-y divide-line" aria-live="polite">
-          {row({
-            label: t("start.v3.spoken.row"),
-            value: spokenText,
-            what: "spoken",
-            testId: "start-row-spoken",
-            lead: sample ? play(sample, "start-voice-play") : undefined,
-            // Х2: у языка с голосом вопросов подписи нет (голос — на экране записи)
-            tail: sample || !voiceNote ? undefined : (
-              <span className="text-muted" data-testid="start-voice-soon">
-                {" · "}
-                {t(voiceNote)}
-              </span>
-            ),
-          })}
-          {row({ label: t("start.v3.book.row"), value: bookText, what: "book", testId: "start-row-book" })}
-          {row({ label: t("start.v3.packs.row"), value: packsText, what: "packs", testId: "start-row-packs" })}
-        </ul>
-      </section>
       {hint && (
         <button type="button" onClick={() => setSheet("packs")} className={`${ENTRY_V3.link} self-start`} data-testid={`start-${hint.pack}-hint`}>
           {t(hint.key)}

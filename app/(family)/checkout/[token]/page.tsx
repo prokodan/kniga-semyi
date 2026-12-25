@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { getDemoOrderStore } from "@/app/api/checkout/orders";
 import { payGate } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
@@ -66,6 +67,10 @@ export default async function CheckoutPage({
   // S1а (флаг payments_v2): цены из prices, «Оплачено» — из orders / entitlements (старые demo_orders — для совместимости)
   const v2 = paymentsV2();
   const offer = v2 ? await checkoutOfferV2(view.family.id, t, locale, { kk: flagFor("lang_kk", { familyId: view.family.id, labs: view.family.labs, source: view.family.source }) }) : null;
+  // П1 (#2064, флаг pay_one_screen): пока книга не куплена — версии и оплата на одном экране, остальное свёрнуто. С книги (плитка
+  // «Тариф и покупки») сюда приходят все: у кого книга уже есть, тому нужны дополнения — экран «Тариф и покупки».
+  const compact = Boolean(offer && !offer.ownedBooks.length && flagFor("pay_one_screen", { familyId: view.family.id, labs: view.family.labs, source: view.family.source }));
+  if (offer?.ownedBooks.length && sp.from === "book" && !initialPlan) redirect(`/checkout/${token}/plan`);
   // #556: с хорошим голосом нажатие «Продолжить запись» заранее разблокирует звук для первого вопроса
   const legacyPaid = v2 ? null : await getDemoOrderStore().latestPaid(view.family.id);
   // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра — код общины центра (−15 %) подставлен в поле
@@ -89,7 +94,7 @@ export default async function CheckoutPage({
 
   // Д3c (флаг design_v3): тот же поток, те же блоки — в виде /pricing v3
   const v3 = await designV3For(view.family);
-  const back = offer && !recordHref ? { href: `/checkout/${token}/plan`, label: t("pay.backToPlan") } : null;
+  const back = offer && !recordHref ? (compact ? { href: `/f/${token}`, label: t("nav.backToBook") } : { href: `/checkout/${token}/plan`, label: t("pay.backToPlan") }) : null;
 
   // #1918: корейские подписи — только у книги с корейским (как страница семьи, #304)
   const korean = familyShowLangs(view.family).includes("ko");
@@ -153,6 +158,7 @@ export default async function CheckoutPage({
           {...(promo ? { promo: promo.initial ? promo : { giftHref: promo.giftHref } } : {})}
           {...(recordHref ? { recordHref, voice: true } : {})}
           {...(korean ? {} : { korean })}
+          {...(compact ? { compact } : {})}
         />
       ) : (
         <CheckoutForm v3={v3} token={token} plans={plansForLangs(PLANS, familyBookLangs(view.family).length)} extras={extras} soon={SOON_EXTRAS} {...(korean ? {} : { korean })} {...(recordHref ? { recordHref, voice: true } : {})} />

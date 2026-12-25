@@ -278,6 +278,9 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
 
   await test.step("новая семья → первый вопрос (мостик-приветствие + вопрос банка — оба из библиотеки)", async () => {
     await page.goto("/start?country=KZ&pack=koryo");
+    // П3 № 6: словарь — отдельный файл, на такой сети он доходит уже после load. Нажатие «Позже» до гидрации пропало бы (поля и
+    // галочки форма переносит, #819 / #833, кнопку — нет); здесь проверяем голос, а не скорость JS
+    await expect(page.locator("form[data-ready]")).toHaveCount(1, { timeout: 30_000 });
     await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E 3G ${Date.now().toString(36)}`);
     await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Сәуле");
     await agreeConsent(page);

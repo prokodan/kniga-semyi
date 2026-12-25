@@ -5,7 +5,7 @@
 // Фамилия хранится в именительной форме (surnameBase), заголовок собирается правилом языка книги (familyTitle), а не языка
 // интерфейса: ru — «Книга семьи Ахметовых» (как раньше, байт в байт), kk — «Ахметовтар отбасы», en — «The Smith Family»,
 // uk — «Родина Ахметових», ko — «김씨 가족» (корейские фамилии корё-сарам). Нет фамилии — «<имя> — …» шаблоном языка книги.
-import { translate } from "@/lib/i18n/translate";
+import { six } from "@/lib/i18n/six";
 import type { BookLang } from "@/lib/types";
 
 /** Короткие фамилии корё-сарам (не склоняются). Только как часть имени из нескольких слов. */
@@ -141,7 +141,7 @@ function familyTitle(sn: Surname, lang: BookLang): string | null {
 
 /** «<имя> — книга семьи» на языке книги (у ru — как раньше, с заглавной). */
 function fromName(name: string, lang: BookLang): string {
-  return lang === "ru" ? `${cap(name)} — книга семьи` : translate(lang, "start.title.fromName", { name });
+  return lang === "ru" ? `${cap(name)} — книга семьи` : six(lang, "start.title.fromName", { name });
 }
 
 /**

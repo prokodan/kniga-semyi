@@ -74,6 +74,10 @@ export const start: Partial<Record<keyof typeof RU, string>> = {
   "start.created.text": "Введіть код із листа — книга збережеться у вашому акаунті, і ви станете її власником.",
   "start.created.skip": "Підтвердити пізніше — відкрити книгу",
   // Л2f (#1298): ключи экрана /start v3 из Л1
+  // П1 (start_short): короткая форма
+  "start.short.fit": "Підібрали так — правильно?",
+  "start.short.packs": "Традиції: {packs}",
+  "start.short.more": "Рік і місце народження, фото, дата подарунка",
   "start.v3.card": "Як буде влаштована книга",
   "start.v3.picked": "Підібрали за вашим посиланням — перевірте",
   "start.v3.change": "Змінити",

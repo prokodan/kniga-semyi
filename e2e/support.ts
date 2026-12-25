@@ -335,6 +335,19 @@ export async function agreeConsent(page: Page) {
   await skipOwnerEmail(page);
 }
 
+/** П1 (start_short): языки и традиции на /start — одной строкой; карточка с листами — по «Изменить». Прежняя форма — ничего не делаем. */
+export async function openStartCard(page: Page) {
+  await startFormReady(page); // до гидрации «Изменить» ещё не нажимается
+  const change = page.getByTestId("start-fit-change");
+  if (await change.count()) await change.click();
+}
+
+/** П1 (start_short): год, место, фото и дата подарка на /start свёрнуты — раскрыть. Прежняя форма — ничего не делаем. */
+export async function openStartMore(page: Page) {
+  const more = page.getByTestId("start-more");
+  if ((await more.count()) && !(await more.evaluate((d) => (d as HTMLDetailsElement).open))) await more.locator("summary").click();
+}
+
 /**
  * S1б (флаг accounts_v1): на /start поле «Ваша почта» обязательно — или «Позже». Сценарии, которым вход не нужен,
  * жмут «Позже» (поля нет — флаг выключен или вход не настроен — ничего не делаем). Вход — e2e/accounts.family.spec.ts.

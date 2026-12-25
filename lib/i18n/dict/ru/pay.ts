@@ -76,6 +76,10 @@ export const pay = {
   "pay.agree": "Согласен",
   "pay.saving": "Сохраняем…",
   "pay.cancel": "Отменить",
+  "pay.one.print": "Печатная книга — от {price}",
+  "pay.one.code": "Код общины или промокод",
+  "pay.one.more": "Подарок и что появится позже",
+  "pay.one.extras": "Языки книги, аудиокнига и сказка →",
   "pay.important": "Важно.",
   // промокод (строка «Есть промокод?»)
   "pay.promo.open": "Есть промокод?",

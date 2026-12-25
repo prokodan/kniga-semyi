@@ -7,6 +7,7 @@ import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { FIXTURE_ENTITIES, FIXTURE_FAMILY, FIXTURE_STORY_SEEDS, FIXTURE_TALE } from "@/fixtures/sample/family";
 import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, openFirstSection, startFirstStory, SAVED_ADD, SAVED_WAIT, SAVED } from "./support";
+import { openFold } from "./plan-shop";
 
 const T = FIXTURE_FAMILY.access_token;
 // Уточнение на короткий ответ: заглушки ИИ или (#105, флаг lang_kk — в e2e включены все флаги) шаблон без ИИ
@@ -150,6 +151,8 @@ test("демо: оплата (демо) → допы → сказка", async ({
     await expect(total).toContainText("14 900 ₸");
     // «История для самых маленьких» — подарок, без галочки; платных допов на этом экране нет; «Семья+» — «скоро»
     await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await openFold(page, "codes"); // П1 (pay_one_screen): коды, подарок и «скоро» свёрнуты
+    await openFold(page, "more");
     await expect(page.getByText("в подарок")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Код общины (если есть)" })).toBeVisible();
     await expect(page.getByText("Пакет «Наследие»")).toBeVisible();
