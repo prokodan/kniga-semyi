@@ -34,6 +34,7 @@ import type {
   TouchedStoryRow,
   VoiceChild,
 } from "./types";
+import { RECENT_MAX } from "./types";
 
 /** Все колонки Story — то же, что select("*"), без чужих колонок. */
 export const STORY_COLS = [
@@ -517,7 +518,7 @@ export class SqlBookRepo implements BookRepo {
         .where("block", "is not", null)
         .where("updated_at", ">", since)
         .orderBy("updated_at", "desc")
-        .limit(300)
+        .limit(RECENT_MAX)
         .execute(),
     );
     return rows as RecentStoryRow[];

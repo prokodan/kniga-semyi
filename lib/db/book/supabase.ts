@@ -32,12 +32,26 @@ import type {
   TouchedStoryRow,
   VoiceChild,
 } from "./types";
+import { RECENT_MAX } from "./types";
 
 /** А1г № 5: колонки stories для сборки главы вместо "*" (горячий путь сборщика; список — lib/book/assemble/job.ts). */
 export const STORY_SOURCE_COLS =
   "id, family_id, storyteller_id, question_id, block, audio_url, duration_sec, transcript, text_ru, text_ko, title, title_ko, quote, quote_ko, facts, followups, status, error, sort_order, created_at, updated_at, parent_story_id, addition_pending, question_text, touched, fragments";
 /** А1г № 5: колонки family_entities для сборки (имена, описание, связи с рассказами). */
 export const ENTITY_SOURCE_COLS = "id, family_id, kind, name_ru, name_ko, name_kk, description, story_ids, source, updated_at, same_as";
+
+/** Таймер глав: PostgREST отдаёт не больше 1 000 строк за запрос — дальше страницами, до RECENT_MAX. */
+const PAGE = 1000;
+type Paged = PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>;
+async function allPages<T>(table: string, first: () => Paged, next: (from: number, to: number) => Paged): Promise<T[]> {
+  const out: unknown[] = [];
+  for (;;) {
+    const { data, error } = await (out.length ? next(out.length, out.length + PAGE - 1) : first());
+    if (error) throw new Error(`${table}: ${error.message}`);
+    out.push(...(data ?? []));
+    if ((data ?? []).length < PAGE || out.length >= RECENT_MAX) return out as T[];
+  }
+}
 
 export class SupabaseBookRepo implements BookRepo {
   constructor(private db: SupabaseClient) {}
@@ -314,23 +328,22 @@ export class SupabaseBookRepo implements BookRepo {
   }
 
   async recentChapters(since: string) {
-    const { data: busy, error: e1 } = await this.db.from("book_chapters").select("family_id, storyteller_id, block, lang, status, updated_at, scores").gt("updated_at", since);
-    if (e1) throw new Error(`book_chapters: ${e1.message}`);
-    return (busy ?? []) as RecentChapterRow[];
+    const page = () => this.db.from("book_chapters").select("family_id, storyteller_id, block, lang, status, updated_at, scores").gt("updated_at", since).order("updated_at", { ascending: false }).order("id", { ascending: true });
+    return allPages<RecentChapterRow>("book_chapters", () => page().limit(PAGE), (a, b) => page().range(a, b));
   }
 
   async recentReadyStories(since: string) {
-    const { data: stories, error: e2 } = await this.db
-      .from("stories")
-      .select("family_id, storyteller_id, block, updated_at")
-      .eq("status", "ready")
-      .is("parent_story_id", null)
-      .not("block", "is", null)
-      .gt("updated_at", since)
-      .order("updated_at", { ascending: false })
-      .limit(300);
-    if (e2) throw new Error(`stories: ${e2.message}`);
-    return (stories ?? []) as RecentStoryRow[];
+    const page = () =>
+      this.db
+        .from("stories")
+        .select("family_id, storyteller_id, block, updated_at")
+        .eq("status", "ready")
+        .is("parent_story_id", null)
+        .not("block", "is", null)
+        .gt("updated_at", since)
+        .order("updated_at", { ascending: false })
+        .order("id", { ascending: true });
+    return allPages<RecentStoryRow>("stories", () => page().limit(PAGE), (a, b) => page().range(a, b));
   }
 
   async familiesLangs(ids: readonly string[]) {

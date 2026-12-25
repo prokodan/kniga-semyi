@@ -18,7 +18,11 @@ export function planOffer(page: Page, plan: string): { row: Locator; cta: Locato
 export async function openFold(page: Page, id: "print" | "codes" | "more"): Promise<void> {
   await expect(page.getByTestId("checkout-pay").or(page.getByTestId("checkout-owned")).first()).toBeVisible();
   const fold = page.getByTestId(`checkout-fold-${id}`);
-  if ((await fold.count()) && (await fold.getAttribute("open")) === null) await fold.locator("summary").click();
+  if (!(await fold.count()) || (await fold.getAttribute("open")) !== null) return;
+  // force: пока скрипты придержаны (typedEarly), кадров может не быть, и обычный клик ждёт «неподвижности» до таймаута теста.
+  // Что клик дошёл и блок открылся — проверяем сами.
+  await fold.locator("summary").click({ force: true });
+  await expect(fold).toHaveAttribute("open", "");
 }
 
 /** Поле промокода на оплате: свёрнутый блок кодов или строка «Есть промокод?» — что есть на экране. */

@@ -3,7 +3,7 @@
 // сравнением-и-заменой, затем upsert прав с ignoreDuplicates; повтор вызова доводит оборванный шаг.
 // Ошибки — «<таблица>: <текст>», без данных семьи.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { linesOf, NET_REFUND, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
+import { linesOf, NET_REFUND, NO_PRINT_REASONS, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
 import type {
   EntitlementRow,
   LegacyOrder,
@@ -135,6 +135,7 @@ export class SupabasePaymentsStore implements PaymentsStore {
       .select(ORDER_COLS)
       .in("status", [...PAID_STATUSES])
       .or("print_stage.is.null,print_stage.neq.shipped")
+      .or(`refund_request_reason.is.null,refund_request_reason.not.in.(${NO_PRINT_REASONS.join(",")})`)
       .order("paid_at", { ascending: true })
       .limit(1000);
     if (error) fail("orders", error);
