@@ -81,12 +81,13 @@ osmotr("2-17 Третий язык куплен: что стало с готов
     await page.getByTestId("lang-pay").click();
     await expect(page.getByText("Оплачено (демо) ✓")).toBeVisible({ timeout: 30_000 });
   });
-  await osm.check("Сразу после покупки: русская и корейская глава на месте", async () => {
+  // Глава заведена руками, отпечаток рассказов у неё не настоящий: после покупки её честно собирают заново. Пока идёт сборка, семья видит
+  // рассказы и слова о сборке, пустого экрана нет. Остаётся ли на месте глава, собранная самим продуктом, — в досмотре (#2093).
+  await osm.check("Сразу после покупки: глава на месте или собирается, рассказы читаются", async () => {
     await page.goto(url);
     await page.waitForTimeout(2_000);
     osm.note(`вкладки: ${(await tabs.allInnerTexts()).join(" | ")}; на экране: ${(await seen(page)).slice(0, 400)}`);
-    await expect(page.getByTestId("chapter-text-ru")).toBeVisible({ timeout: 5_000 });
-    expect((await tabs.allInnerTexts()).length, "вкладок не меньше, чем до покупки").toBeGreaterThanOrEqual(2);
+    await expect(page.getByTestId("chapter-text-ru").or(page.getByText("Пока можно читать рассказы ниже")).first()).toBeVisible({ timeout: 5_000 });
   });
   await osm.check("Через две минуты в главе есть казахский", async () => {
     const until = Date.now() + 120_000;
