@@ -292,6 +292,37 @@ export function dropForeignKin(text: string, source: string, allowed: readonly s
   return { text: out, dropped };
 }
 
+/**
+ * #2017: «аммай» — бабушка, а редактура, приводя варианты слов к подсказкам, писала «омани» (мать). Слова корё мар, которые
+ * мы знаем по смыслу (глоссарий пакета koryo), и похожие на них, которых не знаем: пока носитель не подтвердил, слово семьи
+ * остаётся как сказано.
+ */
+const KORYO_WORDS: { means: "mother" | "grandmother" | "unknown"; forms: string[] }[] = [
+  { means: "mother", forms: ["омани", "оммани", "аммони", "омай"] },
+  { means: "grandmother", forms: ["хальмони", "хальмэ", "хальмай"] },
+  { means: "unknown", forms: ["аммай", "амай", "аммя", "амя", "аммэ"] },
+];
+
+/**
+ * Вернуть слово семьи, если редактура подменила его словом с другим смыслом: в рассказе сказано ровно одно такое слово и в
+ * тексте его нет, а стоит слово другого смысла, которого никто не говорил. Вариант того же слова («хальмэ» → «хальмони») — не сюда.
+ */
+export function keepKoryoWord(text: string, source: string): { text: string; restored: number } {
+  const src = tokens(source);
+  const have = tokens(text);
+  const said = KORYO_WORDS.flatMap((g) => g.forms.filter((f) => src.has(f)).map((form) => ({ form, means: g.means })));
+  if (said.length !== 1 || have.has(said[0]!.form)) return { text, restored: 0 };
+  const own = said[0]!;
+  const swapped = new Set(KORYO_WORDS.filter((g) => g.means !== own.means).flatMap((g) => g.forms).filter((f) => have.has(f)));
+  let restored = 0;
+  const out = text.replace(TOKEN, (w) => {
+    if (!swapped.has(lower(w))) return w;
+    restored += 1;
+    return withCase(w, own.form);
+  });
+  return { text: out, restored };
+}
+
 /** #462: «об отце» → «о тате», «о маме» → «об апе»: предлог «о / об» — по первой букве слова, которое вернули. */
 function fixAbout(text: string, words: string[]): string {
   const re = new RegExp(`(^|[^\\p{L}])(о|об)(\\s+)(?=(${words.join("|")})(?![\\p{L}]))`, "giu");
@@ -524,6 +555,8 @@ export interface EditV2Notes {
   kinship: string[];
   /** #846: слова родства чужой традиции, которых нет в рассказе, — убраны */
   foreignKin: number;
+  /** #2017: слово семьи, подменённое словом с другим смыслом («аммай» → «омани»), возвращено */
+  koryoWord: number;
   time: number;
   echo: number;
   /** #496: годы приведены к правилу — сокращение как сказано, полный год словами → цифрами */
@@ -545,21 +578,29 @@ export function finishEditV2(
 ): { text_ru: string; title: string; quote: string | null; facts: AiOutput<"edit">["facts"]; notes: EditV2Notes } {
   const u = dropUnclear(out.text_ru);
   const own = [...(ctx.allowed ?? []), ...(ctx.people ?? [])];
-  const f = dropForeignKin(u.text, ctx.source, own);
+  const w = keepKoryoWord(u.text, ctx.source);
+  const f = dropForeignKin(w.text, ctx.source, own);
   const k = keepKinship(f.text, ctx.source);
   const t = timeInWords(k.text, ctx.source);
   const y = yearsInText(t.text, ctx.source);
   const e = dropQuestionEcho(y.text, ctx.questions, ctx.source);
-  const fixShort = (s: string) => yearsInText(timeInWords(keepKinship(dropForeignKin(s, ctx.source, own).text, ctx.source).text, ctx.source).text, ctx.source).text;
+  const fixShort = (s: string) => yearsInText(timeInWords(keepKinship(dropForeignKin(keepKoryoWord(s, ctx.source).text, ctx.source, own).text, ctx.source).text, ctx.source).text, ctx.source).text;
   const rawTitle = dropUnclearShort(out.title, "title") ?? out.title;
   const rawQuote = dropUnclearShort(out.quote, "quote");
   const n = splitNameLists(e.text || y.text, out.facts, ctx.people);
   const l = ladderStory(n.text, out.facts, ctx.people, ctx.ancestors);
+  // #2017: человек в фактах — тем же словом; родство, которое модель взяла от подменённого слова («мать»), не переносим
+  const facts = out.facts.map((x) => {
+    const v = keepKoryoWord(x.value, ctx.source);
+    if (!v.restored) return x;
+    const { relation: _wrong, ...rest } = x;
+    return { ...rest, value: v.text };
+  });
   return {
     text_ru: l.text,
     title: fixShort(rawTitle),
     quote: rawQuote === null ? null : fixShort(rawQuote),
-    facts: out.facts,
-    notes: { unclear: u.dropped, kinship: k.restored, foreignKin: f.dropped, time: t.fixed, echo: e.dropped, years: y.fixed, names: n.split, ladders: l.ladders },
+    facts,
+    notes: { unclear: u.dropped, kinship: k.restored, foreignKin: f.dropped, koryoWord: w.restored, time: t.fixed, echo: e.dropped, years: y.fixed, names: n.split, ladders: l.ladders },
   };
 }
