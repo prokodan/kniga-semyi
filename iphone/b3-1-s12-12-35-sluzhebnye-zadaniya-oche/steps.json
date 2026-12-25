@@ -1,0 +1,54 @@
+{
+ "scenario": "12-35 Служебные задания очереди проходят без ошибок, очередь не растёт",
+ "file": "b3-1-s12",
+ "role": "система",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Каждое задание выполнено с первого раза",
+   "status": "прошёл",
+   "ms": 92,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "auth.cleanup: done, попыток 1, итог {\"mail\":0,\"rate\":0,\"codes\":0,\"batches\":1,\"changes\":0,\"partial\":false,\"sessions\":0,\"transfers\":0}",
+    "audio.compat: done, попыток 1, итог {\"skipped\":\"payload\"}",
+    "region_index.write: done, попыток 1, итог {\"skipped\":\"payload\"}",
+    "ai_cache.purge: done, попыток 1, итог {\"rows\":0,\"files\":0}",
+    "chapter.refresh: done, попыток 1, итог {\"skipped\":\"payload\"}",
+    "jobs.cleanup: done, попыток 1, итог {\"removed\":0}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Тик по расписанию: упавших нет, очередь не копится",
+   "status": "прошёл",
+   "ms": 126,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "тик 200 {\"ok\":true,\"done\":7,\"scheduled\":[\"stories.stuck\",\"chapters.due\",\"chapters.queue\",\"centers.charge\",\"tales.due\",\"payments.reconcile\",\"bot.alerts\"],\"ran\":7,\"retried\":0,\"deferred\":0,\"dead\":0,\"lost\":0,\"forwarded\":0,\"waiting\":0,\"kinds\":{\"chapters.queue\":1,\"stories.stuck\":1,\"centers.charge\":1,\"tales.due\":1,\"chapters.due\":1,\"bot.alerts\":1,\"payments.reconcile\":1},\"more\":false,\"ms\":97}",
+    "пульс 200 {\"ok\":false,\"issues\":[{\"key\":\"digest_late\",\"text\":\"Сводка 09:00 не ушла к 09:15 (pg_cron bot-digest)\"}],\"kick_age_min\":1,\"kick_scheduled\":true,\"digest_scheduled\":true,\"digest_late\":true,\"env\":\"development\",\"tick_age_min\":0,\"jobs_ready\":0,\"jobs_dead_day\":0,\"ms\":9}",
+    "в очереди было 0, стало 0; упавших было 0, стало 0"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Упавшее задание видно в пульсе",
+   "status": "прошёл",
+   "ms": 21,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "упавших за сутки 1, замечания [{\"key\":\"digest_late\",\"text\":\"Сводка 09:00 не ушла к 09:15 (pg_cron bot-digest)\"}]"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

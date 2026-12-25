@@ -1,0 +1,67 @@
+{
+ "scenario": "Правка рассказа и главы: нет сети, длинное, двое",
+ "file": "b32-zapis",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 819,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-13 Рассказ: без сети «Сохранить» — «Нет связи», правка на экране",
+   "status": "прошёл",
+   "ms": 2811,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "02-11-13-rasskaz-bez-seti-sohranit-net-svya.jpg",
+    "02-11-13-rasskaz-bez-seti-sohranit-net-svya-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи. Правки не потерялись — нажмите «Сохранить» ещё раз."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "11-13 Сеть вернулась: рассказ сохранён",
+   "status": "прошёл",
+   "ms": 269,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "03-11-13-set-vernulas-rasskaz-sohranen.jpg",
+    "03-11-13-set-vernulas-rasskaz-sohranen-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-13 Глава: без сети «Сохранить» — правка не пропала, экран цел",
+   "status": "прошёл",
+   "ms": 3476,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-11-13-glava-bez-seti-sohranit-pravka-ne.jpg",
+    "04-11-13-glava-bez-seti-sohranit-pravka-ne-ves.jpg"
+   ],
+   "remarks": [
+    "А Книга: Анна ▾ O ← Оглавление ГЛАВА 1 Корни Обновляем главу после вашей правки… собираем → проверяем Пока можно читать рассказы ниже — глава появится здесь сама. Дом у реки Дом стоял у самой реки. Ве"
+   ]
+  }
+ ],
+ "books": [
+  "a9a18af8"
+ ],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}

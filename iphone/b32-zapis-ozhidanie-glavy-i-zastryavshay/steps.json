@@ -1,0 +1,101 @@
+{
+ "scenario": "Ожидание главы и застрявшая сборка",
+ "file": "b32-zapis",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга",
+   "status": "прошёл",
+   "ms": 679,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-14 Экран ожидания главы",
+   "status": "прошёл",
+   "ms": 165,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "02-11-14-ekran-ozhidaniya-glavy.jpg",
+    "02-11-14-ekran-ozhidaniya-glavy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-14 Минута без сети: ошибки на экране нет",
+   "status": "прошёл",
+   "ms": 30007,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "03-11-14-minuta-bez-seti-oshibki-na-ekrane.jpg",
+    "03-11-14-minuta-bez-seti-oshibki-na-ekrane-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-61 Долго стоит: есть «Перезапустить сборку»",
+   "status": "прошёл",
+   "ms": 14520,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "04-11-61-dolgo-stoit-est-perezapustit-sbork.jpg",
+    "04-11-61-dolgo-stoit-est-perezapustit-sbork-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-61 Нажали: экран говорит, что работа пошла",
+   "status": "прошёл",
+   "ms": 2096,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "05-11-61-nazhali-ekran-govorit-chto-rabota.jpg",
+    "05-11-61-nazhali-ekran-govorit-chto-rabota-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "11-14 Глава готова: открылась сама",
+   "status": "прошёл",
+   "ms": 227,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "06-11-14-glava-gotova-otkrylas-sama.jpg",
+    "06-11-14-glava-gotova-otkrylas-sama-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "11-61 Сборка упала: рассказ не потерян, есть что нажать",
+   "status": "прошёл",
+   "ms": 2206,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "07-11-61-sborka-upala-rasskaz-ne-poteryan-e.jpg",
+    "07-11-61-sborka-upala-rasskaz-ne-poteryan-e-ves.jpg"
+   ],
+   "remarks": [
+    "← Глава «Корни» А Анна Глава пока не собралась Запись сохранена — ничего не потерялось. Попробуем ещё раз? e2e: сбой Перезапустить сборку Обычно это 1–3 минуты. Страницу можно закрыть — глава соберётся сама."
+   ]
+  }
+ ],
+ "books": [
+  "d14ee2c7"
+ ],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}

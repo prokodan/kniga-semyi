@@ -1,0 +1,72 @@
+{
+ "scenario": "П-16 Турецкий — второй язык книги: глава собирается",
+ "file": "b3-1-s1b",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Язык книги «Türkçe» предлагают добавить",
+   "status": "прошёл",
+   "ms": 741,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-yazyk-knigi-t-rk-e-predlagayut-dobavit.jpg",
+    "01-yazyk-knigi-t-rk-e-predlagayut-dobavit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Глава «Корни» собрана по-русски и на uk",
+   "status": "упал",
+   "ms": 24499,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-glava-korni-sobrana-po-russki-i-na-uk-upal.jpg",
+    "02-glava-korni-sobrana-po-russki-i-na-uk-upal-ves.jpg"
+   ],
+   "remarks": [
+    "строки глав: [{\"lang\":\"ru\",\"status\":\"rejected\",\"error\":null}]; последний заход: 200 {\"ok\":true,\"chapter\":\"b08bcd27/roots\",\"unit\":\"—\",\"status\":\"rejected\",\"more\":false,\"ms\":11}",
+    "на экране: В Книга: Вымышленная Мария ▾ Сохранить книгу ← Оглавление ГЛАВА 1 · РАССКАЗАМИ Корни Коріння Рассказы раздела — каждый можно открыть, послушать и поправить имена и даты: Откуда мы читать → Кукси у печки читать → Тетрадь на двоих читать → Сорок лет на рисовых полях читать → Выбрать книгу ← Оглавление"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+  },
+  {
+   "n": 3,
+   "title": "Глава «Корни» собрана по-русски и на tr",
+   "status": "упал",
+   "ms": 24490,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-glava-korni-sobrana-po-russki-i-na-tr-upal.jpg",
+    "03-glava-korni-sobrana-po-russki-i-na-tr-upal-ves.jpg"
+   ],
+   "remarks": [
+    "строки глав: [{\"lang\":\"ru\",\"status\":\"rejected\",\"error\":null}]; последний заход: 200 {\"ok\":true,\"chapter\":\"78794b98/roots\",\"unit\":\"—\",\"status\":\"rejected\",\"more\":false,\"ms\":11}",
+    "на экране: В Книга: Вымышленная Мария ▾ Сохранить книгу ← Оглавление ГЛАВА 1 · РАССКАЗАМИ Корни Kökler Рассказы раздела — каждый можно открыть, послушать и поправить имена и даты: Откуда мы читать → Кукси у печки читать → Тетрадь на двоих читать → Сорок лет на рисовых полях читать → Выбрать книгу ← Оглавление"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+  },
+  {
+   "n": 4,
+   "title": "База принимает главу на турецком",
+   "status": "прошёл",
+   "ms": 7,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-baza-prinimaet-glavu-na-tureckom.jpg",
+    "04-baza-prinimaet-glavu-na-tureckom-ves.jpg"
+   ],
+   "remarks": [
+    "ответ базы: принято"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

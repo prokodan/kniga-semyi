@@ -1,0 +1,247 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.35:3000
+[32m[1m✓[22m[39m Ready in 67ms
+[32m[1m✓[22m[39m Running next.config.ts took 33ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 577 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 523 мс
+[sql] область auth: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[mail] console login_code h:1436d83c
+[sql] область promo: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[mail] console owner_claimed h:1436d83c
+[sql] область keys: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[mail] console login_code h:8eb76d5f
+[mail] console owner_claimed h:8eb76d5f
+[mail] console owner_claimed h:8eb76d5f
+[mail] console owner_claimed h:8eb76d5f
+[sql] область staff: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[promo] кампания 63138665: campaign, pct 20
+[mail] console login_code h:64ef3e97
+[31m[1m⨯[22m[39m URIError: URI malformed
+    at decodeURIComponent (<anonymous>)
+    at s (.next/server/chunks/_0hrrxgq1o80bl._.js:1:163)
+[mail] console owner_claimed h:64ef3e97
+[promo] бронь: код 77acc5c8, кампания 63138665, скидка 2980 ₸
+[promo] активирован: код 77acc5c8, кампания 63138665, скидка 2980 ₸
+[mail] console owner_claimed h:64ef3e97
+[promo] кампания ef689613: campaign, pct 20
+[promo] кампания c4cfffce: gift, free 0
+[promo] выдан код c2c1d20e, кампания c4cfffce
+[mail] console login_code h:9cfb89a5
+[mail] console owner_claimed h:9cfb89a5
+[mail] console owner_claimed h:9cfb89a5
+[promo] кампания 163b1818: gift, free 0
+[promo] выдан код e4c1db16, кампания 163b1818
+[promo] кампания 94fdfeec: gift, free 0
+[promo] выдан код f2914db8, кампания 94fdfeec
+[mail] console login_code h:d15cb04d
+[mail] console owner_claimed h:d15cb04d
+[mail] console owner_claimed h:d15cb04d
+[promo] бронь: код e4c1db16, кампания 163b1818, скидка 14900 ₸
+[promo] активирован: код e4c1db16, кампания 163b1818, скидка 14900 ₸
+[mail] console receipt h:d15cb04d
+[payments] уведомление demo отклонено: bad_signature
+[payments] уведомление demo отклонено: amount_mismatch
+[mail] console lc_welcome h:8eb76d5f
+[mail] console lc_welcome h:1436d83c
+[mail] console lc_welcome h:8eb76d5f
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:8eb76d5f
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:64ef3e97
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:9cfb89a5
+[mail] console lc_welcome h:9cfb89a5
+[mail] console lc_welcome h:64ef3e97
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:d15cb04d
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:d15cb04d
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] платежи: проверено 2, оплачено 1, отказ 0, истекло 1, права дописаны 0, ждут 0
+[tick] расписание: stories.stuck, chapters.due, chapters.queue, centers.night, centers.elders, centers.handover, centers.leave, centers.charge, centers.balance_check, tales.due, ai_cache.purge, payments.reconcile, families.deletion_due, audiobook.sweep, keys.dek_rotate_sweep, auth.cleanup, rod.notify, bot.alerts, quality.digest; выполнено 28/28 (mail.lifecycle×10, centers.night×1, chapters.queue×1, stories.stuck×1, chapters.due×1, centers.elders×1, centers.leave×1, centers.balance_check×1, centers.charge×1, centers.handover×1, tales.due×1, ai_cache.purge×1, audiobook.sweep×1, families.deletion_due×1, keys.dek_rotate_sweep×1, payments.reconcile×1, bot.alerts×1, auth.cleanup×1, rod.notify×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[jobs] quality-digest idle: текстов 0/0, новых 0
+[tick] расписание: —; выполнено 1/1 (quality.digest×1); повтор 0, dead 0
+[mail] console login_code h:82eeb6ee
+[mail] console owner_claimed h:82eeb6ee
+[mail] console login_code h:85c88e2e
+[mail] console owner_claimed h:85c88e2e
+[mail] console owner_claimed h:85c88e2e
+[mail] console login_code h:8f4a0fea
+[mail] console owner_claimed h:8f4a0fea
+[tale] текст: шаг «text» не завершился за 9 попытки
+[tale] текст: шаг «text» не завершился за 9 попытки
+[mail] console login_code h:c0f05fd8
+[mail] console owner_claimed h:c0f05fd8
+[mail] console login_code h:63cf19be
+[mail] console owner_claimed h:63cf19be
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[mail] console lc_welcome h:85c88e2e
+[mail] console lc_welcome h:85c88e2e
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:c0f05fd8
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console login_code h:9b01dce3
+[tick] расписание: —; выполнено 11/13 (mail.lifecycle×6, audiobook.build×5); повтор 0, dead 0
+[mail] console owner_claimed h:9b01dce3
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/1 (audiobook.build×1); повтор 0, dead 0
+[sql] область voices: Kysely (unknown)
+[tick] расписание: stories.stuck, chapters.due, chapters.queue, centers.charge, tales.due, payments.reconcile, bot.alerts; выполнено 7/7 (chapters.queue×1, stories.stuck×1, tales.due×1, chapters.due×1, payments.reconcile×1, bot.alerts×1, centers.charge×1); повтор 0, dead 0
+[mail] console login_code h:20e92a96
+[mail] console owner_claimed h:20e92a96
+[mail] console login_code h:411b14be
+[mail] console owner_claimed h:411b14be
+[mail] console login_code h:5ab05c04
+[mail] console owner_claimed h:5ab05c04
+[sql] область voice: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[mail] console lc_welcome h:20e92a96
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] копия для iPhone de43eece: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 4/4 (mail.lifecycle×3, audio.compat×1); повтор 0, dead 0
+[interview] touch: 8 мс, полнота 7 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава de43eece/roots assemble → checking (next)
+[jobs] глава de43eece/roots judge → checking (next)
+[jobs] глава de43eece/roots polish → checking (next)
+[jobs] глава de43eece/roots polish → ready (next)
+[jobs] глава de43eece/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава de43eece/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[jobs] копия для iPhone b517788e: записей 2, сделано 2, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 1500 — успел: записей 0
+[jobs] глава b517788e/roots assemble → checking (next)
+[jobs] глава b517788e/roots judge → checking (next)
+[jobs] глава b517788e/roots polish → checking (next)
+[jobs] глава b517788e/roots polish → ready (next)
+[jobs] глава b517788e/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава b517788e/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[interview] touch: 3 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава c863e0e4/roots assemble → checking (next)
+[jobs] глава c863e0e4/roots judge → checking (next)
+[jobs] глава c863e0e4/roots polish → checking (next)
+[jobs] глава c863e0e4/roots polish → ready (next)
+[jobs] глава c863e0e4/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава c863e0e4/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[jobs] копия для iPhone 122625d9: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 3 мс, полнота 2 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 122625d9/roots assemble → checking (next)
+[jobs] глава 122625d9/roots judge → checking (next)
+[jobs] глава 122625d9/roots polish → checking (next)
+[jobs] глава 122625d9/roots polish → ready (next)
+[jobs] глава 122625d9/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 122625d9/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[jobs] глава c863e0e4/roots — → история раздела ещё в конвейере (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава c863e0e4/roots assemble → assembling (next)
+[jobs] глава c863e0e4/roots retry → rejected (done)
+[tick] расписание: —; выполнено 2/2 (chapter.refresh×2); повтор 0, dead 0
+[jobs] копия для iPhone 5517faa1: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 4 мс, полнота 3 мс, ожидание 1 мс из 700 — успел: записей 0
+[jobs] копия для iPhone 5517faa1: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 6 мс, полнота 6 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] копия для iPhone 5517faa1: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 6 мс, полнота 6 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 5517faa1/roots — → история раздела ещё в конвейере (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[mail] console login_code h:f4f3a9d6
+[mail] console owner_claimed h:f4f3a9d6
+[mail] console lc_first_chapter h:f4f3a9d6
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console login_code h:380e0582
+[mail] console owner_claimed h:380e0582
+[mail] console lc_first_chapter h:380e0582
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[2m[authz] экран оплаты: Route /f/[token]/chapter/[section] used `cookies()` inside `after()` while rendering. This is not supported. If you need[22m[2m[22m
+[mail] console login_code h:3b580e24
+[mail] console owner_claimed h:3b580e24
+[mail] console lc_first_chapter h:3b580e24
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/2 (mail.lifecycle×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/2 (mail.lifecycle×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 1/2 (mail.lifecycle×1); повтор 0, dead 0
+[jobs] глава a9a18af8/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/2 (chapter.refresh×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[jobs] глава c51bf1f5/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/2 (chapter.refresh×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 2 цепочки пришло
+[jobs] глава 487c2705/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/2 (chapter.refresh×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 3 цепочки пришло
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0; осталось — дальше
+[tick] звено 4 цепочки пришло
+[jobs] глава 00000000/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
