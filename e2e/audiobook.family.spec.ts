@@ -100,7 +100,12 @@ test("покупка (мок) → статусы → подтверждение 
     // ручка имён — только для дорожки A этой семьи
     const b0 = audiobooks.find((x) => x.track === "B")!;
     expect((await page.request.get(`/api/families/${token}/audiobook/${b0.id}/names`)).status()).toBe(404);
-    for (const k of ["chapters", "people", "places", "dates"]) await page.getByTestId(`ab-check-${k}`).locator("input").check();
+    // #1981: пункты, где «в книге нет», отмечать не нужно — галочки у них нет
+    for (const k of ["people", "places", "dates"]) {
+      const item = page.getByTestId(`ab-check-${k}`);
+      await expect(item.locator("input"), k).toHaveCount((await item.getByText("В книге нет").count()) ? 0 : 1);
+    }
+    for (const box of await page.getByTestId("ab-checklist").locator("input").all()) await box.check();
     await expect(go).toBeEnabled();
     await fits(page, "подтверждение");
     await go.click();
@@ -146,6 +151,8 @@ test("покупка (мок) → статусы → подтверждение 
     await expect(page.getByTestId("ab-player")).toBeVisible();
     await expect(page.getByTestId("ab-now")).not.toBeEmpty();
     await expect(page.getByTestId("ab-chapters").getByRole("button")).toHaveCount(1);
+    // #1981: полоса перемотки видна на тёмном плеере — своя дорожка, а не системная
+    await expect(page.getByTestId("ab-seek")).toHaveCSS("background-image", /linear-gradient/);
     const audio = page.getByTestId("ab-player").locator("audio");
     await expect(audio).toHaveAttribute("src", /.+/);
     await page.getByTestId("ab-play").click();
@@ -164,6 +171,15 @@ test("покупка (мок) → статусы → подтверждение 
     const share = await page.getByTestId("ab-share-url").inputValue();
     await page.goto(new URL(share).pathname + new URL(share).search);
     await expect(page.getByTestId("ab-player")).toBeVisible();
+  });
+
+  await test.step("#1981: деньги вернули — страница говорит про возврат, а не «аудиокниги пока нет»", async () => {
+    const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+    const upd = await db.from("audiobooks").update({ status: "failed", error: "refunded" }).eq("family_id", await familyIdByToken(token));
+    expect(upd.error, `возврат: ${upd.error?.message}`).toBeNull();
+    await page.goto(`/f/${token}/audiobook`);
+    await expect(page.getByTestId("ab-refunded")).toHaveText("Деньги за аудиокнигу вернули, сборка остановлена.");
+    await expect(page.getByTestId("ab-player")).toHaveCount(0);
   });
 });
 

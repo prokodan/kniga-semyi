@@ -3,7 +3,7 @@
 // Имя *.family.spec.ts — проекты iphone (WebKit) и pixel (Chromium). Флаги в e2e включены все (FLAGS_ON не задан).
 // Микрофон — заглушка: MediaRecorder отдаёт куски WAV раз в timeslice, как настоящий (start(1000)).
 // Снимки 390×844 — e2e-screens/recorder/ (артефакт CI).
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { wav, continueAfterChapter, agreeConsent, SAVED_WAIT, SAVED, startFirstStory } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
@@ -96,6 +96,14 @@ const CASES = [
   { id: "ru", title: "только RU", choice: /^Только русский/ },
 ] as const;
 
+/** Сколько строк занимает подпись кнопки. */
+const lines = (b: Locator) =>
+  b.evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
+  });
+
 for (const c of CASES) {
   test(`запись (${c.title}): закрыли вкладку посреди записи → запись цела; «Пропустить» не сбрасывает запись`, async ({ page }) => {
     await page.setViewportSize(SIZE);
@@ -126,6 +134,7 @@ for (const c of CASES) {
     await test.step("во время записи «Пропустить» и «Вернуться позже» недоступны", async () => {
       await expect(page.getByRole("button", { name: "Начать запись" })).toBeVisible({ timeout: 30_000 });
       question = (await h1.textContent())!.trim();
+      for (const b of [skip, later]) expect(await lines(b), "#1998: подпись в одну строку").toBe(1);
       await page.getByRole("button", { name: "Начать запись" }).click();
       await expect(page.getByRole("button", { name: "Готово" })).toBeVisible();
       await expect(skip).toBeDisabled();
@@ -140,6 +149,7 @@ for (const c of CASES) {
       await expect(h1).toHaveText(question, { timeout: 30_000 });
       await expect(page.getByText(RESTORED)).toBeVisible();
       await expect(page.locator("audio")).toHaveCount(1);
+      expect(await lines(page.getByRole("button", { name: "Отправить рассказ" })), "#1998: «Отправить рассказ» в одну строку").toBe(1);
       await shot(page, `${c.id}-02-restored`);
       await page.getByRole("button", { name: "Отправить рассказ" }).click();
       await expect(page.getByText(SAVED)).toBeVisible(SAVED_WAIT);

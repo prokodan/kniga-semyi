@@ -112,7 +112,16 @@ test("древо 2.0: демо Ким — три размера, фото жен
   await page.getByRole("button", { name: /^Валентина, жена/ }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "Убрать фото" })).toBeVisible();
   await snap(page, "kim-390x844-03-sheet");
+  // #1974: «Назад» закрывает карточку, древо на месте; второй раз — уже уводит со страницы
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/f/${T}/tree$`));
+  await expect(page.getByRole("button", { name: /^Валентина, жена/ })).toBeVisible();
+  // закрыли кнопкой — лишней записи в истории нет: карточка открывается и закрывается снова
+  await page.getByRole("button", { name: /^Валентина, жена/ }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Закрыть" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/f/${T}/tree$`));
 
   // кнопки окна: мельче / всё древо / к рассказчику
   await page.getByRole("button", { name: "Всё древо" }).click();

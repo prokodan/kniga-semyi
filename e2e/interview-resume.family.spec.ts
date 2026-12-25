@@ -173,6 +173,12 @@ test("#413: глава ждёт уточнения — объяснение и �
     await expect(mac.getByRole("heading", { level: 1 })).not.toHaveText(followup, { timeout: 60_000 });
     await expect(mac.getByText(/· уточнение/)).toBeHidden();
     await expect(mac.getByRole("link", { name: /^Посмотреть/ })).toHaveCount(0);
+    // #1998: открыли ссылку снова на обычном вопросе — видно, что это продолжение
+    await expect(mac.getByTestId("record-back")).toHaveCount(0);
+    const asked = (await mac.getByRole("heading", { level: 1 }).textContent())!;
+    await mac.goto(`/record/${token}`);
+    await expect(mac.getByRole("heading", { level: 1 })).toHaveText(asked, { timeout: 30_000 });
+    await expect(mac.getByTestId("record-back")).toHaveText("С возвращением! Продолжаем с того места, где остановились.");
     await shot(mac, "04-chapter-done");
     await mac.goto(`/chapter/${id}?token=${token}`);
     await expect(mac.getByRole("heading", { name: editFixture.title })).toBeVisible({ timeout: 60_000 });

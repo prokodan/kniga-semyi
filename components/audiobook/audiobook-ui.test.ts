@@ -87,6 +87,7 @@ describe("строка статуса", () => {
   it("N из M — когда глав известно сколько; иначе «начинаем»", () => {
     expect(statusLine(row("building", 3, 8), l)).toBe("собирается: 3 из 8 глав");
     expect(statusLine(row("building"), l)).toBe("начинаем собирать");
+    expect(statusLine(row("building", 0, 8), l), "#1981: готовых глав ещё нет").toBe("начинаем собирать");
     expect(statusLine(row("queued"), l)).toBe("в очереди");
     expect(statusLine(row("ready", 8, 8), l)).toBe("готово");
   });
