@@ -23,6 +23,7 @@ export const acc: Partial<Record<keyof typeof RU, string>> = {
   "acc.log.grant_cancel": "қол жеткізу сұрауы болдырылмады — деректер ашылмады",
   "acc.log.move_request": "кітапты басқа сақтау өңіріне көшіруді бастады",
   "acc.log.read": "қол жеткізу ашық кезде кітап деректерін әкімші бөлімінде қарады",
+  "acc.log.move_notice": "кітаптың көшетіні туралы хат жіберді",
   "acc.log.move_rollback": "кітапты көшіруді болдырмады — ол бұрынғы өңірге қайтады",
   "acc.log.invite": "кітапқа шақыру жіберді",
   "acc.log.invite_accept": "кітапқа шақыруды қабылдады",

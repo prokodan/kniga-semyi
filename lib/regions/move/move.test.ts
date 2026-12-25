@@ -14,6 +14,9 @@ vi.mock("next/navigation", () => ({
   permanentRedirect: (to: string) => {
     throw new Error(`PERMANENT ${to}`);
   },
+  notFound: () => {
+    throw new Error("NOT_FOUND");
+  },
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock("@/lib/auth/server", () => ({ currentAccount: async () => null, accountsOn: () => false, authService: () => ({ ok: false }) }));
@@ -35,6 +38,7 @@ import { dekAad, EnvKms, FamilyKeys } from "@/lib/db/keys";
 import { EnvUnsealer, isSealedId, SealingKms, UnsealingKms } from "@/lib/db/keys/sealed";
 import { SqlKeyStore } from "@/lib/db/keys/sql";
 import { countRows, deleteFamilyRows } from "@/lib/db/move/rows";
+import { moveCandidates, movesStartedSince } from "@/lib/db/move/queue";
 import { SqlMoveStore } from "@/lib/db/move/store";
 import { MOVE_TABLES } from "@/lib/db/move/tables";
 import { MemoryRegionIndex, payerHmac, SqlPayerIndex, SqlRegionIndex, setRegionIndexForTests, tokenHmac } from "@/lib/db/region-index";
@@ -681,6 +685,96 @@ async function euIntact(s: Seeded): Promise<void> {
   expect(await familyRowCount(eu, s.id)).toBeGreaterThan(10);
   for (const f of s.files) expect((await getBytes(regions.eu!.store, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
 }
+
+describe("#1717: кому пора переезжать", () => {
+  const list = async () => moveCandidates(eu, { country: "KZ", from: "eu", limit: 500 });
+  const mine = async (id: string) => (await list()).rows.find((r) => r.id === id) ?? null;
+
+  it("семья Казахстана в eu — в списке: согласие, письмо, прошлый сбой; чужая страна, демо, удаление и переехавшие — нет", async () => {
+    const [s, demo, gone, other] = [await seed(), await seed(), await seed(), await seed()];
+    await pgEu.exec(`
+      update families set is_demo = true where id = '${demo.id}';
+      update families set deletion_scheduled_at = now() where id = '${gone.id}';
+      update families set region = 'KR' where id = '${other.id}';
+      insert into family_consents (family_id, policy_version, consent_version, method, created_at) values ('${s.id}', 'p1', 'c1', 'start', '2026-01-01'), ('${s.id}', 'p2', 'c2', 'screen', '2026-06-01');
+      insert into access_log (at, actor_kind, actor_id, family_id, action) values ('2026-06-02T10:00:00Z', 'superadmin', 'st', '${s.id}', 'move_notice');
+      insert into family_moves (family_id, from_region, to_region, actor_kind, request_code, state, reason, created_at) values ('${s.id}', 'eu', 'kz1', 'system', 'test', 'failed', 'busy', '2026-06-03');
+    `);
+    expect(await mine(s.id)).toMatchObject({ consent: "c2", noticeAt: "2026-06-02T10:00:00.000Z", state: "failed", reason: "busy" });
+    for (const x of [demo, gone, other]) expect(await mine(x.id)).toBeNull();
+    expect((await list()).total).toBe((await list()).rows.length);
+
+    const started = await movesStartedSince(eu, "kz1", new Date(0));
+    await moveToKz(s);
+    expect(await mine(s.id)).toBeNull();
+    expect(await movesStartedSince(eu, "kz1", new Date(0))).toBe(started + 1);
+  });
+});
+
+describe("#1716: QR из книги, напечатанной до переезда", () => {
+  const KZ = "https://kz.example.test";
+  type Search = { s?: string; r?: string };
+  /** Чем кончилось открытие страницы: адрес перехода, «404» или «здесь». */
+  const open = async (page: Promise<{ default: unknown }>, params: object, search: Search): Promise<string> => {
+    const Page = (await page).default as (p: { params: Promise<object>; searchParams: Promise<Search> }) => Promise<unknown>;
+    return outsideRegionScopeForTests(() => Page({ params: Promise.resolve(params), searchParams: Promise.resolve(search) })).then(
+      () => "здесь",
+      (e: Error) => (e.message.startsWith("REDIRECT ") ? e.message.slice(9) : e.message === "NOT_FOUND" ? "404" : Promise.reject(e)),
+    );
+  };
+  const story = (id: string, q: Search) => open(import("@/app/listen/[storyId]/page"), { storyId: id }, q);
+  const chapter = (id: string, q: Search) => open(import("@/app/listen/chapter/[storytellerId]/[block]/page"), { storytellerId: id, block: "roots" }, q);
+  const audiobook = (id: string, q: Search) => open(import("@/app/listen/audiobook/[familyId]/page"), { familyId: id }, q);
+  const voice = (F: string, id: string, q: Search) => open(import("@/app/listen/voice/[familyId]/[id]/page"), { familyId: F, id }, q);
+  const sigOf = (path: string) => new URL(path, "https://x.test").searchParams.get("s")!;
+
+  it("старая копия уничтожена — рассказ, глава, аудиокнига и голос родного открываются на хосте kz1", async () => {
+    const qr = await import("@/lib/book/qr");
+    const { voiceListenPath } = await import("@/lib/voices/server");
+    // напечатано давно: подпись ключом базы, LISTEN_SECRET появился позже
+    const s = await seed();
+    const st = (await q1(pgEu, "select id, storyteller_id from stories where family_id = $1 and parent_story_id is null", [s.id])) as { id: string; storyteller_id: string };
+    const old = { story: qr.signListen(st.id), chapter: sigOf(qr.chapterListenPath(st.storyteller_id, "roots")) };
+    process.env.LISTEN_SECRET = "listen-secret-0123456789abcdef-0123456789";
+    process.env.REGION_HOSTS = `kz1=${KZ}`;
+
+    await moveToKz(s);
+    // старая копия ещё цела: слушаем живую книгу, а не вчерашнюю копию
+    expect(await story(st.id, { s: old.story })).toBe(`${KZ}${qr.listenPath(st.id)}&r=eu`);
+
+    T += 14 * DAY + 60_000;
+    await drive(T + DAY);
+    expect((await status(s.id)).state).toBe("destroyed");
+    expect(await story(st.id, { s: old.story })).toBe(`${KZ}${qr.listenPath(st.id)}&r=eu`);
+    expect(await chapter(st.storyteller_id, { s: old.chapter })).toBe(`${KZ}${qr.chapterListenPath(st.storyteller_id, "roots")}&r=eu`);
+    expect(await audiobook(s.id, { s: sigOf(qr.audiobookListenPath(s.id)) })).toBe(`${KZ}${qr.audiobookListenPath(s.id)}&r=eu`);
+    const v = randomUUID();
+    expect(await voice(s.id, v, { s: sigOf(voiceListenPath(s.id, v)) })).toBe(`${KZ}${voiceListenPath(s.id, v)}&r=eu`);
+
+    // новую подпись хост kz1 принимает своим LISTEN_SECRET, прежнюю — нет: ключа базы Supabase там нет
+    expect(qr.verifyListen(st.id, sigOf(qr.listenPath(st.id)), process.env.LISTEN_SECRET)).toBe(true);
+    expect(qr.verifyListen(st.id, old.story, process.env.LISTEN_SECRET)).toBe(false);
+
+    // круга нет: рассказа нет нигде или хост уже спрашивали — обычная 404; чужая подпись никуда не ведёт
+    const gone = randomUUID();
+    expect(await story(gone, { s: qr.signListen(gone) })).toBe(`${KZ}${qr.listenPath(gone)}&r=eu`);
+    expect(await story(gone, { s: qr.signListen(gone), r: "eu,kz1" })).toBe("404");
+    expect(await story(st.id, { s: qr.signListen(gone) })).toBe("404");
+    delete process.env.REGION_HOSTS;
+    expect(await story(gone, { s: qr.signListen(gone) })).toBe("404"); // регионов нет — как раньше
+  }, 60_000);
+
+  it("на хосте kz1: рассказ книги, вернувшейся в eu, уходит на основной сайт (GLOBAL_ORIGIN), но не по кругу", async () => {
+    const qr = await import("@/lib/book/qr");
+    const { listenRegionUrl } = await import("../listen");
+    process.env.DATA_REGION = "kz1";
+    process.env.GLOBAL_ORIGIN = "https://site.example.test";
+    const id = randomUUID();
+    const url = (tried?: string) => listenRegionUrl({ path: qr.listenPath(id), familyId: null, tried });
+    expect(await url()).toBe(`https://site.example.test${qr.listenPath(id)}&r=kz1`);
+    expect(await url("eu")).toBeNull();
+  });
+});
 
 describe("#1748: прежний ключ не уничтожается, пока ключ в новом регионе не открылся", () => {
   it("срок старой копии вышел, а ключ в kz1 не тот — старая копия цела, тревога, повтор через сутки; ключ исправили — уничтожена", async () => {

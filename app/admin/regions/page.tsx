@@ -2,6 +2,7 @@
 // каждом (число < 3 — «<3», порог k), регион по умолчанию для новых семей по стране (region_defaults).
 // А5-1 (флаг staff_v1): суперадмин меняет регион по умолчанию по стране здесь же (только активные регионы, право
 // platform_manage); «перевезти семью» — кнопка в карточке семьи в /admin/families (А6). Подробно — docs/REGIONS.md.
+// Ф5 (#1717, флаг regions_v1): там же — «Кому пора переезжать»: письмо семьям и переезд выбранных книг (_ui/MoveQueue.tsx).
 // Вход — /admin (PIN или сотрудник кодом на почту).
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -11,12 +12,15 @@ import { allowed } from "@/lib/authz/server";
 import { staffOn } from "@/lib/staff/server";
 import { activeRegions } from "@/lib/regions";
 import { setRegionDefaultAction } from "./actions";
+import { MoveQueue } from "./_ui/MoveQueue";
+import { moveQueue } from "@/lib/regions/move/server";
 import { getDbOrNull } from "@/lib/db";
 import { countFamiliesByRegion, readRegionDefaults } from "@/lib/db/regions";
 import { regionOptions } from "@/lib/family-region";
 import { closedCountryTotals, countryGateOn } from "@/lib/regions/country-gate-server";
 import { defaultRegionFor, defaultsMap, kCount, regionInfo } from "@/lib/regions";
 import { regionsHealth } from "@/lib/regions/server";
+import { dataRegion } from "@/lib/hosting";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +39,10 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
   // С1 (флаг country_gate_v1): новые страны в списке и счётчик экрана «пока не открылись»
   const gate = countryGateOn();
   const closed = gate ? await closedCountryTotals(30) : null;
+
+  // Ф5 (#1717): список переезда — суперадмину, когда маршрутизация включена и есть куда везти
+  const targets = canEdit && regionsHealth().routing ? active.filter((r) => r.id !== dataRegion()) : [];
+  const queues = await Promise.all(targets.map(async (r) => ({ id: r.id, name: r.name, queue: await moveQueue(r.id) })));
 
   const db = getDbOrNull();
   const [rows, counts] = db ? await Promise.all([readRegionDefaults(db, { fresh: true }), countFamiliesByRegion(db)]) : [null, null];
@@ -113,6 +121,10 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
           })}
         </ul>
       </Section>
+
+      {queues.map((x) => (
+        <MoveQueue key={x.id} to={x.id} name={x.name} queue={x.queue} />
+      ))}
 
       {gate ? (
         <Section title="Экран «Пока не открылись»" hint="Сколько раз его показали за 30 дней: только страна и день, без имён, почты, телефона и IP.">

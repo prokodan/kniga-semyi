@@ -23,6 +23,7 @@ export const acc: Partial<Record<keyof typeof RU, string>> = {
   "acc.log.grant_cancel": "запит на доступ скасовано — дані не відкривалися",
   "acc.log.move_request": "запустив переїзд книги в інший регіон зберігання",
   "acc.log.read": "переглянув дані книги в адмінці за відкритого доступу",
+  "acc.log.move_notice": "попередив листом про переїзд книги",
   "acc.log.move_rollback": "скасував переїзд книги — вона повертається в попередній регіон",
   "acc.log.invite": "надіслав запрошення до книги",
   "acc.log.invite_accept": "прийняв запрошення до книги",

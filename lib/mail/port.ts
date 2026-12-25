@@ -6,6 +6,7 @@
 //   (log / dev, по умолчанию); шаблоны не зависят от адаптера. Шаблон receipt (Т3): S3d — отправляется владельцу при оплате живыми деньгами (lib/payments/after-paid.ts).
 // Чистый модуль: без окружения и server-only.
 import { centerMailText, type CenterMailParams } from "./centers";
+import { familyMoveText, type FamilyMoveMailParams } from "./move";
 import { ROD_NOTICE, ROD_REMINDER, ROD_WHERE, type RodNoticeKind } from "./rod/texts";
 
 export type MailTemplate =
@@ -29,6 +30,7 @@ export type MailTemplate =
   | "owner_transfer_ask"
   | "owner_transferred"
   | "account_deleted"
+  | "family_move"
   | "rod_notice"
   | "rod_reminder"
   | "center_mail";
@@ -114,6 +116,8 @@ export interface MailParams {
   owner_transferred: { side: "old" | "new"; masked: string | null; url: string };
   /** А2: аккаунт удалён по просьбе владельца аккаунта. url — главная сайта. Без имён и книг. */
   account_deleted: { url: string };
+  /** Ф5 (#1717, флаг regions_v1): книга переезжает в другой регион хранения — когда и что будет. Тексты — lib/mail/move.ts. */
+  family_move: FamilyMoveMailParams;
   /**
    * Р5д (флаг rod_v1, lib/mail/rod): новость Рода владельцу книги. Только вид новости и ссылка: ни имён, ни чисел, ни текста подсказки,
    * ни причин. url — вход с возвратом в кабинет книги.
@@ -407,6 +411,11 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
         "Книга семьи",
       ].join("\n"),
     };
+  }
+  if (template === "family_move") {
+    const p = params as MailParams["family_move"];
+    const m = familyMoveText(p, "ru");
+    return { subject: `${m.subject} — «Книга семьи»`, text: ["Здравствуйте!", "", m.lead, m.pause, m.safe, m.after, "", m.ask, "", "Кабинет книги:", p.url, "", "Книга семьи"].join("\n") };
   }
   if (template === "center_mail") {
     const p = params as MailParams["center_mail"];

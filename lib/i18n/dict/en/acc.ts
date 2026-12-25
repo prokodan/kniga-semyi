@@ -23,6 +23,7 @@ export const acc: Record<keyof typeof RU, string> = {
   "acc.log.grant_cancel": "access request canceled — the data was not opened",
   "acc.log.move_request": "started moving the book to another storage region",
   "acc.log.read": "viewed the book's data in the admin while access was open",
+  "acc.log.move_notice": "emailed the family about the book's move",
   "acc.log.move_rollback": "canceled the book's move — it is going back to the previous region",
   "acc.log.invite": "sent an invitation to the book",
   "acc.log.invite_accept": "accepted an invitation to the book",

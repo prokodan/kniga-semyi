@@ -10,6 +10,7 @@ import type { Actor } from "@/lib/authz";
 import { centersOn } from "@/lib/centers/on";
 import { RegionUnavailableError, regionsRouting } from "@/lib/db";
 import { keystoreFor, sealedKeystoreFor } from "@/lib/db/keys/server";
+import { moveCandidates, movesStartedSince, type MoveCandidate } from "@/lib/db/move/queue";
 import { familyExists } from "@/lib/db/move/rows";
 import { SqlMoveStore } from "@/lib/db/move/store";
 import { moveFamilyIndex, payerHmac, payerIndex, regionIndexStore } from "@/lib/db/region-index";
@@ -26,6 +27,7 @@ import { askRegionKey, askRegionKeyCheck } from "@/lib/regions/peer-server";
 import { regionInfo } from "@/lib/regions/registry";
 import { rodService } from "@/lib/rod/service";
 import { MOVE_ALERT_WINDOWS, moveAlertStats, type MoveAlertStats } from "./alerts";
+import { centerKeeps } from "./center";
 import {
   familyMoveStatus,
   planFamilyMove,
@@ -159,4 +161,28 @@ export async function healRodsHere(region: string, now = Date.now()): Promise<Aw
     service,
     now,
   });
+}
+
+/** #1717: сколько книг в день перевозим в один регион (docs/KZ1_MOVE.md §3) — чтобы проверить каждую руками. */
+export const MOVES_PER_DAY = 3;
+const QUEUE_LIMIT = 50;
+
+export interface MoveQueue {
+  /** Книги страны, которые ещё лежат не там; heldByCenter — у центра, по одной не ездит (docs/v3/CENTERS.md §3.9). */
+  rows: (MoveCandidate & { heldByCenter: boolean })[];
+  total: number;
+  /** Сколько ещё можно начать сегодня (за последние 24 часа). */
+  left: number;
+}
+
+/** Кому пора переезжать в регион to: семьи его стран, чьи книги остались в этом регионе. Нет базы или региона — null. */
+export async function moveQueue(to: string, now = Date.now()): Promise<MoveQueue | null> {
+  const d = moveDeps();
+  const country = regionInfo(to)?.countries[0];
+  if (!d || !country) return null;
+  const from = dataRegion();
+  const db = d.region(from).db;
+  const { rows, total } = await moveCandidates(db, { country, from, limit: QUEUE_LIMIT });
+  const held = await Promise.all(rows.map((r) => centerKeeps(d, db, r.id)));
+  return { rows: rows.map((r, i) => ({ ...r, heldByCenter: held[i]! })), total, left: Math.max(0, MOVES_PER_DAY - (await movesStartedSince(db, to, new Date(now - 24 * 3_600_000)))) };
 }

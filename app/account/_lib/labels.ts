@@ -44,6 +44,8 @@ const LOG_ACTION_KEY: Record<string, Key> = {
   // А5-2 (#1120): сотрудник смотрел данные книги в админке, пока доступ был открыт (одна запись на показ раздела)
   read: "acc.log.read",
   move_rollback: "acc.log.move_rollback",
+  // Ф5 (#1717): письмо владельцу перед переездом
+  move_notice: "acc.log.move_notice",
   // Т10 (#1099): журнал приглашений и доступа
   invite: "acc.log.invite",
   invite_accept: "acc.log.invite_accept",

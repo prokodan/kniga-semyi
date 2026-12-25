@@ -23,6 +23,7 @@ export const acc: Partial<Record<keyof typeof RU, string>> = {
   "acc.log.grant_cancel": "erişim talebi iptal edildi — veriler açılmadı",
   "acc.log.move_request": "kitabın başka bir saklama bölgesine taşınmasını başlattı",
   "acc.log.read": "erişim açıkken kitabın verilerini yönetim panelinde görüntüledi",
+  "acc.log.move_notice": "kitabın taşınacağını e-postayla bildirdi",
   "acc.log.move_rollback": "kitabın taşınmasını iptal etti — kitap önceki bölgesine dönüyor",
   "acc.log.invite": "kitaba davet gönderdi",
   "acc.log.invite_accept": "kitap davetini kabul etti",
