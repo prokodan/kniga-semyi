@@ -29,6 +29,7 @@ export function useStartDraft({
   onRestore,
   onEarlyInput,
   onEarlyChecks,
+  onReady,
   extra,
 }: {
   formRef: React.RefObject<HTMLFormElement | null>;
@@ -37,13 +38,15 @@ export function useStartDraft({
   onEarlyInput?: (fields: Record<string, string>) => void;
   /** #833: галочки и переключатели, отмеченные до гидрации (поле, значение, состояние) — перенести в состояние формы */
   onEarlyChecks?: (checks: EarlyCheck[]) => void;
+  /** #2080: форма ожила, набранное и отмеченное до этого уже перенесено */
+  onReady?: () => void;
   /** то, чего нет в DOM формы (v2: правила ли семья название; #2076: ключ отправки) */
   extra?: () => Partial<Pick<StartDraft, "titleTouched" | "sent">>;
 }) {
   const keyRef = useRef<string | null>(null);
-  const live = useRef({ onRestore, onEarlyInput, onEarlyChecks, extra });
+  const live = useRef({ onRestore, onEarlyInput, onEarlyChecks, onReady, extra });
   useEffect(() => {
-    live.current = { onRestore, onEarlyInput, onEarlyChecks, extra };
+    live.current = { onRestore, onEarlyInput, onEarlyChecks, onReady, extra };
   });
 
   useEffect(() => {
@@ -71,6 +74,7 @@ export function useStartDraft({
     }
     if (Object.keys(early).length > 0) live.current.onEarlyInput?.(early);
     if (earlyChecks.length > 0) live.current.onEarlyChecks?.(earlyChecks);
+    live.current.onReady?.();
     if (form) form.dataset.ready = "1"; // e2e: форма ожила (гидрация прошла, набранное до неё перенесено)
   }, [formRef]);
 

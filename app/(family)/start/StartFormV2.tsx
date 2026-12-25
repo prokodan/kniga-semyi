@@ -244,6 +244,8 @@ export function StartFormV2({
   // S1б: почта владельца — только в состоянии: в черновик и в POST /api/families не уходит (#2080: имя у поля есть, его убираем сами)
   const [email, setEmail] = useState("");
   const [later, setLater] = useState(false);
+  // #2080: до загрузки скриптов «Позже» — отметка, которую браузер помнит сам; ожила форма — обычная кнопка
+  const [live, setLive] = useState(false);
   const [created, setCreated] = useState<{ url: string; token: string } | null>(null);
 
   // ── блок 1: рассказчик
@@ -359,6 +361,7 @@ export function StartFormV2({
         setTitle(f.name);
       }
     },
+    onReady: () => setLive(true),
     // #833: галочки и переключатели, отмеченные до гидрации (React их в DOM оставляет, а состояние — серверное)
     onEarlyChecks(checks) {
       for (const c of checks) {
@@ -626,11 +629,17 @@ export function StartFormV2({
             />
             <span className={k.hint}>{t("start.email.hint")}</span>
           </label>
-          {/* #2080: «Позже» — отметка, а не кнопка: нажатие до гидрации браузер помнит сам и сразу прячет поле, форма подхватит его в onEarlyChecks */}
-          <label className={`${k.later} relative cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2`} data-testid="start-email-later">
-            <input type="checkbox" name={EMAIL_LATER} value="1" checked={later} onChange={(e) => setLater(e.target.checked)} className="sr-only" />
-            {t("start.email.later")}
-          </label>
+          {live ? (
+            <button type="button" onClick={() => setLater(true)} className={k.later} data-testid="start-email-later">
+              {t("start.email.later")}
+            </button>
+          ) : (
+            // #2080: нажали до гидрации — поле сразу прячется (group-has), форма подхватит отметку в onEarlyChecks
+            <label className={`${k.later} relative cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2`} data-testid="start-email-later">
+              <input type="checkbox" name={EMAIL_LATER} value="1" checked={later} onChange={(e) => setLater(e.target.checked)} className="sr-only" />
+              {t("start.email.later")}
+            </label>
+          )}
           {google && (
             // S1г: войти через Google до создания книги — черновик формы сохранён, после входа книга сразу станет вашей
             <button
