@@ -181,6 +181,12 @@ osmotr("Двойная отправка, пустое и чужое", { role: "�
     osm.note((await page.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 260));
   });
   await osm.check("11-44 Тишина две секунды: пустой главы нет", async () => {
+    // неотправленная секундная запись прошлого шага ждёт на экране («Нашли запись, которую вы не успели отправить»): начинаем заново
+    await page.goto(`/record/${b.token}`);
+    const snova = page.getByRole("button", { name: "Записать заново" });
+    await expect(page.getByRole("button", { name: "Начать запись" }).or(snova).first()).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(1_500);
+    if (await snova.isVisible()) await snova.click();
     await naZapis(page, b.token);
     const n = (await istorii(b.id)).length;
     await page.locator('input[type="file"]').first().setInputFiles(audioFile("tishina.wav", 2));

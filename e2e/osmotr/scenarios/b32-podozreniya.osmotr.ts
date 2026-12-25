@@ -116,11 +116,15 @@ osmotr("Передача: открыл не тот человек", { role: "с�
 osmotr("Отписка от напоминаний", { role: "владелец" }, async ({ page, osm }) => {
   await page.goto("/");
   await page.context().addCookies([{ name: "ui_locale", value: "en", url: new URL(page.url()).origin }]);
-  await osm.step("9-18 П-12 Страница после отписки", () => page.goto("/mail/unsubscribed"));
+  await osm.step("9-18 П-12 Страница после отписки", async () => {
+    await page.goto("/mail/unsubscribed");
+    // #1933: сайт открыт по-английски, значит и страница после отписки по-английски
+    await expect(page.getByTestId("mail-unsubscribed")).not.toContainText(/[а-яё]/i);
+  });
   await osm.step("9-18 П-12 Ссылка устарела", () => page.goto("/mail/unsubscribed?err=expired"));
   await osm.step("9-18 П-12 Подделанная ссылка из письма", async () => {
     await page.goto("/api/mail/unsubscribe?t=abc");
-    await expect(page.getByTestId("mail-unsubscribed")).toContainText("Ссылка не сработала");
+    await expect(page.getByTestId("mail-unsubscribed")).toContainText("The link didn't work");
   });
 });
 
