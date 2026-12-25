@@ -10,7 +10,7 @@ import type { Actor } from "@/lib/authz/types";
 import { appendAccessLog } from "@/lib/db/access-log";
 import type { CenterActor } from "@/lib/db/centers";
 import { requireDeskStore } from "@/lib/db/centers/desk";
-import { newRules } from "./aknc";
+import { newRules } from "./old-cabinet";
 import { centersOn } from "./on";
 
 /** Кто сделал — строкой журнала: вид и короткий id, без имён. */

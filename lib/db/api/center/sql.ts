@@ -3,7 +3,7 @@ import "server-only";
 // stories.duration_sec — numeric: приходит строкой, статистика считает минуты арифметикой → Number() (§3, §8).
 import type { KioskVolunteer } from "@/lib/types";
 import type { BookRow, CenterRows, ConsentRow, SessionRow } from "@/app/api/center/_lib/stats";
-import { centerRules } from "@/lib/centers/aknc";
+import { centerRules } from "@/lib/centers/old-cabinet";
 import { centersOn } from "@/lib/centers/on";
 import { centerRows, ofCenter, volunteersOf } from "../../centers/query";
 import type { DbOrTx } from "../../sql/core";

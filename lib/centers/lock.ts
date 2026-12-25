@@ -2,7 +2,7 @@ import "server-only";
 // Ц1 (docs/v3/CENTERS.md §5.6, флаг centers_v1): замок на ссылке книги, которая ещё у центра. Спрашивают его функции lib/db/access.ts,
 // принимающие токен. Флаг выключен — замка нет, таблицы не читаются. Фоновые задания читают семью по id и сюда не попадают.
 import { centerStore } from "@/lib/db/centers";
-import { newRules } from "./aknc";
+import { newRules } from "./old-cabinet";
 import { centersOn } from "./on";
 
 /**

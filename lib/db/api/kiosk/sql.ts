@@ -2,7 +2,7 @@ import "server-only";
 // А3б: KioskStore на Kysely (docs/REPOSITORY.md §5). Тот же контракт, что MemoryKioskStore и SupabaseKioskStore; контрактный
 // тест — lib/db/api/api.test.ts. Отличия от supabase-js (§3): нет строки → undefined (→ null), время — «…123Z», ошибки — «<что>: <текст>».
 import type { Family, KioskVolunteer, Storyteller } from "@/lib/types";
-import { centerRules } from "@/lib/centers/aknc";
+import { centerRules } from "@/lib/centers/old-cabinet";
 import { AKNC } from "@/lib/centers/ids";
 import { createBookIn } from "@/lib/centers/create";
 import { centersOn } from "@/lib/centers/on";

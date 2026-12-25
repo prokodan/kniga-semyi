@@ -1,7 +1,7 @@
 import "server-only";
 // А3б: витрины «Архив» на Kysely. Тот же контракт, что SupabaseArchiveSource (api.test.ts). Колонки — явные списки;
 // stories.duration_sec — numeric (строка) → Number (§3). Тексты глав (story_texts) читает вызывающий через lib/book (область № 5).
-import { centerRules, type CenterRules } from "@/lib/centers/aknc";
+import { centerRules, type CenterRules } from "@/lib/centers/old-cabinet";
 import { centersOn } from "@/lib/centers/on";
 import { centerRows, shownIn } from "../../centers/query";
 import type { DbOrTx } from "../../sql/core";

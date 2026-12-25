@@ -6,13 +6,13 @@ import "server-only";
 //   • centersForMe()   — открыты ли центры тому, кто пришёл: всем или его аккаунт в списке;
 //   • centerOpen(id)   — работает ли сам центр (планшет, письма, задания): всем или среди его руководителей есть аккаунт из списка;
 //   • centerForMe(id)  — и то и другое: центр работает и человек его видит.
-// АКНЦ — отдельно: не переведён (lib/centers/aknc.ts) — новых экранов у него нет ни у кого; переведён — открыт всем своим.
+// АКНЦ — отдельно: не переведён (lib/centers/old-cabinet.ts) — новых экранов у него нет ни у кого; переведён — открыт всем своим.
 import { cache } from "react";
 import { authService, currentAccount } from "@/lib/auth/server";
 import { deskStore } from "@/lib/db/centers/desk";
 import { showNow } from "@/lib/show/server";
 import { inList, openTo } from "@/lib/show/state";
-import { newRules } from "./aknc";
+import { newRules } from "./old-cabinet";
 import { AKNC } from "./ids";
 import { centersOn } from "./on";
 

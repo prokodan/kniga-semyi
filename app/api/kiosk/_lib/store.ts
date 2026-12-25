@@ -9,7 +9,7 @@ import type { Family, KioskVolunteer, Session, Storyteller } from "@/lib/types";
 import { centerOf, inCenter, recordedIn } from "@/lib/centers/books";
 import { createBookIn } from "@/lib/centers/create";
 import { AKNC } from "@/lib/centers/ids";
-import { centerRules } from "@/lib/centers/aknc";
+import { centerRules } from "@/lib/centers/old-cabinet";
 import { centersOn } from "@/lib/centers/on";
 import { memoryCenterStore, type CenterActor, type MemoryCenterStore } from "@/lib/db/centers";
 import { kioskDbStore } from "@/lib/db/api";
