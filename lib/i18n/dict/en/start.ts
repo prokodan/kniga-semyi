@@ -75,6 +75,10 @@ export const start: Record<keyof typeof RU, string> = {
   "start.created.text": "Enter the code from the email — the book will be saved to your account, and you will become its owner.",
   "start.created.skip": "Confirm later — open the book",
 
+  // П1 (start_short): короткая форма
+  "start.short.fit": "We picked these for you — is that right?",
+  "start.short.packs": "Traditions: {packs}",
+  "start.short.more": "Year and place of birth, photo, gift date",
   "start.v3.card": "How your book will work",
   "start.v3.picked": "We picked these based on your link — please check",
   "start.v3.change": "Change",

@@ -216,6 +216,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
             { kkOn: choices.kkOn, spokenKkOn: choices.spokenKkOn, anyOn: flag("book_any_lang"), trOn: flag("lang_tr") },
           ),
           country: entryCountry,
+          short: flag("start_short"),
           voice: await startVoiceSamples(),
           addLangPrice: formatKzt(LANG_EXTRA_KZT),
           // Л2c (флаг book_any_lang): лист «Книга для внуков» — любые 1–2 языка из реестра (слой book ≥ beta)
