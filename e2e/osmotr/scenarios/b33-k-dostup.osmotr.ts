@@ -122,6 +122,11 @@ osmotr("8-04 8-05 8-06 8-07 8-09 8-40 Код волонтёра: пауза, с�
   });
   await osm.check("П-15: пауза прошла, экран сам вернул ввод кода (ждём минуту)", async () => {
     await must("паузе конец", db().from("org_tablets").update({ paused_until: ago(1000), bad_codes: 0 }).eq("id", id));
+    // минуты планшет считает по своим часам (components/kiosk/center/countdown.ts): в базе срок вышел, сдвигаем и часы страницы
+    await kiosk.evaluate(() => {
+      const now = Date.now;
+      Date.now = () => now() + 16 * 60_000;
+    });
     await expect(kiosk.getByTestId("kiosk-code-input")).toBeVisible({ timeout: 65_000 });
   }, { page: kiosk });
   await osm.check("После перезагрузки верный код открывает день", async () => {

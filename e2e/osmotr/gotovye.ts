@@ -58,11 +58,27 @@ function patch(page: Page, browser: Browser) {
   };
 }
 
+/** Прежняя форма /start (start_v3 выключен, как в проде и в обычном e2e): на стенде со всеми флагами её нет. Эти тесты идут в n1-bez-start. */
+const PREZHNIY_START = [
+  "/start на en проходит до книги",
+  "казахская семья: выбор на старте",
+  "новый /start: три блока",
+  "новый /start по ссылке АКНЦ",
+  "RU + KR по ссылке АКНЦ: как было",
+  "общая ссылка /start: ничего не отмечено",
+  "RU + KR: первая глава → смена закрыта",
+  "ссылка центра АКНЦ: книга в центре",
+];
+const BEZ_START = (process.env.OSM_SCENARIOS ?? "").includes("n1-bez-start");
+
 /** Подключить съёмку к файлу. project — имя проекта, под которое написан спек (часть тестов идёт «только на iphone»). */
-export function gotovye(role: string, o: { project?: string; max?: number; serial?: boolean; ownSize?: boolean } = {}) {
+/** Другому файлу рядом — своё имя проекта: byFile: { "tales.family": "iphone" }. */
+export function gotovye(role: string, o: { project?: string; byFile?: Record<string, string>; max?: number; serial?: boolean; ownSize?: boolean } = {}) {
   if (!o.serial) test.describe.configure({ mode: "default" });
   test.beforeEach(async ({ page, browser }, info) => {
-    if (info.project.name !== (o.project ?? "iphone")) Object.defineProperty(info.project, "name", { value: o.project ?? "iphone", configurable: true, writable: true });
+    const project = Object.entries(o.byFile ?? {}).find(([f]) => info.file.includes(f))?.[1] ?? o.project ?? "iphone";
+    if (info.project.name !== project) Object.defineProperty(info.project, "name", { value: project, configurable: true, writable: true });
+    test.skip(!BEZ_START && PREZHNIY_START.some((t) => info.title.startsWith(t)), "прежняя форма /start — сценарий n1-bez-start");
     patch(page, browser);
     const size = deviceUse(DEVICE).viewport;
     // ownSize: спек сам перебирает размеры экрана и ждёт на каждом своё — размер устройства стенда их бы сломал
