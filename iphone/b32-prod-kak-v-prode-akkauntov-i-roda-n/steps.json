@@ -1,0 +1,93 @@
+{
+ "scenario": "Как в проде: аккаунтов и Рода нет",
+ "file": "b32-prod",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "9-06 3-08 Нет такой страницы: /login, /account",
+   "status": "прошёл",
+   "ms": 328,
+   "page": "/account",
+   "shots": [
+    "01-9-06-3-08-net-takoy-stranicy-login-accou.jpg"
+   ],
+   "remarks": [
+    "/login 404 · /account 404"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "3-08 3-47 Нет такой страницы: /account/links",
+   "status": "прошёл",
+   "ms": 35,
+   "page": "/account/links",
+   "shots": [
+    "02-3-08-3-47-net-takoy-stranicy-account-lin.jpg"
+   ],
+   "remarks": [
+    "/account/links 404"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "4-41 3-08 Нет такой страницы: /account/rod, /account/rod/invite, /account/rod/confirm, /account/rod/anchor, /account/rod/add, /account/rod/manage, /rod/…",
+   "status": "прошёл",
+   "ms": 313,
+   "page": "/rod/<токен>",
+   "shots": [
+    "03-4-41-3-08-net-takoy-stranicy-account-rod.jpg"
+   ],
+   "remarks": [
+    "/account/rod 404 · /account/rod/invite 404 · /account/rod/confirm 404 · /account/rod/anchor 404 · /account/rod/add 404 · /account/rod/manage 404 · /rod/… 404"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "9-06 4-41 Старт: нет поля почты и слов о Роде",
+   "status": "прошёл",
+   "ms": 161,
+   "page": "/start",
+   "shots": [
+    "04-9-06-4-41-start-net-polya-pochty-i-slov.jpg",
+    "04-9-06-4-41-start-net-polya-pochty-i-slov-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-06 3-08 Книга создаётся и открывается по ссылке",
+   "status": "прошёл",
+   "ms": 829,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "05-9-06-3-08-kniga-sozdaetsya-i-otkryvaetsy.jpg",
+    "05-9-06-3-08-kniga-sozdaetsya-i-otkryvaetsy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "3-47 4-41 Древо одной книги, старый адрес со слоем «Семья»",
+   "status": "прошёл",
+   "ms": 429,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "06-3-47-4-41-drevo-odnoy-knigi-staryy-adres.jpg",
+    "06-3-47-4-41-drevo-odnoy-knigi-staryy-adres-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "9f668ac4"
+ ],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}
