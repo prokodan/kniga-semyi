@@ -49,12 +49,19 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   // Л3 (#1185): баннер «Тестовый запуск» (флаг test_banner) и «Сообщить о проблеме» внизу (флаг accounts_v1); выключены — null
   // Д3b (флаг design_v3): каркас v3 (шапка семьи) и вид хаба v3; баннеры, «Сообщить о проблеме» и все действия — те же
   const v3 = await designV3For(view.family);
-  const page = (
+  // #1897: в виде v3 «Тестовый запуск» и «Сохраните книгу» — под главной кнопкой, чтобы она была на первом экране; «Кому доступна
+  // книга» (вопрос центра, ждёт ответа семьи) остаётся сверху. Прежний вид — порядок как был.
+  const notices = (
     <>
       <TestBanner familyId={view.family.id} labs={view.family.labs} />
       <OwnerBanner familyId={view.family.id} token={token} />
+    </>
+  );
+  const page = (
+    <>
+      {v3 ? null : notices}
       <AccessQuestion familyId={view.family.id} token={token} note={access} />
-      <BookHubPage token={token} family={view} isNew={Boolean(isNew)} justPaid={paid === "1"} welcome={welcome} readOnly={readOnly} v3={v3} />
+      <BookHubPage token={token} family={view} isNew={Boolean(isNew)} justPaid={paid === "1"} welcome={welcome} readOnly={readOnly} v3={v3} notices={v3 ? notices : null} />
       <ReportProblem page="book" token={token} />
     </>
   );

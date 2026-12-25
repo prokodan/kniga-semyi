@@ -63,6 +63,20 @@ export class SqlLangsRepo implements LangsRepo {
     );
   }
 
+  async earlierLangs(familyId: string) {
+    const rows = await step("прежние языки книги", () =>
+      this.db
+        .selectFrom("book_lang_consents")
+        .select("from_langs")
+        .where("family_id", "=", familyId)
+        .where("reason", "=", "change")
+        .orderBy("agreed_at", "desc")
+        .limit(10)
+        .execute(),
+    );
+    return rows.map((r) => (r.from_langs ?? []) as BookLang[]);
+  }
+
   saveOrder: SaveLangOrder = async (row) => {
     const saved = await step("demo_orders insert", () =>
       this.db

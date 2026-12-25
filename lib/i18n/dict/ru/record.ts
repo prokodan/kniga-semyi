@@ -29,6 +29,7 @@ export const record = {
   "record.nextQuestion": "Следующий вопрос",
   "record.paywall.title": "Глава «Корни» записана",
   "record.chooseBook": "Выбрать книгу",
+  "record.paywall.thanks": "Спасибо! Все рассказы сохранены.",
   "record.paywall.see": "Посмотреть главу «Корни»",
   "record.paywall.note": "После выбора книги нажмите «Продолжить запись» — продолжим с того же места.",
   "record.thanks": "Спасибо, {name}!",

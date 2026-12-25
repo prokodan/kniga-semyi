@@ -2,8 +2,8 @@
 import { useT } from "@/lib/i18n/client";
 import { useState } from "react";
 
-// Ссылка на книгу: «отправить» (меню «Поделиться» телефона) и «скопировать».
-export function ShareLink({ token, title }: { token: string; title: string }) {
+/** Действия со ссылкой на книгу: меню «Поделиться» телефона (нет — копируем) и «скопировать». */
+export function useShareBook(token: string, title: string) {
   const { t } = useT();
   const [copied, setCopied] = useState(false);
   const url = () => `${window.location.origin}/f/${token}`;
@@ -30,6 +30,13 @@ export function ShareLink({ token, title }: { token: string; title: string }) {
     await copy();
   }
 
+  return { copied, copy, share };
+}
+
+// Ссылка на книгу: «отправить» (меню «Поделиться» телефона) и «скопировать».
+export function ShareLink({ token, title }: { token: string; title: string }) {
+  const { t } = useT();
+  const { copied, copy, share } = useShareBook(token, title);
   return (
     <div className="grid grid-cols-2 gap-3">
       <button type="button" onClick={() => void share()} className="rounded-button bg-ink px-4 py-3 text-paper">

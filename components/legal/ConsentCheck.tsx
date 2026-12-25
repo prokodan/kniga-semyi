@@ -5,6 +5,7 @@
 // Галочку помним в sessionStorage этой вкладки по странице `from` (30 мин) и ставим обратно при возврате — так на
 // /consent и в киоске (и по ссылке в подвале) она не слетает; поля /start возвращает их черновик (start/draft.ts).
 import { useEffect, useRef } from "react";
+import { useT } from "@/lib/i18n/client";
 import { CONSENT_UI, consentCheckbox, type ConsentGender } from "@/lib/consent/rules";
 import { LEGAL_RETURN_PREFIX as RETURN_PREFIX, inlineTap, legalHref } from "./PolicyLink";
 
@@ -95,11 +96,12 @@ export function ConsentCheck({
   );
 }
 
-/** Подсказка под недоступной кнопкой: почему нельзя нажать. */
+/** Подсказка под недоступной кнопкой: почему нельзя нажать. #1970: не юридический текст — на языке экрана (само согласие по-русски). */
 export function ConsentHint({ id, screen = false }: { id: string; screen?: boolean }) {
+  const { t } = useT();
   return (
     <p id={id} className="text-center text-ink-soft" role="status">
-      {screen ? CONSENT_UI.screenHint : CONSENT_UI.hint}
+      {t(screen ? "consent.screenHint" : "consent.hint")}
     </p>
   );
 }

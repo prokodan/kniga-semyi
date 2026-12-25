@@ -111,7 +111,7 @@ export function pendingTranslations(
 
 /** Варианты «Языки книги» на странице семьи (решение Данила 27.11: RU / RU+KR / RU+KZ — одна цена). Без book_any_lang — они. */
 export const BOOK_LANG_CHOICES = [
-  { id: "ru,ko", langs: ["ru", "ko"], label: "Русский и корейский", hint: "как сейчас: глава по-русски, рядом перевод на корейский" },
+  { id: "ru,ko", langs: ["ru", "ko"], label: "Русский и корейский", hint: "глава по-русски, рядом перевод на корейский" },
   { id: "ru,kk", langs: ["ru", "kk"], label: "Русский и казахский", hint: "глава по-русски, рядом перевод на казахский" },
   { id: "ru", langs: ["ru"], label: "Только русский", hint: "без перевода" },
 ] as const satisfies readonly { id: string; langs: readonly BookLang[]; label: string; hint: string }[];
