@@ -35,6 +35,7 @@ test("короткая форма: нужное на виду, необязат�
     await expect(page.getByLabel("Год рождения")).toBeHidden();
     await expect(page.getByTestId("start-fit")).toContainText("Подобрали так — верно?");
     await expect(page.getByTestId("start-fit-value")).toHaveText("Рассказ: по-русски · Книга: только русский · Традиции: без особых");
+    expect((await page.getByTestId("start-fit").boundingBox())!.height, "строка подбора — не больше четверти экрана").toBeLessThanOrEqual(s.height / 4);
     for (const b of [page.getByTestId("start-fit-change"), more.locator("summary"), page.getByRole("button", { name: "Создать книгу" })]) {
       expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
     }
