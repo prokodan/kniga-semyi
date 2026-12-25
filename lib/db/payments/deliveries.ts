@@ -5,6 +5,8 @@ import { familyRegion } from "@/lib/db/region-scope";
 import { getDbOrNullFor } from "@/lib/db";
 import { sqlFor } from "@/lib/db/sql";
 import type { DbOrTx } from "@/lib/db/sql/core";
+import type { FamilyKeys } from "@/lib/db/keys";
+import { rekeySealed } from "@/lib/db/keys/texts";
 import { memoryPaymentsStore } from "./index";
 
 export interface DeliveryRow {
@@ -33,6 +35,9 @@ export interface DeliveryStore {
   erase(orderId: string): Promise<boolean>;
   eraseStale(b: EraseBefore): Promise<number>;
 }
+
+/** Привязка шифртекста к семье и заказу (lib/payments/delivery-server.ts). */
+export const deliveryAad = (o: { family_id: string; order_id: string }) => `print:${o.family_id.toLowerCase()}:${o.order_id.toLowerCase()}:delivery`;
 
 const CLOSED = ["cancelled", "failed", "expired", "refunded"] as const;
 const COLS = ["order_id", "family_id", "delivery_enc"] as const;
@@ -70,6 +75,16 @@ export class SqlDeliveryStore implements DeliveryStore {
 
   erase(orderId: string) {
     return step(async () => (await this.db.deleteFrom("print_deliveries").where("order_id", "=", orderId).returning("order_id").execute()).length > 0);
+  }
+
+  /** #1774: адреса одной семьи. */
+  ofFamily(familyId: string) {
+    return step(() => this.db.selectFrom("print_deliveries").select(COLS).where("family_id", "=", familyId).execute());
+  }
+
+  /** #1774: новый шифртекст вместо прежнего; адрес успели поправить или стереть — не трогаем. */
+  async reseal(row: DeliveryRow, next: string) {
+    await step(() => this.db.updateTable("print_deliveries").set({ delivery_enc: next }).where("order_id", "=", row.order_id).where("delivery_enc", "=", row.delivery_enc).execute());
   }
 
   eraseStale(b: EraseBefore) {
@@ -135,4 +150,21 @@ export function deliveryStore(): DeliveryStore | null {
   const sql = sqlFor("payments", familyRegion());
   if (sql) return new SqlDeliveryStore(sql);
   return getDbOrNullFor(familyRegion()) ? null : memoryDeliveryStore();
+}
+
+/**
+ * #1774: ротация ключа семьи — адреса печати переписать действующей версией. Сколько осталось под старой. hasDb — база у региона есть,
+ * а прямого подключения нет: прочитать строки нечем, поэтому считаем «осталось» — ключ не удаляем.
+ */
+export async function deliveryRekey(region: string, keys: Pick<FamilyKeys, "forWrite" | "forRead">, familyId: string, version: number, hasDb: boolean): Promise<number> {
+  const sql = sqlFor("payments", region);
+  if (!sql) return hasDb ? 1 : 0;
+  const store = new SqlDeliveryStore(sql);
+  const rows = await store.ofFamily(familyId);
+  return rekeySealed(
+    rows.map((r) => ({ fields: [{ value: r.delivery_enc, aad: deliveryAad(r) }], save: ([next]: readonly string[]) => store.reseal(r, next!) })),
+    familyId,
+    version,
+    keys,
+  );
 }

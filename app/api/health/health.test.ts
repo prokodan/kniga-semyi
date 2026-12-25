@@ -53,6 +53,13 @@ describe("/api/health: regions.index_retry (#1128)", () => {
   });
 });
 
+describe("/api/health: regions.upkeep (#1719)", () => {
+  it("у базы Supabase (и без базы) поля нет: копии и тик там другие", async () => {
+    const res = await GET(new Request("http://localhost/api/health"));
+    expect(((await res.json()) as { regions: object }).regions).not.toHaveProperty("upkeep");
+  });
+});
+
 describe("/api/health: launch (Л1)", () => {
   it("блок есть; флаги — только из окружения, без языков v2+; значения переменных в ответ не попадают", async () => {
     const pepper = "f".repeat(64);

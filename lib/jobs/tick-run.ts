@@ -4,6 +4,7 @@ import { tickBudgetMs } from "@/lib/hosting";
 import { regionsRouting } from "@/lib/db";
 import { jobRoute } from "@/lib/regions/background";
 import { afterResponse, jobStore, nudgeTick } from "./client";
+import { markTick } from "./last-tick";
 import { runTick } from "./queue";
 import { jobRegistry } from "./registry";
 
@@ -26,6 +27,7 @@ export async function tickOnce(o: { origin: string; depth: number; schedule: boo
     // А2ж (#1070, regions_v1): задание семьи другого региона — в очередь её региона или ждёт, не в базу выкладки
     ...(regionsRouting() ? { route: jobRoute } : {}),
   });
+  if (o.schedule === true) markTick(); // #1719: подталкивания (без расписания) тиком не считаем
   if (report.ran || report.scheduled.length) {
     const kinds = Object.entries(report.kinds).map(([k, n]) => `${k}×${n}`).join(", ");
     console.log(`[tick${o.source === "tick" ? "" : ` ${o.source}`}] расписание: ${report.scheduled.join(", ") || "—"}; выполнено ${report.ok}/${report.ran}${kinds ? ` (${kinds})` : ""}; повтор ${report.retried}, dead ${report.dead}${report.forwarded || report.waiting ? `; другой регион: в очередь ${report.forwarded}, ждут ${report.waiting}` : ""}${report.more ? "; осталось — дальше" : ""}`);

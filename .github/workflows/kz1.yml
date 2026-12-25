@@ -159,6 +159,13 @@ jobs:
             echo "$t: было $a, восстановлено $b"
             [ "$a" != "нет" ] && [ "$a" = "$b" ] || { echo "::error::$t не совпало"; exit 1; }
           done
+          # #1719: сайт сам видит свежую копию в хранилище и живой тик (ответ держится до 10 минут, ?deep=1 — минуту)
+          for i in $(seq 1 8); do
+            curl -sS "$CI_APP_ORIGIN/api/health?deep=1" | jq -c '.regions.upkeep' | tee "$RUNNER_TEMP/upkeep.json"
+            jq -e '.backup == "ok" and .backup_h < 1 and .tick_min < 5' "$RUNNER_TEMP/upkeep.json" > /dev/null && break
+            [ "$i" = 8 ] && { echo "::error::/api/health не видит копию или тик"; exit 1; }
+            sleep 10
+          done
           # второй раз в ту же базу — отказ
           if docker compose run --rm -T -v "$RUNNER_TEMP/backup-key.pem:/key.pem:ro" -e RESTORE_DATABASE_URL="$CI_RESTORE_URL" backup /kz1/restore.sh "$name"; then
             echo "::error::восстановление затёрло непустую базу"; exit 1

@@ -104,7 +104,7 @@ export class MoveFail extends Error {
 
 /** Регион недоступен (для preflight: target_unavailable / target_planned / no_sql). */
 export class RegionUnavailable extends Error {
-  constructor(readonly code: "target_planned" | "target_unavailable" | "no_sql" | "target_unknown") {
+  constructor(readonly code: "target_planned" | "target_unavailable" | "no_sql" | "target_unknown" | "no_media_secret") {
     super(`move: регион ${code}`);
     this.name = "RegionUnavailable";
   }

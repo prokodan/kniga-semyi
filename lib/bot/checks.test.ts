@@ -255,3 +255,28 @@ describe("#1128: недосланные записи глобального ин
     expect(planAlerts(off, p.next, new Date(NOW.getTime() + 60_000)).resolved.map((x) => x.key)).toEqual(["index_retry"]);
   });
 });
+
+describe("#1719: копия базы и тик региона Казахстан", () => {
+  const kz = (upkeep: unknown, o: { ok?: boolean; http?: number | null } = {}) => ({ region: "kz1", health: { ok: o.ok ?? true, http: o.http === undefined ? 200 : o.http, json: { status: "ok", regions: { upkeep } } } });
+  const alerts = (...rows: Parameters<typeof kz>[]) => evaluateAlerts(input({ regions: rows.map((r) => kz(...r)) }));
+  const keys = (...rows: Parameters<typeof kz>[]) => alerts(...rows).map((x) => [x.key, x.critical]);
+
+  it("регионов нет, всё свежо или прежняя версия без поля — молчим", () => {
+    expect(evaluateAlerts(input({}))).toEqual([]);
+    expect(evaluateAlerts(input({ regions: [] }))).toEqual([]);
+    expect(keys([{ backup: "ok", backup_h: 25.9, tick_min: 1 }])).toEqual([]);
+    expect(keys([{ backup: "ok", backup_h: 26, tick_min: 0 }])).toEqual([]);
+    expect(keys([undefined])).toEqual([]);
+  });
+  it("копия старше 26 часов или её нет вовсе — тревога", () => {
+    expect(keys([{ backup: "ok", backup_h: 26.1, tick_min: 1 }])).toEqual([["region_backup:kz1", true]]);
+    expect(keys([{ backup: "none", backup_h: null, tick_min: 1 }])).toEqual([["region_backup:kz1", true]]);
+    expect(alerts([{ backup: "ok", backup_h: 50.7, tick_min: 1 }])[0]!.text).toContain("<b>50 ч</b>");
+    expect(keys([{ backup: "error", backup_h: null, tick_min: 1 }])).toEqual([["region_backup_unknown:kz1", false]]);
+  });
+  it("фон стоит, сайт не отвечает — тоже тревога: тишина не значит «всё хорошо»", () => {
+    expect(keys([{ backup: "ok", backup_h: 2, tick_min: ALERTS.regionTickMin }])).toEqual([["region_tick:kz1", false]]);
+    expect(keys([null, { ok: false, http: 503 }])).toEqual([["region_health:kz1", true]]);
+    expect(evaluateAlerts(input({ regions: [{ region: "kz1", health: null }] })).map((x) => x.key)).toEqual(["region_health:kz1"]);
+  });
+});
