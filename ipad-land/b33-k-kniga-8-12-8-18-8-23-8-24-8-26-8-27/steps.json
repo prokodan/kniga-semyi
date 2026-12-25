@@ -1,0 +1,163 @@
+{
+ "scenario": "8-12 8-18 8-23 8-24 8-26 8-27 Запись: пауза, пропуск, «Продолжить», код для семьи",
+ "file": "b33-k-kniga",
+ "role": "рассказчик, волонтёр",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Первый вопрос: «Прослушать», «Пропустить», «Вернуться позже»",
+   "status": "прошёл",
+   "ms": 891,
+   "page": "/kiosk/session/a28ec3b5…",
+   "shots": [
+    "01-pervyy-vopros-proslushat-propustit-vernu.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "«Завершить» без записи: «Спасибо, что зашли!»",
+   "status": "прошёл",
+   "ms": 875,
+   "page": "/kiosk/session/a28ec3b5…",
+   "shots": [
+    "02-zavershit-bez-zapisi-spasibo-chto-zashli.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "«Пропустить» и «Вернуться позже» дают другой вопрос",
+   "status": "прошёл",
+   "ms": 1151,
+   "page": "/kiosk/session/a28ec3b5…",
+   "shots": [
+    "03-propustit-i-vernut-sya-pozzhe-dayut-drug.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Запись: «Пауза», потом «Продолжить» и «Готово»",
+   "status": "прошёл",
+   "ms": 1365,
+   "page": "/kiosk/session/a28ec3b5…",
+   "shots": [
+    "04-zapis-pauza-potom-prodolzhit-i-gotovo.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "После паузы запись одна, рассказ сохранён",
+   "status": "прошёл",
+   "ms": 2095,
+   "page": "/kiosk/session/a28ec3b5…",
+   "shots": [
+    "05-posle-pauzy-zapis-odna-rasskaz-sohranen.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Очередь: «Продолжить книгу», рассказов 1; «Продолжить» ведёт к вопросу, счёт верный",
+   "status": "прошёл",
+   "ms": 1215,
+   "page": "/kiosk/session/a28ec3b5…",
+   "shots": [
+    "06-ochered-prodolzhit-knigu-rasskazov-1-pro.jpg"
+   ],
+   "remarks": [
+    "счётчик после возвращения: Записано рассказов сегодня: 1"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "«Семье позже»: на «Спасибо!» кода нет, есть кнопка «Показать код для семьи»",
+   "status": "прошёл",
+   "ms": 1904,
+   "page": "/kiosk/session/a28ec3b5…",
+   "shots": [
+    "07-sem-e-pozzhe-na-spasibo-koda-net-est-kno.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "«Рассказать ещё»: следующий вопрос той же книги",
+   "status": "прошёл",
+   "ms": 191,
+   "page": "/kiosk/session/a28ec3b5…",
+   "shots": [
+    "08-rasskazat-esche-sleduyuschiy-vopros-toy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "«Пока в центре»: тоже только кнопка",
+   "status": "прошёл",
+   "ms": 2294,
+   "page": "/kiosk/session/bc7a9032…",
+   "shots": [
+    "09-poka-v-centre-tozhe-tol-ko-knopka.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "«Семье сейчас»: код виден сразу",
+   "status": "прошёл",
+   "ms": 2488,
+   "page": "/kiosk/session/527523e1…",
+   "shots": [
+    "10-sem-e-seychas-kod-viden-srazu.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Прошло 15 минут: «Код больше не действует» и «Показать новый код»",
+   "status": "прошёл",
+   "ms": 3872,
+   "page": "/kiosk/session/527523e1…",
+   "shots": [
+    "11-proshlo-15-minut-kod-bol-she-ne-deystvue.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "«Показать новый код», потом «Готово»: прежний код погашен",
+   "status": "прошёл",
+   "ms": 454,
+   "page": "/kiosk",
+   "shots": [
+    "12-pokazat-novyy-kod-potom-gotovo-prezhniy.jpg"
+   ],
+   "remarks": [
+    "передачи: revoked, revoked"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "Экран «Спасибо!» закрывается сам через 2 минуты",
+   "status": "прошёл",
+   "ms": 120702,
+   "page": "/kiosk",
+   "shots": [
+    "13-ekran-spasibo-zakryvaetsya-sam-cherez-2.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "ошибка страницы: ResizeObserver loop completed with undelivered notifications."
+ ]
+}
