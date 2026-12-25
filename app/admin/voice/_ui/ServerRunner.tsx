@@ -69,9 +69,9 @@ export function ServerRunner({ env, initial }: { env: string; initial: JobView |
             Остановить
           </button>
         ) : (
-          <label className="flex min-h-12 items-center gap-2 text-sm">
+          <label className="flex min-h-12 w-full min-w-0 flex-wrap items-center gap-2 text-sm sm:w-auto">
             вариантов на фразу
-            <select className="min-h-12 rounded-button border border-line bg-paper px-3" value={takes} onChange={(e) => setTakes(Number(e.target.value))}>
+            <select className="min-h-12 max-w-full min-w-0 rounded-button border border-line bg-paper px-3" value={takes} onChange={(e) => setTakes(Number(e.target.value))}>
               <option value={3}>3 — полная библиотека</option>
               <option value={1}>1 — чтобы зазвучали все фразы</option>
             </select>

@@ -2,7 +2,9 @@
 // Письма — адаптер dev (E2E_ENV.MAIL_MODE): код виден на экране входа (data-testid="dev-code"), как на staging.
 // Почты — выдуманные, своя на каждый прогон и проект: лимиты (5 кодов на почту в час) не мешают повторам.
 import { expect, test, type Page } from "@playwright/test";
-import { agreeConsent, skipOwnerEmail } from "./support";
+import { hashToken } from "../lib/db/token-core";
+import { db, must } from "./centers-support";
+import { agreeConsent, E2E_ENV, skipOwnerEmail } from "./support";
 import { enterCode } from "./auth-code";
 
 const email = (tag: string) => `${tag}-${test.info().project.name}-${Date.now().toString(36)}@e2e.test`;
@@ -96,6 +98,11 @@ test("/start с почтой: код сразу после создания → 
   await expect(g.getByTestId("owner-banner-notice")).toContainText("o•••@e•••.test");
   await g.goto(`/account/claim/${token}`);
   await expect(g.getByTestId("claim-has-owner")).toBeVisible();
+
+  // #1975: ссылку заменили — старая «Сделать меня владельцем» говорит то же, что и остальные страницы книги
+  await must("отозвать ссылку", db().from("family_tokens").update({ revoked_at: new Date().toISOString() }).eq("token_hash", hashToken(token, E2E_ENV.TOKEN_PEPPER)));
+  await g.goto(`/account/claim/${token}`);
+  await expect(g.locator("[data-link=revoked]")).toBeVisible();
   await guest.close();
 });
 

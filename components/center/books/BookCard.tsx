@@ -10,7 +10,16 @@ export const bookNumber = (b: Pick<BookItem, "number">, t: T): string => (b.numb
 export const bookProgress = (b: Pick<BookItem, "progress">, t: T): string =>
   b.progress.stories > 0 ? t("cb.book.progress", { n: b.progress.stories, total: b.progress.total }) : t("cb.book.progress.none");
 
-export function BookCard({ book: b, t }: { book: BookItem; t: T }) {
+/** #1953: удаляемая книга — до какого дня её можно вернуть, вместо обычного статуса */
+export function Erasing({ on, day, t }: { on: string; day: (at: string) => string; t: T }) {
+  return (
+    <span className="text-body-v3 font-semibold text-danger" data-testid="book-erasing">
+      {t("ch.erase.on", { date: day(on) })}
+    </span>
+  );
+}
+
+export function BookCard({ book: b, t, day }: { book: BookItem; t: T; day: (at: string) => string }) {
   return (
     <li>
       <Link href={`/center/books/${b.familyId}`} className={`${CV3.card} press hover:bg-linen`} data-testid="book-row" data-status={b.status}>
@@ -23,7 +32,7 @@ export function BookCard({ book: b, t }: { book: BookItem; t: T }) {
           <span className="font-display text-2xl leading-tight font-bold break-words text-walnut">{b.name ?? bookNumber(b, t)}</span>
         </span>
         <span className="flex flex-wrap gap-x-5 gap-y-2">
-          <StatusChip status={STATUS.book[b.status]} t={t} />
+          {b.eraseOn ? <Erasing on={b.eraseOn} day={day} t={t} /> : <StatusChip status={STATUS.book[b.status]} t={t} />}
           <StatusChip status={STATUS.show[b.show]} t={t} />
         </span>
       </Link>

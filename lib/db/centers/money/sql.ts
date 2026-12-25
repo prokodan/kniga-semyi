@@ -110,7 +110,7 @@ export class SqlMoneyStore implements MoneyStore {
           .where("status", "<>", "cancelled")
           .where(hasLineForBook(forBook))
           .executeTakeFirst();
-        if (has) return asInvoice(has);
+        if (has) return { ...asInvoice(has), repeat: true as const };
       }
       const made = await tx
         .insertInto("org_invoices")
@@ -123,7 +123,7 @@ export class SqlMoneyStore implements MoneyStore {
         return asInvoice(made);
       }
       const before = await tx.selectFrom("org_invoices").select(INVOICE_COLS).where("idem", "=", i.idem).where("org_id", "=", orgId).executeTakeFirst();
-      return before ? asInvoice(before) : null;
+      return before ? { ...asInvoice(before), repeat: true as const } : null;
     });
   }
 

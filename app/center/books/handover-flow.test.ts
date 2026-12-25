@@ -384,6 +384,19 @@ describe("согласие на показ, связанные книги, от�
     expect([b.row().show_staff, b.row().show_screen]).toEqual([true, false]);
   });
 
+  it("#1952: забрали две книги разом — и текст о них во множественном числе", async () => {
+    const [b, c] = [await book(), await book()];
+    const id = randomUUID();
+    const tokenHmac = hashToken(tokenOf(id), PEPPER);
+    expect((await hand.open(A, { id, tokenHmac, kind: "tablet", familyIds: [b.id, c.id], expiresAt: new Date(Date.now() + 600_000).toISOString(), by: null, actor: { kind: "manager", ref: null } })).r).toBe("ok");
+    const me = await login();
+    expect((await hand.claim(tokenHmac, { accountId: me.id, nameEnc: null }, new Date().toISOString())).r).toBe("done");
+    const page = await take(tokenOf(id));
+    expect(page).toContain("Книги теперь ваши");
+    expect(page).toContain("Правите и показываете их только вы");
+    expect(page).not.toContain("показываете её только вы");
+  });
+
   it("не связанную книгу вместе не передать", async () => {
     const [b, c] = [await book(), await book()];
     await employee(A);
@@ -429,9 +442,15 @@ describe("удаление и уход центра", () => {
     expect(await deletionScheduledAt(b.id)).toBeNull();
     expect(await went(eraseAction(form({ book: b.id, asked: "on" })))).toContain("r=erase_on");
     expect(await deletionScheduledAt(b.id)).not.toBeNull();
+    // #1953: в списке и вверху карточки — «Книга удаляется», а не «Ждёт передачи семье»
+    const shown = await open("app/center/books/page.tsx");
+    expect(shown).toContain('data-testid="book-erasing"');
+    expect(shown).toMatch(/Книга удаляется\. Исчезнет \d/);
+    expect(await open("app/center/books/[id]/page.tsx", { id: b.id })).toContain('data-testid="book-erasing"');
     expect((await live(A, b.id))!.status).toBe("revoked");
     expect(await went(createAction(form({ book: b.id, kind: "card" })))).toContain("r=deleting");
     expect(await went(keepAction(form({ book: b.id })))).toContain("r=erase_off");
+    expect(await open("app/center/books/page.tsx")).not.toContain("book-erasing");
     expect(await deletionScheduledAt(b.id)).toBeNull();
     expect(log.map((l) => [l.actor_id, l.action])).toEqual([[`org:${A}`, "delete_request"], [`org:${A}`, "delete_cancel"]]);
     expect(b.row().show_screen).toBe(false);

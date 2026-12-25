@@ -73,7 +73,7 @@ export default async function TakePage({ params, searchParams }: { params: Promi
     const ask = (await Promise.all(mine.map((b) => requireHandoverStore().showUnasked(b.familyId!)))).some(Boolean);
     const center = view.org.name;
     return (
-      <EntryShellV3 title={t(many ? "ch.take.mine.title.many" : "ch.take.mine.title")} lead={t("ch.take.mine.lead", { center })} testId="take-mine">
+      <EntryShellV3 title={t(many ? "ch.take.mine.title.many" : "ch.take.mine.title")} lead={t(many ? "ch.take.mine.lead.many" : "ch.take.mine.lead", { center })} testId="take-mine">
         {r === "saved" ? (
           <p role="status" className={ENTRY_V3.note}>
             {t("ch.take.show.saved")}

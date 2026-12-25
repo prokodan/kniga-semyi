@@ -297,6 +297,8 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
   };
 
   const people = model.nodes.length + model.hidden.length;
+  /** #1936: в новой книге на древе один рассказчик — говорим, когда появятся остальные; в слое «Род» людей собирают иначе */
+  const alone = !family?.rod && people === 1 && model.others.length === 0 && Boolean(model.nodes[0]?.storytellerId);
 
   return (
     <div className="flex flex-col gap-5">
@@ -313,6 +315,11 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
         </p>
       ) : (
         <>
+          {alone ? (
+            <p className={cardCls("deep", "md", "text-ink-soft")} data-testid="tree-alone">
+              {edit ? tt("tree.empty.edit") : tt("tree.empty.read")}
+            </p>
+          ) : null}
           <div className="flex items-center justify-between gap-3">
             <div role="tablist" aria-label={tt("tree.view.aria")} className="inline-flex rounded-button border border-line bg-paper p-1">
               {(

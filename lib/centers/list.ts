@@ -7,6 +7,7 @@ import "server-only";
 //   §5.7  — админский режим и центр, который не работает: вместо имени «Книга № N».
 import { requireCenterBooksStore, type CenterListRow, type GoneBook } from "@/lib/db/centers/books";
 import { canAsk, retryAt } from "@/lib/db/centers/books/rules";
+import { deleteOnFor } from "@/lib/jobs/cabinet/service";
 import type { BookPlan, OrgBookRow } from "@/lib/types";
 import { bookStatus, paidStatus, showStatus, type BookProgress, type BookStatusKey, type PaidStatusKey, type ShowStatusKey } from "./status";
 import { namesHidden } from "./support";
@@ -30,6 +31,8 @@ export interface BookItem {
   screenOn: boolean;
   /** «Попросить доступ»: можно; уже просили — с какого дня снова; null — просить не о чем */
   ask: { open: true } | { open: false; askedAt: string; retryAt: string } | null;
+  /** #1953: день, когда книга исчезнет; null — её не удаляют */
+  eraseOn: string | null;
   createdAt: string;
   lastAt: string;
   row: OrgBookRow | null;
@@ -67,6 +70,7 @@ export function bookItem(r: CenterListRow, o: { hidden: boolean; now?: Date }): 
     staffOn: b.show_staff,
     screenOn: b.show_screen,
     ask: !canAsk(b) ? null : waits ? { open: false, askedAt: b.asked_at!, retryAt: again! } : { open: true },
+    eraseOn: r.deletionAt ? deleteOnFor(r.deletionAt).toISOString() : null,
     createdAt: r.createdAt,
     lastAt: r.lastAt,
     row: r.row,
@@ -86,8 +90,9 @@ export interface BooksPage {
   toFamily: number;
 }
 
-export const waitsFamily = (b: Pick<BookItem, "status" | "plan" | "progress">): boolean =>
-  b.plan !== "center" && b.progress.stories > 0 && !["family", "detached", "closed"].includes(b.status);
+/** Удаляемая книга никого не ждёт (#1953): забрать её нельзя, пока удаление не отменили. */
+export const waitsFamily = (b: Pick<BookItem, "status" | "plan" | "progress" | "eraseOn">): boolean =>
+  !b.eraseOn && b.plan !== "center" && b.progress.stories > 0 && !["family", "detached", "closed"].includes(b.status);
 
 export function booksPage(rows: readonly CenterListRow[], gone: GoneBook[], o: { hidden: boolean; now?: Date }): BooksPage {
   const items = rows.filter((r) => !countedOnly(r)).map((r) => bookItem(r, o));

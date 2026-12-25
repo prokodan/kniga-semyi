@@ -98,7 +98,8 @@ export function BrandEditor({ initial, locales, logo, setup, limits }: { initial
           </h2>
           <fieldset className="flex flex-col gap-2">
             <legend className="pb-2 text-walnut">{t("cs.brand.color")}</legend>
-            <div className="grid grid-cols-2 gap-2">
+            {/* #1958: на телефоне — одна колонка: в половине экрана название цвета не помещается в рамку */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {ORG_COLORS.map((c) => (
                 <label key={c} className={OPTION}>
                   <input type="radio" name="color" value={c} defaultChecked={c === initial.color} className={MARK} />
