@@ -1,0 +1,265 @@
+{
+ "scenario": "Древо Рода: скрыть, дети, линия, «уберите его»",
+ "file": "b32-rod-drevo",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 654,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дядя вошёл в Род",
+   "status": "прошёл",
+   "ms": 3043,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "4-28 «Скрыть от Рода» на своей карточке",
+   "status": "прошёл",
+   "ms": 1368,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-4-28-skryt-ot-roda-na-svoey-kartochke.jpg",
+    "03-4-28-skryt-ot-roda-na-svoey-kartochke-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-28 У родни его нет ни на экране, ни в коде",
+   "status": "прошёл",
+   "ms": 327,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-4-28-u-rodni-ego-net-ni-na-ekrane-ni-v-k.jpg",
+    "04-4-28-u-rodni-ego-net-ni-na-ekrane-ni-v-k-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-28 Список скрытых в настройках",
+   "status": "прошёл",
+   "ms": 447,
+   "page": "/account/rod/manage",
+   "shots": [
+    "05-4-28-spisok-skrytyh-v-nastroykah.jpg",
+    "05-4-28-spisok-skrytyh-v-nastroykah-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-28 «Показать Роду»: снова виден",
+   "status": "прошёл",
+   "ms": 588,
+   "page": "/account/rod/manage",
+   "shots": [
+    "06-4-28-pokazat-rodu-snova-viden.jpg",
+    "06-4-28-pokazat-rodu-snova-viden-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "4-33 «Не показывать детей Роду»",
+   "status": "прошёл",
+   "ms": 1166,
+   "page": "/account/rod/manage",
+   "shots": [
+    "07-4-33-ne-pokazyvat-detey-rodu.jpg",
+    "07-4-33-ne-pokazyvat-detey-rodu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "4-33 «Снова показывать детей»",
+   "status": "прошёл",
+   "ms": 451,
+   "page": "/account/rod/manage",
+   "shots": [
+    "08-4-33-snova-pokazyvat-detey.jpg",
+    "08-4-33-snova-pokazyvat-detey-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "4-32 «Кто видит древо» и «Что видит Род»",
+   "status": "прошёл",
+   "ms": 252,
+   "page": "/account/rod/manage",
+   "shots": [
+    "09-4-32-kto-vidit-drevo-i-chto-vidit-rod.jpg",
+    "09-4-32-kto-vidit-drevo-i-chto-vidit-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "4-32 «Только линия общего предка»",
+   "status": "прошёл",
+   "ms": 603,
+   "page": "/account/rod/manage",
+   "shots": [
+    "10-4-32-tol-ko-liniya-obschego-predka.jpg",
+    "10-4-32-tol-ko-liniya-obschego-predka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "4-32 «Всё древо книги» обратно",
+   "status": "прошёл",
+   "ms": 1210,
+   "page": "/account/rod/manage",
+   "shots": [
+    "11-4-32-vse-drevo-knigi-obratno.jpg",
+    "11-4-32-vse-drevo-knigi-obratno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "4-29 «Умерла, год неизвестен» и «Снять отметку»",
+   "status": "прошёл",
+   "ms": 1466,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "12-4-29-umerla-god-neizvesten-i-snyat-otmet.jpg",
+    "12-4-29-umerla-god-neizvesten-i-snyat-otmet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "4-29 «Снять отметку»",
+   "status": "прошёл",
+   "ms": 920,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "13-4-29-snyat-otmetku.jpg",
+    "13-4-29-snyat-otmetku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "4-29 Год смерти записан: кнопки нет",
+   "status": "прошёл",
+   "ms": 846,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "14-4-29-god-smerti-zapisan-knopki-net.jpg",
+    "14-4-29-god-smerti-zapisan-knopki-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "4-30 «Этот человек просит убрать его»",
+   "status": "прошёл",
+   "ms": 778,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "15-4-30-etot-chelovek-prosit-ubrat-ego.jpg",
+    "15-4-30-etot-chelovek-prosit-ubrat-ego-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "4-30 «Передать просьбу»: родня сразу его не видит",
+   "status": "прошёл",
+   "ms": 2340,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "16-4-30-peredat-pros-bu-rodnya-srazu-ego-ne.jpg",
+    "16-4-30-peredat-pros-bu-rodnya-srazu-ego-ne-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "4-30 У владельца задача со сроком, без имени просившего",
+   "status": "прошёл",
+   "ms": 196,
+   "page": "/account/rod",
+   "shots": [
+    "17-4-30-u-vladel-ca-zadacha-so-srokom-bez-i.jpg",
+    "17-4-30-u-vladel-ca-zadacha-so-srokom-bez-i-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "4-31 Пока просьба открыта, вернуть нельзя",
+   "status": "прошёл",
+   "ms": 874,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "18-4-31-poka-pros-ba-otkryta-vernut-nel-zya.jpg",
+    "18-4-31-poka-pros-ba-otkryta-vernut-nel-zya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "4-31 «Скрыть от родни»: ответ записан",
+   "status": "прошёл",
+   "ms": 685,
+   "page": "/account/rod",
+   "shots": [
+    "19-4-31-skryt-ot-rodni-otvet-zapisan.jpg",
+    "19-4-31-skryt-ot-rodni-otvet-zapisan-ves.jpg"
+   ],
+   "remarks": [
+    "сказано: Спасибо, ответ записали."
+   ]
+  },
+  {
+   "n": 20,
+   "title": "4-31 «Связаться с нами»: дальше занимаемся мы, почта поддержки",
+   "status": "прошёл",
+   "ms": 1406,
+   "page": "/account/rod",
+   "shots": [
+    "20-4-31-svyazat-sya-s-nami-dal-she-zanimaem.jpg",
+    "20-4-31-svyazat-sya-s-nami-dal-she-zanimaem-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "4-30 Четвёртая просьба за сутки: «Попробуйте завтра.»",
+   "status": "прошёл",
+   "ms": 1974,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "21-4-30-chetvertaya-pros-ba-za-sutki-poprob.jpg",
+    "21-4-30-chetvertaya-pros-ba-za-sutki-poprob-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "b2832333",
+  "68d44655"
+ ],
+ "site": []
+}

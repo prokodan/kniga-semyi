@@ -1,0 +1,212 @@
+{
+ "scenario": "Род: добавить ещё одну свою книгу",
+ "file": "b32-rod",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 560,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Вторая своя книга",
+   "status": "прошёл",
+   "ms": 56,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Дядя вошёл в Род",
+   "status": "прошёл",
+   "ms": 2369,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-17 «Ваши другие книги» в настройках Рода",
+   "status": "прошёл",
+   "ms": 400,
+   "page": "/account/rod/manage",
+   "shots": [
+    "04-4-17-vashi-drugie-knigi-v-nastroykah-rod.jpg",
+    "04-4-17-vashi-drugie-knigi-v-nastroykah-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-17 Экран добавления: предупреждение и общий человек",
+   "status": "прошёл",
+   "ms": 66,
+   "page": "/account/rod/add",
+   "shots": [
+    "05-4-17-ekran-dobavleniya-preduprezhdenie-i.jpg",
+    "05-4-17-ekran-dobavleniya-preduprezhdenie-i-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-17 Без «Понимаю» не пускает",
+   "status": "прошёл",
+   "ms": 857,
+   "page": "/account/rod/add",
+   "shots": [
+    "06-4-17-bez-ponimayu-ne-puskaet.jpg",
+    "06-4-17-bez-ponimayu-ne-puskaet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "4-17 Человек только в одной книге: понятный отказ",
+   "status": "прошёл",
+   "ms": 114,
+   "page": "/account/rod/add",
+   "shots": [
+    "07-4-17-chelovek-tol-ko-v-odnoy-knige-ponya.jpg",
+    "07-4-17-chelovek-tol-ko-v-odnoy-knige-ponya-ves.jpg"
+   ],
+   "remarks": [
+    "сказано: Выберите человека из своего древа."
+   ]
+  },
+  {
+   "n": 8,
+   "title": "4-17 «Книга вошла в Род.»",
+   "status": "прошёл",
+   "ms": 441,
+   "page": "/account/rod",
+   "shots": [
+    "08-4-17-kniga-voshla-v-rod.jpg",
+    "08-4-17-kniga-voshla-v-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "4-17 Книга уже в Роде: сразу управление",
+   "status": "прошёл",
+   "ms": 77,
+   "page": "/account/rod/manage",
+   "shots": [
+    "09-4-17-kniga-uzhe-v-rode-srazu-upravlenie.jpg",
+    "09-4-17-kniga-uzhe-v-rode-srazu-upravlenie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "4-17 У родни появились люди второй книги",
+   "status": "прошёл",
+   "ms": 369,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "10-4-17-u-rodni-poyavilis-lyudi-vtoroy-knig.jpg",
+    "10-4-17-u-rodni-poyavilis-lyudi-vtoroy-knig-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Соавтор книги из Рода",
+   "status": "прошёл",
+   "ms": 989,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "4-20 Соавтор видит слой «Род»",
+   "status": "прошёл",
+   "ms": 355,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "12-4-20-soavtor-vidit-sloy-rod.jpg",
+    "12-4-20-soavtor-vidit-sloy-rod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "4-20 У соавтора на чужой карточке нет кнопок Рода",
+   "status": "прошёл",
+   "ms": 35,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "13-4-20-u-soavtora-na-chuzhoy-kartochke-net.jpg",
+    "13-4-20-u-soavtora-na-chuzhoy-kartochke-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "4-20 У соавтора на своей карточке нет «Скрыть от Рода»",
+   "status": "прошёл",
+   "ms": 385,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "14-4-20-u-soavtora-na-svoey-kartochke-net-s.jpg",
+    "14-4-20-u-soavtora-na-svoey-kartochke-net-s-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "4-20 Соавтору управление не открывается",
+   "status": "прошёл",
+   "ms": 175,
+   "page": "/account/rod/manage",
+   "shots": [
+    "15-4-20-soavtoru-upravlenie-ne-otkryvaetsya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "4-21 По ссылке без входа: ни слоя, ни чужих имён",
+   "status": "прошёл",
+   "ms": 218,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "16-4-21-po-ssylke-bez-vhoda-ni-sloya-ni-chu.jpg",
+    "16-4-21-po-ssylke-bez-vhoda-ni-sloya-ni-chu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "4-21 Читатель: то же",
+   "status": "прошёл",
+   "ms": 1216,
+   "page": "/account/rod/manage",
+   "shots": [
+    "17-4-21-chitatel-to-zhe.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "8997733d",
+  "27e7bd52",
+  "e4ab23ca"
+ ],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

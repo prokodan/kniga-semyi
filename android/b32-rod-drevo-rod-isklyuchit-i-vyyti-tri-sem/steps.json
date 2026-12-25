@@ -1,0 +1,172 @@
+{
+ "scenario": "Род: исключить и выйти, три семьи",
+ "file": "b32-rod-drevo",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 894,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дядя вошёл в Род",
+   "status": "прошёл",
+   "ms": 2803,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "4-35 Приглашённая семья: кнопки «Исключить семью» нет",
+   "status": "прошёл",
+   "ms": 259,
+   "page": "/account/rod/manage",
+   "shots": [
+    "03-4-35-priglashennaya-sem-ya-knopki-isklyu.jpg",
+    "03-4-35-priglashennaya-sem-ya-knopki-isklyu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-35 Прямой адрес исключения: «страница не найдена»",
+   "status": "прошёл",
+   "ms": 265,
+   "page": "/account/rod/manage",
+   "shots": [
+    "04-4-35-pryamoy-adres-isklyucheniya-stranic.jpg"
+   ],
+   "remarks": [
+    "ответ 404"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "4-34 «Исключить семью?»: сколько людей исчезнет",
+   "status": "прошёл",
+   "ms": 625,
+   "page": "/account/rod/manage",
+   "shots": [
+    "05-4-34-isklyuchit-sem-yu-skol-ko-lyudey-is.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-34 Исключили: каждый видит только свою книгу, Рода нет",
+   "status": "прошёл",
+   "ms": 519,
+   "page": "/account/rod",
+   "shots": [
+    "06-4-34-isklyuchili-kazhdyy-vidit-tol-ko-sv.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Другая семья вошла",
+   "status": "прошёл",
+   "ms": 3094,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "4-36 «Выйти из Рода?»: числа",
+   "status": "прошёл",
+   "ms": 532,
+   "page": "/account/rod/manage",
+   "shots": [
+    "08-4-36-vyyti-iz-roda-chisla.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "4-36 Вышли: книга на месте, вкладки «Род» нет ни у кого",
+   "status": "прошёл",
+   "ms": 713,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "09-4-36-vyshli-kniga-na-meste-vkladki-rod-n.jpg",
+    "09-4-36-vyshli-kniga-na-meste-vkladki-rod-n-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Дядя в Роде из трёх семей",
+   "status": "прошёл",
+   "ms": 2856,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Сваты в том же Роде",
+   "status": "прошёл",
+   "ms": 3171,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "4-37 Три семьи в одном Роде",
+   "status": "прошёл",
+   "ms": 149,
+   "page": "/account/rod",
+   "shots": [
+    "12-4-37-tri-sem-i-v-odnom-rode.jpg",
+    "12-4-37-tri-sem-i-v-odnom-rode-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "4-37 Средняя выходит: остальные перестанут видеть друг друга",
+   "status": "прошёл",
+   "ms": 649,
+   "page": "/account/rod/manage",
+   "shots": [
+    "13-4-37-srednyaya-vyhodit-ostal-nye-peresta.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "4-37 После выхода лишних имён ни у кого нет",
+   "status": "прошёл",
+   "ms": 849,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "14-4-37-posle-vyhoda-lishnih-imen-ni-u-kogo.jpg",
+    "14-4-37-posle-vyhoda-lishnih-imen-ni-u-kogo-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "5c6e3089",
+  "86145848",
+  "4fc21d62",
+  "7b38f7b8",
+  "6eed5c21"
+ ],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

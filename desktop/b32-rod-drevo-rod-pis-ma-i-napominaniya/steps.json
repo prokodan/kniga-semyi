@@ -1,0 +1,107 @@
+{
+ "scenario": "Род: письма и напоминания",
+ "file": "b32-rod-drevo",
+ "role": "система",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 1575,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Запрос отправлен",
+   "status": "прошёл",
+   "ms": 1262,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "4-42 Запрос: письмо пригласившему один раз",
+   "status": "прошёл",
+   "ms": 255,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "задание: {\"sent\":2,\"closed\":0,\"cutOff\":false,\"failed\":0,\"overdue\":0,\"regions\":1,\"resumed\":0,\"skipped\":0,\"requests\":0,\"reminders\":0,\"retryLater\":0}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "4-43 Сутки без ответа: одно напоминание",
+   "status": "прошёл",
+   "ms": 88,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "задание: {\"sent\":1,\"closed\":0,\"cutOff\":false,\"failed\":0,\"overdue\":0,\"regions\":1,\"resumed\":0,\"skipped\":0,\"requests\":0,\"reminders\":1,\"retryLater\":0}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "4-43 Трое суток: ещё одно, больше не пишем",
+   "status": "прошёл",
+   "ms": 78,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "события пригласившего: requested, reminded_24, reminded_72"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "4-43 Через 14 дней запрос погас, письма обеим",
+   "status": "прошёл",
+   "ms": 250,
+   "page": "/account/rod",
+   "shots": [
+    "06-4-43-cherez-14-dney-zapros-pogas-pis-ma.jpg"
+   ],
+   "remarks": [
+    "пригласивший: requested, reminded_24, reminded_72, expired; просивший: expired✉"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "4-42 «Да, это наши», подсказка, «Это один человек?», «уберите его»: письма ушли по разу",
+   "status": "прошёл",
+   "ms": 1568,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "задание: {\"sent\":2,\"closed\":1,\"cutOff\":false,\"failed\":0,\"overdue\":0,\"regions\":1,\"resumed\":0,\"skipped\":0,\"requests\":0,\"reminders\":0,\"retryLater\":0}",
+    "просивший: expired✉, confirmed✉"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "4-42 4-44 Как выглядят письма Рода",
+   "status": "прошёл",
+   "ms": 1710,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "08-4-42-4-44-kak-vyglyadyat-pis-ma-roda.jpg",
+    "08-4-42-4-44-kak-vyglyadyat-pis-ma-roda-ves.jpg"
+   ],
+   "remarks": [
+    "писем: 46: login_code, email_change_code, email_changed, owner_claimed, invite, receipt, deletion_scheduled, export_ready, export_failed, link_reissued, lc_welcome, lc_first_chapter, lc_inactive, lc_roots_ready, lc_book_ready, promo_code, reviewer_reward, owner_transfer_ask, owner_transferred, account_deleted, rod_notice, rod_reminder, center_mail:member_invite, center_mail:team_invited, center_mail:center_received, center_mail:center_confirmed, center_mail:center_declined, center_mail:access_both, center_mail:access_staff, center_mail:access_screen, center_mail:take_link, center_mail:take_ask, center_mail:take_wait, center_mail:take_yes, center_mail:take_no, center_mail:take_over, center_mail:leave_st"
+   ]
+  }
+ ],
+ "books": [
+  "5574d2d6",
+  "27485e66"
+ ],
+ "site": []
+}
