@@ -7,7 +7,7 @@ vi.mock("server-only", () => ({}));
 import { dekAad, EnvKms, FamilyKeys, MemoryKeyStore, rewrapKeys } from "./index";
 import { EnvUnsealer, isSealedId, parseSealKeys, parseSealPrivateKey, parseSealPublicKey, RemoteUnsealer, sealDek, sealId, UnsealingKms } from "./sealed";
 import { keystoreFor, ownUnsealer, sealedKeystoreFor } from "./server";
-import { metadataToken, YandexCrypto, YandexKms, type KmsFetch } from "./yandex";
+import { LeavingKms, metadataToken, YandexCrypto, YandexKms, type KmsFetch } from "./yandex";
 
 const F = "11111111-1111-4111-8111-111111111111";
 const rsa = (bits = 3072) => generateKeyPairSync("rsa", { modulusLength: bits });
@@ -138,6 +138,47 @@ describe("KMS Yandex Cloud (ответы — по документации)", ()
     const enc = seen.find((x) => x.url.endsWith(":encrypt"))!;
     expect(enc.url).toBe("https://dpl.kms.api.yandexcloud.kz/kms/v1/keys/abj0123456789abcdef0:encrypt");
     expect(enc.headers.authorization).toBe("Bearer t1");
+  });
+
+  it("#1749 обратный ход: обёртки KMS открываются и перевыпускаются под FAMILY_KEK — код без KMS их прочтёт", async () => {
+    const env = new EnvKms(dek(), "env-1");
+    const inCloud = new YandexKms(new YandexCrypto(f, metadataToken(f)), "abj0123456789abcdef0", env);
+    const store = new MemoryKeyStore();
+    const d = await new FamilyKeys(store, inCloud).forWrite(F);
+    const back = new LeavingKms(env, new YandexKms(new YandexCrypto(f, metadataToken(f)), "abj0123456789abcdef0"));
+    expect(back.knownIds()).toEqual(["env-1", inCloud.kekId]);
+    const r = await rewrapKeys(store, back, { apply: true, after: null, deadline: Date.now() + 5_000 });
+    expect(r).toMatchObject({ total: 1, rewrapped: 1, failed: 0 });
+    expect(await new FamilyKeys(store, env).forRead(F, d.version)).toEqual(d.key);
+  });
+
+  it("#1749 отозванный токен берётся заново, обрыв повторяется один раз, отказ по делу — нет", async () => {
+    let issued = 0;
+    const answers: (number | "обрыв")[] = [];
+    const used: string[] = [];
+    const net: KmsFetch = async (url, init) => {
+      if (url.includes("169.254")) return { ok: true, status: 200, json: async () => ({ access_token: `t${++issued}`, expires_in: 43_200 }) };
+      used.push(init.headers.authorization!);
+      const a = answers.shift() ?? 200;
+      if (a === "обрыв") throw new DOMException("timeout", "TimeoutError");
+      return { ok: a === 200, status: a, json: async () => ({ plaintext: "eA==" }) };
+    };
+    const c = new YandexCrypto(net, metadataToken(net));
+    const open = (...a: (number | "обрыв")[]) => {
+      answers.splice(0, answers.length, ...a);
+      used.length = 0;
+      return c.decrypt("abj0123456789abcdef0", new Uint8Array([1]), "a");
+    };
+    await open(200);
+    await open(401, 200);
+    expect(used).toEqual(["Bearer t1", "Bearer t2"]);
+    await open("обрыв", 200);
+    await open(503, 200);
+    expect(used).toEqual(["Bearer t2", "Bearer t2"]);
+    await expect(open(401, 401)).rejects.toThrow(/^kms: ответ 401$/);
+    await expect(open("обрыв", "обрыв")).rejects.toThrow("timeout");
+    await expect(open(403, 200)).rejects.toThrow(/^kms: ответ 403$/);
+    expect(used).toHaveLength(1);
   });
 
   it("закрытый ключ пары — в KMS: адрес и тело запроса", async () => {

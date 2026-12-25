@@ -76,10 +76,17 @@ KEK региона (в KMS, наружу не выходит)
    revoke keystore_app from postgres;              -- и от роли DATABASE_URL, если она другая (её имя — в адресе до «.»)
    ```
    `/api/health?deep=1` → `isolated: "yes"`, все три шага `true`; запись и чтение файла — работают.
-   ⚠ После шага 6 workflow `migrate` (роль `postgres`) больше не может менять схему `keystore` — новая миграция keystore потребует
-   временно вернуть владельца (`alter table … owner to postgres`) в SQL Editor; `delete-families` уничтожает ключи прямым подключением
-   под `keystore_app` (`set role`) — после шага 6 ему нужен свой секрет `KEYSTORE_DB_URL` / `STAGING_KEYSTORE_DB_URL` = адрес из шага 3
-   (без него удаление семьи честно встанет «частично», ключ не уничтожится — #1137; сделать до шага 6 на проде).
+   ⚠ **До шага 6** задай секрет GitHub `KEYSTORE_DB_URL` (прод) / `STAGING_KEYSTORE_DB_URL` = адрес из шага 3: им `delete-families` и
+   уборка staging уничтожают ключи (#1137). Без него после шага 6 удаление семьи честно встанет «частично»: ключ не уничтожен, семья на месте.
+   ⚠ После шага 6 workflow `migrate` (роль `postgres`) не меняет схему `keystore`. Нужна новая миграция keystore — в SQL Editor:
+   ```sql
+   -- до слияния миграции
+   grant keystore_owner to postgres;
+   alter schema keystore owner to postgres;
+   alter table keystore.family_keys owner to postgres;
+   -- после зелёного migrate: блок шага 6 ещё раз целиком (вернёт владельца и отзовёт членство)
+   ```
+   Проверка после — `/api/health?deep=1` → `isolated: "yes"`.
 7. **Прод** — те же шаги 1–6 с отдельным паролем, `KEYSTORE_DATABASE_URL` в Vercel **Production**.
 8. **Откат:** убрать `KEYSTORE_DATABASE_URL` → Redeploy (приложение снова ходит по `DATABASE_URL`) и, если был шаг 6, вернуть
    `grant keystore_app to postgres;`.
@@ -253,6 +260,7 @@ DEK передаётся в целевой регион обёрнутым по�
 - **Чего это не меняет:** пока идёт копия, воркер eu держит DEK в памяти — он перешифровывает файлы. Базу kz1, её хранилище и
   `KZ1_ACCOUNT_KEY` (перешифровка почты) он по-прежнему видит.
 - KEK региона тоже может лежать в KMS: `FAMILY_KEK_KMS_KEY_ID` (`lib/db/keys/yandex.ts`), переход с `FAMILY_KEK` — обычная ротация KEK.
+  Обратно (#1749): `FAMILY_KEK` + `FAMILY_KEK_KMS_PREV_KEY_ID` вместо `FAMILY_KEK_KMS_KEY_ID` и та же ротация.
   На живом облаке не проверено.
 
 ## 7a. Текст одной семьи для другой — ключом получателя (Р5д, флаг `rod_v1`)

@@ -8,7 +8,7 @@ import { regionAuthKeys } from "@/lib/auth/config";
 import { decryptField, encryptField } from "@/lib/auth/crypto";
 import { AccessError } from "@/lib/db/access";
 import { openWith, parseSealed, sealPlain, sealWith } from "@/lib/db/kin/fields";
-import { deliveryStore, type DeliveryRow, type DeliveryStore } from "@/lib/db/payments/deliveries";
+import { deliveryAad, deliveryStore, type DeliveryRow, type DeliveryStore } from "@/lib/db/payments/deliveries";
 import { familyRegion } from "@/lib/db/region-scope";
 import { filesEncState } from "@/lib/db/storage/files-enc";
 import { dataRegion } from "@/lib/hosting";
@@ -24,8 +24,6 @@ export const SHIPPED_KEEP_DAYS = 30;
 export const CLOSED_KEEP_DAYS = 1;
 /** #2052: часть денег вернули, книгу так и не отправили, заказ с тех пор не трогали. Печатаем всё-таки — семья укажет адрес заново. */
 export const PARTLY_KEEP_DAYS = 60;
-
-const aad = (o: { family_id: string; order_id: string }) => `print:${o.family_id.toLowerCase()}:${o.order_id.toLowerCase()}:delivery`;
 
 async function familyKeys() {
   const region = familyRegion();
@@ -45,13 +43,13 @@ async function seal(store: DeliveryStore, o: { family_id: string; order_id: stri
   if (keys) {
     const { version, key } = await keys.forWrite(o.family_id);
     try {
-      return sealWith(key, version, text, aad(o));
+      return sealWith(key, version, text, deliveryAad(o));
     } finally {
       key.fill(0);
     }
   }
   const key = regionKey();
-  if (key) return encryptField(key, text, aad(o));
+  if (key) return encryptField(key, text, deliveryAad(o));
   return store.memory ? sealPlain(text) : null;
 }
 
@@ -60,12 +58,12 @@ async function open(store: DeliveryStore, r: DeliveryRow): Promise<string | null
   if (v?.kind === "plain") return store.memory ? v.text : null;
   if (!v) {
     const key = regionKey();
-    return key ? decryptField(key, r.delivery_enc, aad(r)) : null;
+    return key ? decryptField(key, r.delivery_enc, deliveryAad(r)) : null;
   }
   try {
     const key = await (await familyKeys())!.forRead(r.family_id, v.version);
     try {
-      return openWith(key, v.data, aad(r));
+      return openWith(key, v.data, deliveryAad(r));
     } finally {
       key.fill(0);
     }

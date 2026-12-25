@@ -332,8 +332,8 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         const { isEncryptedStore } = await import("@/lib/db/storage/encrypted");
         const store = objectStoreFor(region);
         if (!isEncryptedStore(store)) return { note: { skipped: "files_enc" } };
-        const { hintRekey } = await import("@/lib/db/rod/hints-server");
-        const r = await runDekRotate({ store, keyStore: ks.store, keys: ks.keys, texts: hintRekey(region, ks.keys) }, p, ctx);
+        const { familyTextsRekey } = await import("@/lib/db/keys/texts-server");
+        const r = await runDekRotate({ store, keyStore: ks.store, keys: ks.keys, texts: familyTextsRekey(region, ks.keys) }, p, ctx);
         const n = r.note ?? {};
         console.log(`[jobs] ротация ключа ${p.family.slice(0, 8)} (${p.phase}): файлов ${n.files ?? 0}, переписано ${n.rewritten ?? 0}, занято ${n.busy ?? 0}, ошибок ${n.failed ?? 0}${n.dropped !== undefined ? `, старых версий удалено ${n.dropped}` : ""}`);
         return r;

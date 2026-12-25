@@ -9,6 +9,9 @@ here=$(dirname "$0")
 : "${DATABASE_URL:?}" "${BACKUP_CERT:?нужен открытый сертификат копий — docs/KZ1_RUNBOOK.md}"
 # shellcheck source=s3.sh
 . "$here/s3.sh"
+# shellcheck source=pg.sh
+. "$here/pg.sh"
+pg_env "$DATABASE_URL"
 STATE="${STATE_DIR:-/state}"
 
 once() {
@@ -17,7 +20,7 @@ once() {
   openssl x509 -in /tmp/backup-cert.pem -noout || { echo "✗ BACKUP_CERT — не сертификат"; return 1; }
   name="db/$(date -u +%Y/%m/%Y%m%dT%H%M%SZ).dump.cms"
   # Открытый дамп на диск не пишется: pg_dump → openssl по трубе.
-  pg_dump "$DATABASE_URL" --format=custom --compress=6 --no-owner \
+  pg_dump --format=custom --compress=6 --no-owner \
     | openssl cms -encrypt -binary -stream -outform DER -aes-256-gcm /tmp/backup-cert.pem > /tmp/backup.cms || { echo "✗ копия не снята"; return 1; }
   size=$(stat -c %s /tmp/backup.cms)
   [ "$size" -gt 10000 ] || { echo "✗ копия подозрительно мала: $size байт"; return 1; }

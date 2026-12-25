@@ -17,7 +17,7 @@ import { sqlAt, sqlFor, type Db } from "../sql";
 import { EnvKms, FamilyKeys, type Kms } from "./index";
 import { EnvUnsealer, parseSealKeys, parseSealPrivateKey, RemoteUnsealer, sealId, SealingKms, UnsealingKms, type AskRegionKey, type Unsealer } from "./sealed";
 import { SqlKeyStore } from "./sql";
-import { metadataToken, parseKmsKeyId, YandexCrypto, YandexKms, type KmsFetch } from "./yandex";
+import { LeavingKms, metadataToken, parseKmsKeyId, YandexCrypto, YandexKms, type KmsFetch } from "./yandex";
 
 export { FamilyKeyError, FamilyKeys } from "./index";
 
@@ -62,6 +62,7 @@ function keystoreDb(region: string, e: Env): Db | null {
 //   FAMILY_SEAL_KMS_KEY_ID   — или id асимметричного ключа в KMS Yandex Cloud (закрытая часть из KMS не выходит);
 //   FAMILY_KEK_KMS_KEY_ID    — KEK этой выкладки — симметричный ключ KMS. Задан и FAMILY_KEK — им открываются прежние
 //                              обёртки (перевыпуск — обычная ротация KEK), новые — ключом KMS.
+//   FAMILY_KEK_KMS_PREV_KEY_ID — обратный ход (#1749): ключ KMS только открывает свои обёртки, новые — FAMILY_KEK.
 
 let yc: YandexCrypto | null = null;
 const yandex = () => {
@@ -114,13 +115,14 @@ function build(region: string, e: Env): Built | null {
     .update(`${region}|${kekId}|${prevId ?? ""}|${e.KEYSTORE_DATABASE_URL ?? ""}|${e[n.db] ?? ""}|`)
     .update(kek ?? new Uint8Array(0))
     .update(prev ?? new Uint8Array(0))
-    .update(own ? `|${kmsKey ?? ""}|${e.REGION_SEAL_KEYS ?? ""}|${e.FAMILY_SEAL_PRIVATE_KEY ?? ""}|${e.FAMILY_SEAL_KMS_KEY_ID ?? ""}` : "")
+    .update(own ? `|${kmsKey ?? ""}|${e.FAMILY_KEK_KMS_PREV_KEY_ID ?? ""}|${e.REGION_SEAL_KEYS ?? ""}|${e.FAMILY_SEAL_PRIVATE_KEY ?? ""}|${e.FAMILY_SEAL_KMS_KEY_ID ?? ""}` : "")
     .digest("hex");
   const cache = (g.__familyKeys ??= new Map());
   const hit = cache.get(region);
   if (hit?.sig === sig) return hit;
   const env = kek ? new EnvKms(kek, kekId, prev && prevId ? { [prevId]: prev } : {}) : null;
-  const base: Kms = kmsKey ? new YandexKms(yandex(), kmsKey, env ?? undefined) : env!;
+  const leaving = own && env && !kmsKey ? parseKmsKeyId(e.FAMILY_KEK_KMS_PREV_KEY_ID) : null;
+  const base: Kms = kmsKey ? new YandexKms(yandex(), kmsKey, env ?? undefined) : leaving ? new LeavingKms(env!, new YandexKms(yandex(), leaving)) : env!;
   const unsealer = own ? ownUnsealer(e) : null;
   const kms: Kms = unsealer ? new UnsealingKms(base, unsealer) : base;
   const store = new SqlKeyStore(db);
