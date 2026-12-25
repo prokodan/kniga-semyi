@@ -377,6 +377,13 @@ export const soundCheck = (v: { text: string; listen: boolean }): ClipCheck => (
 export const isListen = (c: { check_status?: string | null; check_note?: string | null } | null | undefined): boolean =>
   c?.check_status === "fail" && Boolean(c.check_note?.startsWith(LISTEN));
 
+/**
+ * Г2: чистый дубль — прошёл автопроверку. Русская библиотека распознаванием не проверяется: чистый — всё, что не забраковано.
+ * Одно правило на перенос в прод (scripts/voice-promote.plan.ts) и уборку staging (lib/voice/prune.ts).
+ */
+export const passedCheck = (lang: string | null | undefined, c: { check_status?: string | null } | null | undefined): boolean =>
+  !lang || lang === "ru" ? c?.check_status !== "fail" : c?.check_status === "ok";
+
 /** [П3] Итог проверки получен нынешними правилами (audio.check_v). Проверенный прежними — проверяется ещё раз. */
 export const checkedNow = (c: { check_status?: string | null; audio?: Record<string, unknown> | null } | null | undefined): boolean =>
   (c?.check_status === "ok" || c?.check_status === "fail") && Number(c.audio?.check_v ?? 0) >= CHECK_RULES;

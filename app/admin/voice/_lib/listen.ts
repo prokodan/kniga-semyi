@@ -5,6 +5,7 @@ import { PHRASE_LANGS, isPhraseLang, type PhraseLang } from "@/lib/interview/phr
 import type { FindingDraft } from "@/lib/quality/findings";
 import { isListen } from "@/lib/voice/check";
 import { JUDGE_LOW, worstNative } from "@/lib/voice/judge";
+import { isPruned } from "@/lib/voice/prune";
 
 /** Слои библиотеки = вид фразы (LibraryKind): так их называет страница. */
 export const LISTEN_LAYERS = ["question", "bridge", "reask", "gentle", "filler", "ack", "neutral"] as const;
@@ -38,20 +39,23 @@ export function listenFilter(sp: { lang?: string | undefined; layer?: string | u
   };
 }
 
-type Phrase = { kind: string; lang?: string | undefined; takes?: readonly ({ check_status?: string | null; check_note?: string | null; judge_native?: number | null } | null)[] };
+type Phrase = { kind: string; lang?: string | undefined; takes?: readonly ({ status?: string | null; error?: string | null; check_status?: string | null; check_note?: string | null; judge_native?: number | null } | null)[] };
 const langOf = (t: { lang?: string | undefined }): PhraseLang => (isPhraseLang(t.lang) ? t.lang : "ru");
 
+/** [Р-Ф1] Дубли, которые есть: у убранных отметки старые, слушать там нечего. */
+const live = (t: Phrase) => (t.takes ?? []).filter((c) => !isPruned(c));
+
 /** Г2: у фразы есть дубль, не прошедший автопроверку. */
-export const hasFailedCheck = (t: Phrase) => (t.takes ?? []).some((c) => c?.check_status === "fail" && !isListen(c));
+export const hasFailedCheck = (t: Phrase) => live(t).some((c) => c?.check_status === "fail" && !isListen(c));
 
 /** [П3]: у фразы есть дубль, который нужно послушать (брака нет, не совпало культурное слово). */
-export const hasByEar = (t: Phrase) => (t.takes ?? []).some((c) => isListen(c));
+export const hasByEar = (t: Phrase) => live(t).some((c) => isListen(c));
 
 /** Г4: у фразы есть дубль с оценкой «как носитель» ≤ 3. */
-export const hasLowJudge = (t: Phrase) => (t.takes ?? []).some((c) => typeof c?.judge_native === "number" && c.judge_native <= JUDGE_LOW);
+export const hasLowJudge = (t: Phrase) => live(t).some((c) => typeof c?.judge_native === "number" && c.judge_native <= JUDGE_LOW);
 
 /** Г4: худшая оценка дубля фразы (нет — Infinity: в конец при «худшие сверху»). */
-const worstKey = (t: Phrase) => worstNative(t.takes ?? []) ?? Number.POSITIVE_INFINITY;
+const worstKey = (t: Phrase) => worstNative(live(t)) ?? Number.POSITIVE_INFINITY;
 
 export function filterItems<T extends Phrase>(items: readonly T[], f: ListenFilter): T[] {
   const out = items.filter(

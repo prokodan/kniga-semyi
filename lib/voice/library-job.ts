@@ -31,6 +31,7 @@ import { addJudge, emptyLangJudge, issueLabels, JUDGE_LOW, type LangJudge } from
 import { judgeClip, type JudgeFn } from "./judge-run";
 import { isPitchFault, pitchNorm, pitchStale } from "./pitch";
 import { libraryTexts, librarySynthText, type LibraryLang } from "./library-texts";
+import { isTidied } from "./prune";
 import { specForLang, specKey, takeNumbers, TAKES } from "./settings";
 import { textKey } from "./text";
 import { getVoiceStore, type ClipRow, type LibraryRow, type VoiceStore } from "./store";
@@ -279,7 +280,9 @@ export function progressOf(
   for (const it of items) {
     const hashes = takeHashes(it, spec);
     const base = takeNumbers(it.row && it.row.takes.length === TAKES ? it.row.round : 0);
-    const isReady = (h: string | undefined) => Boolean(h) && clips.get(h!)?.status === "ready";
+    // [Р-Ф1] фраза убрана до одного лучшего дубля — остальные места сделаны (lib/voice/prune.ts)
+    const tidied = isTidied(it.lang, hashes.map((h) => clips.get(h)));
+    const isReady = (h: string | undefined) => Boolean(h) && (tidied || clips.get(h!)?.status === "ready");
     const slot = playingIndex(it.row?.chosen, hashes.map((h) => clips.get(h)));
     let ready = 0;
     let dead = 0;
@@ -517,6 +520,7 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
       newRows.push({ text_key: it.key, spec_key: key, text: it.text, kind: it.kind, ref: it.ref, takes: hashes, round: 0, chosen: null });
     }
   }
+  const tidied = new Set(plan.filter(({ it, hashes }) => isTidied(it.lang, hashes.map((h) => snap.clips.get(h)))).map(({ it }) => it.key));
   for (let i = 0; i < TAKES; i++) {
     for (const { it, hashes, round } of plan) {
       const c = snap.clips.get(hashes[i]!);
@@ -525,6 +529,7 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
         if ((c.audio_version ?? 0) < AUDIO_VERSION || !c.public) touch.push(c);
         continue;
       }
+      if (tidied.has(it.key)) continue; // [Р-Ф1] лишние дубли убрала уборка staging — заново не синтезируем
       if (i >= depth || exhausted(attempts, hashes[i]!)) continue;
       if (c?.status === "pending" && t0 - Date.parse(c.updated_at ?? "") < STALE_PENDING_MS) continue; // синтезирует другой
       jobs.push({ req: { kind: "library", text: it.text, synthText: librarySynthText(it.text), spec: snap.spec, take: takeNumbers(round)[i]!, deadline: hardStop, ...(it.lang ? { lang: it.lang } : {}) }, hash: hashes[i]! });
