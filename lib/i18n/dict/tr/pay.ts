@@ -105,6 +105,11 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.langName.ko": "Korece",
   "pay.langName.uk": "Ukraynaca",
   "pay.langName.tr": "Türkçe",
+  "pay.hub.thanks": "Teşekkürler! Ödemeniz alındı",
+  "pay.hub.moreNote": "Kitap açık, kayda devam edebilirsiniz. Kitaba istediğiniz zaman ek ürün seçebilirsiniz.",
+  "pay.hub.more": "Ek ürünlere bakın",
+  "pay.hub.wait": "Bankanın onayını bekliyoruz",
+  "pay.hub.waitNote": "Bu genellikle birkaç dakika sürer. Sayfayı biraz sonra yenileyin, ikinci kez ödemenize gerek yok.",
   // страница демо-провайдера /checkout/<токен>/pay
   "pay.demo.meta": "Aile Kitabı · ödeme (demo)",
   "pay.demo.eyebrow": "Demo ödeme sağlayıcısı",

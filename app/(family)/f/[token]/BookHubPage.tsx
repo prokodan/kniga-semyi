@@ -27,7 +27,7 @@ import { flagFor } from "@/lib/source-flag";
 import { addLangOffers, baseChoiceOf, langsLocked } from "@/lib/payments/langs";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { newBookOffer } from "@/lib/payments/second-book";
-import { langPriceKzt, ownedBooks, paymentsV2 } from "@/lib/payments/server";
+import { langPriceKzt, ownedBooks, paidCard, paymentsV2 } from "@/lib/payments/server";
 import { familyBookLangs, familyLangFlags, familyShowLangs } from "@/lib/pipeline/book-langs";
 import { choiceOf, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
 import { entityPhotoPath } from "@/lib/tree";
@@ -42,6 +42,7 @@ import { AddLangSheet } from "@/components/lang/AddLangSheet";
 import { addLangView } from "@/components/lang/add-lang";
 import { familyForAction } from "@/lib/authz/server";
 import { LANG_EXTRA_KZT } from "@/lib/payments";
+import { PaidCard } from "./PaidCard";
 import { StorytellerPhoto } from "./StorytellerPhoto";
 import { audiobookRows } from "@/components/audiobook/server";
 import { hubState } from "@/components/audiobook/order";
@@ -88,6 +89,7 @@ export async function BookHubPage({
   token,
   family: fv,
   isNew,
+  justPaid = false,
   welcome = false,
   readOnly = false,
   v3 = false,
@@ -95,6 +97,8 @@ export async function BookHubPage({
   token: string;
   family: FamilyView;
   isNew: boolean;
+  /** 2А: вернулись из оплаты (?paid=1) — «Спасибо» и дополнения или «ждём подтверждения банка» */
+  justPaid?: boolean;
   /** Чат G3 (#840): впереди приветствие рассказчика — ссылка разблокирует звук в жесте */
   welcome?: boolean;
   /** Т10 (#1099, флаг accounts_v1): «читатель» — видит и слушает книгу; записи, правок, покупок и приглашений нет. */
@@ -136,6 +140,8 @@ export async function BookHubPage({
   // В1d (флаг book_editions): режим версий — «Глава «Корни» бесплатно…» до оплаты, «Глава 2 из 5» и строка апгрейда после;
   // флаг выключен или книга куплена без версии — null, прежняя «Глав начато: N из 8»
   const editions = await familyEditionState(family, owned);
+  // 2А (решение Данила: «После оплаты — сразу в книгу. Дополнения предлагать там»): только тому, кто платит, и только в payments_v2
+  const paid = justPaid && paymentsV2() && !readOnly && (await familyForAction(token, "pay").catch(() => null)) ? await paidCard(family.id, locale) : null;
   if (!view) return null;
   // перевод «Рецепта семьи» на второй язык книги — своей функцией после ответа страницы (как прежняя страница)
   if (view.pendingRecipes) {
@@ -153,6 +159,7 @@ export async function BookHubPage({
           {t("book.reader")}
         </p>
       )}
+      {paid ? <PaidCard token={token} view={paid} t={t} cls={{ card: c.created, title: c.createdTitle, soft: c.soft, button: c.skipped }} /> : null}
       {isNew && !readOnly && (
         <section id="invite" className={c.created}>
           <h2 className={c.createdTitle}>{t("book.created")}</h2>

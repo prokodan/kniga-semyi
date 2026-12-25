@@ -37,6 +37,7 @@ import { consumePromoFor } from "./promo/server";
 import { orderWithPromo, promoView, type PromoCtx, type PromoView } from "./promo/checkout";
 import { rodHook } from "./rod/server";
 import { sumKey } from "./rod/view";
+import { paidCardView, type PaidCardView } from "./paid-card";
 import { langFailPath, paidPath } from "./paths";
 import { startPayment } from "./start";
 import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type Recheck, type ReconcileResult, type RefundPlan, type RightState } from "./service";
@@ -264,6 +265,16 @@ export async function paidBookView(familyId: string, locale: Locale = "ru"): Pro
     return { planId: planOfOrderRow(order), title: book ? lineTitle(book, locale) : "Книга", amountKzt: order.amount_kzt, orderId: order.id, number: order.number || null };
   } catch (e) {
     console.warn("[payments] оплаченная книга:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/** 2А: карточка на странице книги после возврата из банка (последний заказ семьи); сбой — без карточки, книга открывается. */
+export async function paidCard(familyId: string, locale: Locale): Promise<PaidCardView | null> {
+  try {
+    return paidCardView(await serverPayments().store.ordersOf(familyId), locale);
+  } catch (e) {
+    console.warn("[payments] карточка после оплаты:", e instanceof Error ? e.message : e);
     return null;
   }
 }
