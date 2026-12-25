@@ -2,6 +2,7 @@
 // Карточка старейшины: имя, годы, место, фото с камеры планшета, кто из волонтёров ведёт запись.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { FailNote, SlowNote } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { kField, kGhost, kLabel, kPrimary } from "./ui";
 import { KV3 } from "./v3";
@@ -230,8 +231,9 @@ export function ElderForm({
         <p className={v3 ? KV3.soft : "text-sm text-muted"}>{t("cb.person.photo.text")}</p>
       </div>
 
-      {error && <p className={v3 ? `${KV3.error} lg:col-span-2` : cardCls("paper", "md", "text-elder text-danger lg:col-span-2", "border-danger/40")}>{error}</p>}
-      <button type="submit" disabled={busy} className={`${primary} lg:col-span-2`}>
+      {error && <FailNote text={error} className={v3 ? `${KV3.error} lg:col-span-2` : cardCls("paper", "md", "text-elder text-danger lg:col-span-2", "border-danger/40")} />}
+      <SlowNote busy={busy} className={`${v3 ? KV3.soft : "text-elder text-ink-soft"} lg:col-span-2`} />
+      <button type="submit" disabled={busy} aria-busy={busy || undefined} className={`${primary} lg:col-span-2`}>
         {busy ? "Сохраняем…" : (submitLabel ?? "Дальше — согласие и запись")}
       </button>
     </form>

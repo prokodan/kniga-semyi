@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { FailNote, SlowNote } from "@/components/ui/form";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
 import { usePostJson } from "@/components/recorder";
@@ -40,7 +41,7 @@ export function ConsentAgree({
       await postJson("/api/consent/agree", token, { storytellerId, agree: true });
       router.push(href);
     } catch (e) {
-      setError(errorText(e, t("act.err.net"), t("acc.consent.saveFail")));
+      setError(errorText(e, t("act.err.net"), t("acc.consent.saveFail"), t("act.err.late")));
       setBusy(false);
     }
   }
@@ -48,11 +49,13 @@ export function ConsentAgree({
   return (
     <div ref={early} className="flex flex-col gap-4">
       <ConsentCheck checked={agreed} onChange={setAgreed} from={`/consent/${token}`} screen gender={gender} />
-      {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
+      {error && <FailNote text={error} />}
+      <SlowNote busy={busy} />
       <button
         type="button"
         onClick={() => void send()}
         disabled={busy || !agreed}
+        aria-busy={busy || undefined}
         aria-describedby={!agreed ? "consent-hint" : undefined}
         className="min-h-12 rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"
       >
