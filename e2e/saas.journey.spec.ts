@@ -189,6 +189,10 @@ test("путь платящей семьи: книга → интервью → 
     const tile = page.getByTestId("tile-extras");
     await expect(tile).toContainText("Тариф и покупки");
     await tile.click();
+    // П1 (pay_one_screen): ничего не куплено — сразу версии и оплата; прежний экран — ссылкой на дополнения
+    await expect(page).toHaveURL(new RegExp(`/checkout/${token}\\?from=book$`));
+    await expect(page.getByTestId("checkout-pay")).toBeVisible();
+    await page.getByTestId("checkout-extras").click();
     await expect(page).toHaveURL(new RegExp(`/checkout/${token}/plan$`));
     // #1918: версии — один раз, карточками; строк тех же тарифов под ними нет
     await expect(page.getByTestId("shop-editions").getByRole("listitem").filter({ has: page.getByTestId(/^edition-choose-/) })).toHaveCount(3);
