@@ -360,6 +360,12 @@ export class SupabasePaymentsStore implements PaymentsStore {
     return (data ?? []).map(asOrder);
   }
 
+  async familyExists(familyId: string) {
+    const { data, error } = await this.db.from("families").select("id").eq("id", familyId).maybeSingle();
+    if (error) fail("families", error);
+    return Boolean(data);
+  }
+
   async paidWithoutRights(since: string, limit: number) {
     const { data, error } = await this.db
       .from("orders")

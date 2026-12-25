@@ -2,6 +2,7 @@
 // «Вернуть заказ» в карточке, причина «просьба семьи») и запланированные удаления (отменить по обращению). Без имён:
 // короткий id семьи, № заказа, сумма, код причины, даты.
 import { formatKzt } from "@/lib/payments/plans";
+import { FAMILY_DELETED } from "@/lib/payments/store";
 import type { RefundRequestRow } from "@/lib/db/cabinet/sql";
 import { deleteOnFor } from "@/lib/jobs/cabinet/service";
 import { REFUND_REQUEST_RU } from "@/app/account/_lib/labels";
@@ -49,7 +50,7 @@ export function CabinetQueue({
                   )}{" "}
                   ·{" "}
                   {formatKzt(r.amount_kzt)} {r.mode === "demo" ? <span className="text-muted">(демо)</span> : null} · заявка {date(r.requested_at)}
-                  {r.reason ? ` · ${REFUND_REQUEST_RU[r.reason as keyof typeof REFUND_REQUEST_RU] ?? r.reason}` : ""}
+                  {r.reason ? ` · ${REFUND_REQUEST_RU[r.reason as keyof typeof REFUND_REQUEST_RU] ?? (r.reason === FAMILY_DELETED ? "оплата пришла, когда семья уже удалена" : r.reason)}` : ""}
                 </p>
                 <p className="text-muted">Правило (черновик, юрист): 14 дней полностью, если книга не собрана; печать — до передачи в типографию.</p>
                 <form action={refundAction} className="flex flex-wrap gap-2">
