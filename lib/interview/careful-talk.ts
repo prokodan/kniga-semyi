@@ -22,6 +22,9 @@ interface Rules {
   filler: RegExp;
   but: RegExp;
   said: RegExp;
+  detail: RegExp;
+  then: RegExp;
+  nothing: RegExp;
 }
 
 function build(lang: CarefulLang): Rules {
@@ -37,7 +40,7 @@ function build(lang: CarefulLang): Rules {
   const whole = (source: string): RegExp =>
     lang === "ko" ? new RegExp(`(?<![\\p{L}])(?:${source.replace(/ /g, "\\s+")})(?![\\p{L}])`, "gu") : re(source);
   const spans = Object.fromEntries(Object.entries(w.spans).map(([k, s]) => [k, re(s)])) as Record<CarefulKind, RegExp>;
-  return { spans, about: re(w.about), filler: whole(w.filler), but: whole(w.but), said: whole(w.said) };
+  return { spans, about: re(w.about), filler: whole(w.filler), but: whole(w.but), said: whole(w.said), detail: whole(w.detail), then: whole(w.then), nothing: whole(w.nothing) };
 }
 
 let cache: Record<CarefulLang, Rules> | null = null;
@@ -61,12 +64,23 @@ export interface CarefulSignal {
 
 const WORD = /[\p{L}\p{N}]+(?:'\p{L}+)*/gu;
 
-function read(text: string): { hits: Set<CarefulKind>; left: number; story: boolean } {
+interface Reading {
+  hits: Set<CarefulKind>;
+  left: number;
+  story: boolean;
+  said: boolean;
+  detail: boolean;
+  then: boolean;
+  nothing: boolean;
+}
+
+function read(text: string): Reading {
   const base = apos(text).replace(/İ/g, "i");
   const views: Record<CarefulLang, string> = { ru: base.toLowerCase(), uk: base.toLowerCase(), en: base.toLowerCase(), ko: base, kk: foldKk(base), tr: trLow(text) };
   const masked = new Uint8Array(base.length);
   const hits = new Set<CarefulKind>();
   let story = /[«»"“”„]/u.test(text); // прямая речь — чужие слова
+  let [said, detail, then, nothing] = [false, false, false, false];
   const buts: number[] = [];
   const cover = (re: RegExp, view: string): boolean => {
     let any = false;
@@ -83,7 +97,10 @@ function read(text: string): { hits: Set<CarefulKind>; left: number; story: bool
     for (const kind of Object.keys(r.spans) as CarefulKind[]) if (cover(r.spans[kind], view)) hits.add(kind);
     cover(r.about, view);
     cover(r.filler, view);
-    if (view.search(r.said) >= 0) story = true;
+    if (view.search(r.said) >= 0) story = said = true;
+    detail ||= view.search(r.detail) >= 0;
+    then ||= view.search(r.then) >= 0;
+    nothing ||= view.search(r.nothing) >= 0;
     for (const m of view.matchAll(r.but)) buts.push(m.index);
     cover(r.but, view);
   }
@@ -95,7 +112,7 @@ function read(text: string): { hits: Set<CarefulKind>; left: number; story: bool
     if (buts.some((b) => b < m.index)) afterBut = true;
   }
   // «Имени не помню, но он меня учил» — после «но» уже рассказ, хоть и из двух слов
-  return { hits, left, story: story || afterBut };
+  return { hits, left, story: story || afterBut, said, detail, then, nothing };
 }
 
 /**
@@ -126,6 +143,44 @@ export function endsCareful(text: string): CarefulKind | null {
   return last?.whole && last.kind !== "yes" && last.kind !== "no" ? last.kind : null;
 }
 
+/** Куски предложения — по знакам, по «но …» и по корейским связкам («…지만», «…는데»): в них человек говорит о себе. */
+const clauses = (sentence: string): string[] =>
+  sentence
+    .split(/[,;:—–]+\s*|\s-\s|(?<=[가-힣](?:지만|는데|은데|인데|니까))\s+|\s+(?=(?:но|зато|але|проте|but|бірақ|ama|fakat)\s)/iu)
+    .map((x) => x.trim())
+    .filter((x) => /\p{L}/u.test(x));
+
+/**
+ * Сомнение: рассказ есть, но рядом свои слова отказа, усталости, «не помню» или горя. Слова сохраняем, уточнений не задаём
+ * (задание Данила 25.12: «не уверены, что человек хочет продолжать, — не расспрашиваем, предлагаем другую тему»).
+ *
+ * Свои — это когда такой оборот занимает целый кусок предложения: «Устала я, ну жили у реки», «Не помню. Дом был синий».
+ * Не сомнение: чужие слова («сказал: хватит»), усталость из прошлого («устали мы тогда страшно»), забытая подробность («года
+ * не помню, но дом стоял у реки») — человек рассказывает охотно, уточняем как раньше.
+ */
+export function doubtful(text: string): CarefulKind | null {
+  const own = text.replace(/«[^»]*»|"[^"]*"|“[^”]*”|„[^“”]*[“”]/gu, " … ");
+  const short = own.trim().split(/\s+/u).length < GRIEF_SHORT_WORDS;
+  const found = new Set<CarefulKind>();
+  for (const sentence of sentences(own)) {
+    const parts = clauses(sentence).map(read);
+    const all = parts.every((p) => p.left === 0);
+    parts.forEach((p, i) => {
+      if (p.said || parts[i - 1]?.said) return;
+      if (p.hits.has("refuse") && p.left <= LEFT.refuse) found.add("refuse");
+      if (p.hits.has("forgot") && p.nothing && p.left <= 1) found.add("forgot");
+      if (p.left > 0) return;
+      if (p.hits.has("grief")) found.add("grief");
+      if (p.hits.has("stop") && !p.then) found.add("stop");
+      // «не помню, как его звали» — подробность; «не помню» внутри длинного рассказа — тоже, если это не отдельное предложение
+      if (p.detail || parts[i + 1]?.detail || !(short || all)) return;
+      if (p.hits.has("unsure")) found.add("unsure");
+      if (p.hits.has("forgot")) found.add("forgot");
+    });
+  }
+  return (["stop", "refuse", "grief", "unsure", "forgot"] as const).find((k) => found.has(k)) ?? null;
+}
+
 /** Слова горя сейчас: «сердце болит», «скучаю по нему», «я её потеряла». Смотреть вместе с griefPause и saysDeath. */
 export const griefWords = (text: string): boolean => read(text).hits.has("grief");
 
@@ -149,7 +204,7 @@ export interface CarefulTurn {
  */
 export function carefulTurn(text: string, o: { answeringFollowup: boolean; sad: boolean }): CarefulTurn | null {
   const signal = carefulSignal(text);
-  const kind = signal?.kind ?? endsCareful(text);
+  const kind = signal?.kind ?? endsCareful(text) ?? doubtful(text);
   const keep = !signal?.whole;
   switch (kind) {
     case "stop":
@@ -160,6 +215,8 @@ export function carefulTurn(text: string, o: { answeringFollowup: boolean; sad: 
       return { keep, later: !keep, bridge: "skip", pause: false };
     case "forgot":
       return { keep, later: false, bridge: "skip", pause: false };
+    case "grief":
+      return { keep: true, later: false, bridge: "pause", pause: true };
     case "no":
       // «А братья были?» — «Нет»: это ответ на уточнение, его сохраняем, но дальше не спрашиваем
       return { keep: o.answeringFollowup, later: false, bridge: "skip", pause: false };

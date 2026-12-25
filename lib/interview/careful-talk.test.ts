@@ -3,6 +3,7 @@
 // рассказ не принят за отказ. Известные промахи перечислены в MISSED: новый промах роняет тест, исправленный — тоже (уберите строку).
 import { describe, expect, it } from "vitest";
 import { carefulSignal, carefulTurn, endsCareful, griefWords, notName } from "./careful-talk";
+import doubts from "./careful-doubt.phrases.json";
 import phrases from "./careful-talk.phrases.json";
 import { detectSignal, griefPause, saysDeath } from "./policy";
 
@@ -31,6 +32,31 @@ describe.each(Object.entries(phrases))("набор %s", (_set, langs) => {
       expect(missed).toEqual(list.filter((t) => MISSED.has(t.toLowerCase().replace(/[.!]$/u, ""))));
     });
   });
+});
+
+// Сомнение: рассказ есть, но рядом свои слова отказа, усталости, «не помню» или горя. 96 таких ответов и 60 обычных рассказов с
+// похожими словами написала другая модель, не видевшая правил. Обычным рассказам (и всем рассказам выше) уточнение задаём.
+const DOUBT_MISSED = new Set([
+  "요즘 기억력이 너무 나빠져서 통 모르겠어요. 아버지가 목수였던 것만 머리에 남아 있어요.",
+  "My son died last year, and I can't speak of him without crying, I just can't. He was an engineer.",
+  "Evimiz kerpiçtendi, damı topraktı, o kadar, ötesi sis gibi, aklıma hiçbir şey gelmiyor.",
+]);
+const asks = (t: string): boolean =>
+  detectSignal(t) === null && carefulTurn(t, { answeringFollowup: false, sad: griefPause(t) || saysDeath(t) }) === null;
+
+describe.each(Object.entries(doubts))("сомнение %s", (_lang, { doubt, plain }) => {
+  it("сомнительный ответ — сохранён, без уточнения", () => {
+    expect(doubt.filter(asks)).toEqual(doubt.filter((t) => DOUBT_MISSED.has(t)));
+    for (const t of doubt) if (detectSignal(t) === null) expect(carefulTurn(t, { answeringFollowup: false, sad: false })?.keep ?? true, t).toBe(true);
+  });
+  it("обычный рассказ с похожими словами — уточняем", () => {
+    expect(plain.filter((t) => !asks(t))).toEqual([]);
+  });
+});
+it("108 обычных рассказов — уточняем, как раньше", () => {
+  const stories = Object.values(phrases).flatMap((langs) => Object.values(langs as Record<string, { story: string[] }>).flatMap((k) => k.story));
+  expect(stories.length).toBeGreaterThan(107);
+  expect(stories.filter((t) => !asks(t))).toEqual([]);
 });
 
 describe("что делает разговор", () => {

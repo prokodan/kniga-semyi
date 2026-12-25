@@ -31,12 +31,12 @@ async function setup(on = true) {
 }
 
 const SAY = {
-  ru: { stop: "Хватит на сегодня.", forgot: "Не помню.", unsure: "Не знаю, стоит ли.", no: "Нет.", yes: "Да.", grief: "Мама умерла весной.", plain: "Жили у реки." },
-  kk: { stop: "Бүгінге жетер.", forgot: "Есімде жоқ.", unsure: "Айтсам ба, айтпасам ба, білмеймін.", no: "Жоқ.", yes: "Иә.", grief: "Анам көктемде қайтыс болды.", plain: "Өзен жағасында тұрдық." },
-  ko: { stop: "오늘은 그만할게요.", forgot: "기억이 안 나요.", unsure: "글쎄요, 잘 모르겠어요.", no: "아니요.", yes: "네.", grief: "어머니가 봄에 돌아가셨어요.", plain: "강가에서 살았어요." },
-  en: { stop: "That's enough for today.", forgot: "I don't remember.", unsure: "I'm not sure I should.", no: "No.", yes: "Yes.", grief: "My mother died in the spring.", plain: "We lived by the river." },
-  uk: { stop: "Досить на сьогодні.", forgot: "Не пам'ятаю.", unsure: "Не знаю, чи варто.", no: "Ні.", yes: "Так.", grief: "Мама померла навесні.", plain: "Жили біля річки." },
-  tr: { stop: "Bugünlük yeter.", forgot: "Hatırlamıyorum.", unsure: "Bilmem ki, anlatsam mı.", no: "Hayır.", yes: "Evet.", grief: "Annem baharda vefat etti.", plain: "Nehrin kıyısında yaşardık." },
+  ru: { stop: "Хватит на сегодня.", forgot: "Не помню.", unsure: "Не знаю, стоит ли.", no: "Нет.", yes: "Да.", grief: "Мама умерла весной.", plain: "Жили у реки.", doubt: "Устала я уже. Ну, жили мы у реки, рыбу ловили." },
+  kk: { stop: "Бүгінге жетер.", forgot: "Есімде жоқ.", unsure: "Айтсам ба, айтпасам ба, білмеймін.", no: "Жоқ.", yes: "Иә.", grief: "Анам көктемде қайтыс болды.", plain: "Өзен жағасында тұрдық.", doubt: "Шаршадым. Өзен жағасында тұрдық, балық аулайтынбыз." },
+  ko: { stop: "오늘은 그만할게요.", forgot: "기억이 안 나요.", unsure: "글쎄요, 잘 모르겠어요.", no: "아니요.", yes: "네.", grief: "어머니가 봄에 돌아가셨어요.", plain: "강가에서 살았어요.", doubt: "이제 피곤해요. 강가에 살면서 물고기를 잡았어요." },
+  en: { stop: "That's enough for today.", forgot: "I don't remember.", unsure: "I'm not sure I should.", no: "No.", yes: "Yes.", grief: "My mother died in the spring.", plain: "We lived by the river.", doubt: "I'm tired now. We lived by the river and caught fish." },
+  uk: { stop: "Досить на сьогодні.", forgot: "Не пам'ятаю.", unsure: "Не знаю, чи варто.", no: "Ні.", yes: "Так.", grief: "Мама померла навесні.", plain: "Жили біля річки.", doubt: "Втомилася я вже. Ну, жили ми біля річки, рибу ловили." },
+  tr: { stop: "Bugünlük yeter.", forgot: "Hatırlamıyorum.", unsure: "Bilmem ki, anlatsam mı.", no: "Hayır.", yes: "Evet.", grief: "Annem baharda vefat etti.", plain: "Nehrin kıyısında yaşardık.", doubt: "Yoruldum artık. Nehrin kıyısında yaşardık, balık tutardık." },
 };
 
 describe.each(Object.entries(SAY))("careful_talk · %s", (_lang, t) => {
@@ -68,6 +68,17 @@ describe.each(Object.entries(SAY))("careful_talk · %s", (_lang, t) => {
     const { r, story } = await say(t.grief);
     expect(r).toMatchObject({ type: "nextQuestion", bridge: PHRASES.pause, pause: true });
     expect(story.status).not.toBe("skipped");
+  });
+  it("сомнение — рассказ сохранён, без уточнения, другая тема", async () => {
+    const { say, first } = await setup();
+    const { r, story, state } = await say(t.doubt);
+    expect(r.type).toBe("nextQuestion");
+    expect(story.status).not.toBe("skipped");
+    expect(story.transcript).toBe(t.doubt);
+    expect(state.answered_question_ids).toContain(first);
+    expect(state.later_question_ids ?? []).not.toContain(first);
+    // флаг выключен — уточняем, как раньше
+    expect((await (await setup(false)).say(t.doubt)).r.type).toBe("followup");
   });
   it("обычный короткий ответ и «да» — уточняем; «да» и «хватит» на уточнение — больше не спрашиваем", async () => {
     for (const phrase of [t.yes, t.stop]) {
