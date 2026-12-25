@@ -6,6 +6,7 @@
 // Блок 2 — «Кто ваша семья», язык рассказа и языки книги одним блоком: только уместные варианты (один вариант —
 // без выбора, он в строке-итоге), умолчания из выбранной семьи (как в #233 / #301), живая строка «Рассказ: … · Книга: …».
 // Название книги подсказываем из имени или фамилии рассказчика, пока семья не написала своё.
+import { FailNote, SlowNote } from "@/components/ui/form";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
@@ -741,16 +742,18 @@ export function StartFormV2({
         </>
       )}
 
-      {error && <p className={k.error}>{error}</p>}
-
       {/* #577: галочка согласия; без неё «Создать книгу» недоступна */}
       <ConsentCheck checked={agreed} onChange={setAgreed} from={from} gender={gender} />
       {/* I1: текст согласия — юридический, пока только по-русски; на другом языке — пометка об этом */}
       {locale !== "ru" && t("start.consent.ruOnly") && <p className={k.ruOnly}>{t("start.consent.ruOnly")}</p>}
 
+      {error && <FailNote text={error} className={k.error} />}
+      {/* запрос не прерываем: повтор завёл бы вторую книгу (#2076) */}
+      <SlowNote busy={busy} className={k.small} />
       <button
         type="submit"
         disabled={busy || !agreed}
+        aria-busy={busy || undefined}
         aria-describedby={!agreed ? "consent-hint" : undefined}
         className={k.submit}
       >

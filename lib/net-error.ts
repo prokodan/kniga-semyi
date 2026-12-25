@@ -33,6 +33,8 @@ export function errorText(error: unknown, net: string, fallback: string, late = 
 
 /** #2007: дольше этого ответа не ждём — человеку нужен выход, а не вечное «Отправляем…». */
 const ANSWER_MS = 45_000;
+/** Запись рассказа и голоса: сервер сам работает до 60 секунд — раньше него не сдаёмся. Повтор второго рассказа не создаёт (#816). */
+export const ANSWER_LONG_MS = 90_000;
 
 /** signal для fetch: сервер молчит — запрос прерывается сам. В старых браузерах предела нет, как раньше. */
 export const answerIn = (ms = ANSWER_MS): AbortSignal | undefined => AbortSignal.timeout?.(ms);

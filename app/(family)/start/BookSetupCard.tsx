@@ -58,7 +58,7 @@ export interface BookSetupProps {
 }
 
 /** Плавная смена значения: новый текст проявляется (@starting-style), при reduced-motion — сразу. */
-const fade = "transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none";
+const fade = "transition-opacity duration-[180ms] ease-out starting:opacity-0 motion-reduce:transition-none";
 const changeBtn = "inline-flex min-h-12 shrink-0 items-center rounded-full px-2 text-body-v3 font-semibold text-copper underline-offset-4 hover:underline";
 const playBtn = "flex size-12 shrink-0 items-center justify-center rounded-full border border-line bg-paper text-walnut";
 
