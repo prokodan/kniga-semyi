@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { errorResponse, ok, requireFamily } from "@/app/api/_family/http";
 import { renderTale } from "@/lib/book/pdf/tale-render";
+import { BOOK_LANGS } from "@/lib/ai/types";
 import { TALE_KINDS, TaleError, taleForPdf } from "@/lib/tale";
+import type { BookLang } from "@/lib/types";
 import { apiT } from "@/app/api/_lib/t";
 import { taleMessage } from "../_lib/message";
 
@@ -10,7 +12,7 @@ export const maxDuration = 60;
 
 const Query = z.object({
   token: z.string().min(1).max(200),
-  lang: z.enum(["ru", "ko", "kk", "en", "uk"]).default("ru"), // Л9b (#1431): en / uk — сказка у книги без русского
+  lang: z.enum(BOOK_LANGS).default("ru"), // Л9b (#1431): сказка у книги без русского; #1931: языки — из реестра, не списком
   kind: z.enum(TALE_KINDS).default("little"),
   size: z.enum(["A5", "A4"]).default("A5"),
   download: z.enum(["0", "1"]).default("0"),
@@ -28,9 +30,9 @@ const STATUS: Record<TaleError["code"], number> = {
   no_rewrites: 409,
   no_redraw: 409,
 };
-const FILE: Record<string, string> = { ru: "skazka", ko: "donghwa", kk: "ertegi", en: "fairy-tale", uk: "kazka" };
+const FILE: Record<BookLang, string> = { ru: "skazka", ko: "donghwa", kk: "ertegi", en: "fairy-tale", uk: "kazka", tr: "masal" };
 
-// GET /api/extras/tale/pdf?token=…&kind=little|tale2&lang=ru|ko|kk|en|uk&size=A5|A4[&download=1] — PDF сказки на языке книги
+// GET /api/extras/tale/pdf?token=…&kind=little|tale2&lang=<язык книги>&size=A5|A4[&download=1] — PDF сказки на языке книги
 // (флаги little_story / tales_v2): обложка — иллюстрация на всю страницу + название сказочным шрифтом и посвящение внукам,
 // страницы — портретная картинка на всю страницу, текст внизу на бумажной плашке; у «Сказки 2.0» в конце — мораль.
 // Картинки общие для всех языков; текста на языке нет — переводится сейчас (роутер, кэш). Шрифты — по продукту: little —

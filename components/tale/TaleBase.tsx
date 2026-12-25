@@ -38,8 +38,8 @@ export function TaleFontFaces({ set }: { set: TaleFontSet }) {
   return <style dangerouslySetInnerHTML={{ __html: css }} />;
 }
 
-/** Посвящение en / uk (Л9b): [одному внуку, нескольким] */
-const DEDICATION: Record<"en" | "uk", [string, string]> = { en: ["For you", "For my grandchildren"], uk: ["Для тебе", "Онукам"] }; // i18n-ok: украинский текст, не русский
+/** Посвящение en / uk (Л9b), tr (#1931): [одному внуку, нескольким] */
+const DEDICATION: Record<Exclude<TaleLang, "ru" | "ko" | "kk">, [string, string]> = { en: ["For you", "For my grandchildren"], uk: ["Для тебе", "Онукам"], tr: ["Senin için", "Torunlarıma"] }; // i18n-ok: украинский текст, не русский
 
 /** Посвящение на обложке: только имена; по-корейски — хангылем из древа (#474), нет написания — кириллицей. */
 export function dedication(names: readonly { name: string; nameKo?: string | null }[], lang: TaleLang): string {
@@ -47,8 +47,8 @@ export function dedication(names: readonly { name: string; nameKo?: string | nul
   const list = names.map((g) => g.name);
   // посвящение — текст самой сказки на её языке, не интерфейс
   if (lang === "kk") return `Немерелерге: ${list.join(", ")}`; // i18n-ok: текст сказки
-  // Л9b (#1431): сказка у книги без русского — en / uk
-  if (lang === "en" || lang === "uk") return `${DEDICATION[lang][list.length > 1 ? 1 : 0]}: ${list.join(", ")}`;
+  // Л9b (#1431): сказка у книги без русского — en / uk, tr (#1931)
+  if (lang !== "ru") return `${DEDICATION[lang][list.length > 1 ? 1 : 0]}: ${list.join(", ")}`;
   return `${list.length > 1 ? "Внукам" : "Для тебя"}: ${list.join(", ")}`; // i18n-ok: см. выше
 }
 

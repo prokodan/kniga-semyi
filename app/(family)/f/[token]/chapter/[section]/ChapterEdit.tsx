@@ -7,9 +7,11 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
 import type { SectionEditLang } from "@/lib/book/view/types";
+import type { BookLang } from "@/lib/types";
 import { editParagraph, editParagraphForm, type ParagraphEditResult } from "./actions";
 
-const LANG_NATIVE: Partial<Record<string, string>> = { ru: "Русский", kk: "Қазақша", ko: "한국어", en: "English", uk: "Українська" };
+// Record<BookLang, …>: новый язык книги без подписи не пройдёт проверку типов (#1931)
+const LANG_NATIVE: Record<BookLang, string> = { ru: "Русский", kk: "Қазақша", ko: "한국어", en: "English", uk: "Українська", tr: "Türkçe" };
 
 export function ChapterEdit({ token, block, langs }: { token: string; block: string; langs: readonly SectionEditLang[] }) {
   const { t } = useT();

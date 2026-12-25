@@ -48,6 +48,7 @@ export function dedicationLine(names: readonly string[], lang: TaleLang): string
   if (lang === "ko") return `사랑하는 손주들에게: ${list}`;
   if (lang === "en") return `${names.length > 1 ? "For my grandchildren" : "For you"}: ${list}`;
   if (lang === "uk") return `${names.length > 1 ? "Онукам" : "Для тебе"}: ${list}`;
+  if (lang === "tr") return `${names.length > 1 ? "Torunlarıma" : "Senin için"}: ${list}`;
   return `${names.length > 1 ? "Внукам" : "Для тебя"}: ${list}`;
 }
 

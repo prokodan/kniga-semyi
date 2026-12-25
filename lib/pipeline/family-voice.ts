@@ -5,10 +5,11 @@ import "server-only";
 // Правка не удалась — в книгу идёт расшифровка (слова родного как есть); расшифровка не удалась — исключение, запись failed.
 import { ai } from "@/lib/ai";
 import { TRANSCRIBE_HINTS, type TranscribeHint } from "@/lib/ai/types";
+import { ALL_BOOK_LANGS } from "@/lib/pipeline/langs";
 import type { BookLang } from "@/lib/types";
 
-/** Языки, на которых редактор правит текст «как есть» (edit с lang). ru — без lang (вход как у историй). */
-const EDIT_LANGS: readonly BookLang[] = ["ko", "kk", "en", "uk"];
+/** Языки, на которых редактор правит текст «как есть» (edit с lang). ru — без lang (вход как у историй). #1931: из реестра. */
+const EDIT_LANGS: readonly BookLang[] = ALL_BOOK_LANGS.filter((l) => l !== "ru");
 
 export interface FamilyVoiceInput {
   familyId: string;

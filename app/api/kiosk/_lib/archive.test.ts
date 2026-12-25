@@ -218,6 +218,11 @@ describe("Л6b (#1382): история на языке рассказа в ки�
     expect(viewSlides(any(["uk", "ru"], "uk", "ru"), pickShowRows(AKNC, base).stories, {}, uk)[0]).toMatchObject({ section: "Коріння", section2: "Корни", lang: "uk", lang2: "ru" });
   });
 
+  it("#1931: книга ru,tr — второй язык турецкий: текст и подпись раздела на нём", () => {
+    const tr = [{ story_id: "n1", lang: "ru" as const, title: "Уштобе", text: "Я родилась в Уштобе.", quote: "", is_original: true }, { story_id: "n1", lang: "tr" as const, title: "Üştöbe", text: "Üştöbe'de doğdum.", quote: "" }];
+    expect(viewSlides(any(["ru", "tr"], "ru", "tr"), pickShowRows(AKNC, base).stories, {}, tr)[0]).toMatchObject({ section: "Корни", section2: "Kökler", lang2: "tr", textKo: "Üştöbe'de doğdum." });
+  });
+
   it("прежние книги RU | KR и RU | KZ — без новых полей (байт в байт)", () => {
     const books = toShowBooks(buildShow(pickShowRows(AKNC, { ...base, stories: [story("c2", "k1", "work", "2026-11-21T12:00:00Z")] })), new Map([["k1", "archive"]]));
     for (const b of books) {
