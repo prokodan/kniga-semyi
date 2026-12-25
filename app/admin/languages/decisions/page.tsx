@@ -6,12 +6,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, Notice, Section, btnCls, btnGhostCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { flag } from "@/lib/flags";
 import { isAdminConfigured, isLab } from "../../ai/_lib/session";
-import { acceptSafeAction, acceptSessionAction, decideAction, promoteVoiceAction } from "../actions";
+import { acceptSafeAction, acceptSessionAction, decideAction, promoteVoiceAction, returnPromptAction } from "../actions";
 import { libraryAudio } from "../_lib/audio";
 import { overview } from "../_lib/data";
-import { libraryPhraseOf, settlePrompts } from "../_lib/decisions";
+import { libraryPhraseOf, promptQueue } from "../_lib/decisions";
 import { LANG_RU, LAYER_RU, isLang, isLayer } from "../_lib/model";
 import { kvReady } from "../_lib/kv";
 import { rewardsOf, rewardsReady } from "../_lib/rewards";
@@ -60,7 +61,8 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Se
   const q = new URLSearchParams({ ...(lang ? { lang } : {}), ...(layer ? { layer } : {}), ...(skip.size ? { skip: [...skip].join(",") } : {}) });
   const back = `/admin/languages/decisions${q.size ? `?${q}` : ""}`;
 
-  const settled = await settlePrompts().catch(() => []);
+  // только чтение: слить правку или вернуть карточку можно лишь кнопкой
+  const prompts = await promptQueue().catch(() => []);
   const o = await overview();
   const all = o.decisions.filter((d) => (!lang || d.lang === lang) && (!layer || d.layer === layer));
   // «Позже» — в конец очереди (только на этом экране)
@@ -83,15 +85,32 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Se
       tone={one(sp.tone)}
     >
       <DbHint ready={kvReady() && rewardsReady()} what="«Принять сессию» не выдаст награду и решения по ступеням не сохранятся" />
-      {settled.filter((s) => s.result !== "wait").map((s) => (
-        <Notice key={s.pr} tone={s.result === "merged" ? "ok" : "err"}>
-          PR #{s.pr} {s.result === "merged" ? "слит — правка промпта в main." : `не слит, карточка вернулась: ${s.reason}`}
-        </Notice>
-      ))}
-      {settled.filter((s) => s.result === "wait").length ? (
-        <Notice tone="info">
-          Ждём проверок PR правки промпта: {settled.filter((s) => s.result === "wait").map((s) => `#${s.pr} (${s.reason})`).join("; ")}
-        </Notice>
+      {prompts.length ? (
+        <Section title={`Правки текстов ИИ (${prompts.length})`} hint="Сами в прод не уходят: выпускаете вы, кнопкой.">
+          <ul className="flex flex-col gap-2" data-testid="prompt-queue">
+            {prompts.map((p) => (
+              <li key={p.id} data-state={p.state} className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-paper p-3 text-sm">
+                <span>
+                  Правка №{p.pr} ·{" "}
+                  {p.state === "ready" ? "проверки зелёные, можно выпускать" : p.state === "failed" ? `не прошла: ${p.reason}` : `проверяется: ${p.reason ?? "подождите"}`}
+                </span>
+                {p.state === "ready" ? (
+                  <Link className={btnCls} href={`/admin/quality/changes?id=${p.id}#p-${p.id.slice(0, 8)}`}>
+                    Посмотреть и слить
+                  </Link>
+                ) : p.state === "failed" ? (
+                  <ActionForm action={returnPromptAction}>
+                    <input type="hidden" name="id" value={p.id} />
+                    <input type="hidden" name="back" value={back} />
+                    <SubmitButton busy="wait" className={btnGhostCls}>
+                      Вернуть карточку
+                    </SubmitButton>
+                  </ActionForm>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </Section>
       ) : null}
 
       <form action={acceptSafeAction}>
@@ -110,7 +129,7 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Se
             </b>
             <span className="text-ink-soft">{card.componentRu}</span>
             {card.safe ? <Badge tone="ok">безопасная</Badge> : null}
-            {card.prompt ? <Badge tone="near">правка промпта → PR</Badge> : null}
+            {card.prompt ? <Badge tone="near">правка текста ИИ</Badge> : null}
             <span className="ml-auto text-muted">1 из {queue.length}</span>
           </div>
           {card.returned ? <Notice tone="err">Вернулась: {card.returned}</Notice> : null}

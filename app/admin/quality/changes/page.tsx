@@ -1,9 +1,11 @@
 // #355 (docs/v2/QUALITY_LOOP.md §3.4, §5.4–5.5): вкладка «Изменения» — предложения правок (PR quality/<пара>-<дата>)
-// с таблицей «было / стало» по eval этой пары, ссылками на PR и находки, кнопками «Одобрить» (= слить PR squash через
-// GitHub API — только при зелёных ci + e2e + flag-line + eval без 🔴, иначе кнопка неактивна с причиной) и «Отклонить»
+// с таблицей «было / стало» по eval этой пары, ссылками на PR и находки, кнопками «Слить в прод» (= слить PR squash через
+// GitHub API — вопрос перед действием, только суперадмин, при зелёных ci + e2e + flag-line + eval без 🔴) и «Отклонить»
 // (причина → комментарий в PR, PR закрывается). Авто-слияния нет — одобряет человек (решение Данила).
 import Link from "next/link";
+import { Confirm } from "@/components/admin/Confirm";
 import { Badge, Card, Notice, Section, btnCls, fmtTime } from "@/components/admin/ui";
+import { allowed } from "@/lib/authz/server";
 import { COMPONENT_RU, PROPOSAL_RU, SEVERITY_RU, type QualityProposal } from "@/lib/quality/findings";
 import { REQUIRED_CHECKS, approvalGate, asPairEval, evalVerdict, latestCheck, type CheckState, type PrState } from "@/lib/quality/proposal-eval";
 import { PAIR_RU, QUALITY_PAIRS, isQualityPair, type QualityPair } from "@/lib/quality/types";
@@ -43,6 +45,7 @@ function ProposalCard({
   pr,
   checks,
   hasToken,
+  canDecide,
   focus,
 }: {
   p: QualityProposal;
@@ -50,6 +53,8 @@ function ProposalCard({
   pr: PrState | null;
   checks: CheckState[] | null;
   hasToken: boolean;
+  /** Выпускать и отклонять — только суперадмин */
+  canDecide: boolean;
   focus: boolean;
 }) {
   const before = asPairEval(p.eval_before);
@@ -127,20 +132,34 @@ function ProposalCard({
 
         {OPEN.includes(p.status) ? (
           <div className="flex flex-col gap-3 border-t border-line pt-3">
-            <form action={approveAction} className="flex flex-col gap-1">
-              <input type="hidden" name="id" value={p.id} />
-              <button type="submit" className={btnCls} disabled={!gate.ok} data-testid="approve">
-                {p.pr_number ? `Одобрить PR #${p.pr_number} — слить в main` : "Одобрить — слить PR"}
-              </button>
-              {!gate.ok ? (
+            {!canDecide ? (
+              <p className="text-sm text-ink-soft">Выпускает и отклоняет правки только суперадмин.</p>
+            ) : gate.ok ? (
+              <Confirm
+                action={approveAction}
+                testId="approve"
+                label={`Слить правку №${p.pr_number} в прод`}
+                question={
+                  <>
+                    <p className="font-medium">Слить правку №{p.pr_number} в прод?</p>
+                    <p>Новые главы и переводы у живых семей сразу пойдут по новому тексту. Вернуть прежний можно только новой правкой.</p>
+                  </>
+                }
+                yes="Да, слить в прод"
+                busy="send"
+                fields={{ id: p.id }}
+              />
+            ) : (
+              <div className="flex flex-col gap-1">
+                <button type="button" className={btnCls} disabled data-testid="approve">
+                  {p.pr_number ? `Слить правку №${p.pr_number} в прод` : "Слить правку в прод"}
+                </button>
                 <p className="text-sm text-ink-soft" data-testid="approve-reason">
                   Кнопка неактивна: {gate.reason}
                 </p>
-              ) : (
-                <p className="text-xs text-muted">Слияние squash в main = сразу в проде. Авто-слияния нет — решаете вы.</p>
-              )}
-            </form>
-            <RejectForm id={p.id} pr={p.pr_number} action={rejectAction} />
+              </div>
+            )}
+            {canDecide ? <RejectForm id={p.id} pr={p.pr_number} action={rejectAction} /> : null}
           </div>
         ) : p.status === "rejected" && p.reject_reason ? (
           <p className="text-sm text-ink-soft">Отклонено: {p.reject_reason}</p>
@@ -164,6 +183,7 @@ export default async function QualityChangesPage({ searchParams }: { searchParam
     console.error("[admin/quality/changes]", e instanceof Error ? e.message : e);
   }
   const hasToken = Boolean(mergeToken());
+  const canDecide = await allowed("staff", { action: "platform_manage" });
   // PR и проверки — только у открытых предложений с PR (≤ 10 запросов к GitHub параллельно)
   const infos = await Promise.all(proposals.map((p) => prInfo(p.pr_number)));
   const href = (p?: QualityPair) => (p ? `/admin/quality/changes?pair=${p}` : "/admin/quality/changes");
@@ -192,7 +212,7 @@ export default async function QualityChangesPage({ searchParams }: { searchParam
         hint={
           <>
             Предложения правок из вкладки «Находки»: PR quality/&lt;пара&gt;-&lt;дата&gt; → eval только по этой паре и её золотому
-            набору → «было / стало». «Одобрить» сливает PR (squash) — только когда зелёные ci, e2e, flag-line и eval без 🔴.
+            набору → «было / стало». «Слить в прод» — только когда все проверки зелёные; само ничего не сливается.
             Решённые — во вкладке{" "}
             <Link href="/admin/quality/history" className="underline">
               «История»
@@ -203,7 +223,7 @@ export default async function QualityChangesPage({ searchParams }: { searchParam
       >
         {!hasToken ? (
           <Notice tone="info">
-            На этом окружении нет QUALITY_MERGE_TOKEN — «Одобрить» и закрытие PR не работают (инструкция для Данила — в issue про
+            На этом окружении нет QUALITY_MERGE_TOKEN — «Слить в прод» и закрытие PR не работают (инструкция для Данила — в issue про
             токен). «Отклонить» отметит предложение в базе, PR закройте руками.
           </Notice>
         ) : null}
@@ -211,7 +231,7 @@ export default async function QualityChangesPage({ searchParams }: { searchParam
       </Section>
 
       {proposals.map((p, i) => (
-        <ProposalCard key={p.id} p={p} findings={findings} pr={infos[i]?.pr ?? null} checks={infos[i]?.checks ?? null} hasToken={hasToken} focus={sp.id === p.id} />
+        <ProposalCard key={p.id} p={p} findings={findings} pr={infos[i]?.pr ?? null} checks={infos[i]?.checks ?? null} hasToken={hasToken} canDecide={canDecide} focus={sp.id === p.id} />
       ))}
     </div>
   );

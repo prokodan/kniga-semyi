@@ -1,16 +1,21 @@
 "use server";
 // #355: «Одобрить» (= слить PR squash через GitHub API) и «Отклонить» (причина, PR закрывается) во вкладке «Изменения».
-// Каждое действие проверяет cookie админа (ADMIN_PIN) и флаг quality_loop; «Одобрить» заново проверяет все условия на
+// 3А: слияние = сразу в проде у семей, поэтому решает только суперадмин (platform_manage), со свежим кодом (по запасному PIN — без
+// него, как в «Оплата и почта») и после ответа на вопрос. Флаг quality_loop; «Одобрить» заново проверяет все условия на
 // сервере (ci + e2e + flag-line зелёные, eval по паре без 🔴 и для последнего коммита) — кнопку в HTML не доверяем.
 // Авто-слияния нет (решение Данила): только человек нажимает кнопку. Бот и статус в базе после закрытия PR — job closed
 // workflow eval (сходится и при слиянии / закрытии руками в GitHub).
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { requireActor } from "@/lib/authz/server";
 import { flag } from "@/lib/flags";
 import { isRejectFindings, type RejectFindings } from "@/lib/quality/findings";
 import { approvalGate, asPairEval } from "@/lib/quality/proposal-eval";
 import { PAIR_RU, isQualityPair } from "@/lib/quality/types";
+import { currentStaff } from "@/lib/staff/server";
+import { ASK_FIRST, confirmed } from "../../_lib/confirm";
 import { isLab } from "../../ai/_lib/session";
+import { reopenCards } from "../../languages/_lib/decisions";
 import { closePr, getProposal, mergePr, mergeToken, prInfo, releaseFindings, updateProposal } from "./_lib/store";
 
 const str = (fd: FormData, k: string) => {
@@ -28,6 +33,7 @@ function back(msg: string, tone: "ok" | "err" = "ok", id?: string): never {
 async function guard(fd: FormData): Promise<string> {
   if (!(await isLab())) redirect("/admin");
   if (!flag("quality_loop")) back("Контур качества выключен (флаг quality_loop).", "err");
+  if (!(await requireActor("staff", { action: "platform_manage" }).catch(() => null))) back("Это решение принимает только суперадмин.", "err");
   const id = str(fd, "id");
   if (!/^[0-9a-f-]{36}$/i.test(id)) back("Нет такого предложения.", "err");
   return id;
@@ -35,6 +41,9 @@ async function guard(fd: FormData): Promise<string> {
 
 export async function approveAction(fd: FormData): Promise<void> {
   const id = await guard(fd);
+  const staff = await currentStaff();
+  if (staff && !staff.fresh) back("Подтвердите вход: войдите кодом ещё раз (/login?next=/admin/quality/changes) — код действует 10 минут.", "err", id);
+  if (!confirmed(fd)) back(ASK_FIRST, "err", id);
   const p = await getProposal(id);
   if (!p) back("Нет такого предложения.", "err");
   const { pr, checks } = await prInfo(p.pr_number);
@@ -85,6 +94,7 @@ export async function rejectAction(fd: FormData): Promise<void> {
   let done = "";
   try {
     done = FINDINGS_DONE[choice](await releaseFindings(p, choice));
+    if (choice === "reopen") await reopenCards(p.findings ?? [], `${p.pr_number ? `Правка №${p.pr_number}` : "Правка"} отклонена: ${reason}`);
   } catch (e) {
     console.error("[admin/quality/changes] findings:", e instanceof Error ? e.message : e);
     done = "Статус находок не обновился — поменяйте во вкладке «Находки».";

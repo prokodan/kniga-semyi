@@ -19,7 +19,7 @@ import { saveTwoWays } from "@/lib/review/n2/seeds";
 import { TWO_WAY_LANGS, TwoWaysError, parseSubject, runTwoWays } from "@/lib/review/n2/two-ways";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 import { TaskError, createTask } from "@/app/review/_lib/v2/store";
-import { DecisionError, acceptSafe, decideCard, libraryCount, promoteVoice } from "./_lib/decisions";
+import { DecisionError, acceptSafe, decideCard, libraryCount, promoteVoice, returnPrompt } from "./_lib/decisions";
 import { STAGE_RU, isLang, isLayer, isStage } from "./_lib/model";
 import { acceptSession } from "./_lib/rewards";
 import { loadLangReport } from "./_lib/sources";
@@ -97,6 +97,22 @@ export async function decideAction(fd: FormData): Promise<void> {
   let msg: string;
   try {
     msg = await decideCard(id, VERDICT[v as keyof typeof VERDICT]);
+  } catch (e) {
+    if (e instanceof DecisionError) back(to, e.message, "err");
+    throw e;
+  }
+  back(to, msg);
+}
+
+/** «Вернуть карточку»: проверки правки текста ИИ красные — закрыть правку, карточка снова ждёт решения. */
+export async function returnPromptAction(fd: FormData): Promise<void> {
+  const to = str(fd, "back") || `${BASE}/decisions`;
+  await danil(to);
+  const id = str(fd, "id");
+  if (!UUID.test(id)) back(to, "Нет такой правки.", "err");
+  let msg: string;
+  try {
+    msg = await returnPrompt(id);
   } catch (e) {
     if (e instanceof DecisionError) back(to, e.message, "err");
     throw e;
