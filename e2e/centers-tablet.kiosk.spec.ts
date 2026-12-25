@@ -111,7 +111,22 @@ test("планшет центра: подключение, код, запись,
       await expect(page.getByTestId("kiosk-code"), path).toBeVisible();
     }
     await page.goto("/kiosk");
+    // #2004: обычная ссылка планшета и медленный ответ — полоска сверху, пока старая страница на экране
+    await page.route(/\/kiosk\/(queue|code)/, async (route) => {
+      await new Promise((ok) => setTimeout(ok, 2000));
+      await route.continue().catch(() => {});
+    });
+    // пока грузится новая страница, Playwright старую не читает: полоску замечает сама страница
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid="nav-bar"]')) sessionStorage.setItem("e2e-nav-bar", "seen");
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     await page.getByTestId("kiosk-home-record").click();
+    await expect(page.getByTestId("kiosk-code")).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem("e2e-nav-bar"))).toBe("seen");
+    await expect(page.getByTestId("nav-bar")).toHaveCount(0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await typeCode(page, other(code, 1));
     await expect(page.getByText("Осталось попыток: 4")).toBeVisible();
     await big(page, "03-code");
