@@ -235,31 +235,6 @@ jobs:
           overwrite: true # повтор упавшего устройства кладёт свежие снимки под тем же именем
           retention-days: 7
 
-  # [Р-Ф1] книги живого прогона — тестовые: ставим метку, через 7 дней их удалит staging-tidy
-  metka:
-    needs: [plan, proverka]
-    if: always() && needs.plan.outputs.place == 'staging-live'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
-        with:
-          pattern: osmotr-*
-          path: chasti
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx tsx scripts/staging-tidy.ts
-        env:
-          TIDY_TARGET: staging
-          TIDY_OSMOTR: chasti
-          STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
-          STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
-          PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-
   svod:
     needs: [plan, proverka]
     if: always() && needs.plan.result == 'success'
@@ -316,6 +291,13 @@ jobs:
           git push -q origin "$commit:$REF"
           echo "снимки: git fetch origin $REF && git worktree add --detach /tmp/osmotr FETCH_HEAD" | tee -a "$GITHUB_STEP_SUMMARY"
           [ -z "$DRIFT" ] || { echo "::error::версия staging сменилась во время прогона"; exit 1; }
+      # [Р-Ф1] книги живого прогона — тестовые: метку ставит staging-tidy (ключ базы только у неё), через 7 дней она их удалит
+      - name: Книги прогона — в уборку
+        if: always() && env.OSM_PLACE == 'staging-live'
+        run: |
+          books=$(find chasti snimki -name steps.json -exec jq -r 'select(.place == "staging-live") | .books[]? | strings | select(test("^[0-9a-f]{8}$"))' {} + | sort -u | paste -sd, -)
+          [ -n "$books" ] || { echo "новых книг нет"; exit 0; }
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/staging-tidy.yml/dispatches" -f ref=main -f "inputs[mark]=$books"
       - name: Снимки старше 7 дней
         continue-on-error: true
         run: |

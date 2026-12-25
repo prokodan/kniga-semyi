@@ -1,10 +1,12 @@
 // [Р-Ф1] Уборка staging по расписанию: семьи только с меткой и по возрасту, прод закрыт, тревога от 800 МБ.
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PROD_DEMO_IDS } from "../lib/demo";
 import { isFlagName } from "../lib/flags/registry";
-import { KEEP_DAYS, MAX_PER_RUN, osmotrBooks, planFamilies, planMark, TEST_FAMILY_LAB, type TidyFamily } from "./staging-tidy.plan";
+import { KEEP_DAYS, MAX_PER_RUN, planFamilies, planMark, TEST_FAMILY_LAB, type TidyFamily } from "./staging-tidy.plan";
 import { storageAlert } from "./storage-alert.mjs";
 import { assertStagingDb, dbRef } from "./voice-prune.plan";
 
@@ -52,9 +54,27 @@ describe("[Р-Ф1] тестовые семьи staging", () => {
     expect(isFlagName(TEST_FAMILY_LAB)).toBe(false);
   });
 
-  it("номера книг берём только из отчётов живого прогона", () => {
-    const row = (place: string, books: unknown) => ({ place, books });
-    expect(osmotrBooks([row("staging-live", ["0a1b2c3d", "номер не нашёлся", "0a1b2c3d"]), row("mock", ["11111111"]), row("staging", ["22222222"]), null, {}])).toEqual(["0a1b2c3d"]);
+  it("осмотр передаёт в уборку только номера книг живого прогона", () => {
+    const yml = readFileSync(".github/workflows/osmotr.yml", "utf8");
+    const step = yml.split("      - name: Книги прогона — в уборку\n")[1]!.split(/\n {6}(?=- |#)/)[0]!;
+    expect(step).toContain("env.OSM_PLACE == 'staging-live'");
+    const run = step.split("run: |\n")[1]!.replace(/^ {10}/gm, "");
+    const dir = mkdtempSync(path.join(tmpdir(), "osmotr-"));
+    const report = (name: string, row: unknown) => {
+      mkdirSync(path.join(dir, name), { recursive: true });
+      writeFileSync(path.join(dir, name, "steps.json"), JSON.stringify(row));
+    };
+    mkdirSync(path.join(dir, "snimki"));
+    writeFileSync(path.join(dir, "gh"), '#!/bin/sh\necho "$@" > gh.log\n', { mode: 0o755 });
+    const go = () => spawnSync("bash", ["-e", "-c", run], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r" } });
+    report("chasti/osmotr-iphone-1/b", { place: "mock", books: ["11111111"] });
+    report("chasti/osmotr-iphone-1/c", { place: "staging-live", books: ["номер не нашёлся", "$(id)", null] });
+    expect(go()).toMatchObject({ status: 0, stdout: "новых книг нет\n" });
+    expect(existsSync(path.join(dir, "gh.log"))).toBe(false);
+    report("chasti/osmotr-iphone-1/a", { place: "staging-live", books: ["2a1b2c3d", "0a1b2c3d", "0a1b2c3d"] });
+    expect(go().status).toBe(0);
+    expect(readFileSync(path.join(dir, "gh.log"), "utf8")).toBe("api -X POST repos/o/r/actions/workflows/staging-tidy.yml/dispatches -f ref=main -f inputs[mark]=0a1b2c3d,2a1b2c3d\n");
+    rmSync(dir, { recursive: true });
   });
 });
 

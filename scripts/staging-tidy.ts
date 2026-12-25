@@ -1,29 +1,21 @@
 // [Р-Ф1] Тестовые семьи staging: пометить свои книги и удалить помеченные старше семи дней (правила — scripts/staging-tidy.plan.ts).
-// Запускают workflow staging-tidy (раз в сутки) и osmotr (пометить книги живого прогона). Прод закрыт до первого запроса:
+// Запускает workflow staging-tidy: раз в сутки, вручную и после живого осмотра (пометить его книги). Прод закрыт до первого запроса:
 // assertStaging и assertStagingDb. Удаляет scripts/delete-families.ts — со своими проверками, вместе с файлами и ключом семьи.
 // В лог — короткие номера и числа, без имён и ссылок.
 //   TIDY_TARGET=staging STG_SB_URL STG_SB_KEY PROD_SB_URL STG_DB_URL [TIDY_APPLY=1] npx tsx scripts/staging-tidy.ts
-//   … TIDY_MARK=<номера через запятую> | TIDY_OSMOTR=<папка с отчётами осмотра> npx tsx scripts/staging-tidy.ts
+//   … TIDY_MARK=<номера через запятую> npx tsx scripts/staging-tidy.ts
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
-import path from "node:path";
+import { appendFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { confirmPhrase } from "../lib/db/family-delete/plan";
 import { StagingTidyDb } from "../lib/db/scripts/staging-tidy";
-import { KEEP_DAYS, MARK_DAYS, osmotrBooks, planFamilies, planMark } from "./staging-tidy.plan";
+import { KEEP_DAYS, MARK_DAYS, planFamilies, planMark } from "./staging-tidy.plan";
 import { assertStaging, assertStagingDb, PruneRefused } from "./voice-prune.plan";
 
 const out = (md: string) => {
   console.log(md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`);
 };
-
-const reports = (dir: string): unknown[] =>
-  existsSync(dir)
-    ? readdirSync(dir, { recursive: true, encoding: "utf8" })
-        .filter((f) => path.basename(f) === "steps.json")
-        .map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")) as unknown)
-    : [];
 
 async function main() {
   const e = process.env;
@@ -32,8 +24,8 @@ async function main() {
   const db = new StagingTidyDb(createClient(e.STG_SB_URL!, e.STG_SB_KEY, { auth: { persistSession: false, autoRefreshToken: false } }));
   const now = Date.now();
 
-  const wanted = [...(e.TIDY_MARK ?? "").split(/[\s,]+/).filter(Boolean), ...(e.TIDY_OSMOTR ? osmotrBooks(reports(e.TIDY_OSMOTR)) : [])];
-  if (wanted.length || e.TIDY_OSMOTR) {
+  const wanted = (e.TIDY_MARK ?? "").split(/[\s,]+/).filter(Boolean);
+  if (wanted.length) {
     const plan = planMark(wanted, await db.families(), now);
     let failed = plan.refused.length;
     for (const m of plan.mark) {

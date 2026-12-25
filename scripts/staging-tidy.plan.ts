@@ -1,7 +1,7 @@
 // [Р-Ф1] Уборка тестовых семей staging (чистые функции; сеть — scripts/staging-tidy.ts).
 // Тестовая семья — только та, у которой в families.labs стоит метка TEST_FAMILY_LAB. По имени, почте или дате не угадываем:
-// на staging есть книги Данила. Метку ставят осмотр с живым ИИ (osmotr.yml, свои книги прогона) и человек по номеру книги
-// (staging-tidy → mark), и только свежей книге: старую чужую книгу опечаткой не пометить.
+// на staging есть книги Данила. Метку ставит staging-tidy → mark по номеру книги: номера своих книг передаёт
+// осмотр с живым ИИ (osmotr.yml) или вписывает человек, и только свежей книге: старую чужую книгу опечаткой не пометить.
 // Флага с таким именем нет, поэтому поведение книги метка не меняет (как CENTER_EXTRAS_LAB в lib/source-rules.ts).
 import { MIN_PREFIX, PROTECTED_IDS } from "../lib/db/family-delete/plan";
 
@@ -57,14 +57,4 @@ export function planMark(prefixes: readonly string[], all: readonly TidyFamily[]
     else if (!mark.some((m) => m.id === f.id)) mark.push({ id: f.id, labs: [...(f.labs ?? []), TEST_FAMILY_LAB] });
   }
   return { mark, refused };
-}
-
-/** Номера книг из отчётов осмотра (steps.json): только живой прогон на staging. */
-export function osmotrBooks(reports: readonly unknown[]): string[] {
-  const out = new Set<string>();
-  for (const r of reports as readonly { place?: unknown; books?: unknown }[]) {
-    if (r?.place !== "staging-live" || !Array.isArray(r.books)) continue;
-    for (const b of r.books) if (typeof b === "string" && /^[0-9a-f]{8}$/.test(b)) out.add(b);
-  }
-  return [...out];
 }
