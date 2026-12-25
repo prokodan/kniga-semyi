@@ -396,6 +396,11 @@ describe("обход: «Это не я»", () => {
     await ec.run();
     expect(await ec.cancel({ secret: stopSecret(), ip: "8.8.8.8" })).toBe("applied");
     expect((await acc()).email_hmac).toBe(mac(NEW));
+    // верная ссылка следующей заявки срабатывает и с адреса, где перебирали
+    const id = await ec.start({ staffId: anna, accountId: account, newEmail: "third@example.com", basis: "in_person", ticket: "", ipHash: null });
+    expect(id.ok).toBe(true);
+    for (let i = 0; i < PER_IP_HOUR; i++) await ec.cancel({ secret: "e".repeat(64), ip: "7.7.7.7" });
+    expect(await ec.cancel({ secret: stopSecret(), ip: "7.7.7.7" })).toBe("stopped");
   });
 
   it("предупредить прежний адрес не вышло (сбой, не отказ) — смены нет и письма на новый нет", async () => {

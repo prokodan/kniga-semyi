@@ -424,11 +424,12 @@ export function createEmailChange(d: EmailChangeDeps) {
     async cancel(i: { secret: string; ip: string }): Promise<CancelState | "rate"> {
       const t = now();
       const at = t.toISOString();
-      if (await ipFull(i.ip, t)) return "rate";
       const ch = HEX64.test(i.secret) ? h("cancel", i.secret) : null;
       const r = ch ? await d.store.byCancel(ch) : null;
       if (!r) {
-        await d.store.addIp(h("ip", i.ip || "unknown"), at); // считаем только неверные ссылки: верная работает всегда
+        // Лимит — только на неверные ссылки: верная «Это не я» работает всегда, даже если с того же адреса кто-то перебирал
+        if (await ipFull(i.ip, t)) return "rate";
+        await d.store.addIp(h("ip", i.ip || "unknown"), at);
         return "gone";
       }
       const state = cancelState(r, t.getTime());
