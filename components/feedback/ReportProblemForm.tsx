@@ -10,13 +10,13 @@ import { useT } from "@/lib/i18n/client";
 import { errorText } from "@/lib/net-error";
 import type { FeedbackKind, FeedbackPage } from "@/lib/community/store";
 
-const FAIL = "Не получилось отправить — попробуйте ещё раз через минуту";
-const KINDS: { id: FeedbackKind; label: string }[] = [
-  { id: "record", label: "Не записывается или не слышно" },
-  { id: "open", label: "Не открывается или зависает" },
-  { id: "pay", label: "Оплата или тариф" },
-  { id: "other", label: "Другое" },
-];
+// #1970: все тексты — из словаря (lib/i18n/dict/*/feedback.ts), на языке экрана
+const KINDS = [
+  { id: "record", key: "fb.kind.record" },
+  { id: "open", key: "fb.kind.open" },
+  { id: "pay", key: "fb.kind.pay" },
+  { id: "other", key: "fb.kind.other" },
+] as const satisfies readonly { id: FeedbackKind; key: string }[];
 
 // Д3d (#1218): вид v3 — только под data-design="v3" (флаг design_v3). Действия, поля и data-testid те же.
 const V3 = {
@@ -38,8 +38,8 @@ export function ReportProblemForm({ page, token, familyId }: { page: FeedbackPag
 
   async function send() {
     if (sending.current) return;
-    if (!kind) return setError("Выберите, пожалуйста, что случилось");
-    if (kind === "other" && !message.trim()) return setError("Напишите, пожалуйста, пару слов — что случилось");
+    if (!kind) return setError(t("fb.err.kind"));
+    if (kind === "other" && !message.trim()) return setError(t("fb.err.words"));
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -50,10 +50,10 @@ export function ReportProblemForm({ page, token, familyId }: { page: FeedbackPag
         body: JSON.stringify({ page, kind, message: message.trim(), ...(familyId ? { familyId } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string };
-      if (!res.ok) throw new Error(data.message ?? FAIL);
+      if (!res.ok) throw new Error(data.message ?? t("fb.err.fail"));
       setDone(true);
     } catch (e) {
-      setError(errorText(e, t("act.err.net"), FAIL));
+      setError(errorText(e, t("act.err.net"), t("fb.err.fail")));
     } finally {
       sending.current = false;
       setBusy(false);
@@ -63,7 +63,7 @@ export function ReportProblemForm({ page, token, familyId }: { page: FeedbackPag
   if (done) {
     return (
       <p role="status" className={cardCls("deep", "md", `text-ink-soft ${V3.card}`, "border-jade/50")} data-testid="feedback-done">
-        Спасибо, что написали! Мы получили сообщение и посмотрим в ближайшее время.
+        {t("fb.done")}
       </p>
     );
   }
@@ -71,7 +71,7 @@ export function ReportProblemForm({ page, token, familyId }: { page: FeedbackPag
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className={buttonCls("secondary", "md", `w-full ${V3.secondary}`)} data-testid="feedback-open">
-        Сообщить о проблеме
+        {t("fb.open")}
       </button>
     );
   }
@@ -79,20 +79,20 @@ export function ReportProblemForm({ page, token, familyId }: { page: FeedbackPag
   return (
     <section className={cardCls("paper", "md", `flex flex-col gap-4 ${V3.card}`)} aria-labelledby="feedback-title" data-testid="feedback-form">
       <h2 id="feedback-title" className="font-serif text-xl in-data-[design=v3]:font-display in-data-[design=v3]:text-2xl in-data-[design=v3]:font-bold">
-        Что случилось?
+        {t("fb.title")}
       </h2>
       <fieldset className="flex flex-col gap-2">
-        <legend className="sr-only">Вид проблемы</legend>
+        <legend className="sr-only">{t("fb.legend")}</legend>
         {KINDS.map((k) => (
           <label key={k.id} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-button border border-line bg-paper px-4">
             <input type="radio" name="feedback-kind" value={k.id} checked={kind === k.id} onChange={() => setKind(k.id)} className="size-5 accent-seal in-data-[design=v3]:accent-copper" />
-            <span>{k.label}</span>
+            <span>{t(k.key)}</span>
           </label>
         ))}
       </fieldset>
       <label className="flex flex-col gap-2">
         <span className="font-semibold">
-          Пара слов <span className="text-sm font-normal text-muted">(если хотите)</span>
+          {t("fb.words")} <span className="text-sm font-normal text-muted">{t("fb.optional")}</span>
         </span>
         <textarea
           value={message}
@@ -100,10 +100,10 @@ export function ReportProblemForm({ page, token, familyId }: { page: FeedbackPag
           maxLength={1000}
           rows={3}
           className="rounded-card border border-line bg-paper px-4 py-3 text-base in-data-[design=v3]:rounded-2xl in-data-[design=v3]:focus:border-copper"
-          placeholder="Например: нажимаю «Записать», а ничего не происходит"
+          placeholder={t("fb.placeholder")}
           data-testid="feedback-message"
         />
-        <span className="text-sm text-muted">Тексты ваших рассказов нам не нужны — только что пошло не так.</span>
+        <span className="text-sm text-muted">{t("fb.private")}</span>
       </label>
       {error ? (
         <p role="alert" className="text-danger">
@@ -112,10 +112,10 @@ export function ReportProblemForm({ page, token, familyId }: { page: FeedbackPag
       ) : null}
       <div className="flex flex-col gap-2">
         <button type="button" onClick={send} disabled={busy} className={buttonCls("primary", "md", `w-full ${V3.primary}`)} data-testid="feedback-send">
-          {busy ? "Отправляем…" : "Отправить"}
+          {t(busy ? "fb.sending" : "fb.send")}
         </button>
         <button type="button" onClick={() => setOpen(false)} className={buttonCls("quiet", "md", "w-full")}>
-          Отмена
+          {t("fb.cancel")}
         </button>
       </div>
     </section>

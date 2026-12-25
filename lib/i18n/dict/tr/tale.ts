@@ -122,6 +122,8 @@ export const tale: Partial<Record<keyof typeof RU, string>> = {
   "tale.forChild": "{name} için",
   "tale.pageImgAlt": "{n}. sayfanın resmi",
   "tale.drawingOne": "Resmi çiziyoruz…",
+  "tale.reader.drawing": "Resimler hâlâ çiziliyor",
+  "tale.reader.none": "Henüz masal yok. Aile onu yazdığında burada görünecek.",
   "tale.page.prev": "Önceki sayfa",
   "tale.page.next": "Sonraki sayfa",
   "tale.changedNote": "Torunları ya da sonu değiştirdiniz — masalı yeniden yazdırırsanız bu masala yansır.",

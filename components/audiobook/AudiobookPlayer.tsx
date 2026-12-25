@@ -6,7 +6,7 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { buttonCls } from "@/components/ui/v3/Button";
-import { clock, nextRate, nextReady, parsePosition, parseRate, posKey, prevReady, RATE_KEY, startAt, type Position, type Rate } from "./player-state";
+import { clock, lastListened, nextRate, nextReady, packPosition, parsePosition, parseRate, posKey, prevReady, RATE_KEY, startAt, type Position, type Rate } from "./player-state";
 import type { PlayerTrack } from "./types";
 
 export type PlayerLabels = Record<
@@ -37,14 +37,14 @@ export function AudiobookPlayer({ tracks, labels }: { tracks: PlayerTrack[]; lab
   const router = useRouter();
   const playable = useMemo(() => tracks.filter((t) => t.chapters.some((c) => c.done && c.src)), [tracks]);
   const kinds = useMemo(() => [...new Set(playable.map((t) => t.track))], [playable]);
-  const [kind, setKind] = useState(kinds[0] ?? "B");
-  const ofKind = playable.filter((t) => t.track === kind);
-  const [trackId, setTrackId] = useState(ofKind[0]?.id ?? null);
-  const track = playable.find((t) => t.id === trackId) ?? ofKind[0] ?? null;
-
   const audio = useRef<HTMLAudioElement>(null);
   // память телефона читаем только в браузере (на сервере и при первой отрисовке — без неё, чтобы разметка совпала)
   const client = useSyncExternalStore(never, () => true, () => false);
+  // дорожка: выбранная кнопками или та, что уже играла в этом сеансе; пока не выбрана — которую слушали последней (#1971)
+  const [trackId, setTrackId] = useState<string | null>(null);
+  const track = playable.find((t) => t.id === trackId) ?? (client ? lastListened(playable, store.get) : null) ?? playable[0] ?? null;
+  const kind = track?.track ?? "B";
+  const ofKind = playable.filter((t) => t.track === kind);
   // место, выбранное в этом сеансе (кнопки, конец главы); пока не выбрано — из памяти телефона или первая готовая глава
   const [chosen, setChosen] = useState<{ track: string; pos: Position } | null>(null);
   const saved = client && track && chosen?.track !== track.id ? parsePosition(store.get(posKey(track.id))) : null;
@@ -72,7 +72,7 @@ export function AudiobookPlayer({ tracks, labels }: { tracks: PlayerTrack[]; lab
     if (!track || !pos) return;
     if (!force && Math.abs(t - lastSave.current) < 5) return;
     lastSave.current = t;
-    store.set(posKey(track.id), JSON.stringify({ n: pos.n, t: Math.floor(t) }));
+    store.set(posKey(track.id), packPosition({ n: pos.n, t }, Date.now()));
   };
 
   const go = (n: number, play: boolean) => {
@@ -82,7 +82,7 @@ export function AudiobookPlayer({ tracks, labels }: { tracks: PlayerTrack[]; lab
     lastSave.current = 0;
     setTime(0);
     setChosen({ track: track.id, pos: { n, t: 0 } });
-    store.set(posKey(track.id), JSON.stringify({ n, t: 0 }));
+    store.set(posKey(track.id), packPosition({ n, t: 0 }, Date.now()));
   };
 
   const toggle = async () => {
@@ -116,8 +116,8 @@ export function AudiobookPlayer({ tracks, labels }: { tracks: PlayerTrack[]; lab
               className={seg(k === kind)}
               data-testid={`ab-kind-${k}`}
               onClick={() => {
-                setKind(k);
-                setTrackId(playable.find((t) => t.track === k)?.id ?? null);
+                const own = playable.filter((t) => t.track === k);
+                setTrackId((lastListened(own, store.get) ?? own[0])?.id ?? null);
               }}
             >
               {k === "B" ? labels.trackB : labels.trackA}
@@ -166,6 +166,7 @@ export function AudiobookPlayer({ tracks, labels }: { tracks: PlayerTrack[]; lab
           onPlay={() => {
             setPlaying(true);
             // место из памяти фиксируем на сеанс: дальше его двигают только кнопки и конец главы
+            setTrackId(track.id);
             if (chosen?.track !== track.id) setChosen({ track: track.id, pos });
           }}
           onPause={(e) => {

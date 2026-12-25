@@ -1,8 +1,14 @@
 // А3 (#1552): чистая логика экранов аудиокниги — порядок дорожек, плитка на главной, место прослушивания, скорость, строка
 // статуса «собирается N из M глав» (без вечного «загрузка»).
-import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {} }) }));
+
 import { hubState, orderTracks, purchased } from "./order";
-import { clock, nextRate, nextReady, parsePosition, parseRate, posKey, prevReady, startAt } from "./player-state";
+import { clock, lastListened, listenedAt, nextRate, packPosition, nextReady, parsePosition, parseRate, posKey, prevReady, startAt } from "./player-state";
+import { createElement as h } from "react";
+import { AudiobookPlayer } from "./AudiobookPlayer";
 import { statusLine, type ProgressLabels } from "./AudiobookProgress";
 import type { PlayerChapter, ProgressRow } from "./types";
 
@@ -83,5 +89,35 @@ describe("строка статуса", () => {
     expect(statusLine(row("building"), l)).toBe("начинаем собирать");
     expect(statusLine(row("queued"), l)).toBe("в очереди");
     expect(statusLine(row("ready", 8, 8), l)).toBe("готово");
+  });
+});
+
+describe("#1971: плеер возвращает к дорожке, которую слушали последней", () => {
+  const tracks = [{ id: "b" }, { id: "a-ru" }, { id: "a-ko" }];
+  const phone = (m: Record<string, string>) => (key: string) => m[key] ?? null;
+
+  it("место пишется со временем и читается как раньше", () => {
+    const raw = packPosition({ n: 3, t: 41.7 }, 1000);
+    expect(parsePosition(raw)).toEqual({ n: 3, t: 41 });
+    expect(listenedAt(raw)).toBe(1000);
+    expect(listenedAt('{"n":3,"t":41}')).toBe(0);
+    expect(listenedAt("мусор")).toBeNull();
+    expect(listenedAt(null)).toBeNull();
+  });
+  it("последняя по времени, а не первая в списке", () => {
+    const get = phone({ [posKey("b")]: packPosition({ n: 1, t: 9 }, 100), [posKey("a-ko")]: packPosition({ n: 2, t: 9 }, 300), [posKey("a-ru")]: packPosition({ n: 1, t: 9 }, 200) });
+    expect(lastListened(tracks, get)?.id).toBe("a-ko");
+  });
+  it("старое место без времени — тоже место, но свежее важнее; нигде не слушали — null", () => {
+    expect(lastListened(tracks, phone({ [posKey("a-ru")]: '{"n":2,"t":30}' }))?.id).toBe("a-ru");
+    expect(lastListened(tracks, phone({ [posKey("b")]: '{"n":2,"t":30}', [posKey("a-ko")]: packPosition({ n: 1, t: 0 }, 5) }))?.id).toBe("a-ko");
+    expect(lastListened(tracks, phone({}))).toBeNull();
+  });
+  it("без памяти телефона (сервер) — первая дорожка, как раньше", () => {
+    const labels = new Proxy({}, { get: (_t, k) => (typeof k === "string" ? k : undefined) }) as never;
+    const track = (id: string, kind: "A" | "B", lang: string) => ({ id, track: kind, lang, langName: lang, chapters: [ch(1)] });
+    const html = renderToStaticMarkup(h(AudiobookPlayer, { tracks: [track("b", "B", "ru"), track("a", "A", "ko")] as never, labels }));
+    expect(html).toMatch(/aria-selected="true"[^>]*data-testid="ab-kind-B"/);
+    expect(html).not.toContain("ab-resume");
   });
 });

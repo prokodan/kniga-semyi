@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { canWriteHere } from "@/lib/authz/server";
+import { canWriteHere, payGate } from "@/lib/authz/server";
 import { recordingAllowed } from "@/lib/consent";
 import { recordLoopView } from "@/lib/book/view/load";
 import { blockProgress, getFamilyByToken } from "@/lib/db/access";
@@ -24,6 +24,7 @@ import { REC_V3 } from "@/components/recorder/record-v3";
 import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 import { AccountNav } from "@/components/account-nav/AccountNav";
 import { RecordBook } from "@/components/account-nav/BookFrame";
+import { flag } from "@/lib/flags";
 import { designV3For } from "@/lib/flags/preview";
 import { kkQuestionVoice, tellsInKkOnly } from "@/lib/voice/kk";
 import { spokenChoicesV3, spokenOnFrom } from "@/lib/interview/start-choices";
@@ -31,6 +32,7 @@ import { askVoiced, isNativeAskLang, isTextOnlyAskLang, recordAskLang } from "@/
 import { startVoiceSamples } from "@/app/(family)/start/voice-samples";
 import { QuestionLangChip } from "./QuestionLangChip";
 import { chipVoicedLangs, spokenIdOf } from "./question-lang";
+import { OwnerPaysWall } from "./PaywallCard";
 import { StoryLocale } from "./StoryLocale";
 import { familyEditionState } from "../../_ui/edition-server";
 import { editionCards } from "@/components/edition/edition-view";
@@ -180,12 +182,17 @@ export default async function RecordPage({
   // ТР2 (#1540) → ТР4: tr — вопросы на турецком голосом, как en / uk (TEXT_ONLY_ASK_LANGS теперь пуст — для следующего языка)
   const textOnly = (nativeAsk !== null && !askVoiced(nativeAsk)) || isTextOnlyAskLang(askLang);
 
+  // #1897: у книги есть владелец, а открыл её рассказчик по ссылке — стена без цен и версий, на языке рассказчика (payIn не нужен).
+  // «Отправить семье» — пока нет письма владельцу «Корни готовы» (mail_lifecycle).
+  const gate = await payGate(token, view.family.id);
+  const ownerPays = gate.ok ? null : { masked: gate.masked, shareTitle: flag("mail_lifecycle") ? null : view.family.name };
+
   // В1d (флаг book_editions): версии ещё нет — стена оплаты после «Корней» показывает три версии книги
-  const editionState = await familyEditionState(view.family);
+  const editionState = ownerPays ? null : await familyEditionState(view.family);
   const editionWall = editionState && !editionState.current ? editionCards(editionState, view.family.culture_packs ?? []) : null;
 
   // #1677 (решение Данила 21.12): стену оплаты читает плательщик — она на языке интерфейса; без interview_lang_full — как было
-  const payLocale = storyLoc ? (await getT()).locale : null;
+  const payLocale = storyLoc && !ownerPays ? (await getT()).locale : null;
 
   // Д3a (флаг design_v3): экран записи v3 — RecordFlow рисует тёмный экран с шапкой семьи сам; «Сообщить о проблеме» — ниже,
   // на светлой полосе (форма в прежних светлых токенах). Без флага — разметка как была.
@@ -194,6 +201,7 @@ export default async function RecordPage({
       <ClientFamily id={shortFamilyId(view.family.id)} />
       {/* Р2б (флаг books_nav): в ту ли книгу запись — до экрана записи; вопрос — на языке интерфейса */}
       <RecordBook token={token}>
+      <OwnerPaysWall info={ownerPays}>
       <StoryLocale locale={storyLoc}>
       <RecordFlow
       // Р2б: другой рассказчик — другой экран записи: вопрос, запись и сессия одной книги в другую не переходят
@@ -217,6 +225,7 @@ export default async function RecordPage({
       {...(textOnly ? { textOnly: true } : nativeAsk ? { askLang: nativeAsk } : {})}
       />
       </StoryLocale>
+      </OwnerPaysWall>
       </RecordBook>
       {/* Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» под записью; киоску не показываем — там волонтёр рядом */}
       {center ? null : v3 ? (

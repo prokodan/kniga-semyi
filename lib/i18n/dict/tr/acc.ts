@@ -256,6 +256,8 @@ export const acc: Partial<Record<keyof typeof RU, string>> = {
   "acc.book.del.cancelOwner": "Silmeyi kitabın sahibi iptal edebilir.",
   "acc.book.del.demo": "Bu bir tanıtım kitabı — silinemez.",
   "acc.book.del.text": "Her şeyi sileceğiz: hikâyeleri, sesi, bölümleri, fotoğrafları ve soy ağacını. Talepten sonra fikrinizi değiştirmek için {days} gününüz olacak — sonra kitap geri getirilemez. Önce arşivi indirebilirsiniz.",
+  "acc.book.del.tale": "Kitapla birlikte masal da silinecek. Masal arşive girmiyor, bu yüzden önce onu PDF olarak indirin.",
+  "acc.book.del.taleOpen": "“{title}” aç",
   "acc.book.del.confirm": "{days} gün sonra kitabın geri getirilemeyeceğini anlıyorum",
   "acc.book.del.submit": "Kitabı sil",
   "acc.book.del.ownerOnly": "Kitabı yalnızca sahibi silebilir.",

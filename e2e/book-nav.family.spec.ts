@@ -175,6 +175,24 @@ test.describe("U1 книжный модуль", () => {
     await shot(page, "1-hub");
   });
 
+  test("#2004: сервер отвечает 3 секунды — полоска сверху видна сразу, на новой странице её нет", async ({ page }) => {
+    const { TOKEN } = keys();
+    await page.goto(`/f/${TOKEN}`);
+    await expect(page.getByTestId("nav-bar")).toHaveCount(0);
+    // только сам переход: заранее загруженное Next оставляем быстрым
+    await page.route(/\/record\//, async (route) => {
+      const prefetch = route.request().headers()["next-router-prefetch"];
+      if (!prefetch) await new Promise((ok) => setTimeout(ok, 3000));
+      await route.continue().catch(() => {});
+    });
+    await page.getByTestId("continue-record").click();
+    await expect(page.getByTestId("nav-bar")).toBeVisible({ timeout: 2000 });
+    await expect(page).toHaveURL(new RegExp(`/f/${TOKEN}`));
+    await expect(page).toHaveURL(/\/record\//);
+    await expect(page.getByTestId("nav-bar")).toHaveCount(0);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("глава: текст, языки, эпиграф, «Послушать главу», рассказы; «← Оглавление» — к прежнему месту; «Следующая глава →»", async ({ page }) => {
     const { TOKEN, S } = keys();
     await page.setViewportSize(SIZE);

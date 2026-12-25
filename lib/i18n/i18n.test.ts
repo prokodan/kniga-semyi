@@ -103,6 +103,9 @@ export const TRANSLATED = [
   "components/account-nav/NextBook.tsx",
   "components/account-nav/RecordGate.tsx",
   "app/account/_ui/OwnerBanner.tsx",
+  // #1970: «Сообщить о проблеме» и баннер «Тестовый запуск» — на странице книги, записи и в кабинете
+  "components/feedback/ReportProblem.tsx",
+  "components/feedback/ReportProblemForm.tsx",
   "app/account/_ui/LogoutButton.tsx",
   // Л9d (#1177): древо, страница сборки PDF, сказки и допы, плеер /listen без v3
   "app/(family)/f/[token]/tree/page.tsx",

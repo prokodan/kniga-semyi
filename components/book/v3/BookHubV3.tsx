@@ -11,7 +11,7 @@ import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView } from "@/lib/book/view/types";
 import { Chevron } from "@/components/ui/Disclosure";
 import { tocCls } from "../BookHub";
-import { hubTiles } from "../hub-tiles";
+import { hubTiles, type HubRow } from "../hub-tiles";
 import { ScrollMemory } from "../ScrollMemory";
 import { BOOK_V3 } from "./classes";
 
@@ -22,6 +22,7 @@ export function BookHubV3({
   bottom,
   locale = "ru",
   reader = false,
+  kin = null,
 }: {
   view: BookView;
   caps: BookCapabilities;
@@ -29,6 +30,8 @@ export function BookHubV3({
   bottom?: ReactNode;
   locale?: Locale;
   reader?: boolean;
+  /** #1898: «Внуки спрашивают» — тому, кто раздаёт ссылку вопросов (kin_manage); иначе null */
+  kin?: HubRow | null;
 }) {
   const t = makeT(locale);
   const tiles = hubTiles(view, caps, locale, { reader });
@@ -125,6 +128,23 @@ export function BookHubV3({
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className={BOOK_V3.tocTitle}>{view.familyVoices.title}</span>
                   <span className={BOOK_V3.tocSecond}>{view.familyVoices.note}</span>
+                </span>
+                <Chevron />
+              </Link>
+            </li>
+          </ol>
+        ) : null}
+        {/* #1898: «Внуки спрашивают» — вопросы родных рядом с их голосами, а не только в конце «Переплёта» */}
+        {kin ? (
+          <ol className={BOOK_V3.toc}>
+            <li data-section="kin" className="scroll-mt-4">
+              <Link href={kin.href} data-testid="toc-kin" className={`press ${BOOK_V3.tocRow} active:bg-linen`}>
+                <span aria-hidden className={BOOK_V3.tocNumber}>
+                  ·
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className={BOOK_V3.tocTitle}>{kin.title}</span>
+                  <span className={BOOK_V3.tocSecond}>{kin.note}</span>
                 </span>
                 <Chevron />
               </Link>

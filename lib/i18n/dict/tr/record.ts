@@ -31,6 +31,7 @@ export const record: Partial<Record<keyof typeof RU, string>> = {
   "record.nextQuestion": "Sonraki soru",
   "record.paywall.title": "“Kökler” bölümü kaydedildi",
   "record.chooseBook": "Kitap seçin",
+  "record.paywall.thanks": "Teşekkür ederiz! Tüm hikâyeler kaydedildi.",
   "record.paywall.see": "“Kökler” bölümüne bakın",
   "record.paywall.note": "Kitabı seçtikten sonra “Kayda devam edin” düğmesine dokunun — aynı yerden devam edeceğiz.",
   "record.thanks": "Teşekkürler, {name}!",

@@ -30,6 +30,7 @@ export const record: Partial<Record<keyof typeof RU, string>> = {
   "record.nextQuestion": "Наступне запитання",
   "record.paywall.title": "Розділ «Коріння» записано",
   "record.chooseBook": "Вибрати книгу",
+  "record.paywall.thanks": "Дякуємо! Усі розповіді збережено.",
   "record.paywall.see": "Переглянути розділ «Коріння»",
   "record.paywall.note": "Після вибору книги натисніть «Продовжити запис» — продовжимо з того самого місця.",
   "record.thanks": "Дякуємо, {name}!",
