@@ -1,0 +1,71 @@
+{
+ "scenario": "Несколько книг: переключатель",
+ "file": "b32-akkaunt",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Первая книга",
+   "status": "прошёл",
+   "ms": 501,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Вторая книга",
+   "status": "прошёл",
+   "ms": 100,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-48 «Мои книги»: обе",
+   "status": "прошёл",
+   "ms": 80,
+   "page": "/account",
+   "shots": [
+    "03-9-48-moi-knigi-obe.jpg",
+    "03-9-48-moi-knigi-obe-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-48 Переключатель книг",
+   "status": "прошёл",
+   "ms": 145,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-9-48-pereklyuchatel-knig.jpg",
+    "04-9-48-pereklyuchatel-knig-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-48 Открылась другая книга, запись — в неё",
+   "status": "прошёл",
+   "ms": 106,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "05-9-48-otkrylas-drugaya-kniga-zapis-v-nee.jpg",
+    "05-9-48-otkrylas-drugaya-kniga-zapis-v-nee-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "af87a9da",
+  "6bdbb221"
+ ],
+ "site": []
+}
