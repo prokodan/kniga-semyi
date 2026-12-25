@@ -57,10 +57,11 @@ test("/admin/voice: форма слова, исправленная до гид�
     await adminLogin(page, "/admin");
     const say = page.getByLabel(`Как произносить: ${word}`);
     const save = say.locator("xpath=following::button[normalize-space()='Сохранить'][1]");
+    // на странице вся библиотека фраз (> 1300 карточек, #1728): WebKit оживляет её 10–20 с, обычные 15 с — впритык. Здесь проверяем кнопку, не скорость
     await typedEarly(page, `/admin/voice?family=${family}`, save, async () => {
       await expect(say).toBeVisible();
       await say.fill(`${word.toLowerCase()}+`);
-    });
+    }, { timeout: 45_000 });
     await expect(say).toHaveValue(`${word.toLowerCase()}+`);
   } finally {
     await d.from("families").delete().eq("id", family);

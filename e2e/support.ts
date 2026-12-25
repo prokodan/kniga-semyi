@@ -414,14 +414,14 @@ export async function checkEarly(box: Locator) {
  * #1243: форма с кнопкой, которая включается по состоянию поля. Открыть страницу при задержанных скриптах, набрать (`type`),
  * проверить, что кнопка выключена (серверная разметка), отпустить скрипты — после гидрации кнопка должна включиться.
  */
-export async function typedEarly(page: Page, url: string, button: Locator, type: () => Promise<void>) {
+export async function typedEarly(page: Page, url: string, button: Locator, type: () => Promise<void>, wait: { timeout?: number } = {}) {
   const release = await holdScripts(page);
   try {
     await page.goto(url, { waitUntil: "commit" });
     await type();
     await expect(button).toBeDisabled(); // JS задержан — это серверная разметка
     release();
-    await expect(button).toBeEnabled();
+    await expect(button).toBeEnabled(wait);
   } finally {
     release();
   }
