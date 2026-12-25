@@ -8,15 +8,17 @@ import { enterInviteRegion } from "@/lib/db/rod";
 import { isTokenShape } from "@/lib/db/family/types";
 import { isPersonId } from "@/lib/tree/family-layer";
 import { ROD_OWNER } from "@/lib/account/rod-books";
+import { rodBuilt } from "@/lib/rod/shown";
 import { refused, rodScreens, said, type Notice } from "@/app/account/rod/_lib/server";
 
 export async function requestAction(fd: FormData) {
   const token = String(fd.get("token") ?? "");
   const familyId = String(fd.get("family") ?? "").toLowerCase();
-  if (!isTokenShape(token) || !rodScreens()) redirect("/account");
+  if (!isTokenShape(token) || !rodBuilt()) redirect("/account");
   await enterInviteRegion(token);
-  const s = rodScreens()!;
   const page = `/rod/${token}`;
+  const s = await rodScreens();
+  if (!s) redirect(page); // Ф3: не из списка — тот же экран «ссылка не работает»
   let r: Notice = "fail";
   let login = false;
   try {

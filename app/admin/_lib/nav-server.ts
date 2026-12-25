@@ -6,6 +6,7 @@ import { centersOn } from "@/lib/centers/on";
 import { communityOn } from "@/lib/community/server";
 import { getVercelEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { rodBuilt } from "@/lib/rod/shown";
 import { staffOn } from "@/lib/staff/server";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { adminNav, labOnSite, labVisible, type NavRights, type NavSection } from "./nav";
@@ -28,7 +29,7 @@ export async function navRights(): Promise<NavRights> {
     access,
     platform,
     centers: centersOn(),
-    rod: flag("rod_v1"),
+    rod: rodBuilt(),
     messages: communityOn(),
     review: flag("review_v2"),
     quality: flag("quality_loop"),

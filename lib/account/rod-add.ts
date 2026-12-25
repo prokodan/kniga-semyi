@@ -2,11 +2,12 @@ import "server-only";
 // Р5г (флаг rod_v1, docs/v3/ROD.md §6): «Как связаны книги» → «Добавить книгу в Род»: одна своя книга уже в Роде, другая ни в одном.
 import type { MyFamily } from "@/lib/auth/store";
 import { rodService } from "@/lib/rod/service";
+import { rodForMe } from "@/lib/rod/shown";
 import { ownBooks, type RodMe } from "./rod-books";
 
 /** Какую книгу предложить добавить и куда вести; null — флаг выключен, предлагать нечего или Род не прочитался. */
 export async function bookToRod(me: RodMe, shown: readonly Pick<MyFamily, "family_id">[]): Promise<{ add: string; href: string } | null> {
-  const s = rodService();
+  const s = (await rodForMe()) ? rodService() : null;
   if (!s) return null;
   try {
     const books = await ownBooks(me);

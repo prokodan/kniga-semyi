@@ -20,6 +20,7 @@ import { linkStore } from "@/lib/db/links";
 import type { OrgRow } from "@/lib/types";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { rodForMe } from "@/lib/rod/shown";
 import { REVEAL_COOKIE } from "@/lib/privacy/reveal";
 import { assertFamilyWritable } from "@/lib/regions/move/lock";
 import { currentStaff, pinFallbackOn, staffGrants, staffHasSuperadmin, staffOn } from "@/lib/staff/server";
@@ -364,7 +365,7 @@ export async function treeFamilyActor(token: string | null | undefined): Promise
  * личная, центра) права не даёт и переключателя не имеет. Читатель, рассказчик, флаг или вход выключены, любой сбой — null.
  */
 export async function rodActor(token: string | null | undefined): Promise<{ familyId: string; actor: Actor } | null> {
-  if (!token || !accountsOn() || !flag("rod_v1")) return null;
+  if (!token || !accountsOn() || !(await rodForMe())) return null;
   try {
     const familyId = await familyIdByToken(token);
     const member = familyId ? await memberActor(familyId) : null;

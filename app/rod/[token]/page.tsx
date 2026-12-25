@@ -7,10 +7,11 @@ import { idOf, narrowing, soft, titlesOf } from "@/app/account/rod/_lib/desk";
 import { SecondRod } from "@/app/account/rod/_ui/parts";
 import { cardOf, rodScreens } from "@/app/account/rod/_lib/server";
 import { rodCls, RodNotice, RodShell, RodWarning } from "@/app/account/rod/_ui/shell";
-import { currentAccount } from "@/lib/auth/server";
+import { accountsOn, currentAccount } from "@/lib/auth/server";
 import { enterInviteRegion } from "@/lib/db/rod";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
+import { rodBuilt } from "@/lib/rod/shown";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { requestAction } from "./actions";
 
@@ -28,23 +29,23 @@ type Params = Promise<{ token: string }>;
 type Search = Promise<{ r?: string; step?: string; family?: string }>;
 
 export default async function RodInvitePage({ params, searchParams }: { params: Params; searchParams: Search }) {
-  if (!rodScreens()) notFound();
+  if (!accountsOn() || !rodBuilt()) notFound();
   const { token } = await params;
   const sp = await searchParams;
   // книга пригласившего на хосте другого региона — туда: и своя книга, и запрос должны быть там же
   await toFamilyRegion(token, `/rod/${token}`);
   await enterInviteRegion(token);
-  const s = rodScreens()!;
   const { t, tp } = await getT();
   const v3 = await designV3();
   const c = rodCls(v3);
-  const [active, me] = await Promise.all([s.inviteActive(token), currentAccount()]);
+  const [s, me] = await Promise.all([rodScreens(), currentAccount()]);
 
-  if (!active) {
+  // Ф3: Род этому человеку не открыт (или не открыт пригласившему — решает inviteActive) — «ссылка не работает», без имён
+  if (!s || !(await s.inviteActive(token))) {
     return (
       <RodShell v3={v3} brand={t("brand")} title={t("rod.gone.title")} lead={t("rod.gone.text")} testId="rod-gone">
-        <Link href={me ? "/account/rod" : "/"} className={c.secondary}>
-          {t(me ? "rod.title" : "rod.gone.home")}
+        <Link href={me && s ? "/account/rod" : "/"} className={c.secondary}>
+          {t(me && s ? "rod.title" : "rod.gone.home")}
         </Link>
       </RodShell>
     );

@@ -10,6 +10,7 @@ import { accountsOn, authService, currentAccount, googleOn } from "@/lib/auth/se
 import { env } from "@/lib/env";
 import { isFamilyRegion, regionFromCountry, regionOptions } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
+import { rodForMe } from "@/lib/rod/shown";
 import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/invite";
 import { geoCountry } from "@/lib/hosting";
 import { COMMUNITY_PCT, SECOND_BOOK_PCT } from "@/lib/payments/catalog";
@@ -98,7 +99,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const personId = flag("family_tree") ? one("person") : undefined;
   const person = personId && /^[0-9a-f-]{36}$/i.test(personId) ? personId : undefined;
   // Р5в (rod_v1): пришли по ссылке-приглашению в Род — после привязки книги к почте вернёмся на неё отправить запрос
-  const rodToken = flag("rod_v1") ? one("rod") : undefined;
+  const rodToken = (await rodForMe()) ? one("rod") : undefined;
   const rod = rodToken && isTokenShape(rodToken) ? rodToken : undefined;
   const secret = env.teamInviteSecret();
   const invited = isTeamInvite(one("invite"), secret);

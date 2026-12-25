@@ -62,7 +62,7 @@ const ISSUES = "https://github.com/prokodan/kniga-semyi/issues";
 
 function envLabel(name: FlagName): { text: string; tone: "ok" | "off" } {
   const e = currentEnvFlags();
-  if (isLegalHold(name, e)) return { text: "закрыта до письменного ответа юриста: включить нельзя ни всем, ни одной семье", tone: "off" };
+  if (isLegalHold(name, e)) return { text: "закрыта до письменного ответа юриста: всем и отдельной семье не включить, видят только аккаунты из списка «Закрытый показ», если она в FLAGS_ON", tone: "off" };
   if (FLAGS[name].everyone) return { text: "включена всем", tone: "ok" };
   if (FLAGS[name].v2plus) return { text: "включена всем; одной семье можно выключить в её карточке", tone: "ok" };
   if (e.all || e.names.has(name)) return { text: e.source === "FLAGS_ON" ? "включена на этом сайте" : "включена на этом сайте (в проде выключена)", tone: "ok" };

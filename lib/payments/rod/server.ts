@@ -1,23 +1,23 @@
 import "server-only";
 // Р6а (флаг rod_discount, docs/v3/ROD.md §11): сборка скидки и зачёта Рода для сервера. Флаг выключен, выключен rod_v1 или payments_v2,
-// закрыто до ответа юриста (ROD_LEGAL_OK), нет базы — null: сервис оплаты считает как раньше и таблиц Рода не читает.
+// нет базы — null: сервис оплаты считает как раньше и таблиц Рода не читает. Ф3: кому Род не открыт (lib/rod/shown.ts), скидки и зачёта нет —
+// цена и экран как раньше.
 import { rodMoneyStore } from "@/lib/db/rod";
-import { flag } from "@/lib/flags";
+import { rodDiscountBuilt, rodOpenNow } from "@/lib/rod/shown";
 import { createRodMoney, NO_OFFER, type RodHook, type RodMoney, type RodOffer } from "./service";
 import { openKeyOf } from "../service";
 import { rodFor, rodView, type RodView } from "./view";
-
-export const rodMoneyOn = (): boolean => flag("rod_discount") && flag("rod_v1") && flag("payments_v2");
 
 /** Счёт книг — тот же, что у «второй книги» (И2), но от флага books_nav не зависит: «первая книга» аккаунта одна при любых флагах. */
 const books = () => import("../second-book");
 
 export function rodMoney(): RodMoney | null {
-  if (!rodMoneyOn()) return null;
+  if (!rodDiscountBuilt()) return null;
   const store = rodMoneyStore();
   if (!store) return null;
   return createRodMoney({
     store,
+    open: rodOpenNow,
     paidBooks: async (familyId) => (await books()).ownerPaidBooks(familyId),
     hasPaidBook: async (familyId) => (await (await import("../server")).serverPayments().ownedBooksOf(familyId)).length > 0,
     firstBook: async (order) => (await books()).firstPaidBook(order),
@@ -29,13 +29,20 @@ export const rodHook = (): RodHook | undefined => rodMoney() ?? undefined;
 const warn = (what: string, e: unknown) => console.warn(`[rod] ${what}:`, e instanceof Error ? e.message.slice(0, 120) : "ошибка");
 
 /**
- * Для экранов (Р6б): что положено этой книге — скидка, «ждём подтверждения», зачёт. То же самое увидит заказ. null — Рода нет вовсе;
- * сбой — «ничего не положено»: лучше промолчать, чем обещать.
+ * Для экранов (Р6б): что положено этой книге — скидка, «ждём подтверждения», зачёт. То же самое увидит заказ. null — Рода нет вовсе или этой книге он не
+ * открыт; сбой — «ничего не положено»: лучше промолчать, чем обещать.
  */
 export async function rodOffer(familyId: string): Promise<RodOffer | null> {
   const m = rodMoney();
   if (!m) return null;
-  return m.offer(familyId).catch((e: unknown) => (warn("скидка", e), NO_OFFER));
+  try {
+    const open = await rodOpenNow();
+    if (!open.all && !open.to(await rodMoneyStore()?.owner(familyId))) return null;
+    return await m.offer(familyId);
+  } catch (e) {
+    warn("скидка", e);
+    return NO_OFFER;
+  }
 }
 
 type Item = { sku: string; meta?: Record<string, string> };

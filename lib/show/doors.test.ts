@@ -1,4 +1,5 @@
-// Ф3, сторож закрытого показа: каждый вход центров спрашивает общую проверку (lib/centers/shown.ts, права lib/authz, планшет).
+// Ф3, сторож закрытого показа: каждый вход центров и Рода спрашивает общую проверку (lib/centers/shown.ts, lib/rod/shown.ts,
+// права lib/authz, планшет).
 // Новая страница, ручка, действие, письмо или задание без проверки — тест падает. Решение о показе живёт только в lib/show.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
@@ -123,5 +124,74 @@ describe("письма и задания центров", () => {
     const jobs = files("lib/centers/jobs").map((f) => f.replace("lib/centers/jobs/", ""));
     expect(jobs.sort()).toEqual(Object.keys(JOBS).sort());
     for (const f of ["leave.ts", "night.ts"]) expect(code(`lib/centers/${f === "leave.ts" ? "leave.ts" : "jobs/night.ts"}`), f).toMatch(/\bonlyOpen\(/);
+  });
+});
+
+// ——— Род ———
+
+const ROD_DIRS = ["app/account/rod/", "app/rod/"];
+/** bookOf, gate и press — общая рамка экранов и действий Рода; внутри них rodScreens (проверено ниже). */
+const ROD_GATE = /\b(rodForMe|rodScreens|rodActor|rodShownTo|bookOf|gate|press)\(/;
+/** Страницы вне папок Рода, где Род показывают или упоминают. */
+const ROD_ELSEWHERE = [
+  "app/account/page.tsx",
+  "app/account/transfer/[secret]/page.tsx",
+  "app/(family)/start/page.tsx",
+  "app/(family)/f/[token]/tree/page.tsx",
+  "app/(family)/f/[token]/tree/rod-actions.ts",
+  "lib/account/rod-add.ts",
+  "lib/authz/server.ts",
+];
+/** rodBuilt() говорит только, собран ли Род на этом сайте. Кто его спрашивает и почему это не вход. */
+const ROD_BUILT: [RegExp, string][] = [
+  [/^lib\/rod\/(shown|service|hints|requests)\.ts$/, "сами службы: дальше каждая спрашивает rodOpenNow или право владельца"],
+  [/^lib\/tree\/rod-layer\.ts$/, "расчёт линии предка для служб; слой человеку — через rodActor и rodShownTo"],
+  [/^lib\/payments\/rod\/server\.ts$/, "учёт оплат; скидку и зачёт решает rodOpenNow"],
+  [/^app\/admin\//, "админка: права сотрудников, чужих там нет"],
+  [/^app\/rod\/\[token\]\/(page|actions)\.tsx?$/, "ссылка: флаг выключен — 404, закрыта — «ссылка не работает» (rodScreens)"],
+  [/^app\/\(family\)\/f\/\[token\]\/tree\/page\.tsx$/, "закрытие слоя в адресе; сам слой — rodForMe"],
+];
+/** Служба Рода без проверки «кто пришёл»: служебные шаги, которые обязаны идти у всех, и кто за проверкой уже стоит. */
+const ROD_SERVICE: [RegExp, string][] = [
+  [/^app\/account\/rod\//, "экраны и действия Рода: rodScreens"],
+  [/^app\/\(family\)\/f\/\[token\]\/tree\/rod(-actions)?\.ts$/, "слой и карточка: rodForMe на странице, rodActor в действии"],
+  [/^app\/account\/transfer\/\[secret\]\/page\.tsx$/, "строка о Роде при передаче книги: rodForMe"],
+  [/^lib\/account\/rod-(add|view)\.ts$/, "плашка «добавить в Род»: rodForMe; вид приходит с экранов Рода"],
+  [/^lib\/tree\/rod-layer\.ts$/, "слой: rodActor"],
+  [/^lib\/rod\//, "сама служба"],
+  [/^lib\/mail\/rod\/server\.ts$/, "письма: rodOpenNow для обеих семей"],
+  [/^lib\/payments\/(service|rod\/testing)\.ts$/, "скидка и зачёт: rodOpenNow"],
+  [/^lib\/(auth\/server|centers\/handover|jobs\/registry|jobs\/cabinet\/server|regions\/move\/(server|rod))\.ts$/, "служебное: книгу передали, удалили, перевезли, запрос устарел"],
+  [/^lib\/db\/rod\//, "хранилище"],
+];
+
+describe("входы Рода", () => {
+  const entries = SOURCES.filter((f) => ENTRY.test(f) && ROD_DIRS.some((d) => f.startsWith(d)));
+
+  it("каждая страница и действие спрашивает проверку показа", () => {
+    expect(entries.length).toBeGreaterThan(9);
+    const open = [...entries, ...ROD_ELSEWHERE].filter((f) => !ROD_GATE.test(code(f)));
+    expect(open, "добавьте rodForMe / rodScreens / rodActor").toEqual([]);
+    for (const f of ["_lib/act.ts", "_lib/desk.ts"]) expect(code(`app/account/rod/${f}`), f).toMatch(/\bawait rodScreens\(\)/);
+    expect(code("app/account/rod/_lib/server.ts")).toMatch(/\bawait rodForMe\(\)/);
+  });
+
+  it("флаги rod_v1 и rod_discount читает только lib/rod/shown.ts, обход ответа юриста — ещё задание писем", () => {
+    expect(SOURCES.filter((f) => /\bflag\(\s*["']rod_(v1|discount)["']/.test(code(f)))).toEqual(["lib/rod/shown.ts"]);
+    expect(SOURCES.filter((f) => /\bflagBeforeLegal\(/.test(code(f))).sort()).toEqual(["lib/flags/index.ts", "lib/jobs/registry.ts", "lib/rod/shown.ts"]);
+  });
+
+  it("rodBuilt() не заменяет проверку, службу Рода берут только места с причиной", () => {
+    const only = (re: RegExp, known: [RegExp, string][]) => {
+      const users = SOURCES.filter((f) => re.test(code(f)));
+      expect(users.length).toBeGreaterThan(5);
+      expect(users.filter((f) => !known.some(([k]) => k.test(f)))).toEqual([]);
+    };
+    only(/\brod(Discount)?Built\(\)/, ROD_BUILT);
+    only(/["']@\/lib\/rod\/(service|hints)["']|\brodService\(/, ROD_SERVICE);
+  });
+
+  it("служба, подсказки, скидки и письма получают список: без него открыто всем", () => {
+    for (const f of ["lib/rod/service.ts", "lib/rod/hints.ts", "lib/payments/rod/server.ts", "lib/mail/rod/server.ts"]) expect(code(f), f).toMatch(/\bopen: rodOpenNow\b/);
   });
 });

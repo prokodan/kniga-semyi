@@ -7,7 +7,7 @@ import { chapterJobs } from "@/lib/book/assemble/refresh-jobs";
 import { centerJobs } from "@/lib/centers/jobs";
 import { getDb } from "@/lib/db";
 import { authEnv } from "@/lib/auth/config";
-import { flag } from "@/lib/flags";
+import { flag, flagBeforeLegal } from "@/lib/flags";
 import { heavyStepBudgetMs } from "@/lib/hosting";
 import { heavyOn } from "./client";
 import { indexCopyOn, runIndexCopy } from "@/lib/db/region-index";
@@ -443,7 +443,7 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       catchUpMs: 30 * 60_000,
       timeoutMs: 45_000, // ≤ бюджета тика /api/cron/tick, как у mail.lifecycle
       maxAttempts: 1,
-      enabled: () => flag("rod_v1"),
+      enabled: () => flagBeforeLegal("rod_v1"), // Ф3: кому писать, решает lib/mail/rod
       async run(_p, ctx) {
         const { mailDriver } = await import("@/lib/mail");
         const { appEnv } = await import("@/lib/hosting");

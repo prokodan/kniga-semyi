@@ -6,10 +6,10 @@ import { accountsOn } from "@/lib/auth/server";
 import type { AuthService } from "@/lib/auth/service";
 import type { FamilyAction } from "@/lib/authz";
 import { getFamilyStore } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
 import type { Key } from "@/lib/i18n/translate";
 import { displayRules } from "@/lib/rod/rules";
 import { rodService, type RodService } from "@/lib/rod/service";
+import { rodForMe } from "@/lib/rod/shown";
 import { RodError } from "@/lib/rod/state";
 import { shortName } from "./asker";
 
@@ -21,9 +21,9 @@ export interface Me {
 /** Пригласить и подтвердить (§4) — только владелец и код не старше 10 минут. */
 export const ROD_FRESH: FamilyAction = "rod_manage";
 
-/** null — флаг выключен, Род закрыт (ROD_LEGAL_OK) или нет базы: экранов нет. */
-export function rodScreens(): RodService | null {
-  return accountsOn() && flag("rod_v1") ? rodService() : null;
+/** null — флаг выключен, Род этому человеку не открыт (Ф3, lib/rod/shown.ts) или нет базы: экранов нет. */
+export async function rodScreens(): Promise<RodService | null> {
+  return accountsOn() && (await rodForMe()) ? rodService() : null;
 }
 
 export const said = (e: unknown) => (e instanceof RodError ? e.code : e instanceof Error ? e.message.slice(0, 120) : "ошибка"); // i18n-ok: только в лог
