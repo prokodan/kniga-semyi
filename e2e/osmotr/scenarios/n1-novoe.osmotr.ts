@@ -1,0 +1,123 @@
+// ПР0: новое поведение волн 1А–3В и П2 у семьи, на которое готового спека нет: ожидание без ИИ, оплата, адрес печати,
+// рассказчик без цен, читатель без правок, ответ сервера, который не пришёл. Строки — docs/qa/progon-2.
+import { DELIVERY } from "../../delivery";
+import { db, member, must, newBook, orders, pay, readyStories, seen, signedIn } from "../b31";
+import { expect, osmotr } from "../stand";
+
+osmotr("Кончился бюджет ИИ: «Соберём чуть позже»", { role: "семья" }, async ({ page, osm }) => {
+  const f = await newBook(osm, page, { what: "позже" });
+  const [s] = await readyStories(f, 1, { status: "transcribing", extra: { error: "ai-budget", text_ru: null } });
+  const calls: string[] = [];
+  page.on("request", (r) => r.method() === "POST" && /\/api\/stories\/[^/]+\/process/.test(r.url()) && calls.push(r.url()));
+  await osm.check("Экран ожидания говорит, что нажимать ничего не нужно, и кнопки перезапуска нет", async () => {
+    await page.goto(`/chapter/${s!.id}?token=${f.token}`);
+    await expect(page.locator("main")).toContainText("Соберём чуть позже, нажимать ничего не нужно");
+    await page.waitForTimeout(25_000); // дольше порога «стоит 20 секунд»
+    await expect(page.getByRole("button", { name: /Перезапустить/ })).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText("ai-budget");
+    expect(calls, "экран не дёргает сборку, пока бюджета нет").toEqual([]);
+  });
+});
+
+osmotr("После оплаты: сразу книга, ожидание банка, адрес печати в кабинете", { role: "владелец", timeoutMin: 8 }, async ({ osm }) => {
+  const page = await signedIn(osm);
+  const f = await newBook(osm, page, { what: "адрес" });
+  await readyStories(f, 3);
+  await pay(page, f, "print-1");
+  const [o] = await orders(f);
+  await osm.check("Вернулись из банка на страницу книги: «Спасибо, оплата прошла»", async () => {
+    await page.goto(`/f/${f.token}?paid=1`);
+    await expect(page.getByTestId("hub-paid")).toHaveAttribute("data-state", "paid");
+  });
+  await osm.check("Адрес сохранён: кабинет его не показывает, говорит только «есть»", async () => {
+    await page.goto(`/account/books/${f.familyId}`);
+    const d = page.getByTestId("print-delivery");
+    await expect(d).toHaveAttribute("data-has", "1");
+    await expect(page.locator("main")).not.toContainText(DELIVERY.address);
+    await expect(page.locator("main")).not.toContainText(DELIVERY.phone);
+  });
+  await osm.check("Адреса нет (заказ до ремонта): просьба на виду, форма открыта, сохраняется", async () => {
+    await must("адрес стёрт", db().from("print_deliveries").delete().eq("order_id", o!.id));
+    await page.goto(`/account/books/${f.familyId}`);
+    const d = page.getByTestId("print-delivery");
+    await expect(d).toContainText("Укажите, кому и куда отправить книгу");
+    for (const [k, v] of Object.entries(DELIVERY)) await d.getByTestId(`delivery-${k}`).fill(v);
+    await d.getByTestId("delivery-save").click();
+    await expect(page.getByTestId("print-delivery")).toHaveAttribute("data-has", "1");
+  });
+  await osm.check("Банк ещё не ответил: «Ждём подтверждения банка», а не «оплачено»", async () => {
+    await must("заказ ждёт", db().from("orders").update({ status: "pending", paid_at: null }).eq("id", o!.id));
+    await page.goto(`/f/${f.token}?paid=1`);
+    await expect(page.getByTestId("hub-paid")).toHaveAttribute("data-state", "waiting");
+    await expect(page.getByTestId("hub-paid")).toContainText("Ждём подтверждения банка");
+  });
+});
+
+osmotr("Оплата: ответ не пришёл — второй раз платить не зовём", { role: "семья", timeoutMin: 6 }, async ({ page, osm }) => {
+  const f = await newBook(osm, page, { what: "ответ не пришёл" });
+  await osm.check("Сервер принял оплату, ответ потерялся", async () => {
+    await page.goto(`/checkout/${f.token}?plan=digital-1`);
+    await page.route("**/api/checkout", async (r) => {
+      await r.fetch().catch(() => undefined);
+      await r.abort("connectionreset");
+    });
+    await expect(async () => {
+      await page.getByTestId("checkout-pay").click({ timeout: 2_000 });
+      await expect(page.getByRole("alert").first()).toBeVisible({ timeout: 10_000 });
+    }).toPass({ timeout: 40_000 });
+    await expect(page.getByRole("alert").first()).toContainText("второй раз платить не нужно");
+    await page.unroute("**/api/checkout");
+  });
+  await osm.check("Заказ один, и страница книги его показывает", async () => {
+    expect((await orders(f)).filter((o) => o.status === "paid")).toHaveLength(1);
+    await page.goto(`/f/${f.token}`);
+    osm.note((await seen(page)).slice(0, 300));
+  });
+});
+
+osmotr("Рассказчик и читатель: ни цен, ни чужих кнопок", { role: "рассказчик, читатель", timeoutMin: 10 }, async ({ osm }) => {
+  const owner = await signedIn(osm);
+  const f = await newBook(osm, owner, { what: "роли" });
+  const [s] = await readyStories(f, 6);
+  const teller = await member(osm, f, "narrator");
+  await osm.check("Рассказчик на экране оплаты: «Книгу оформляет владелец», цен нет", async () => {
+    for (const path of [`/checkout/${teller.token}`, `/checkout/${teller.token}/plan`, `/extras/${teller.token}`]) {
+      await teller.page.goto(path);
+      await expect(teller.page.getByTestId("owner-pays").first(), path).toBeVisible();
+      await expect(teller.page.locator("main"), path).not.toContainText("₸");
+      await expect(teller.page.getByTestId("checkout-pay"), path).toHaveCount(0);
+    }
+    await expect(teller.page.getByRole("link", { name: "Войти как владелец" }).first()).toBeVisible();
+  }, { page: teller.page });
+  await osm.check("Рассказчик на странице книги: цен нет", async () => {
+    await teller.page.goto(`/f/${teller.token}`);
+    await expect(teller.page.locator("main")).not.toContainText("₸");
+  }, { page: teller.page });
+  const reader = await member(osm, f, "viewer");
+  await osm.check("Читатель: адрес правки открывает рассказ, кнопок правки нет", async () => {
+    await reader.page.goto(`/draft/${s!.id}?token=${reader.token}`);
+    await expect(reader.page).toHaveURL(new RegExp(`/chapter/${s!.id}`));
+    await expect(reader.page.locator('a[href*="/draft/"]')).toHaveCount(0);
+    await expect(reader.page.getByRole("link", { name: /Править|Исправить/ })).toHaveCount(0);
+  }, { page: reader.page });
+});
+
+osmotr("Меньше движения: экраны семьи не мигают и не едут", { role: "семья", timeoutMin: 6 }, async ({ page, osm }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const f = await newBook(osm, page, { what: "движение" });
+  const [s] = await readyStories(f, 3);
+  await must("рассказ собирается", db().from("stories").update({ status: "editing" }).eq("id", s!.id));
+  for (const [name, path] of [["Главная", "/"], ["Книга", `/f/${f.token}`], ["Запись", `/record/${f.token}`], ["Ожидание главы", `/chapter/${s!.id}?token=${f.token}`]] as const) {
+    await osm.check(`${name}: бесконечных анимаций нет`, async () => {
+      await page.goto(path);
+      await page.waitForTimeout(2_000);
+      const bad = await page.evaluate(() =>
+        document
+          .getAnimations()
+          .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity)
+          .map((a) => `${(a as CSSAnimation).animationName ?? "переход"} · ${((a.effect as KeyframeEffect).target as HTMLElement | null)?.tagName ?? ""}`),
+      );
+      expect(bad).toEqual([]);
+    });
+  }
+});

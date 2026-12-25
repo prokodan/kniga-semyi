@@ -116,6 +116,7 @@ export class Osm {
       if (o.shot !== false) await this.shoot(s, page);
       this.save();
       console.log(`  ${s.status === "прошёл" ? "✓" : "✗"} ${s.n}. ${s.title} · ${(s.ms / 1000).toFixed(1)} с${s.remarks.length ? ` · замечаний ${s.remarks.length}` : ""}`);
+      if (s.error) console.log(s.error.split("\n").slice(0, 6).map((x) => `      ${x.slice(0, 240)}`).join("\n")); // уже без секретов
     }
   }
 
