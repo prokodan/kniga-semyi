@@ -1,7 +1,8 @@
 // П3 № 10: PostgREST отдаёт не больше 1 000 строк за запрос. Таймер глав читает рассказы и главы за 48 часов страницами:
 // обрезанная выборка молча теряла бы самые старые разделы.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { describe, expect, it } from "vitest";
+vi.mock("server-only", () => ({}));
+import { describe, expect, it, vi } from "vitest";
 import { SupabaseBookRepo } from "./supabase";
 import { RECENT_MAX } from "./types";
 
