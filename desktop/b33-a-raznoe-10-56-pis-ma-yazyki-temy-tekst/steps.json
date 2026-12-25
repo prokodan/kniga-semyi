@@ -1,0 +1,110 @@
+{
+ "scenario": "10-56 Письма: языки, темы, текст",
+ "file": "b33-a-raznoe",
+ "role": "оператор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Язык ru",
+   "status": "прошёл",
+   "ms": 620,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "01-yazyk-ru.jpg",
+    "01-yazyk-ru-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Язык en",
+   "status": "прошёл",
+   "ms": 485,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "02-yazyk-en.jpg",
+    "02-yazyk-en-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46",
+    "receipt: кириллица: Пример позиции"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Язык kk",
+   "status": "прошёл",
+   "ms": 701,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "03-yazyk-kk.jpg",
+    "03-yazyk-kk-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Язык ko",
+   "status": "прошёл",
+   "ms": 555,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "04-yazyk-ko.jpg",
+    "04-yazyk-ko-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46",
+    "receipt: кириллица: Пример позиции"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Язык uk",
+   "status": "прошёл",
+   "ms": 548,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "05-yazyk-uk.jpg",
+    "05-yazyk-uk-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Язык tr",
+   "status": "прошёл",
+   "ms": 637,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "06-yazyk-tr.jpg",
+    "06-yazyk-tr-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46",
+    "receipt: кириллица: Пример позиции"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Кнопки «Тёмная», «Қазақша», «Текстовая версия»",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

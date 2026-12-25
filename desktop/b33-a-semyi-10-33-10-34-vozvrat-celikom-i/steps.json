@@ -1,0 +1,221 @@
+{
+ "scenario": "10-33, 10-34 Возврат целиком и частью",
+ "file": "b33-a-semyi",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-34 Часть: 5 000 ₸",
+   "status": "прошёл",
+   "ms": 1914,
+   "page": "/admin/families",
+   "shots": [
+    "01-10-34-chast-5-000.jpg",
+    "01-10-34-chast-5-000-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 2: возвращено 5000 ₸ из 14900 ₸, права остаются",
+    "№ 2 partially_refunded 5000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-34 Обычный браузер, набрано «5 000»",
+   "status": "прошёл",
+   "ms": 3185,
+   "page": "/admin/families",
+   "shots": [
+    "02-10-34-obychnyy-brauzer-nabrano-5-000.jpg",
+    "02-10-34-obychnyy-brauzer-nabrano-5-000-ves.jpg"
+   ],
+   "remarks": [
+    "в поле: «5000»; подсказка: ",
+    "перед нажатием: Вернуть часть",
+    "№ 2 partially_refunded 10000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-34 Обычный браузер, набрано «сто»",
+   "status": "прошёл",
+   "ms": 3193,
+   "page": "/admin/families",
+   "shots": [
+    "03-10-34-obychnyy-brauzer-nabrano-sto.jpg",
+    "03-10-34-obychnyy-brauzer-nabrano-sto-ves.jpg"
+   ],
+   "remarks": [
+    "в поле: «»; подсказка: Please fill out this field.",
+    "перед нажатием: Вернуть часть",
+    "№ 2 partially_refunded 10000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-34 Обычный браузер, набрано «ничего»",
+   "status": "прошёл",
+   "ms": 3250,
+   "page": "/admin/families",
+   "shots": [
+    "04-10-34-obychnyy-brauzer-nabrano-nichego.jpg",
+    "04-10-34-obychnyy-brauzer-nabrano-nichego-ves.jpg"
+   ],
+   "remarks": [
+    "в поле: «»; подсказка: Please fill out this field.",
+    "перед нажатием: Вернуть часть",
+    "№ 2 partially_refunded 10000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-34 Неверная сумма: ноль",
+   "status": "прошёл",
+   "ms": 1936,
+   "page": "/admin/families",
+   "shots": [
+    "05-10-34-nevernaya-summa-nol.jpg",
+    "05-10-34-nevernaya-summa-nol-ves.jpg"
+   ],
+   "remarks": [
+    "Сумма возврата — целое число тенге больше нуля.",
+    "№ 2 partially_refunded 10000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "10-34 Неверная сумма: минус",
+   "status": "прошёл",
+   "ms": 1984,
+   "page": "/admin/families",
+   "shots": [
+    "06-10-34-nevernaya-summa-minus.jpg",
+    "06-10-34-nevernaya-summa-minus-ves.jpg"
+   ],
+   "remarks": [
+    "Сумма возврата — целое число тенге больше нуля.",
+    "№ 2 partially_refunded 10000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "10-34 Неверная сумма: дробь",
+   "status": "прошёл",
+   "ms": 1854,
+   "page": "/admin/families",
+   "shots": [
+    "07-10-34-nevernaya-summa-drob.jpg",
+    "07-10-34-nevernaya-summa-drob-ves.jpg"
+   ],
+   "remarks": [
+    "Сумма возврата — целое число тенге больше нуля.",
+    "№ 2 partially_refunded 10000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "10-34 Неверная сумма: больше остатка",
+   "status": "прошёл",
+   "ms": 1925,
+   "page": "/admin/families",
+   "shots": [
+    "08-10-34-nevernaya-summa-bol-she-ostatka.jpg",
+    "08-10-34-nevernaya-summa-bol-she-ostatka-ves.jpg"
+   ],
+   "remarks": [
+    "Сумма больше остатка по заказу: можно вернуть не больше 4900 ₸",
+    "№ 2 partially_refunded 10000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "10-34 Подсказка браузера при сумме больше остатка",
+   "status": "прошёл",
+   "ms": 591,
+   "page": "/admin/families",
+   "shots": [
+    "09-10-34-podskazka-brauzera-pri-summe-bol-s.jpg",
+    "09-10-34-podskazka-brauzera-pri-summe-bol-s-ves.jpg"
+   ],
+   "remarks": [
+    "подсказка: Value must be less than or equal to 4899."
+   ]
+  },
+  {
+   "n": 10,
+   "title": "10-34 Ровно весь остаток",
+   "status": "упал",
+   "ms": 20502,
+   "page": "/admin/families",
+   "shots": [
+    "10-10-34-rovno-ves-ostatok-upal.jpg",
+    "10-10-34-rovno-ves-ostatok-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "page.waitForResponse: Timeout 20000ms exceeded while waiting for event \"response\""
+  },
+  {
+   "n": 11,
+   "title": "10-33 Без причины",
+   "status": "прошёл",
+   "ms": 538,
+   "page": "/admin/families",
+   "shots": [
+    "11-10-33-bez-prichiny.jpg",
+    "11-10-33-bez-prichiny-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "10-33 Весь заказ",
+   "status": "прошёл",
+   "ms": 1693,
+   "page": "/admin/families",
+   "shots": [
+    "12-10-33-ves-zakaz.jpg",
+    "12-10-33-ves-zakaz-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 3: возврат проведён, права сняты",
+    "№ 3 refunded 14900/14900; права: прав нет",
+    "записей в журнале: 1"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "10-33 Уже возвращённый заказ: кнопки нет",
+   "status": "прошёл",
+   "ms": 330,
+   "page": "/admin/families",
+   "shots": [
+    "13-10-33-uzhe-vozvraschennyy-zakaz-knopki-n.jpg",
+    "13-10-33-uzhe-vozvraschennyy-zakaz-knopki-n-ves.jpg"
+   ],
+   "remarks": [
+    "fam-84ew8n книга: нет книги сами (/start) 16d4429d создана 25.12, 16:11 главы: 0 готово / 0 всего Цена книги: Цифровая · Стандарт = 14 900 ₸ · возврат · № 3 Запросить доступ к данным семьи на час → Перевыпустить ссылку Собрать аудиокнигу ещё раз Удалить по обращению Флаги семьи · включено 5 из 42 ac"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Книга семьи после возврата",
+   "status": "прошёл",
+   "ms": 102,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "14-kniga-sem-i-posle-vozvrata.jpg",
+    "14-kniga-sem-i-posle-vozvrata-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "67a45e52",
+  "16d4429d"
+ ],
+ "site": []
+}

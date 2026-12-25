@@ -1,0 +1,56 @@
+{
+ "scenario": "Меню «Меню» на узком экране, прежние адреса, «Сегодня»",
+ "file": "n3-adminka",
+ "role": "суперадмин",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Меню на ширине телефона: открывается, ссылка видна и ведёт",
+   "status": "прошёл",
+   "ms": 257,
+   "page": "/admin",
+   "shots": [
+    "01-menyu-na-shirine-telefona-otkryvaetsya-s.jpg",
+    "01-menyu-na-shirine-telefona-otkryvaetsya-s-ves.jpg"
+   ],
+   "remarks": [
+    "широкий экран: свёрнутого меню нет, разделы видны строкой"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Прежние адреса ведут на новые страницы",
+   "status": "упал",
+   "ms": 20350,
+   "page": "/admin/languages/kk/story_book",
+   "shots": [
+    "02-prezhnie-adresa-vedut-na-novye-stranicy-upal.jpg",
+    "02-prezhnie-adresa-vedut-na-novye-stranicy-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "/admin/languages/sandbox?lang=kk\n\nexpect(page).toHaveURL(expected) failed\n\nExpected pattern: /\\/admin\\/languages\\/kk\\/story_book\\?view=compare/\nReceived string:  \"http://localhost:3000/admin/languages/kk/story_book?lang=kk&view=compare\"\nTimeout: 20000ms\n"
+  },
+  {
+   "n": 3,
+   "title": "«Сегодня»: у каждого дела есть число, и каждое открывается",
+   "status": "упал",
+   "ms": 787,
+   "page": "/admin/families",
+   "shots": [
+    "03-segodnya-u-kazhdogo-dela-est-chislo-i-ka-upal.jpg",
+    "03-segodnya-u-kazhdogo-dela-est-chislo-i-ka-upal-ves.jpg"
+   ],
+   "remarks": [
+    "строк: 9; Решения по языкам 3 Просят вернуть деньги 0 Печать: книги, которые ещё не отправлены 0 Просьбы родни «уберите меня» 0 Новые заявки центров 0 Обращения центров без ответа 0 Сообщения о проблемах за 7 дней 0 Книги, которые скоро удалим по просьбе семьи 0 Правки текстов готовы к выпуску 0"
+   ],
+   "error": "/admin/families#requests\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"200\"\nReceived: \"200 → /admin/families\""
+  }
+ ],
+ "books": [],
+ "site": []
+}

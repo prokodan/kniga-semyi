@@ -1,0 +1,114 @@
+{
+ "scenario": "10-77 Банк: личность, текст, архив, непонятный оригинал",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Банк открыт",
+   "status": "прошёл",
+   "ms": 112,
+   "page": "/admin/quality/bank",
+   "shots": [
+    "01-bank-otkryt.jpg",
+    "01-bank-otkryt-ves.jpg"
+   ],
+   "remarks": [
+    "счётчики: 0; Примеры для проверки Вымышленные люди и рассказы, на которых проверяем перевод. Непонятен сам рассказ (0) Носитель отметил, что не понял оригинал. Плохой текст уберите в архив: носителям его больше не выдадим. Таких отметок нет. RU → KR RU → KZ KZ → RU Примеры RU → KZ Только вымышленные люди и тексты. Главы живых семей сюда не попадают никогда. Личностей 0 · текстов 0 · прогонов 0 · потрачено на п"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Добавить личность»",
+   "status": "прошёл",
+   "ms": 2523,
+   "page": "/admin/quality/bank",
+   "shots": [
+    "02-dobavit-lichnost.jpg",
+    "02-dobavit-lichnost-ves.jpg"
+   ],
+   "remarks": [
+    "Личность «Выдуманная Б3-3» добавлена в «Новые»."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Добавить текст»",
+   "status": "прошёл",
+   "ms": 772,
+   "page": "/admin/quality/bank",
+   "shots": [
+    "03-dobavit-tekst.jpg",
+    "03-dobavit-tekst-ves.jpg"
+   ],
+   "remarks": [
+    "Текст слишком короткий (24 слов) — нужно 100–250.",
+    "текст виден: 0; прогонов 0 · ссылок 0 · проверено 0 · средняя —"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "«В архив» и «Вернуть из архива»",
+   "status": "прошёл",
+   "ms": 1711,
+   "page": "/admin/quality/bank",
+   "shots": [
+    "04-v-arhiv-i-vernut-iz-arhiva.jpg",
+    "04-v-arhiv-i-vernut-iz-arhiva-ves.jpg"
+   ],
+   "remarks": [
+    "кнопок «В архив»: 1",
+    "Убрано в архив — в прогоны больше не попадёт."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "После «В архив»",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality/bank",
+   "shots": [
+    "05-posle-v-arhiv.jpg",
+    "05-posle-v-arhiv-ves.jpg"
+   ],
+   "remarks": [
+    "кнопок «Вернуть из архива»: 1; Возвращено из архива."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "«Непонятен оригинал»: «Текст в архив» и «Оставить»",
+   "status": "упал",
+   "ms": 20076,
+   "page": "/admin/quality/bank",
+   "shots": [
+    "06-neponyaten-original-tekst-v-arhiv-i-osta-upal.jpg",
+    "06-neponyaten-original-tekst-v-arhiv-i-osta-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: locator('[data-bank-card]').first()\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 7,
+   "title": "10-78: цена до нажатия, не нажимаем",
+   "status": "прошёл",
+   "ms": 129,
+   "page": "/admin/quality/bank",
+   "shots": [
+    "07-10-78-cena-do-nazhatiya-ne-nazhimaem.jpg",
+    "07-10-78-cena-do-nazhatiya-ne-nazhimaem-ves.jpg"
+   ],
+   "remarks": [
+    "Прогнать: Прогнать; вокруг: Что прогнать Всё активное в паре Только тексты Только личности Прогнать Запустить вручную",
+    "Сгенерировать: Тексты Личности Сколько Теги нюансов родство обращение к внукам даты и числа советские реалии диалектные слова идиомы эмоции имена и топонимы Теги не выбраны — возьмём те, на которые текстов меньше всего. Чей рассказ (для текстов) По очереди все личности пары Выдуманная Б3-3 Сгенерировать"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

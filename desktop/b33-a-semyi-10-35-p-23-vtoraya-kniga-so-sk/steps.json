@@ -1,0 +1,74 @@
+{
+ "scenario": "10-35 П-23 Вторая книга со скидкой: вычет",
+ "file": "b33-a-semyi",
+ "role": "владелец, PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Вторая книга за 11 920 ₸",
+   "status": "прошёл",
+   "ms": 840,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-vtoraya-kniga-za-11-920.jpg",
+    "01-vtoraya-kniga-za-11-920-ves.jpg"
+   ],
+   "remarks": [
+    "№ 5 paid 0/11920; права: book.standard"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "П-23 Возврат из заявки",
+   "status": "упал",
+   "ms": 20428,
+   "page": "/admin/families",
+   "shots": [],
+   "remarks": [
+    "галочек вычета в форме заявки: 0",
+    "снимок не вышел: page.waitForLoadState: Test ended."
+   ],
+   "error": "locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('[data-refund-request=\"4\"]').getByRole('button', { name: 'Вернуть и снять права' })\n"
+  },
+  {
+   "n": 3,
+   "title": "П-23 Возврат из заявки ещё раз",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 4,
+   "title": "10-35 Из карточки без галочки",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 5,
+   "title": "10-35 Из карточки с галочкой",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [
+  "28741905",
+  "0bc0be8d"
+ ],
+ "site": []
+}

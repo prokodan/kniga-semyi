@@ -1,0 +1,49 @@
+{
+ "scenario": "А-5 Печать семьи, нажатая в «Центры — Печать»",
+ "file": "b33-a-dop",
+ "role": "оператор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Раздел «Печать» центров",
+   "status": "прошёл",
+   "ms": 47,
+   "page": "/admin/centers/print",
+   "shots": [
+    "01-razdel-pechat-centrov.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "«Передано в типографию»: где оказались",
+   "status": "упал",
+   "ms": 20063,
+   "page": "/admin/centers/print",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.waitForLoadState: Test ended."
+   ],
+   "error": "locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('[data-print-order=\"3\"]').getByRole('button', { name: 'Передано в типографию' })\n"
+  },
+  {
+   "n": 3,
+   "title": "«Отправлено семье»: где оказались",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [
+  "176fc369"
+ ],
+ "site": []
+}

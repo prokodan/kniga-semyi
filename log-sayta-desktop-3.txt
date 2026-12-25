@@ -1,0 +1,91 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.0.131.35:3000
+[32m[1m✓[22m[39m Ready in 75ms
+[32m[1m✓[22m[39m Running next.config.ts took 31ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 698 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 624 мс
+[sql] область auth: Kysely (unknown)
+[mail] console login_code h:51216e49
+[mail] console login_code h:<код>
+[sql] область centers: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[quality-digest] v2: ответов 10 → новых находок 2, слито 0
+[review-v2] ссылка 5b37e0e0: почта сохранена (hmac 6b12c5742981)
+[mail] console login_code h:4e7601e3
+[mail] console login_code h:e5b07e14
+[sql] область family: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[languages] ступень ko: off → eval (superadmin:832c823d)
+[sql] область move: Kysely (unknown)
+[languages] ступень ko: eval → off (superadmin:832c823d)
+[mail] console login_code h:04d5cf94
+[sql] область book: Kysely (unknown)
+[mail] console login_code h:666b77e6
+[mail] console login_code h:af96319c
+[sql] область keys: Kysely (unknown)
+[languages] задание dialog · en: симуляция заглушкой ИИ (бесплатно)
+[languages] задание book_compare · ko: сборка заглушкой ИИ — для носителей соберите моделью в песочнице
+[languages] задание book_compare · kk: сборка заглушкой ИИ — для носителей соберите моделью в песочнице
+[mail] console login_code h:a67be694
+[quality-digest] v2: ответов 10 → новых находок 0, слито 0
+[review-v2] ссылка 7148983a: почта сохранена (hmac 788de462e7f8)
+[sql] область promo: Kysely (unknown)
+[promo] кампания 32adf726: personal, pct 50
+[promo] кампания 7668408c: gift, free 0
+[promo] выдан код 850c116d, кампания 32adf726
+[mail] console reviewer_reward h:6b12c574
+[languages] сессия 5b37e0e0 принята: sent (носитель 6b12c5742981)
+[promo] выдан код 38a4c318, кампания 32adf726
+[mail] console reviewer_reward h:788de462
+[languages] сессия 7148983a принята: sent (носитель 788de462e7f8)
+[mail] console login_code h:12d2f441
+[mail] console login_code h:99bf6b13
+[mail] console login_code h:8afe787e
+[languages] задание book_compare · ko: сборка заглушкой ИИ — для носителей соберите моделью в песочнице
