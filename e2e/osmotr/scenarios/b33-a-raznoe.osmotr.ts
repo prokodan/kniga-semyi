@@ -111,7 +111,7 @@ osmotr("10-56 Письма: языки, темы, текст", { role: "опер
     await p.getByRole("link", { name: "Қазақша" }).click();
     await expect(p.getByRole("link", { name: "Қазақша" })).toHaveAttribute("aria-current", "true");
     await expect(p.getByRole("link", { name: "Тёмная" })).toHaveAttribute("aria-current", "true");
-    await p.locator("summary").first().click();
+    await p.locator("[data-mail-preview] summary").first().click(); // первый summary страницы теперь «Меню» (на компьютере скрыт)
     await expect(p.locator("pre").first()).toBeVisible();
   }, { page: p });
   // каждое письмо отдельным снимком в два столбца не видно: кладём первые шесть писем целиком

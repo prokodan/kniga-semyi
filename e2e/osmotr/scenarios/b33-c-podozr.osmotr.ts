@@ -1,5 +1,5 @@
 // Б3-3: подозрения по центру из COVERAGE.md — П-08, П-21, П-22, П-25. Каждое — отдельный сценарий, прогоняется дважды.
-import { center, ago, base, bookFromTablet, bookRow, DAY, db, expect, grant, LATER, letters, must, tablet, units } from "../b33";
+import { center, ago, base, bookFromTablet, bookRow, DAY, db, expect, grant, LATER, letters, must, settle, tablet, units } from "../b33";
 import { osmotr } from "../stand";
 
 osmotr("П-21 Старейшина: двойное нажатие «Добавить старейшину»", { role: "руководитель" }, async ({ page, osm }) => {
@@ -38,6 +38,7 @@ osmotr("П-22 Счёт: повторное нажатие и письмо «сч
   const invoices = async () => (await must<unknown[]>("счета", db().from("org_invoices").select("id").eq("org_id", c.org))).length;
   await osm.step("Набрать 30 книг", async () => {
     await page.goto("/center/balance/buy");
+    await settle(page); // набранное до загрузки скриптов — отдельный сценарий в b32-tsentr
     await page.locator("[data-item=book] input").fill("30");
     await expect(page.getByTestId("buy-go")).toBeEnabled();
   });

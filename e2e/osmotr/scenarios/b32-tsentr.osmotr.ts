@@ -53,7 +53,7 @@ osmotr("Центр: формы без сети и дважды", { role: "рук
   }, () => page.getByTestId("elder-form").locator("button[type=submit]"), "org_elders");
   await forma("Счёт", async () => {
     await page.goto("/center/balance/buy");
-    await settle(page); // набранное до загрузки скриптов — отдельный сценарий в n1-novoe
+    await settle(page); // набранное до загрузки скриптов — отдельный сценарий ниже
     await page.locator("[data-item=book] input").fill("3");
     await expect(page.getByTestId("buy-go")).toBeEnabled();
   }, () => page.getByTestId("buy-go"), "org_invoices");

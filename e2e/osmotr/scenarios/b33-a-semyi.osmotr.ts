@@ -22,6 +22,8 @@ async function buy(page: Page, token: string, plan: string) {
   await page.getByRole("button", { name: "Оплатить (демо)" }).click();
   await page.waitForURL(new RegExp(`/f/${token}\\?paid=1`));
 }
+const MONEY = "/admin/families?view=money"; // 3А: заявки на возврат — «Деньги → Оплаты и возвраты»
+const PRINT = "/admin/centers/print"; // 3А: заказы семей в печать — «Печать»
 const open = (p: Page, id: string) => p.goto(`/admin/families?lab=${id.slice(0, 8)}`);
 const card = (p: Page, id: string) => p.locator(`[data-family="${id}"]`);
 
@@ -65,14 +67,15 @@ osmotr("10-28 Фильтры списка семей", { role: "PIN-админк
   await must("семьи", db().from("families").insert(Array.from({ length: 45 }, (_, i) => ({ name: `Б3-3 Список ${i}` }))));
   const p = await byPin(osm);
   const count = () => p.locator("[data-family]").count();
+  const source = p.getByRole("navigation", { name: "Источник семьи" }); // «Центры» есть и в меню админки
   await osm.step("Все семьи", () => p.goto("/admin/families"), { page: p });
   for (const name of ["Сами (/start)", "Центры", "Все"]) {
     await osm.check(`Фильтр «${name}»`, async () => {
-      await p.getByRole("link", { name, exact: true }).click();
-      await expect(p.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
+      await source.getByRole("link", { name, exact: true }).click();
+      await expect(source.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
       const n = await count();
       await p.reload();
-      osm.note(`адрес ${new URL(p.url()).search || "без фильтра"}; карточек ${n}, после обновления ${await count()}; ${await seen(p, "#orders")}`);
+      osm.note(`адрес ${new URL(p.url()).search || "без фильтра"}; карточек ${n}, после обновления ${await count()}; ${await seen(p, "main section")}`);
     }, { page: p });
   }
   await osm.check("«Скрыть демо»", async () => {
@@ -149,9 +152,9 @@ osmotr("10-31, 10-32 Заявка из кабинета, вторая попыт
   await osm.step("Владелец просит вернуть деньги", () => askRefund(page, a.id, n1));
   const p = await byPin(osm);
   const row = p.locator(`[data-refund-request="${n1}"]`);
-  await osm.step("Заявка в очереди", () => p.goto("/admin/families#requests"), { page: p });
+  await osm.step("Заявка в очереди", () => p.goto(MONEY), { page: p });
   const twin = await p.context().newPage();
-  await twin.goto("/admin/families");
+  await twin.goto(MONEY);
   await osm.check("10-31 «Вернуть и снять права»", async () => {
     osm.note(await pressAsked(p, row, /^Вернуть/, "Да, вернуть деньги"));
     await expect(row).toHaveCount(0);
@@ -180,7 +183,7 @@ osmotr("10-31, 10-32 Заявка из кабинета, вторая попыт
     osm.note(`задание: ${JSON.stringify(await runJob(p, "families.deletion_due"))}`);
     const left = await must<{ id: string }[]>("семья", db().from("families").select("id").eq("id", b.id));
     expect(left.length).toBe(0);
-    await p.goto("/admin/families#requests");
+    await p.goto(MONEY);
     const r = p.locator(`[data-refund-request="${n2}"]`);
     await expect(r.getByTestId("refund-family-deleted")).toBeVisible();
     osm.note(await r.innerText());
@@ -236,10 +239,19 @@ osmotr("10-33, 10-34 Возврат целиком и частью", { role: "PI
     await box.locator("[name=amount]").fill("50000");
     osm.note(`подсказка: ${await box.locator("[name=amount]").evaluate((e: HTMLInputElement) => e.validationMessage)}`);
   }, { page: p });
-  await osm.check("10-34 Ровно весь остаток", async () => {
+  await osm.check("10-34 Ровно весь остаток: частью нельзя, кнопкой «Вернуть остаток» можно", async () => {
     const o = (await orders(a.id))[0]!;
-    osm.note(await part(p, a.id, n, String(o.amount_kzt - o.refunded_kzt)));
+    await open(p, a.id);
+    const box = card(p, a.id).locator(`[data-partial-refund="${n}"]`);
+    await box.locator("summary").click();
+    const sum = box.locator("[name=amount]");
+    await sum.fill(String(o.amount_kzt - o.refunded_kzt));
+    expect(await sum.evaluate((e: HTMLInputElement) => e.validity.rangeOverflow), "весь остаток как «часть» браузер не отправит").toBe(true);
+    osm.note(`подсказка: ${await sum.evaluate((e: HTMLInputElement) => e.validationMessage)}`);
+    osm.note(await refund(p, a.id, n, "family_request"));
     osm.note(await state(a.id));
+    expect((await orders(a.id))[0]).toMatchObject({ status: "refunded", refunded_kzt: 14_900 });
+    expect(await rights(a.id)).toBe("прав нет");
   }, { page: p });
   const b = await osm.start({ what: "Целиком", page });
   await buy(page, b.token, "digital-2");
@@ -267,7 +279,8 @@ osmotr("10-33, 10-34 Возврат целиком и частью", { role: "PI
   await osm.check("Книга семьи после возврата", () => page.goto(`/f/${b.token}`));
 });
 
-osmotr("10-35 П-23 Вторая книга со скидкой: вычет", { role: "владелец, PIN-админки", timeoutMin: 14 }, async ({ page, osm }) => {
+/** Книга и вторая книга той же почты со скидкой: первую возвращают за вычетом скидки второй. */
+async function twoBooks(page: Page, osm: Osm) {
   const a = await owned(osm, "Первая");
   await buy(page, a.token, "digital-2");
   await page.goto(`/f/${a.token}`);
@@ -286,18 +299,37 @@ osmotr("10-35 П-23 Вторая книга со скидкой: вычет", { 
   const id2 = await osm.book(token2);
   await osm.step("Вторая книга за 11 920 ₸", () => buy(page, token2, "digital-2"));
   osm.note(await state(id2));
-  const n = (await orders(a.id))[0]!.number;
+  return { a, id2, n: (await orders(a.id))[0]!.number };
+}
+
+osmotr("П-23 Вторая книга со скидкой: возврат из заявки", { role: "владелец, PIN-админки", timeoutMin: 14 }, async ({ page, osm }) => {
+  const { a, id2, n } = await twoBooks(page, osm);
   await askRefund(page, a.id, n);
   const p = await byPin(osm);
-  for (const again of ["", " ещё раз"])
-    await osm.check(`П-23 Возврат из заявки${again}`, async () => {
-      await p.goto("/admin/families#requests");
-      const r = p.locator(`[data-refund-request="${n}"]`);
-      osm.note(`галочек вычета в форме заявки: ${await r.locator("[name=net]").count()}`);
-      osm.note(await press(p, r.getByRole("button", { name: "Вернуть и снять права" })));
-      osm.note(await state(a.id));
-      await expect(r, "заявка ушла из очереди").toHaveCount(0, { timeout: 3000 });
-    }, { page: p });
+  await p.goto(MONEY);
+  const r = p.locator(`[data-refund-request="${n}"]`);
+  await osm.check("П-23 Без отметки «Скидку проверил» возврат не уходит", async () => {
+    const box = r.locator("details");
+    osm.note(await box.locator("summary").innerText());
+    await box.locator("summary").click();
+    await expect(box).toContainText(/Вернём 11.920.₸, удержим 2.980.₸/);
+    await box.getByRole("button", { name: "Да, вернуть деньги" }).click();
+    expect(await box.locator("[name=net]").evaluate((e: HTMLInputElement) => e.validity.valueMissing)).toBe(true);
+    expect((await orders(a.id))[0]!.status).toBe("paid");
+  }, { page: p });
+  await osm.check("П-23 С отметкой: деньги за вычетом, заявка ушла", async () => {
+    await p.goto(MONEY);
+    osm.note(await pressAsked(p, r, /^Вернуть/, "Да, вернуть деньги"));
+    osm.note(`первая: ${await state(a.id)}; вторая: ${await state(id2)}`);
+    await expect(r, "заявка ушла из очереди").toHaveCount(0, { timeout: 3000 });
+    expect((await orders(a.id))[0]).toMatchObject({ status: "refunded", refunded_kzt: 11_920 });
+    expect((await orders(id2))[0]!.status).toBe("paid");
+  }, { page: p });
+});
+
+osmotr("10-35 Вторая книга со скидкой: возврат из карточки", { role: "владелец, PIN-админки", timeoutMin: 14 }, async ({ page, osm }) => {
+  const { a, id2, n } = await twoBooks(page, osm);
+  const p = await byPin(osm);
   await osm.check("10-35 Из карточки без галочки", async () => {
     osm.note(await refund(p, a.id, n, "family_request"));
     expect((await orders(a.id))[0]!.status).toBe("paid");
@@ -324,7 +356,7 @@ osmotr("10-36, 10-37 Печать: отметки и возврат", { role: "�
     expect((await orders(a.id))[0]!.status).toBe("paid");
   }, { page: p });
   await osm.check("10-37 «Передано в типографию»: спрашивает, потом отмечает", async () => {
-    await p.goto("/admin/families#print");
+    await p.goto(PRINT);
     await expect(row).toHaveAttribute("data-print-status", "paid");
     osm.note(await pressAsked(p, row, "Передано в типографию", "Да, книга в типографии"));
     await expect(row).toHaveAttribute("data-print-status", "sent_to_print");
@@ -342,7 +374,7 @@ osmotr("10-36, 10-37 Печать: отметки и возврат", { role: "�
     expect((await orders(a.id))[1]!.status).toBe("paid");
   }, { page: p });
   await osm.check("10-37 «Отправлено семье»", async () => {
-    await p.goto("/admin/families#print");
+    await p.goto(PRINT);
     osm.note(await press(p, row.getByRole("button", { name: "Отправлено семье" })));
     osm.note(`строка в очереди: ${await row.count()}`);
     await cabinet(page, a.id);
@@ -365,26 +397,26 @@ osmotr("10-36, 10-43, А-7 Аудиокнига: возврат и повтор 
   const r = await page.request.post(`/api/families/${a.token}/audiobook/buy`, { data: { kind: "base", lang: "ru" } });
   expect(r.status()).toBe(201);
   const p = await byPin(osm);
-  const retry = async (v: string) => {
-    await p.goto("/admin/families#audiobook");
-    await p.locator("#audiobook input[name=family]").fill(v);
-    return press(p, p.locator("#audiobook").getByRole("button", { name: "Повторить" }));
+  // 3А: поля с номером семьи больше нет, кнопка — в карточке семьи (А-7: короткий номер не подходил)
+  const retry = async () => {
+    await open(p, a.id);
+    return press(p, card(p, a.id).getByRole("button", { name: "Собрать аудиокнигу ещё раз" }));
   };
   const books = () => must<{ track: string; status: string }[]>("аудиокниги", db().from("audiobooks").select("track, status").eq("family_id", a.id));
   const line = async () => (await books()).map((b) => `${b.track}:${b.status}`).join(", ");
-  await osm.check("10-43 А-7 Короткий номер, который видно на карточке", async () => {
-    await open(p, a.id);
-    const text = await card(p, a.id).innerText();
-    osm.note(`полный номер на карточке: ${text.includes(a.id) ? "есть" : "нет"}`);
-    osm.note(await retry(a.id.slice(0, 8)));
+  await osm.check("10-43 А-7 Номер семьи вводить не нужно; остановившихся сборок нет", async () => {
+    const said = await retry();
+    osm.note(`${said}; ${await line()}`);
+    expect(said).toContain("остановившихся сборок нет");
   }, { page: p });
-  await osm.check("10-43 Остановившихся сборок нет", async () => osm.note(`${await retry(a.id)}; ${await line()}`), { page: p });
   await osm.check("10-43 Сборка упала, повтор", async () => {
     await must("сбой", db().from("audiobooks").update({ status: "failed", confirmed_at: ago(3_600_000), error: "b33" }).eq("family_id", a.id).eq("track", "A")).catch(async () =>
       must("сбой", db().from("audiobooks").update({ status: "failed", confirmed_at: ago(3_600_000) }).eq("family_id", a.id).eq("track", "A")));
     await page.goto(`/f/${a.token}/audiobook`);
     osm.note(`семья видит: ${await seen(page, "main", 300)}`);
-    osm.note(`${await retry(a.id)}; ${await line()}`);
+    const said = await retry();
+    osm.note(`${said}; ${await line()}`);
+    expect(said).toContain("сборка снова в очереди");
   }, { page: p });
   await osm.check("Аудиокнига у семьи после повтора", () => page.goto(`/f/${a.token}/audiobook`));
   await osm.check("10-36 Возврат, когда диктор уже пишет", async () => {

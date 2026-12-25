@@ -42,6 +42,7 @@ osmotr("7-38…7-41, 10-69, 10-70 Счёт, отмена, оплата, испр
   await osm.step("Пустой баланс", () => page.goto("/center/balance"));
   await osm.check("7-38 29 и 30 книг: сумма до нажатия", async () => {
     await page.goto("/center/balance/buy");
+    await settle(page); // набранное до загрузки скриптов — отдельный сценарий в b32-tsentr
     const q = page.locator("[data-item=book] input");
     await q.fill("29");
     await expect.poll(async () => num(await page.getByTestId("buy-total").innerText())).toBe(345_680);
@@ -66,6 +67,7 @@ osmotr("7-38…7-41, 10-69, 10-70 Счёт, отмена, оплата, испр
   for (const [title, v] of [["0", "0"], ["дробь", "1.5"], ["слишком много", "501"], ["минус", "-3"], ["буквы", "abc"]] as const)
     await osm.check(`7-39 Количество: ${title}`, async () => {
       await page.goto("/center/balance/buy");
+      await settle(page); // набранное до загрузки скриптов — отдельный сценарий в b32-tsentr
       const q = page.locator("[data-item=book] input");
       await q.fill("");
       await q.pressSequentially(v, { delay: 60 });
@@ -90,6 +92,7 @@ osmotr("7-38…7-41, 10-69, 10-70 Счёт, отмена, оплата, испр
   });
   await osm.step("Новый счёт на 5 книг и 1 печать", async () => {
     await page.goto("/center/balance/buy");
+    await settle(page); // набранное до загрузки скриптов — отдельный сценарий в b32-tsentr
     await page.locator("[data-item=book] input").fill("5");
     await page.getByTestId("buy-go").click();
     await expect(page.locator("[data-invoice=issued]")).toHaveCount(1);
