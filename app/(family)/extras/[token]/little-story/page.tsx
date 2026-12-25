@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { TaleBackLinks, TaleFontFaces, TaleHeading, TaleLead } from "@/components/tale/TaleBase";
 import { TaleBook } from "@/components/tale/TaleBook";
+import { canWriteHere } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { getT } from "@/lib/i18n/server";
 import { familyShowLangs } from "@/lib/pipeline/book-langs";
@@ -28,6 +29,7 @@ export default async function LittleStoryPage({ params }: { params: Promise<{ to
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const tale = await getTaleView(view.family.id, "little", { token });
+  const readOnly = !(await canWriteHere(token, view.family.id)); // #1965: читатель листает и скачивает PDF, писать и рисовать — семья
   const ko = uiHasKorean(familyShowLangs(view.family));
   const { t } = await getT();
   const kicker = t("tale.kicker.little");
@@ -43,7 +45,7 @@ export default async function LittleStoryPage({ params }: { params: Promise<{ to
         lead={<TaleLead set="little" ko={ko ? "가장 어린 손주를 위한 이야기" : null} lead={lead} />}
       >
         <TaleFontFaces set="little" />
-        <TaleBook key="little" token={token} initial={tale} v3 />
+        <TaleBook key="little" token={token} initial={tale} readOnly={readOnly} v3 />
         <TaleBackLinks token={token} v3 />
       </FamilyScreen>
     );
@@ -59,7 +61,7 @@ export default async function LittleStoryPage({ params }: { params: Promise<{ to
         lead={lead}
       />
 
-      <TaleBook key="little" token={token} initial={tale} />
+      <TaleBook key="little" token={token} initial={tale} readOnly={readOnly} />
 
       {/* D1: «назад» — к «Сказкам и историям» */}
       <TaleBackLinks token={token} />

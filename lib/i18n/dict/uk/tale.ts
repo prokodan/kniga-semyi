@@ -119,6 +119,8 @@ export const tale: Partial<Record<keyof typeof RU, string>> = {
   "tale.forChild": "для {name}",
   "tale.pageImgAlt": "Малюнок до сторінки {n}",
   "tale.drawingOne": "Малюємо малюнок…",
+  "tale.reader.drawing": "Малюнки ще малюються",
+  "tale.reader.none": "Казки поки немає. Коли родина її напише, вона з’явиться тут.",
   "tale.page.prev": "Попередня сторінка",
   "tale.page.next": "Наступна сторінка",
   "tale.changedNote": "Змінили онуків чи фінал — це потрапить у казку, якщо написати її заново.",

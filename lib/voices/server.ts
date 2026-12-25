@@ -112,6 +112,11 @@ export async function issueVoiceLink(family: Pick<FamilyView["family"], "id" | "
   return token;
 }
 
+/** Владелец запросил удаление книги (S2d): в эти дни закрыты и книга, и всё, что из неё открывается по ссылкам и QR. */
+export async function bookDeleting(familyId: string): Promise<boolean> {
+  return flag("accounts_v1") && Boolean(await deletionScheduledAt(familyId).catch(() => null));
+}
+
 /** Ссылка по токену: id строки и семьи. Регион ставится по token_index (как у ссылки семьи). null — нет / отозвана / книга к удалению. */
 export async function resolveVoiceLink(token: string | null | undefined): Promise<{ linkId: string; familyId: string } | null> {
   const box = openRegionScope();
@@ -122,7 +127,7 @@ export async function resolveVoiceLink(token: string | null | undefined): Promis
   const l = await s.linkByHash(voiceTokenHash(token));
   if (!l) return null;
   // Х3 (#1533): книга назначена к удалению (S2d) — голоса не принимаем, как у ссылки «Задайте вопрос» (kinFamilyByToken)
-  if (flag("accounts_v1") && (await deletionScheduledAt(l.family_id).catch(() => null))) return null;
+  if (await bookDeleting(l.family_id)) return null;
   return { linkId: l.id, familyId: l.family_id };
 }
 

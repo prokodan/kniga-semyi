@@ -119,6 +119,8 @@ export const tale: Record<keyof typeof RU, string> = {
   "tale.forChild": "for {name}",
   "tale.pageImgAlt": "Picture for page {n}",
   "tale.drawingOne": "Drawing the picture…",
+  "tale.reader.drawing": "The pictures are still being drawn",
+  "tale.reader.none": "There is no fairy tale yet. Once the family writes it, it will appear here.",
   "tale.page.prev": "Previous page",
   "tale.page.next": "Next page",
   "tale.changedNote": "If you changed the grandchildren or the ending, it will show up in the fairy tale when you rewrite it.",
