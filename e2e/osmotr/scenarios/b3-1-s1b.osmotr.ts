@@ -71,7 +71,7 @@ osmotr("П-16 Турецкий — второй язык книги: глава 
   for (const lang of ["uk", "tr"]) {
     const g = await newBook(osm, page, { what: `глава ${lang}` });
     await must("языки", db().from("families").update({ book_langs: ["ru", lang] }).eq("id", g.familyId));
-    await readyStories(g, 4, { extra: { block: "roots" } }); // четыре разных рассказа: из одного короткого главу не связывают (#530)
+    await readyStories(g, 4, { own: true, extra: { block: "roots" } }); // четыре разных рассказа: из одного короткого главу не связывают (#530)
     await osm.check(`Глава «Корни» собрана по-русски и на ${lang}`, async () => {
       let last = "";
       for (let i = 0; i < 12; i++) {

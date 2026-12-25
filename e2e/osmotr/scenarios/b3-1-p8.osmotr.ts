@@ -1,5 +1,6 @@
 // Б3-1: строки, где готовый тест падал на старых ожиданиях, — вопрос голосом, пауза, диктофон, сообщение о проблеме, языки сайта.
 import type { Page } from "@playwright/test";
+import { GENERAL_QUESTIONS } from "@/content/packs/general/questions";
 import { adminLogin, audioFile, audioLog, iosAudio, SAVED_ANY, SAVED_WAIT } from "../../support";
 import { db, labs, mic, must, newBook, readyStories, seen } from "../b31";
 import { expect, osmotr } from "../stand";
@@ -176,6 +177,8 @@ osmotr("2-22 Книга и оплата при выключенном book_editi
   });
 });
 
+// Сцена «как это работает» на главной показывает русский образец: вопрос и рядом рассказ (HOW_SAMPLE), на всех языках сайта.
+const HOW_QUESTION = GENERAL_QUESTIONS.find((q) => q.id === "childhood-01")!.text.ru;
 for (const lang of ["en", "ko", "tr", "uk", "kk"] as const)
   osmotr(`2-12 Язык сайта ${lang}: главная, старт, книга, запись без русских остатков`, { role: "гость", timeoutMin: 5 }, async ({ page, osm }) => {
     // Экран записи говорит на языке рассказчика, а не сайта: рассказчик тоже на этом языке.
@@ -188,7 +191,7 @@ for (const lang of ["en", "ko", "tr", "uk", "kk"] as const)
         await page.goto(path);
         await expect(page.locator("html")).toHaveAttribute("lang", lang);
         await expect(h1(page).first()).toBeVisible({ timeout: 40_000 });
-        const own = [osm.bookName(`сайт ${lang}`), f.name, "Вымышленная Мария", "Вымышленная", "Русский", "Українська", "Қазақша", "Книга семьи"];
+        const own = [osm.bookName(`сайт ${lang}`), f.name, "Вымышленная Мария", "Вымышленная", "Русский", "Українська", "Қазақша", "Книга семьи", HOW_QUESTION];
         // По-русски остаются намеренно: пример чужой речи на главной (у него свой lang) и юридический текст согласия (#1970).
         let text = await page.locator("body").evaluate((body, site) => {
           const foreign = [...body.querySelectorAll<HTMLElement>("[lang]")].filter((e) => e.lang !== site);

@@ -33,7 +33,11 @@ export async function newBook(osm: Osm, page: Page, o: { what: string; packs?: s
 }
 
 /** Готовые рассказы демо — прямо в местную базу стенда. */
-export async function readyStories(f: Family, n: number, o: { block?: string; status?: string; extra?: Record<string, unknown> } = {}) {
+/**
+ * `own` — рассказ словами самой записи (расшифровка = текст). Без него тексты образца — пересказ: дословны 25–43 % фраз,
+ * а проверка голоса требует 55 %, поэтому главу из них сборка отклоняет ВСЕГДА. Нужна собранная глава — ставить `own`.
+ */
+export async function readyStories(f: Family, n: number, o: { block?: string; status?: string; own?: boolean; extra?: Record<string, unknown> } = {}) {
   const seeds = o.block ? FIXTURE_STORY_SEEDS.filter((s) => s.block === o.block) : FIXTURE_STORY_SEEDS;
   return must<{ id: string }[]>(
     "рассказы",
@@ -43,7 +47,7 @@ export async function readyStories(f: Family, n: number, o: { block?: string; st
         Array.from({ length: n }, (_, i) => {
           const s = seeds[i % seeds.length]!;
           return {
-            family_id: f.familyId, storyteller_id: f.storytellerId, block: s.block, question_id: s.question_id, transcript: s.transcript,
+            family_id: f.familyId, storyteller_id: f.storytellerId, block: s.block, question_id: s.question_id, transcript: o.own ? s.edit.text_ru : s.transcript,
             text_ru: s.edit.text_ru, title: s.edit.title, quote: s.edit.quote, status: o.status ?? "ready", duration_sec: 120,
             created_at: new Date(Date.now() - (60 - i) * 60_000).toISOString(), ...o.extra,
           };

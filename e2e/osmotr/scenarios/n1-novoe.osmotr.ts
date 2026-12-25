@@ -157,24 +157,27 @@ osmotr("Голос родного: имя набрано, пока страни�
 osmotr("Страница книги: только что сохранённое видно сразу", { role: "семья" }, async ({ page, osm }) => {
   // #2082: одинаковые чтения внутри одного показа идут в базу один раз — следующий показ обязан читать заново
   const f = await newBook(osm, page, { what: "свежее" });
-  const [s] = await readyStories(f, 1);
+  const [s] = await readyStories(f, 1, { block: "roots" });
   const ms = async (path: string) => { const t = Date.now(); await page.goto(path); return Date.now() - t; };
   await osm.step("Книга до правки", async () => { osm.note(`/f/ открылась за ${await ms(`/f/${f.token}`)} мс`); });
-  await osm.check("Три правки подряд: книга каждый раз показывает последнюю", async () => {
+  await osm.check("Три правки подряд: рассказ и раздел каждый раз показывают последнюю", async () => {
     for (const n of ["первая", "вторая", "третья"]) {
       const title = `Правка ${n}`;
       const r = await page.request.patch(`/api/stories/${s!.id}/edit`, { headers: { "x-family-token": f.token }, data: { title, quote: "", text_ru: `Мы жили у реки. Это ${n} правка, и её видно сразу.` } });
       expect(r.status(), await r.text()).toBe(200);
-      await page.goto(`/book/${f.token}`);
+      await page.goto(`/chapter/${s!.id}`);
       await expect(page.locator("body")).toContainText(`Это ${n} правка`);
+      await page.goto(`/f/${f.token}/chapter/roots`);
+      await expect(page.getByTestId("section-page")).toContainText(title);
     }
   });
   await osm.check("Новый рассказ виден на странице книги без ожидания", async () => {
-    const [before] = [await seen(page)];
-    expect(before).not.toContain("Второй рассказ о реке");
-    await readyStories(f, 1, { extra: { title: "Второй рассказ о реке" } });
+    await page.goto(`/f/${f.token}`);
+    await expect(page.locator("main")).toContainText("Записано рассказов: 1");
+    await readyStories(f, 1, { block: "roots", extra: { title: "Второй рассказ о реке" } });
     osm.note(`/f/ открылась за ${await ms(`/f/${f.token}`)} мс`);
-    await page.goto(`/book/${f.token}`);
-    await expect(page.locator("body")).toContainText("Второй рассказ о реке");
+    await expect(page.locator("main")).toContainText("Записано рассказов: 2");
+    await page.goto(`/f/${f.token}/chapter/roots`);
+    await expect(page.getByTestId("section-page")).toContainText("Второй рассказ о реке");
   });
 });

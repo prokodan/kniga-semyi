@@ -65,7 +65,7 @@ async function roots(f: Family, langs: string[], storyIds: string[]) {
 osmotr("2-17 Третий язык куплен: что стало с готовой главой и PDF", { role: "владелец", timeoutMin: 8 }, async ({ page, osm }) => {
   const f = await newBook(osm, page, { what: "третий язык в главе", packs: "koryo", book: "ru,ko" });
   // Четыре разных рассказа: после покупки главу собирают заново, а из одного короткого её не связывают (#530).
-  const list = await readyStories(f, 4, { extra: { block: "roots" } });
+  const list = await readyStories(f, 4, { own: true, extra: { block: "roots" } });
   await roots(f, ["ru", "ko"], list.map((x) => x.id));
   const url = `/f/${f.token}/chapter/roots`;
   const tabs = page.getByTestId("chapter-langs").first().getByRole("tab");

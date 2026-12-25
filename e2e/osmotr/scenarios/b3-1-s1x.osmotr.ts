@@ -76,8 +76,8 @@ const ROOTS_KK = "Мен тау бөктеріндегі ауылда тудым
 async function builtBook(osm: Osm, page: Page, what: string): Promise<{ f: Family; ids: string[] }> {
   const f = await newBook(osm, page, { what, book: "ru,kk" });
   // Четыре разных рассказа: главу скоро собирают заново, а из одного короткого рассказа её не связывают (#530).
-  const ids = (await readyStories(f, 4, { extra: { block: "roots" } })).map((s) => s.id);
-  await readyStories(f, 1, { block: "childhood" });
+  const ids = (await readyStories(f, 4, { own: true, extra: { block: "roots" } })).map((s) => s.id);
+  await readyStories(f, 1, { own: true, block: "childhood" });
   await chapters(f, [
     { lang: "ru", title: "Дом у дороги", text: ROOTS_RU, story_order: ids },
     { lang: "kk", title: "Жол бойындағы үй", text: ROOTS_KK, story_order: ids },

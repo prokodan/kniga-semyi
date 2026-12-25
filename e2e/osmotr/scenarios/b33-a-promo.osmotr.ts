@@ -119,7 +119,8 @@ osmotr("10-47 Кампания: скидка, ссылка, лимит, срок
   await osm.check("Только первая покупка семьи", async () => {
     const c = code("B33F");
     await create(p, { title: "Б3-3 первая", first: true, code: c });
-    osm.note(`семья без покупок: ${await apply(b.page, b.token, c)}`);
+    const fresh = await book(osm, "Первая"); // у «b» покупка уже могла пройти: после #1990 остаток бюджета не мешает оплате
+    osm.note(`семья без покупок: ${await apply(fresh.page, fresh.token, c)}`);
     await page.goto(`/checkout/${a.token}/plan`);
     osm.note(`семья с покупкой, что продаётся: ${(await page.getByTestId("shop-row").evaluateAll((x) => x.map((e) => e.getAttribute("data-row")))).join(", ")}`);
     osm.note(`семья с покупкой: ${await apply(page, a.token, c, "print-1")}`);

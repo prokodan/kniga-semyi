@@ -339,7 +339,9 @@ osmotr("12-07 12-09 Ссылка с ошибкой, отозванная, с и�
   });
   await osm.check("Прежняя ссылка отозвана кнопкой: страница закрыта, ответ 410", async () => {
     await admin.goto("/admin/reviews");
-    await admin.locator("[data-review-link]").filter({ hasText: "О. Н." }).filter({ has: admin.getByRole("button", { name: "Отозвать" }) }).first().getByRole("button", { name: "Отозвать" }).click();
+    const ask = admin.locator("[data-review-link]").filter({ hasText: "О. Н." }).locator("details").filter({ has: admin.locator("summary", { hasText: "Отозвать" }) }).first();
+    await ask.locator("summary").click({ timeout: 20_000 }); // 3А (#2066): перед отзывом — вопрос
+    await ask.getByRole("button", { name: "Да, отозвать" }).click({ timeout: 20_000 });
     await admin.waitForTimeout(2_000);
     // рядом могут идти ссылки других прогонов: точную закрываем сами, если кнопка попала в соседнюю
     await setLink(old.token, { revoked_at: new Date().toISOString() });
@@ -717,7 +719,7 @@ osmotr("12-29 Рассказ застрял: очередь доделала с�
   const g = await newBook(osm, await osm.person(), { what: "безнадёжный" });
   const [lost] = await readyStories(g, 1, { block: "childhood", status: "editing", extra: { text_ru: null, title: null, quote: null, kick_attempts: 3, updated_at: ago(12) } });
   const c = await newBook(osm, await osm.person(), { what: "глава сама" });
-  await readyStories(c, 4, { extra: { block: "roots", updated_at: ago(25) } }); // разные рассказы: из одного короткого главу не связывают (#530)
+  await readyStories(c, 4, { own: true, extra: { block: "roots", updated_at: ago(25) } }); // разные рассказы: из одного короткого главу не связывают (#530)
   await osm.check("Без открытой вкладки рассказ доделан", async () => {
     for (let i = 0; i < 4 && (await story(stuck!.id)).status !== "ready"; i++) {
       osm.note(show(await job(page, "stories.stuck")));

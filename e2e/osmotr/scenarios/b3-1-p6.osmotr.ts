@@ -234,7 +234,7 @@ osmotr("6-23 6-24 6-27 6-28 Плеер, продолжение, скачать, 
     await page.waitForTimeout(500);
     await page.goto(`/f/${f.token}`);
     await abPage(page, f);
-    osm.note(`после возврата: глава «${await page.getByTestId("ab-now").innerText()}», дорожка ${await page.locator('[data-testid^="ab-kind-"][aria-selected="true"]').innerText()}, язык ${await page.locator('[data-testid^="ab-lang-"][aria-pressed="true"]').innerText().catch(() => "один")}`);
+    osm.note(`после возврата: глава «${await page.getByTestId("ab-now").innerText()}», дорожка ${await page.locator('[data-testid^="ab-kind-"][aria-selected="true"]').innerText()}, язык ${await page.locator('[data-testid^="ab-lang-"][aria-pressed="true"]').innerText({ timeout: 2_000 }).catch(() => "один")}`);
     await expect(page.getByTestId("ab-resume")).toBeVisible();
   });
   await osm.check("6-24 «Скачать»: zip со всеми главами по порядку, .m4b", async () => {
@@ -304,7 +304,7 @@ osmotr("6-23 6-24 6-27 6-28 Плеер, продолжение, скачать, 
     await page.goto(`/f/${f.token}`);
     await abPage(page, f);
     await page.waitForTimeout(1_500);
-    osm.note(`после возврата: глава «${await page.getByTestId("ab-now").innerText()}», дорожка ${await page.locator('[data-testid^="ab-kind-"][aria-selected="true"]').innerText()}, язык ${await page.locator('[data-testid^="ab-lang-"][aria-pressed="true"]').innerText().catch(() => "один")}`);
+    osm.note(`после возврата: глава «${await page.getByTestId("ab-now").innerText()}», дорожка ${await page.locator('[data-testid^="ab-kind-"][aria-selected="true"]').innerText()}, язык ${await page.locator('[data-testid^="ab-lang-"][aria-pressed="true"]').innerText({ timeout: 2_000 }).catch(() => "один")}`);
     await expect(page.getByTestId("ab-resume")).toBeVisible();
   });
   await osm.check("6-24 «Скачать»: zip со всеми главами по порядку, .m4b", async () => {

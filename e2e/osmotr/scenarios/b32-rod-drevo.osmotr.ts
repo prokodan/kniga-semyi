@@ -117,7 +117,7 @@ osmotr("Древо Рода: ветви, подсказки, вопросы", { 
   await osm.check("4-23 Люди без родства стоят отдельно с пояснением", async () => {
     await drevo(guest, g, OPEN);
     osm.note(`островков: ${await guest.getByTestId("rod-island").count()}`);
-    await guest.getByTestId("rod-island").first().scrollIntoViewIfNeeded().catch(() => undefined);
+    await guest.getByTestId("rod-island").first().scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => undefined);
   }, { page: guest });
 });
 
