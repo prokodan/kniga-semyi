@@ -13,6 +13,12 @@ export function rememberUploaded(take: Take, up: DraftUpload): void {
   paths.set(take.blob, up);
 }
 
+/** Ключ дубля: придумали один раз — повтор отправки, и после закрытой вкладки тоже, идёт с ним же. Живёт там же, где путь. */
+export async function takeKey(take: Take, draftKey?: string): Promise<string> {
+  const make = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+  return (await uploadOnce(take, draftKey, async () => ({ path: make() }))).path;
+}
+
 /** Загрузить дубль один раз: удалось — повтор отправки возвращает тот же путь; не удалось — следующий повтор грузит заново. */
 export async function uploadOnce<T extends DraftUpload>(take: Take, draftKey: string | undefined, run: () => Promise<T>): Promise<DraftUpload> {
   const ready = uploadedOf(take);

@@ -225,7 +225,7 @@ test.describe("1Б: запись не теряется", () => {
     await page.getByTestId("voice-agree").check();
     await expect(page.getByTestId("record-locked")).toHaveCount(0);
     await recordWithMic(page, "Начать запись", 6000); // короче 5 секунд сервер не принимает
-    await expect(page.getByTestId("record-send")).toBeVisible();
+    await expect(page.getByTestId("record-auto")).toBeVisible(); // #816: закрыли вкладку в 10 секунд отсчёта
 
     await page.reload();
     await expect(page.getByTestId("voice-found")).toBeVisible({ timeout: 30_000 });
@@ -245,8 +245,7 @@ test.describe("1Б: запись не теряется", () => {
     await expect(page.getByTestId("voice-name")).toHaveValue("Анна");
     await expect(page.getByTestId("voice-agree")).not.toBeChecked();
     await page.getByTestId("voice-agree").check();
-    await recordWithMic(page, "Начать запись", 6000);
-    await page.getByTestId("record-send").click();
+    await recordWithMic(page, "Начать запись", 6000); // #816: «Готово» отправит само
     await expect(page.getByTestId("voice-done")).toBeVisible({ timeout: 30_000 });
     const all = await page.request.get("/api/voices", { headers: { "x-family-token": token } });
     expect(((await all.json()) as { voices: unknown[] }).voices).toHaveLength(1);

@@ -2,7 +2,8 @@
 //  1. «Отправляем…», 10 секунд, «Отменить» → прежняя карточка, рассказ не ушёл; «Записать заново» есть;
 //  2. закрыли вкладку в эти 10 секунд → запись находится при возврате, сама не уходит;
 //  3. нет сети → понятный отказ, запись цела; ответ сервера потерялся → повтор не создаёт второй рассказ;
-//  4. короткая запись (меньше 5 секунд) ждёт решения человека; обычная уходит сама, экран идёт дальше.
+//  4. короткая запись (меньше 5 секунд) ждёт решения человека; обычная уходит сама, экран идёт дальше;
+//  5. голос родного: то же; сняли согласие — сам не уходит; ответ потерялся → голос один.
 // С выключенным флагом — e2e/long-record.prod.spec.ts. Имя *.family.spec.ts — проекты iphone-2 (WebKit) и pixel (Chromium).
 import { expect, test, type Page } from "@playwright/test";
 import { agreeConsent, SAVED, SAVED_WAIT, startFirstStory } from "./support";
@@ -135,5 +136,54 @@ test("короткая запись ждёт человека; обычная у
     await expect(auto(page)).toBeVisible();
     await expect(page.getByText(SAVED)).toBeVisible({ timeout: 90_000 });
     expect(posts).toHaveLength(1);
+  });
+});
+
+test("голос родного: «Готово» отправляет само; без согласия отсчёта нет; потерянный ответ — голос один", async ({ page }) => {
+  await fastMicrophone(page, 10);
+  const made = await page.request.post("/api/families", {
+    multipart: { region: "KZ", name: `Книга семьи E2E auto voice ${Date.now().toString(36)}`, storytellerName: "Бабушка Проба", spoken: "ru", book: "ru", consent: "1" },
+  });
+  expect(made.status(), await made.text()).toBe(201);
+  const headers = { "x-family-token": ((await made.json()) as { token: string }).token };
+  const paid = await page.request.post("/api/checkout", { headers, data: { plan: "digital-3", extras: [], idempotencyKey: `e2e-816-${Date.now()}` } });
+  expect(paid.ok(), await paid.text()).toBe(true);
+  const link = await page.request.post("/api/voices/link", { headers, data: {} });
+  const { path } = (await link.json()) as { path: string };
+  const voices = async () => ((await (await page.request.get("/api/voices", { headers })).json()) as { voices: unknown[] }).voices.length;
+
+  await page.goto(path);
+  await page.getByTestId("voice-name").fill("Анна");
+  await page.getByTestId("voice-relation").selectOption("granddaughter");
+  await page.getByTestId("voice-agree").check();
+  await record(page);
+  await expect(auto(page)).toBeVisible();
+
+  await test.step("сняли согласие посреди отсчёта → не уходит; отметили снова → отсчёт сначала", async () => {
+    await page.getByTestId("voice-agree").uncheck();
+    await expect(auto(page)).toHaveCount(0);
+    await page.waitForTimeout(11_000);
+    expect(await voices()).toBe(0);
+  });
+
+  await test.step("сервер принял голос, ответ не дошёл → отказ, повтор не создаёт второй", async () => {
+    let reached = false;
+    await page.route(
+      (u) => u.pathname.startsWith("/api/voices/r/"),
+      async (route) => {
+        await route.fetch();
+        reached = true;
+        await route.abort("connectionreset");
+      },
+      { times: 1 },
+    );
+    await page.getByTestId("voice-agree").check();
+    await expect(auto(page)).toBeVisible();
+    await expect.poll(() => reached, { timeout: 30_000 }).toBe(true);
+    await expect(page.getByTestId("record-send")).toBeEnabled({ timeout: 30_000 });
+    expect(await voices()).toBe(1);
+    await page.getByTestId("record-send").click();
+    await expect(page.getByTestId("voice-done")).toBeVisible({ timeout: 30_000 });
+    expect(await voices()).toBe(1);
   });
 });
