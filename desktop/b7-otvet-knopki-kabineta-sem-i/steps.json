@@ -1,0 +1,426 @@
+{
+ "scenario": "Кнопки кабинета семьи",
+ "file": "b7-otvet",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Настройки: сохранить имя: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 5069,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Настройки: сохранить имя: нажали, ответа нет",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/settings",
+   "shots": [
+    "02-nastroyki-sohranit-imya-nazhali-otveta-n.jpg",
+    "02-nastroyki-sohranit-imya-nazhali-otveta-n-ves.jpg"
+   ],
+   "remarks": [
+    "КНОПКА {\"n\":\"Настройки: сохранить имя\",\"raz\":1,\"bylo\":{\"text\":\"Сохранить имя\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Сохраняем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Сохраняем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Сохраняем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Настройки: сохранить имя: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4703,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Настройки: сохранить имя\",\"raz\":2,\"bylo\":{\"text\":\"Сохранить имя\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Сохраняем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Сохраняем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Сохраняем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Настройки: напоминания: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 4712,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Настройки: напоминания\",\"raz\":1,\"bylo\":{\"text\":\"Отключить напоминания\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgba(0, 0, 0, 0)\"},\"cherez150\":{\"text\":\"Сохраняем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(242, 234, 220)\"},\"cherez1s\":{\"text\":\"Сохраняем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(242, 234, 220)\"},\"novoe\":[\"«Сохраняем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Настройки: напоминания: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4717,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Настройки: напоминания\",\"raz\":2,\"bylo\":{\"text\":\"Включить напоминания\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgba(0, 0, 0, 0)\"},\"cherez150\":{\"text\":\"Сохраняем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(242, 234, 220)\"},\"cherez1s\":{\"text\":\"Сохраняем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(242, 234, 220)\"},\"novoe\":[\"«Сохраняем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Книга: пригласить: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 5331,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Книга: пригласить: нажали, ответа нет",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/4c05b77e…",
+   "shots": [
+    "07-kniga-priglasit-nazhali-otveta-net.jpg",
+    "07-kniga-priglasit-nazhali-otveta-net-ves.jpg"
+   ],
+   "remarks": [
+    "КНОПКА {\"n\":\"Книга: пригласить\",\"raz\":1,\"bylo\":{\"text\":\"Отправить приглашение\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Отправляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Книга: пригласить: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4757,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Книга: пригласить\",\"raz\":2,\"bylo\":{\"text\":\"Отправить приглашение\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Отправляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Книга: скачать всё: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 4714,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Книга: скачать всё\",\"raz\":1,\"bylo\":{\"text\":\"Собрать архив\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Выполняем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Выполняем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Выполняем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Книга: скачать всё: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4735,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Книга: скачать всё\",\"raz\":2,\"bylo\":{\"text\":\"Собрать архив заново\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgba(0, 0, 0, 0)\"},\"cherez150\":{\"text\":\"Выполняем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(242, 234, 220)\"},\"cherez1s\":{\"text\":\"Выполняем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(242, 234, 220)\"},\"novoe\":[\"«Выполняем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Настройки: сохранить имя: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4640,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Настройки: сохранить имя\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-86},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":18,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Настройки: сохранить имя: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/settings",
+   "shots": [
+    "12-nastroyki-sohranit-imya-net-seti-chto-vi.jpg",
+    "12-nastroyki-sohranit-imya-net-seti-chto-vi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Настройки: сохранить имя: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4246,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Настройки: сохранить имя\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-86},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":18,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Настройки: сохранить имя: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4645,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Настройки: сохранить имя\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-86},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":18,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Настройки: сохранить имя: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/settings",
+   "shots": [
+    "15-nastroyki-sohranit-imya-oshibka-500-chto.jpg",
+    "15-nastroyki-sohranit-imya-oshibka-500-chto-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Настройки: сохранить имя: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4307,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Настройки: сохранить имя\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-86},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":18,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "Настройки: сохранить имя: сервер молчит 25 с, раз 1",
+   "status": "прошёл",
+   "ms": 26127,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Настройки: сохранить имя\",\"kak\":\"молчит\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Дольше обычного. Не закрывайте страницу.\",\"rol\":\"status\",\"cvet\":\"rgb(43, 36, 32)\",\"px\":16,\"vidno\":true,\"otKnopki\":-36},{\"t\":\"Сохраняем…\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":18,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"погашена «Сохраняем…»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 18,
+   "title": "Настройки: сохранить имя: сервер молчит — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/settings",
+   "shots": [
+    "18-nastroyki-sohranit-imya-server-molchit-c.jpg",
+    "18-nastroyki-sohranit-imya-server-molchit-c-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "Настройки: напоминания: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4678,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Настройки: напоминания\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-74},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(43, 36, 32)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 20,
+   "title": "Настройки: напоминания: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/settings",
+   "shots": [
+    "20-nastroyki-napominaniya-net-seti-chto-vid.jpg",
+    "20-nastroyki-napominaniya-net-seti-chto-vid-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "Настройки: напоминания: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4222,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Настройки: напоминания\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-74},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(43, 36, 32)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 22,
+   "title": "Настройки: напоминания: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4576,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Настройки: напоминания\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-74},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(43, 36, 32)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 23,
+   "title": "Настройки: напоминания: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/settings",
+   "shots": [
+    "23-nastroyki-napominaniya-oshibka-500-chto.jpg",
+    "23-nastroyki-napominaniya-oshibka-500-chto-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "Настройки: напоминания: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4373,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Настройки: напоминания\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-74},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(43, 36, 32)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 25,
+   "title": "Книга: пригласить: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4809,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Книга: пригласить\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-86},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":18,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  },
+  {
+   "n": 26,
+   "title": "Книга: пригласить: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/4c05b77e…",
+   "shots": [
+    "26-kniga-priglasit-net-seti-chto-vidno.jpg",
+    "26-kniga-priglasit-net-seti-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "Книга: пригласить: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4300,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Книга: пригласить\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-86},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":18,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  },
+  {
+   "n": 28,
+   "title": "Книга: пригласить: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4785,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Книга: пригласить\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-86},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":18,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  },
+  {
+   "n": 29,
+   "title": "Книга: пригласить: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/4c05b77e…",
+   "shots": [
+    "29-kniga-priglasit-oshibka-500-chto-vidno.jpg",
+    "29-kniga-priglasit-oshibka-500-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 30,
+   "title": "Книга: пригласить: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4287,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Книга: пригласить\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-86},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":18,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  },
+  {
+   "n": 31,
+   "title": "Книга: скачать всё: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4769,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Книга: скачать всё\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-74},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(43, 36, 32)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  },
+  {
+   "n": 32,
+   "title": "Книга: скачать всё: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/4c05b77e…",
+   "shots": [
+    "32-kniga-skachat-vse-net-seti-chto-vidno.jpg",
+    "32-kniga-skachat-vse-net-seti-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 33,
+   "title": "Книга: скачать всё: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4296,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Книга: скачать всё\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-74},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(43, 36, 32)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  },
+  {
+   "n": 34,
+   "title": "Книга: скачать всё: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4834,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Книга: скачать всё\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-74},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(43, 36, 32)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  },
+  {
+   "n": 35,
+   "title": "Книга: скачать всё: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/4c05b77e…",
+   "shots": [
+    "35-kniga-skachat-vse-oshibka-500-chto-vidno.jpg",
+    "35-kniga-skachat-vse-oshibka-500-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 36,
+   "title": "Книга: скачать всё: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4332,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Книга: скачать всё\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-74},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(43, 36, 32)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "ответ 500: POST /account/settings",
+  "консоль: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "ответ 500: POST /account/books/4c05b77e…"
+ ]
+}

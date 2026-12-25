@@ -1,0 +1,167 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.37:3000
+[32m[1m✓[22m[39m Ready in 120ms
+[32m[1m✓[22m[39m Running next.config.ts took 44ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 968 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 906 мс
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[mail] console login_code h:8d1e3cb1
+[mail] console login_code h:4c9939d5
+[mail] console owner_claimed h:4c9939d5
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[mail] console owner_claimed h:8d1e3cb1
+[mail] console owner_claimed h:4c9939d5
+[sql] область tree: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[mail] console login_code h:340421ae
+[mail] console login_code h:8bde4150
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[mail] console lc_welcome h:8d1e3cb1
+[mail] console lc_welcome h:4c9939d5
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:4c9939d5
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[book.pdf] bc30c456: вёрстка, 21 стр., 196 КБ
+[tick] расписание: —; выполнено 6/6 (mail.lifecycle×3, book.pdf×3); повтор 0, dead 0
+[sql] область tale: Kysely (unknown)
+[interview] touch: 26 мс, полнота 19 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава a412822d/roots assemble → checking (next)
+[jobs] глава a412822d/roots judge → checking (next)
+[jobs] глава a412822d/roots polish → checking (next)
+[jobs] глава a412822d/roots polish → ready (next)
+[jobs] глава a412822d/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава a412822d/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[interview] touch: 13 мс, полнота 14 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 8c491d9e/roots assemble → checking (next)
+[jobs] глава 8c491d9e/roots judge → checking (next)
+[jobs] глава 8c491d9e/roots polish → checking (next)
+[jobs] глава 8c491d9e/roots polish → ready (next)
+[jobs] глава 8c491d9e/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 8c491d9e/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[mail] console login_code h:a275bf5a
+[sql] область entities: Kysely (unknown)
+[interview] touch: 27 мс, полнота 29 мс, ожидание 0 мс из 700 — успел: записей 0
+[mail] console login_code h:f305fbda
+[mail] console owner_claimed h:f305fbda
+[sql] область staff: Kysely (unknown)
+[mail] console login_code h:a7dd2bdc
+[mail] console invite h:5cc98ab9
+[mail] console invite h:0b999a79
+[mail] console lc_welcome h:f305fbda
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console export_ready h:f305fbda
+[cabinet] экспорт 4c05b77e: файлов 2, 1 КБ
+[tick] расписание: —; выполнено 2/2 (mail.lifecycle×1, family.export×1); повтор 0, dead 0
+[mail] console export_ready h:f305fbda
+[cabinet] экспорт 4c05b77e: файлов 2, 1 КБ
+[tick] расписание: —; выполнено 1/1 (family.export×1); повтор 0, dead 0
+[mail] console center_mail h:a7dd2bdc
+[mail] console center_mail h:a7dd2bdc
+[mail] console center_mail h:c2490d72
+[mail] console center_mail h:55094698
+[mail] console center_mail h:a7dd2bdc
+[mail] console login_code h:8a320811
+[sql] область admin: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[promo] кампания d86a4362: campaign, pct 5
+[promo] кампания b760c93f: campaign, pct 5
+[interview] touch: 10 мс, полнота 9 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава b6dde0ca/roots assemble → checking (next)
+[jobs] глава b6dde0ca/roots judge → checking (next)
+[jobs] глава b6dde0ca/roots polish → checking (next)
+[jobs] глава b6dde0ca/roots polish → ready (next)
+[jobs] глава b6dde0ca/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава b6dde0ca/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[interview] touch: 18 мс, полнота 17 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава fb6d69d8/roots assemble → checking (next)
+[jobs] глава fb6d69d8/roots judge → checking (next)
+[jobs] глава fb6d69d8/roots polish → checking (next)
+[jobs] глава fb6d69d8/roots polish → ready (next)
+[jobs] глава fb6d69d8/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава fb6d69d8/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[interview] touch: 4 мс, полнота 4 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 5ad34611/roots assemble → checking (next)
+[jobs] глава 5ad34611/roots judge → checking (next)
+[jobs] глава 5ad34611/roots polish → checking (next)
+[jobs] глава 5ad34611/roots polish → ready (next)
+[jobs] глава 5ad34611/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 5ad34611/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[interview] touch: 7 мс, полнота 5 мс, ожидание 0 мс из 700 — успел: записей 0
+[mail] console login_code h:15f8257e
+[mail] console owner_claimed h:15f8257e
+[mail] console owner_claimed h:15f8257e
+[mail] console lc_welcome h:15f8257e
+[mail] console lc_welcome h:15f8257e
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[book.pdf] 88507075: вёрстка, 21 стр., 196 КБ
+[tick] расписание: —; выполнено 5/5 (mail.lifecycle×2, book.pdf×3); повтор 0, dead 0
+[mail] console login_code h:966310e7
+[mail] console login_code h:e969fee2
+[show2] книг: 5 (демо 2), глав: 55
+[2m[sql] область analytics: Kysely (unknown)[22m[2m[22m
+[show2] книг: 5 (демо 2), глав: 55
+[show2] книг: 5 (демо 2), глав: 55
+[show2] книг: 5 (демо 2), глав: 55

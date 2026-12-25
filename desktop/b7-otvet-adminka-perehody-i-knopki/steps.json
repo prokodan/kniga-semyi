@@ -1,0 +1,156 @@
+{
+ "scenario": "Админка: переходы и кнопки",
+ "file": "b7-otvet",
+ "role": "команда",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Админка → Семьи: переход, раз 1",
+   "status": "прошёл",
+   "ms": 5258,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ПЕРЕХОД {\"n\":\"Админка → Семьи\",\"raz\":1,\"derzhali\":1,\"cherez300ms\":\"ничего\",\"cherez3s\":\"ничего\",\"knopka\":\"как была\"}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Админка → Семьи: 3 с после нажатия, ответа ещё нет",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "02-adminka-sem-i-3-s-posle-nazhatiya-otveta.jpg"
+   ],
+   "remarks": [
+    "после ответа экран сменился через 218 мс"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Админка → Семьи: переход, раз 2",
+   "status": "прошёл",
+   "ms": 4682,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ПЕРЕХОД {\"n\":\"Админка → Семьи\",\"raz\":2,\"derzhali\":1,\"cherez300ms\":\"ничего\",\"cherez3s\":\"ничего\",\"knopka\":\"как была\"}",
+    "после ответа экран сменился через 182 мс"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Админка: промокод: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 5192,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Админка: промокод: нажали, ответа нет",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/promo",
+   "shots": [
+    "05-adminka-promokod-nazhali-otveta-net.jpg",
+    "05-adminka-promokod-nazhali-otveta-net-ves.jpg"
+   ],
+   "remarks": [
+    "КНОПКА {\"n\":\"Админка: промокод\",\"raz\":1,\"bylo\":{\"text\":\"Создать\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Создаём…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Создаём…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Создаём…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Админка: промокод: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4748,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Админка: промокод\",\"raz\":2,\"bylo\":{\"text\":\"Создать\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Создаём…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Создаём…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Создаём…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Админка: промокод: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4819,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Админка: промокод\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-62},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":16,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":16}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Админка: промокод: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/promo",
+   "shots": [
+    "08-adminka-promokod-net-seti-chto-vidno.jpg",
+    "08-adminka-promokod-net-seti-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Админка: промокод: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4276,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Админка: промокод\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-62},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":16,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":16}"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Админка: промокод: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4750,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Админка: промокод\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-62},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":16,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":16}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Админка: промокод: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/promo",
+   "shots": [
+    "11-adminka-promokod-oshibka-500-chto-vidno.jpg",
+    "11-adminka-promokod-oshibka-500-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Админка: промокод: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4466,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Админка: промокод\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-62},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":16,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":16}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "ответ 500: POST /admin/promo",
+  "консоль: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+ ]
+}

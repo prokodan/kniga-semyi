@@ -1,0 +1,114 @@
+{
+ "scenario": "Экраны ожидания",
+ "file": "b7-ozhidanie",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Рассказ готовится · обычно · раз 1",
+   "status": "прошёл",
+   "ms": 2306,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "01-rasskaz-gotovitsya-obychno-raz-1.jpg",
+    "01-rasskaz-gotovitsya-obychno-raz-1-ves.jpg"
+   ],
+   "remarks": [
+    "ЖДЁМ {\"n\":\"Рассказ готовится\",\"rezhim\":\"обычно\",\"raz\":1,\"idet\":[\"pulse 2000 мс ∞ <span> 28×28\"]}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Рассказ отправлен, ждём вопрос · обычно · раз 1",
+   "status": "прошёл",
+   "ms": 1917,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-rasskaz-otpravlen-zhdem-vopros-obychno-r.jpg",
+    "02-rasskaz-otpravlen-zhdem-vopros-obychno-r-ves.jpg"
+   ],
+   "remarks": [
+    "ЖДЁМ {\"n\":\"Рассказ отправлен\",\"rezhim\":\"обычно\",\"raz\":1,\"idet\":[\"pulse 2000 мс ∞ <span> 16×16 ×3\"]}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Рассказ готовится · обычно · раз 2",
+   "status": "прошёл",
+   "ms": 2180,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЖДЁМ {\"n\":\"Рассказ готовится\",\"rezhim\":\"обычно\",\"raz\":2,\"idet\":[\"pulse 2000 мс ∞ <span> 28×28\"]}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Рассказ отправлен, ждём вопрос · обычно · раз 2",
+   "status": "прошёл",
+   "ms": 1544,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЖДЁМ {\"n\":\"Рассказ отправлен\",\"rezhim\":\"обычно\",\"raz\":2,\"idet\":[\"pulse 2000 мс ∞ <span> 16×16 ×3\"]}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Рассказ готовится · меньше движения · раз 1",
+   "status": "прошёл",
+   "ms": 2140,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "05-rasskaz-gotovitsya-men-she-dvizheniya-ra.jpg",
+    "05-rasskaz-gotovitsya-men-she-dvizheniya-ra-ves.jpg"
+   ],
+   "remarks": [
+    "ЖДЁМ {\"n\":\"Рассказ готовится\",\"rezhim\":\"меньше движения\",\"raz\":1,\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Рассказ отправлен, ждём вопрос · меньше движения · раз 1",
+   "status": "прошёл",
+   "ms": 1088,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "06-rasskaz-otpravlen-zhdem-vopros-men-she-d.jpg",
+    "06-rasskaz-otpravlen-zhdem-vopros-men-she-d-ves.jpg"
+   ],
+   "remarks": [
+    "ЖДЁМ {\"n\":\"Рассказ отправлен\",\"rezhim\":\"меньше движения\",\"raz\":1,\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Рассказ готовится · меньше движения · раз 2",
+   "status": "прошёл",
+   "ms": 2144,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЖДЁМ {\"n\":\"Рассказ готовится\",\"rezhim\":\"меньше движения\",\"raz\":2,\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Рассказ отправлен, ждём вопрос · меньше движения · раз 2",
+   "status": "прошёл",
+   "ms": 1213,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЖДЁМ {\"n\":\"Рассказ отправлен\",\"rezhim\":\"меньше движения\",\"raz\":2,\"idet\":[]}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

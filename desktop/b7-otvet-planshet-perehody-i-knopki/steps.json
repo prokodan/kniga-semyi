@@ -1,0 +1,139 @@
+{
+ "scenario": "Планшет: переходы и кнопки",
+ "file": "b7-otvet",
+ "role": "волонтёр",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Планшет: завести книгу: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 5441,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Планшет: завести книгу: нажали, ответа нет",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/new",
+   "shots": [
+    "02-planshet-zavesti-knigu-nazhali-otveta-ne.jpg"
+   ],
+   "remarks": [
+    "КНОПКА {\"n\":\"Планшет: завести книгу\",\"raz\":1,\"bylo\":{\"text\":\"Да\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgba(58, 49, 43, 0.416)\"},\"cherez150\":{\"text\":\"Да\",\"disabled\":true,\"opacity\":\"0.500689\",\"busy\":\"\",\"bg\":\"rgb(58, 49, 43)\"},\"cherez1s\":{\"text\":\"Да\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(58, 49, 43)\"},\"novoe\":[\"«Готовим книгу…» [status]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":3}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Планшет: завести книгу: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 5168,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Планшет: завести книгу\",\"raz\":2,\"bylo\":{\"text\":\"Да\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgba(58, 49, 43, 0.416)\"},\"cherez150\":{\"text\":\"Да\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(58, 49, 43)\"},\"cherez1s\":{\"text\":\"Да\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(58, 49, 43)\"},\"novoe\":[\"«Готовим книгу…» [status]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":3}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Планшет: завести книгу: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4960,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Планшет: завести книгу\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Попробовать ещё раз\",\"rol\":\"live-polite\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":22,\"vidno\":true,\"otKnopki\":163},{\"t\":\"Не получилось начать книгу. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":22,\"vidno\":true,\"otKnopki\":251}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Планшет: завести книгу: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/new",
+   "shots": [
+    "05-planshet-zavesti-knigu-net-seti-chto-vid.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Планшет: завести книгу: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4711,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Планшет: завести книгу\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Попробовать ещё раз\",\"rol\":\"live-polite\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":22,\"vidno\":true,\"otKnopki\":163},{\"t\":\"Не получилось начать книгу. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":22,\"vidno\":true,\"otKnopki\":251}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Планшет: завести книгу: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4968,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Планшет: завести книгу\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Попробовать ещё раз\",\"rol\":\"live-polite\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":22,\"vidno\":true,\"otKnopki\":163},{\"t\":\"Не получилось начать книгу. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":22,\"vidno\":true,\"otKnopki\":251}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Планшет: завести книгу: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/new",
+   "shots": [
+    "08-planshet-zavesti-knigu-oshibka-500-chto.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Планшет: завести книгу: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4599,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Планшет: завести книгу\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Попробовать ещё раз\",\"rol\":\"live-polite\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":22,\"vidno\":true,\"otKnopki\":163},{\"t\":\"Не получилось начать книгу. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":22,\"vidno\":true,\"otKnopki\":251}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Планшет: завести книгу: сервер молчит 25 с, раз 1",
+   "status": "прошёл",
+   "ms": 26500,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Планшет: завести книгу\",\"kak\":\"молчит\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Готовим книгу…\",\"rol\":\"status\",\"cvet\":\"rgb(216, 203, 187)\",\"px\":22,\"vidno\":true,\"otKnopki\":163},{\"t\":\"Дольше обычного. Не закрывайте страницу.\",\"rol\":\"status\",\"cvet\":\"rgb(216, 203, 187)\",\"px\":22,\"vidno\":true,\"otKnopki\":222}],\"knopka\":\"погашена «Да»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Планшет: завести книгу: сервер молчит — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/new",
+   "shots": [
+    "11-planshet-zavesti-knigu-server-molchit-ch.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "ответ 500: POST /api/kiosk/families",
+  "консоль: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+ ]
+}

@@ -1,0 +1,488 @@
+{
+ "scenario": "Кабинет центра: переходы и кнопки",
+ "file": "b7-otvet",
+ "role": "руководитель центра",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Кабинет → Книги: переход, раз 1",
+   "status": "прошёл",
+   "ms": 5195,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ПЕРЕХОД {\"n\":\"Кабинет → Книги\",\"raz\":1,\"derzhali\":1,\"cherez300ms\":\"ничего\",\"cherez3s\":\"ничего\",\"knopka\":\"как была\"}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Кабинет → Книги: 3 с после нажатия, ответа ещё нет",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center",
+   "shots": [
+    "02-kabinet-knigi-3-s-posle-nazhatiya-otveta.jpg",
+    "02-kabinet-knigi-3-s-posle-nazhatiya-otveta-ves.jpg"
+   ],
+   "remarks": [
+    "после ответа экран сменился через 55 мс"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Кабинет → Книги: переход, раз 2",
+   "status": "прошёл",
+   "ms": 4694,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ПЕРЕХОД {\"n\":\"Кабинет → Книги\",\"raz\":2,\"derzhali\":1,\"cherez300ms\":\"ничего\",\"cherez3s\":\"ничего\",\"knopka\":\"как была\"}",
+    "после ответа экран сменился через 45 мс"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Книги → Карточка: переход, раз 1",
+   "status": "прошёл",
+   "ms": 4655,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ПЕРЕХОД {\"n\":\"Книги → Карточка\",\"raz\":1,\"derzhali\":1,\"cherez300ms\":\"ничего\",\"cherez3s\":\"ничего\",\"knopka\":\"как была\"}",
+    "после ответа экран сменился через 100 мс"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Книги → Карточка: переход, раз 2",
+   "status": "прошёл",
+   "ms": 4569,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ПЕРЕХОД {\"n\":\"Книги → Карточка\",\"raz\":2,\"derzhali\":1,\"cherez300ms\":\"ничего\",\"cherez3s\":\"ничего\",\"knopka\":\"как была\"}",
+    "после ответа экран сменился через 86 мс"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Центр: подарочная ссылка: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 5098,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Центр: подарочная ссылка: нажали, ответа нет",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "07-centr-podarochnaya-ssylka-nazhali-otveta.jpg",
+    "07-centr-podarochnaya-ssylka-nazhali-otveta-ves.jpg"
+   ],
+   "remarks": [
+    "КНОПКА {\"n\":\"Центр: подарочная ссылка\",\"raz\":1,\"bylo\":{\"text\":\"Подарить книгу\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Создаём…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Создаём…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Создаём…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Центр: подарочная ссылка: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4744,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Центр: подарочная ссылка\",\"raz\":2,\"bylo\":{\"text\":\"Подарить книгу\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Создаём…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Создаём…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Создаём…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Центр: помощь: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 5160,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Центр: помощь: нажали, ответа нет",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/help",
+   "shots": [
+    "10-centr-pomosch-nazhali-otveta-net.jpg",
+    "10-centr-pomosch-nazhali-otveta-net-ves.jpg"
+   ],
+   "remarks": [
+    "КНОПКА {\"n\":\"Центр: помощь\",\"raz\":1,\"bylo\":{\"text\":\"Отправить\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Отправляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Центр: помощь: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4771,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Центр: помощь\",\"raz\":2,\"bylo\":{\"text\":\"Отправить\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Отправляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Центр: пригласить сотрудника: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 4713,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Центр: пригласить сотрудника\",\"raz\":1,\"bylo\":{\"text\":\"Пригласить\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Отправляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "Центр: пригласить сотрудника: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4742,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Центр: пригласить сотрудника\",\"raz\":2,\"bylo\":{\"text\":\"Пригласить\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Отправляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Центр: волонтёр: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 4713,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Центр: волонтёр\",\"raz\":1,\"bylo\":{\"text\":\"Добавить волонтёра\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Добавляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Добавляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Добавляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Центр: волонтёр: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4745,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Центр: волонтёр\",\"raz\":2,\"bylo\":{\"text\":\"Добавить волонтёра\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Добавляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Добавляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Добавляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "Центр: подарочная ссылка: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4671,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: подарочная ссылка\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-90},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "Центр: подарочная ссылка: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "17-centr-podarochnaya-ssylka-net-seti-chto.jpg",
+    "17-centr-podarochnaya-ssylka-net-seti-chto-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Центр: подарочная ссылка: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4313,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: подарочная ссылка\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-90},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "Центр: подарочная ссылка: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4669,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: подарочная ссылка\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-90},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  },
+  {
+   "n": 20,
+   "title": "Центр: подарочная ссылка: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "20-centr-podarochnaya-ssylka-oshibka-500-ch.jpg",
+    "20-centr-podarochnaya-ssylka-oshibka-500-ch-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "Центр: подарочная ссылка: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4322,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: подарочная ссылка\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-90},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  },
+  {
+   "n": 22,
+   "title": "Центр: помощь: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4682,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: помощь\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-86},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  },
+  {
+   "n": 23,
+   "title": "Центр: помощь: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/help",
+   "shots": [
+    "23-centr-pomosch-net-seti-chto-vidno.jpg",
+    "23-centr-pomosch-net-seti-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "Центр: помощь: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4287,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: помощь\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-86},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  },
+  {
+   "n": 25,
+   "title": "Центр: помощь: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4749,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: помощь\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-86},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  },
+  {
+   "n": 26,
+   "title": "Центр: помощь: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/help",
+   "shots": [
+    "26-centr-pomosch-oshibka-500-chto-vidno.jpg",
+    "26-centr-pomosch-oshibka-500-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "Центр: помощь: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4298,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: помощь\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-86},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  },
+  {
+   "n": 28,
+   "title": "Центр: помощь: сервер молчит 25 с, раз 1",
+   "status": "прошёл",
+   "ms": 26191,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: помощь\",\"kak\":\"молчит\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Дольше обычного. Не закрывайте страницу.\",\"rol\":\"status\",\"cvet\":\"rgb(43, 36, 32)\",\"px\":16,\"vidno\":true,\"otKnopki\":-60},{\"t\":\"Отправляем…\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"погашена «Отправляем…»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  },
+  {
+   "n": 29,
+   "title": "Центр: помощь: сервер молчит — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/help",
+   "shots": [
+    "29-centr-pomosch-server-molchit-chto-vidno.jpg",
+    "29-centr-pomosch-server-molchit-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 30,
+   "title": "Центр: пригласить сотрудника: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4717,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: пригласить сотрудника\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-90},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 31,
+   "title": "Центр: пригласить сотрудника: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/settings/people",
+   "shots": [
+    "31-centr-priglasit-sotrudnika-net-seti-chto.jpg",
+    "31-centr-priglasit-sotrudnika-net-seti-chto-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 32,
+   "title": "Центр: пригласить сотрудника: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4259,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: пригласить сотрудника\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-90},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 33,
+   "title": "Центр: пригласить сотрудника: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4663,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: пригласить сотрудника\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-90},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 34,
+   "title": "Центр: пригласить сотрудника: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/settings/people",
+   "shots": [
+    "34-centr-priglasit-sotrudnika-oshibka-500-c.jpg",
+    "34-centr-priglasit-sotrudnika-oshibka-500-c-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 35,
+   "title": "Центр: пригласить сотрудника: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4434,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: пригласить сотрудника\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-90},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"«Попробовать ещё раз»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 36,
+   "title": "Центр: волонтёр: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 7203,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: волонтёр\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":null},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":false,\"otKnopki\":null}],\"knopka\":\"исчезла\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 37,
+   "title": "Центр: волонтёр: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/volunteers",
+   "shots": [
+    "37-centr-volonter-net-seti-chto-vidno.jpg",
+    "37-centr-volonter-net-seti-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 38,
+   "title": "Центр: волонтёр: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 6818,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: волонтёр\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":null},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":false,\"otKnopki\":null}],\"knopka\":\"исчезла\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 39,
+   "title": "Центр: волонтёр: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 7206,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: волонтёр\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":null},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":false,\"otKnopki\":null}],\"knopka\":\"исчезла\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 40,
+   "title": "Центр: волонтёр: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/volunteers",
+   "shots": [
+    "40-centr-volonter-oshibka-500-chto-vidno.jpg",
+    "40-centr-volonter-oshibka-500-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 41,
+   "title": "Центр: волонтёр: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 6882,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Центр: волонтёр\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":null},{\"t\":\"Попробовать ещё раз\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":17,\"vidno\":false,\"otKnopki\":null}],\"knopka\":\"исчезла\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "ответ 500: POST /center/links",
+  "консоль: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "ответ 500: POST /center/help",
+  "ответ 500: POST /center/settings/people",
+  "ответ 500: POST /center/volunteers"
+ ]
+}
