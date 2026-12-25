@@ -110,7 +110,7 @@ osmotr("Очень длинные имена и пустая книга", { role
     });
   }
   const d = await osm.step("11-43 Книга с длинными именами", async () => {
-    const k = await eshche(osm, { what: "сага рода Константинопольских-Преображенских о четырёх поколениях, двух переездах и одном доме", narrator: dlinnoe, page, email: b.email });
+    const k = await eshche(osm, { what: "сага рода Константинопольских-Преображенских о четырёх поколениях и доме", narrator: dlinnoe, page, email: b.email });
     await glava(k.id, { title: "Как прабабушка Александра-Екатерина Христофоровна везла швейную машинку через всю страну и довезла" });
     return k;
   }, { shot: false });

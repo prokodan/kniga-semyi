@@ -178,7 +178,7 @@ osmotr("Древо: правки людей", { role: "владелец", timeou
     await dobavit("Мельник Остап");
     await expect(page.getByRole("status")).toContainText("Добавили на древо");
     await expect(page.getByPlaceholder("Имя, например: Ли Мария")).toHaveValue("");
-    await expect(karta(page, "Остап")).toHaveCount(1);
+    await expect(karta(page, "Мельник Остап")).toHaveCount(1); // не «Остап»: так зовут и по отчеству
   });
   await osm.check("3-24 Такой уже есть: отказ", async () => {
     await dobavit("Мельник Остап");
@@ -251,6 +251,16 @@ osmotr("Древо: из рассказов — главы, «Ещё в расс
   const b = await osm.step("Книга с людьми", () => vladelec(osm, { what: "родство", page, src: ownBook("father-side") }), { shot: false });
   const kto = (value: string, relation: string | null) => ({ type: "person", value, relation });
   await glava(b.id, { title: "Брат Семён", text: "Дочь брата Айша приезжала летом. Внук брата Рустам служил на море. Брат жены Эдуард чинил лодки.", facts: [kto("Семён", "брат"), kto("Айша", "дочь брата"), kto("Рустам", "внук брата"), kto("Эдуард", "брат жены"), kto("Архип", "крёстный соседа"), kto("Василиса", null)] });
+  await glava(b.id, { block: "childhood", question: "childhood-01", title: "Вечера во дворе", text: "Муж соседки Зинаиды, Серафим, играл на баяне. Пришла соседка Полина с мужем, его звали Аркадий.", facts: [kto("Зинаида", "соседка"), kto("Серафим", "муж"), kto("Полина", "соседка"), kto("Аркадий", "муж")] });
+  await glava(b.id, { block: "love", question: "love-01", title: "Сосед Матвей", text: "Жена соседа Матвея, Клавдия, пекла хлеб на всю улицу.", facts: [kto("Матвей", "сосед"), kto("Клавдия", "жена")] });
+  await osm.check("3-N01 Чужие муж и жена: не на древе, ждут в «Ещё в рассказах»", async () => {
+    await page.goto(`/f/${b.token}/tree`);
+    await expect(page.getByTestId("tree-person").first()).toBeVisible();
+    for (const n of ["Серафим", "Аркадий", "Клавдия"]) {
+      await expect(karta(page, n)).toHaveCount(0);
+      await expect(page.getByRole("button", { name: new RegExp(`${n}.*поставить на древо`, "i") })).toHaveCount(1);
+    }
+  });
   await osm.step("3-29 Составное родство на древе", async () => {
     await page.goto(`/f/${b.token}/tree`);
     await expect(page.getByTestId("tree-person").first()).toBeVisible();
