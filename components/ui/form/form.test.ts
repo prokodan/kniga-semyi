@@ -19,8 +19,8 @@ const LATER: Readonly<Record<string, string>> = {
   "app/account/orders/page.tsx": "2А · оплата и адрес печати",
   "app/_ui/PreviewBar.tsx": "инструмент команды",
 };
-/** Админка, киоск и страница книги — волна 3 */
-const LATER_DIRS = ["app/admin/", "components/admin/", "app/kiosk/", "components/kiosk/", "app/(family)/f/[token]/BookHubPage.tsx"];
+/** Админка и страница книги — волна 3 */
+const LATER_DIRS = ["app/admin/", "components/admin/", "app/(family)/f/[token]/BookHubPage.tsx"];
 
 function files(dir: string): string[] {
   return readdirSync(path.join(ROOT, dir)).flatMap((n) => {

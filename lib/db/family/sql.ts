@@ -12,7 +12,7 @@ import { ensureFamilyKeyOnCreate } from "../keys/server";
 import { newToken } from "../token-core";
 import { tokenConfig, TokenService } from "../tokens";
 import { SqlTokenRows } from "./tokens-sql";
-import { isTokenShape, packsToWrite, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
+import { isTokenShape, langsToWrite, packsToWrite, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
 
 /** А2г: region_defaults (страна → регион); таблицы нет / ошибка — null (тогда eu), как readRegionDefaults на supabase-js. */
 export async function sqlRegionDefaults(db: DbOrTx): Promise<RegionDefaultRow[] | null> {
@@ -156,7 +156,7 @@ export async function insertFamily(
         source: o.source ?? "family",
         ...(o.archiveConsent ? { archive_consent: true } : {}),
         culture_packs: packsToWrite(input),
-        ...(input.langs ? { book_langs: input.langs.book_langs } : {}),
+        ...langsToWrite(input).family,
         ...(input.labs?.length ? { labs: input.labs } : {}),
         ...(input.region ? { region: input.region } : {}),
         ...(o.dataRegion !== DEFAULT_DATA_REGION ? { data_region: o.dataRegion } : {}),
@@ -174,7 +174,7 @@ export async function insertFamily(
         birth_year: input.storyteller.birth_year,
         birth_place: input.storyteller.birth_place,
         ...(input.storyteller.gender !== undefined ? { gender: input.storyteller.gender } : {}),
-        ...(input.langs ? { spoken_langs: input.langs.spoken_langs } : {}),
+        ...langsToWrite(input).storyteller,
       })
       .returning(STORYTELLER_COLS)
       .executeTakeFirstOrThrow(),

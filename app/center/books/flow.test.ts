@@ -197,6 +197,27 @@ describe("планшет: ручка", () => {
     expect(html).not.toContain("Кому будет книга");
   });
 
+  it("#1840: вопросы — на языке, который старейшина выбрал на экране; закрыт флагом — по-русски; у АКНЦ русский — с корё мар, как был", async () => {
+    await tablet();
+    const brand = { logo_path: null, color: "walnut" as const, greeting: {}, packs: [], idle: "covers" as const, updated_at: "" };
+    center.brands.set(A, { org_id: A, langs: ["ru", "kk", "en"], ...brand });
+    const spoken = async (lang: string, flags = "") => {
+      vi.stubEnv("FLAGS_ON", `${ENV.FLAGS_ON},site_langs_v1${flags}`);
+      jar.set("ks_kiosk_lang", lang);
+      const r = await start(YES);
+      return (await families().getFamilyById(r.body.familyId!))!.storytellers[0]!.spoken_langs;
+    };
+    expect(await spoken("ru")).toEqual(["ru"]);
+    expect(await spoken("kk")).toEqual(["kk"]);
+    expect(await spoken("en", ",spoken_en")).toEqual(["en"]);
+    expect(await spoken("en")).toEqual(["ru"]); // английский рассказ выключен
+    jar.delete("ks_kiosk_lang");
+    await tablet(AKNC);
+    const r = await start(YES);
+    expect((await families().getFamilyById(r.body.familyId!))!.storytellers[0]!.spoken_langs).toBeUndefined(); // умолчание базы: русский и корё мар
+    center.brands.delete(A);
+  });
+
   it("#1993: «сегодня» на планшете — по часам центра, а не по Алматы", async () => {
     await tablet();
     const org = center.orgs.get(A)!;

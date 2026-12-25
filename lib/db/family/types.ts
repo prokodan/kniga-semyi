@@ -34,6 +34,9 @@ export interface NewFamily {
   langs?: { culture_packs: string[]; spoken_langs: SpokenLang[]; book_langs: BookLang[] };
   /** А5: традиции книги без анкеты (киоск, центр). Нет ни их, ни `langs` — общие вопросы (packsToWrite). */
   packs?: readonly string[];
+  /** #1892: язык книги и язык рассказа книги центра без анкеты (lib/db/centers/book-defaults.ts). Нет и `langs` — умолчание базы. */
+  bookLangs?: readonly BookLang[];
+  spokenLangs?: readonly SpokenLang[];
   /** Приглашение команды (`/start?invite=`, решение Данила 01.12): флаги v2 семье сразу → `families.labs`. Пусто — не пишем. */
   labs?: string[];
   /** Чат 2C-1 (флаг family_region): страна рассказчика (lib/family-region.ts). Нет — колонку не пишем (до миграции база без неё). */
@@ -46,6 +49,13 @@ export interface NewFamily {
  */
 export function packsToWrite(input: Pick<NewFamily, "langs" | "packs">): string[] {
   return input.langs ? [...input.langs.culture_packs] : normalizePacks(input.packs);
+}
+
+/** Языки новой книги: анкета, затем умолчания центра; ни того ни другого — колонку не пишем, решает умолчание базы. */
+export function langsToWrite(input: Pick<NewFamily, "langs" | "bookLangs" | "spokenLangs">): { family: { book_langs?: BookLang[] }; storyteller: { spoken_langs?: SpokenLang[] } } {
+  const book = input.langs?.book_langs ?? input.bookLangs;
+  const spoken = input.langs?.spoken_langs ?? input.spokenLangs;
+  return { family: book ? { book_langs: [...book] } : {}, storyteller: spoken ? { spoken_langs: [...spoken] } : {} };
 }
 
 export type AudioKind = "story" | "consent";

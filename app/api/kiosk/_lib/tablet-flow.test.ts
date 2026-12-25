@@ -54,6 +54,7 @@ import { GET as alive } from "../show/alive/route";
 import { POST as relay } from "../tablet/do/[...path]/route";
 import { POST as pair } from "../tablet/pair/route";
 import { DELETE as dropBook, GET as ping, POST as takeBook } from "../tablet/route";
+import type { SpokenLang } from "@/lib/types";
 import { kioskEntry } from "./session";
 import { getKioskStore } from "./store";
 
@@ -76,9 +77,9 @@ async function connect(org: string) {
   await memoryTabletStore()!.addTabletCode(org, newCode(code));
   return json(await pair(req({ code: `${code.slice(0, 4).toLowerCase()} ${code.slice(4)}` })));
 }
-async function book(org: string, screen = true) {
+async function book(org: string, screen = true, spokenLangs?: SpokenLang[]) {
   const made = await createBookIn(memoryCenterStore()!, org, {
-    family: { name: "Семья Выдуманных", gift_date: null, contact: null, photo: null, storyteller: { name: "Анна Выдуманная", name_ko: null, birth_year: 1940, birth_place: "Город" } },
+    family: { name: "Семья Выдуманных", gift_date: null, contact: null, photo: null, storyteller: { name: "Анна Выдуманная", name_ko: null, birth_year: 1940, birth_place: "Город" }, ...(spokenLangs ? { spokenLangs } : {}) },
     origin: "kiosk",
     actor: { kind: "tablet" },
     show: { staff: true, screen },
@@ -220,6 +221,24 @@ describe("запись без ссылки семьи", () => {
 
     expect((await dropBook()).status).toBe(200);
     expect((await call(mine.family.id)).status).toBe(401);
+  });
+
+  it("#1840: вопросы звучат на языке рассказа, корейская строка — только у книги с корейским; общий PIN АКНЦ — как раньше", async () => {
+    vi.stubEnv("FLAGS_ON", `${ENV.FLAGS_ON},spoken_en,interview_lang_full`);
+    const ask = async (id: string) => {
+      const el = JSON.stringify(await page(id), (k, v: unknown) => (k === "type" || k === "_owner" ? undefined : v));
+      return /"ask":(\{.*?\})/.exec(el)?.[1] ?? null;
+    };
+    await volunteer(A, "Каппа", "7316");
+    await connect(A);
+    await enter("7316");
+    expect(await ask((await book(A)).family.id)).toBe('{"lines":[]}');
+    expect(await ask((await book(A, true, ["en"])).family.id)).toBe('{"askLang":"en","lines":[]}');
+    vi.stubEnv("FLAGS_ON", ENV.FLAGS_ON);
+    expect(await ask((await book(A, true, ["en"])).family.id)).toBe('{"lines":[]}');
+    jar.clear();
+    await login(req({ pin: "4321" }));
+    expect(await ask((await book(AKNC)).family.id)).toBeNull();
   });
 
   it("после 03:00 начатую книгу дописать можно, новую — только по коду; ночью день закрывается, «Показ» идёт дальше", async () => {

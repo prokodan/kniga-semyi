@@ -7,8 +7,11 @@ import "server-only";
 import { orgVisit, type OrgEntry } from "@/lib/authz/server";
 import { legalVersions } from "@/lib/consent/docs";
 import type { ElderAnswers } from "@/lib/db/api/kiosk/core";
-import { BOOK_PLANS, type BookPlan } from "@/lib/types";
+import { flag } from "@/lib/flags";
+import { spokenLangsOf, spokenOnFrom } from "@/lib/interview/start-choices";
+import { BOOK_PLANS, type BookPlan, type SpokenLang } from "@/lib/types";
 import { eventActor } from "./events";
+import { kioskBrand } from "./kiosk/brand";
 
 export interface TabletEntry extends OrgEntry {
   volunteerId: string;
@@ -37,6 +40,15 @@ export function readAnswers(e: TabletEntry, get: (k: string) => string | undefin
   if (!isPlan(plan) || staff === null || screen === null) return "answers_required";
   const elderId = get("elderId");
   return { plan, show: { staff, screen }, consent: { method: "screen", ...legalVersions() }, elderId: elderId && UUID.test(elderId) ? elderId : null, actor: eventActor(e.actor) };
+}
+
+/**
+ * #1840: вопросы — на языке, который старейшина выбрал на экране: правило то же, что у /start (реестр языков и флаги spoken_*). Экран
+ * русский или язык рассказа закрыт — null: решает умолчание книги центра (lib/db/centers/book-defaults.ts), у АКНЦ — русский и корё мар.
+ */
+export async function screenSpoken(orgId: string): Promise<SpokenLang[] | null> {
+  const { locale } = await kioskBrand(orgId);
+  return locale === "ru" ? null : spokenLangsOf(locale, spokenOnFrom((f) => flag(f)));
 }
 
 /** Idempotency-Key: любая короткая строка браузера; чужое и пустое — без ключа. */
