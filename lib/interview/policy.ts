@@ -1,9 +1,11 @@
 // Правила интервью-агента. Чистые функции без базы и ИИ — их легко проверять тестами.
 // Ожидаемое поведение на каждый профиль рассказчика — eval/behaviors.md.
+import { carefulSignal } from "./careful-talk";
 import { followupsFor, profileOf, type Edition } from "@/content/editions";
 import type { AiOutput } from "@/lib/ai/types";
 import type { InterviewState, LifeBlock, Question } from "@/lib/types";
 import type { QuestionBank } from "./bank";
+import { apos, foldKk, foldKkSource, trLow } from "./lang-fold";
 import { textLang, wordsFor } from "./lang-words";
 import { phrase, type PhraseLang } from "./phrases";
 import type { SpineState } from "./spine";
@@ -119,6 +121,8 @@ export function blockResume(block: LifeBlock): string {
   return phrase(`resume:${block}`, "ru");
 }
 
+export { foldKk } from "./lang-fold";
+
 // ---------------- Сигналы в ответе (без ИИ, бесплатно) ----------------
 
 export type AnswerSignal = "refuses" | "emotional" | null;
@@ -159,12 +163,9 @@ const RU_NO_NEED = /(?:^|[.!?…,—–-]\s*)(?:(?:нет|пожалуйста)[
 // Правило как в русском: только 1-е лицо настоящего («айтқым келмейді», «айтпаймын»). «Әжем айтқысы келмейтін» (-сы — 3-е лицо),
 // «айтпайды», «жылап тұр» — рассказ, не отказ. Список фраз — на вычитку носителем (PR Д7a, файл для проверяющих).
 
-const KK_FOLD: Record<string, string> = { ә: "а", ғ: "г", қ: "к", ң: "н", ө: "о", ұ: "у", ү: "у", һ: "х", і: "и", ы: "и", э: "а", ё: "е" };
-/** Нижний регистр + свёртка казахских букв (см. выше). Для казахских шаблонов; русские работают по исходному тексту. */
-export const foldKk = (text: string): string => text.toLowerCase().replace(/[әғқңөұүһіыэё]/g, (c) => KK_FOLD[c]!);
 /** Шаблон, написанный по-казахски (с ә ғ қ…), → регулярка по свёрнутому тексту. */
 // В шаблоне регистр не трогаем (\p{L}, \s): сворачиваем только казахские буквы, они там строчные.
-const kk = (source: string): RegExp => new RegExp(source.replace(/[әғқңөұүһіыэё]/g, (c) => KK_FOLD[c]!), "iu");
+const kk = (source: string): RegExp => new RegExp(foldKkSource(source), "iu");
 /** Тот же шаблон по-казахски → регулярка по свёрнутому тексту — для модулей правил lang-* (Л8c). */
 export const kkRegex = kk;
 const kkMatch = (list: readonly RegExp[], text: string): boolean => {
@@ -256,8 +257,6 @@ const DEATH_KK = kk(
 // говорити» — рассказ, не отказ. Шаблоны работают всегда, как казахские: русских слов они не задевают (тест). Список — на
 // вычитку носителем (PR Л2a).
 
-/** Апострофы распознавания (’ ʼ `) → ' — «don’t», «пам’ятаю». */
-const apos = (t: string) => t.replace(/[’ʼ`]/g, "'");
 const anyMatch = (list: readonly RegExp[], text: string): boolean => {
   const t = apos(text);
   return list.some((r) => r.test(t));
@@ -335,8 +334,6 @@ const REFUSE_OTHER_TOPIC = [...REFUSE_EN_TOPIC, ...REFUSE_KO_TOPIC, ...REFUSE_UK
 // приведённому к нижнему регистру только с локалью tr (trLow: «İstemiyorum» → «istemiyorum», «I» → «ı»), — русских,
 // английских и казахских фраз не задевают (тест). Список — на вычитку носителем.
 
-/** Текст для турецких шаблонов: апострофы распознавания → ', нижний регистр с локалью tr. */
-const trLow = (t: string) => apos(t).toLocaleLowerCase("tr");
 const trMatch = (list: readonly RegExp[], text: string): boolean => {
   const t = trLow(text);
   return list.some((r) => r.test(t));
@@ -544,6 +541,9 @@ export function detectSignal(answer: string): AnswerSignal {
   const text = answer.trim();
   if (REFUSE.some((r) => r.test(text)) || kkMatch(REFUSE_KK, text) || anyMatch(REFUSE_OTHER, text) || trMatch(REFUSE_TR, text) || asksNextQuestion(text))
     return "refuses";
+  // [Ф2]: весь ответ — отказ другими словами («Это личное», «Бұл туралы үндемей-ақ қояйын»); хоть одно лишнее слово — рассказ
+  const careful = carefulSignal(text);
+  if (careful?.kind === "refuse" && careful.whole) return "refuses";
   if (RU_NO_NEED.test(text) && (EMOTIONAL.some((r) => r.test(text)) || griefPause(text))) return "refuses";
   if (EMOTIONAL.some((r) => r.test(text)) || kkMatch(EMOTIONAL_KK, text) || anyMatch(EMOTIONAL_OTHER, text) || trMatch(EMOTIONAL_TR, text)) return "emotional";
   return null;

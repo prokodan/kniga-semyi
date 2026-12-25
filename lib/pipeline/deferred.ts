@@ -6,7 +6,8 @@
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
 import type { QuestionBank } from "@/lib/interview/bank";
-import { decideAfterCompleteness, MAX_FOLLOWUPS } from "@/lib/interview/policy";
+import { carefulTurn } from "@/lib/interview/careful-talk";
+import { decideAfterCompleteness, griefPause, MAX_FOLLOWUPS, saysDeath } from "@/lib/interview/policy";
 import type { DeferredFollowup, Story } from "@/lib/types";
 
 /** Проверка ждёт расшифровку основного рассказа (ответы на уточнения сами не проверяются). */
@@ -23,6 +24,8 @@ export async function checkDeferred(
   const question = qid ? deps.bank.get(qid) : undefined;
   if (!question) return null;
   const answer = [story.transcript ?? "", ...(story.followups ?? []).map((f) => f.answer)].filter((p) => p.trim()).join("\n\n");
+  // [Ф2]: «не помню», «хватит», «давайте о другом» — вернуться с уточнением к такому ответу нельзя (модель не зовём)
+  if (carefulTurn(answer, { answeringFollowup: false, sad: griefPause(answer) || saysDeath(answer) })) return null;
   let res;
   try {
     res = await deps.ai.run(
