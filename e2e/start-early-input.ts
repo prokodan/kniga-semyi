@@ -5,10 +5,13 @@
 // #1063: и выпадающий список региона (select) — выбран до гидрации, остаётся и уходит на сервер.
 // #833: то же для галочек и переключателей — согласие, «Кто ваша семья», пол: React оставляет `checked` в DOM, но onChange не
 // зовёт, и первый ререндер снимал отметки (кнопка «Создать книгу» без согласия оставалась недоступной).
+// #2080: и почта с «Позже» (accounts_v1): набранный адрес остаётся, а нажатие «Позже» не пропадает (laterBeforeHydration).
 import { expect, type Page } from "@playwright/test";
 import { holdScripts, skipOwnerEmail, startFormReady } from "./support";
 
 const CONSENT = /знает, что (его|её|его \(её\)) рассказ записывается/;
+
+const EMAIL = "before-hydration@example.com";
 
 export async function typedBeforeHydration(page: Page, { book, storyteller, consent, path = "/start" }: { book: string; storyteller: string; consent: boolean; path?: string }) {
   const release = await holdScripts(page);
@@ -38,12 +41,17 @@ export async function typedBeforeHydration(page: Page, { book, storyteller, cons
   await kazakh.check({ force: true });
   await page.getByText("Женщина", { exact: true }).click({ force: true });
   if (consent) await consentBox.check({ force: true });
+  // #2080: почта владельца — поля нет, если вход выключен
+  const email = page.getByTestId("start-email");
+  const hasEmail = (await email.count()) > 0;
+  if (hasEmail) await email.fill(EMAIL);
   await expect(page.locator("form[data-ready]")).toHaveCount(0); // всё набрано и отмечено до гидрации
 
   release();
   await startFormReady(page);
   // ререндер после гидрации: следующее поле — набранное и отмеченное до гидрации на месте
   await page.getByLabel("Где родились").fill("Уштобе");
+  if (hasEmail) await expect(email).toHaveValue(EMAIL); // #2080
   if (consent) await skipOwnerEmail(page);
   await expect(title).toHaveValue(book);
   await expect(who).toHaveValue(storyteller);
@@ -64,9 +72,32 @@ export async function typedBeforeHydration(page: Page, { book, storyteller, cons
   ]);
   const body = req.postDataBuffer()?.toString("utf8") ?? "";
   for (const v of [book, storyteller, "1950", "Уштобе"]) expect(body, `в запросе создания нет «${v}»`).toContain(v);
+  expect(body, "почта уходит только в код входа, не в создание книги").not.toMatch(/ownerEmail|emailLater|before-hydration@/);
   // #833: отметки до гидрации уходят на сервер
   expect(body).toMatch(/name="storytellerGender"\r\n\r\nf\r\n/);
   expect(body).toMatch(/name="packs"\r\n\r\nkz\r\n/);
   if (hasRegion) expect(body).toMatch(/name="region"\r\n\r\nRU\r\n/); // #1063
+  await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
+}
+
+/** #2080: «Позже» под почтой нажали до гидрации — поле уходит сразу, а «Создать книгу» потом не просит адрес. */
+export async function laterBeforeHydration(page: Page, path: string) {
+  const release = await holdScripts(page);
+  await page.goto(path, { waitUntil: "commit" });
+  const email = page.getByTestId("start-email");
+  await expect(email).toBeVisible();
+  await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Вера");
+  const later = page.getByTestId("start-email-later");
+  // force — см. #1220 выше; стили ждём сами: до них разметка ещё съезжает и нажатие по старым координатам уходит мимо
+  await expect(later).toHaveCSS("position", "absolute");
+  await later.check({ force: true });
+  await expect(email).toBeHidden(); // видно, что нажатие сработало, хотя JS ещё нет
+  await expect(page.locator("form[data-ready]")).toHaveCount(0);
+
+  release();
+  await startFormReady(page);
+  await expect(page.getByTestId("start-email-skipped")).toBeVisible();
+  await page.getByRole("checkbox", { name: CONSENT }).check();
+  await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
 }

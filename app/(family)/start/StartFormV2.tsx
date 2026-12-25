@@ -27,7 +27,7 @@ import {
 } from "@/lib/interview/start-choices";
 import { suggestBookTitle } from "@/lib/interview/start-title";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
-import { applyEarlyPacks } from "./draft";
+import { applyEarlyPacks, EMAIL_LATER, OWNER_EMAIL } from "./draft";
 import { GenderChoice, field, genderOf, label, shrinkPhoto, type StartPrefill } from "./shared";
 import { useStartDraft } from "./useStartDraft";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
@@ -241,7 +241,7 @@ export function StartFormV2({
   const [agreed, setAgreed] = useState(false);
   const [photo, setPhoto] = useState<{ blob: Blob; preview: string } | null>(null);
   const [photoNote, setPhotoNote] = useState<string | null>(null);
-  // S1б: почта владельца — только в состоянии (без name: не уходит в черновик и в POST /api/families)
+  // S1б: почта владельца — только в состоянии: в черновик и в POST /api/families не уходит (#2080: имя у поля есть, его убираем сами)
   const [email, setEmail] = useState("");
   const [later, setLater] = useState(false);
   const [created, setCreated] = useState<{ url: string; token: string } | null>(null);
@@ -352,6 +352,7 @@ export function StartFormV2({
         return next;
       });
       if (typeof f.storytellerName === "string") setWho(f.storytellerName);
+      if (typeof f[OWNER_EMAIL] === "string") setEmail(f[OWNER_EMAIL]); // #2080
       if (regionField && !regionField.fixed && isFamilyRegion(f.region)) setRegion(f.region); // #1063: список региона, выбранный до гидрации
       if (typeof f.name === "string") {
         setTitleTouched(true);
@@ -362,6 +363,7 @@ export function StartFormV2({
     onEarlyChecks(checks) {
       for (const c of checks) {
         if (c.name === "consent") setAgreed(c.checked);
+        else if (c.name === EMAIL_LATER) setLater(c.checked); // #2080
         else if (c.name === "storytellerGender") setGender(genderOf(c.value));
         else if (c.name === "spoken") setSpoken(c.value);
         else if (c.name === "book") setBook(c.value);
@@ -412,6 +414,8 @@ export function StartFormV2({
     setError(null);
     form.set("name", name);
     form.delete("photoFile");
+    form.delete(OWNER_EMAIL);
+    form.delete(EMAIL_LATER);
     if (photo) form.set("photo", photo.blob, "photo.jpg");
     sent.current = repeatKeyFor(sent.current, who);
     draft.save();
@@ -605,11 +609,12 @@ export function StartFormV2({
   const ownerRow = (
     <>
       {account && !later && (
-        <div className="flex flex-col gap-2">
-          <label className={k.label}>
+        <div className="group/owner flex flex-col gap-2">
+          <label className={`${k.label} group-has-[:checked]/owner:hidden`}>
             {t("start.email")}
             <input
               type="email"
+              name={OWNER_EMAIL}
               inputMode="email"
               autoComplete="email"
               value={email}
@@ -621,9 +626,26 @@ export function StartFormV2({
             />
             <span className={k.hint}>{t("start.email.hint")}</span>
           </label>
-          <button type="button" onClick={() => setLater(true)} className={k.later} data-testid="start-email-later">
+          {/* #2080: «Позже» — кнопка на отметке: нажатие до гидрации браузер помнит сам, поле сразу прячется (group-has), форма подхватит его в onEarlyChecks */}
+          <label className={`${k.later} relative cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2`}>
+            <input
+              type="checkbox"
+              role="button"
+              aria-pressed={later}
+              name={EMAIL_LATER}
+              value="1"
+              checked={later}
+              onChange={(e) => setLater(e.target.checked)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault(); // как у кнопки; иначе Enter в отметке отправил бы форму
+                setLater(true);
+              }}
+              className="absolute inset-0 size-full cursor-pointer opacity-0"
+              data-testid="start-email-later"
+            />
             {t("start.email.later")}
-          </button>
+          </label>
           {google && (
             // S1г: войти через Google до создания книги — черновик формы сохранён, после входа книга сразу станет вашей
             <button
