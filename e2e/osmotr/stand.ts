@@ -224,6 +224,12 @@ export class Osm {
     await page.getByTestId("auth-send").click();
     await this.code(page);
     await expect(page).not.toHaveURL(/\/login/);
+    await this.quiet(page);
+  }
+
+  /** Страница догрузила начатое. Уйти раньше нельзя: Next, не дочитав ответ, сам откроет прежний адрес и перебьёт переход. */
+  async quiet(page: Page = this.main) {
+    await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
   }
 
   /** PDF: проверяем, что это он, и отдаём finish.ts — в снимках шага появятся страницы. Звать внутри step. */
