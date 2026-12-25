@@ -9,16 +9,15 @@ import { I18nProvider } from "@/lib/i18n/client";
 import { designV3 } from "@/lib/flags/preview";
 import { CenterNameProvider } from "@/components/center/CenterName";
 import { kioskBrand } from "@/lib/centers/kiosk/brand";
-import { kioskOrg } from "@/lib/centers/kiosk/tablet";
+import { kioskByCenters, kioskOrg } from "@/lib/centers/kiosk/tablet";
 import { NO_TITLE } from "@/lib/centers/name";
-import { centersOn } from "@/lib/centers/on";
 import { orgTitle } from "@/lib/centers/title";
 
 // Киоск центра (Z5): планшет в центре, ландшафт, крупно. Не индексируется.
 export async function generateMetadata(): Promise<Metadata> {
   const { orgId, inside } = await kioskOrg();
   const robots = { index: false, follow: false };
-  if (centersOn() && !orgId) return { title: "memoroots", robots }; // чужое название не показываем
+  if ((await kioskByCenters()) && !orgId) return { title: "memoroots", robots }; // чужое название не показываем
   const org = orgId && inside ? await orgTitle(orgId) : NO_TITLE; // Ф0: до входа — без названия центра
   return { title: `Киоск ${org.of} · Книга семьи`, robots };
 }
@@ -31,7 +30,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, maxi
 // Ц4 (флаг centers_v1): название, цвет, логотип и язык — того центра, за которым закреплён планшет. Язык — из разрешённых центром,
 // у АКНЦ первый по-прежнему русский.
 export default async function KioskLayout({ children }: { children: React.ReactNode }) {
-  const on = centersOn();
+  const on = await kioskByCenters();
   const { kind, orgId, inside } = await kioskOrg();
   const org = orgId && inside ? await orgTitle(orgId) : NO_TITLE;
   const brand = on ? await kioskBrand(orgId) : null;

@@ -5,11 +5,11 @@ import { redirect } from "next/navigation";
 import { currentAccount } from "@/lib/auth/server";
 import { isLinkKind, goneHref, rememberLink } from "@/lib/centers/entry";
 import { openLink } from "@/lib/centers/links";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { requireMoneyStore } from "@/lib/db/centers/money";
 
 export async function openedAction(kind: string, token: string): Promise<void> {
-  if (!centersOn() || !isLinkKind(kind)) return;
+  if (!(await centersForMe()) || !isLinkKind(kind)) return;
   try {
     const opened = await openLink(kind, token);
     if (opened?.state === "ready" && opened.link.status === "created") await requireMoneyStore().markOpened(opened.link.id);
@@ -21,7 +21,7 @@ export async function openedAction(kind: string, token: string): Promise<void> {
 export async function startAction(fd: FormData): Promise<void> {
   const kind = fd.get("kind");
   const token = String(fd.get("token") ?? "");
-  if (!centersOn() || !isLinkKind(kind)) redirect("/");
+  if (!(await centersForMe()) || !isLinkKind(kind)) redirect("/");
   const opened = await openLink(kind, token);
   if (opened?.state !== "ready") redirect(opened ? `/${kind}/${token}` : goneHref(kind));
   await rememberLink(kind, token);

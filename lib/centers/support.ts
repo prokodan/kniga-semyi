@@ -4,6 +4,7 @@ import "server-only";
 import type { CenterFamily, CenterVolunteer } from "@/app/api/center/_lib/stats";
 import { actorFor } from "@/lib/authz/server";
 import { centerStore } from "@/lib/db/centers";
+import { newRules } from "./aknc";
 import { centersOn } from "./on";
 
 /** Открыт ли кабинет в админском режиме. Сбой — исключение: лучше ошибка, чем имена. */
@@ -18,7 +19,7 @@ export async function inSupportMode(): Promise<boolean> {
  * Уходящий центр ещё дописывает и передаёт книги, ему имена нужны.
  */
 export async function namesHidden(orgId: string): Promise<boolean> {
-  if (!centersOn()) return false;
+  if (!(await newRules(centersOn(), orgId))) return false; // Ф3: и пока АКНЦ не переведён — кабинет прежний
   if (await inSupportMode()) return true;
   const store = centerStore();
   const status = store ? (await store.org(orgId))?.status : "active";

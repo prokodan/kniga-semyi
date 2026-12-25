@@ -31,7 +31,7 @@ describe("меню админки", () => {
     const nav = adminNav(roleRights(OPERATOR));
     expect(nav.map((s) => s.key)).toEqual(["today", "families", "money", "print", "centers", "settings"]);
     const all = hrefs(roleRights(OPERATOR));
-    for (const h of ["/admin/access", "/admin/staff", "/admin/providers", "/admin/ai", "/admin/voice", "/admin?view=tools"]) expect(all).not.toContain(h);
+    for (const h of ["/admin/access", "/admin/staff", "/admin/providers", "/admin/show", "/admin/ai", "/admin/voice", "/admin?view=tools"]) expect(all).not.toContain(h);
   });
 
   it("#1948: лаборатория не видит сообщений семей, семей, денег и печати", () => {

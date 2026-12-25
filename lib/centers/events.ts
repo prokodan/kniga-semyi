@@ -10,6 +10,7 @@ import type { Actor } from "@/lib/authz/types";
 import { appendAccessLog } from "@/lib/db/access-log";
 import type { CenterActor } from "@/lib/db/centers";
 import { requireDeskStore } from "@/lib/db/centers/desk";
+import { newRules } from "./aknc";
 import { centersOn } from "./on";
 
 /** Кто сделал — строкой журнала: вид и короткий id, без имён. */
@@ -68,9 +69,9 @@ export async function orgAudit(e: { actor: CenterRoleActor; org: { id: string } 
   return who;
 }
 
-/** То же для прежних ручек кабинета, у которых есть только центр (requireCenterApi). Без centers_v1 журнала центра нет. */
+/** То же для прежних ручек кабинета, у которых есть только центр (requireCenterApi). Без centers_v1 и пока АКНЦ не переведён (Ф3), журнала центра нет. */
 export async function auditCenter(orgId: string, action: string, ref?: string | null): Promise<void> {
-  if (!centersOn()) return;
+  if (!(await newRules(centersOn(), orgId))) return;
   const actor = await actorFor("center");
   if (actor?.kind !== "center" || actor.orgId !== orgId) throw new AuthzError("no_actor");
   await orgAudit({ actor, org: { id: orgId } }, action, { ref });

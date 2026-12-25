@@ -2,6 +2,7 @@ import "server-only";
 // Ц1 (docs/v3/CENTERS.md §5.6, флаг centers_v1): замок на ссылке книги, которая ещё у центра. Спрашивают его функции lib/db/access.ts,
 // принимающие токен. Флаг выключен — замка нет, таблицы не читаются. Фоновые задания читают семью по id и сюда не попадают.
 import { centerStore } from "@/lib/db/centers";
+import { newRules } from "./aknc";
 import { centersOn } from "./on";
 
 /**
@@ -32,7 +33,7 @@ export async function linkOpens(familyId: string): Promise<boolean> {
   const store = centerStore();
   if (!store) return true; // supabase-js без DATABASE_URL: книг центров завести нельзя, замку нечего закрывать
   const lock = await store.lockOf(familyId);
-  if (!lock) return true;
+  if (!lock || !(await newRules(true, lock.orgId))) return true; // Ф3: АКНЦ не переведён — замков у его книг нет, как с выключенным флагом
   if (lock.custody === "closed") return false;
   try {
     return await (await door())(lock.orgId, familyId);
@@ -48,6 +49,11 @@ export async function linkOpens(familyId: string): Promise<boolean> {
 export async function withoutCenterBooks(familyIds: string[]): Promise<string[]> {
   const store = centersOn() && familyIds.length ? centerStore() : null;
   if (!store) return familyIds;
-  const locked = await Promise.all(familyIds.map((id) => store.lockOf(id)));
+  const locked = await Promise.all(
+    familyIds.map(async (id) => {
+      const lock = await store.lockOf(id);
+      return lock !== null && (await newRules(true, lock.orgId));
+    }),
+  );
   return familyIds.filter((_, i) => !locked[i]);
 }

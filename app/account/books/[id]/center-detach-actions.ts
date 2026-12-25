@@ -4,12 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { AuthzError, requireMemberAction } from "@/lib/authz/server";
 import { detachBook } from "@/lib/centers/detach";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { apiT } from "@/lib/i18n/api";
 
 export async function detachAction(fd: FormData): Promise<void> {
   const id = String(fd.get("family") ?? "");
-  if (!centersOn() || !/^[0-9a-f-]{36}$/i.test(id)) redirect("/account");
+  if (!(await centersForMe()) || !/^[0-9a-f-]{36}$/i.test(id)) redirect("/account");
   const page = `/account/books/${id}`;
   const t = await apiT();
   let to = `${page}?${new URLSearchParams({ err: t("ch.detach.err") })}`;

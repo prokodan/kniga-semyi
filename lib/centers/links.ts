@@ -13,6 +13,7 @@ import { dataRegion } from "@/lib/hosting";
 import { regionInfo } from "@/lib/regions/registry";
 import { repeatId } from "@/lib/repeat-key";
 import type { OrgLinkRow } from "@/lib/types";
+import { centerForMe } from "./shown";
 
 export type LinkKind = OrgLinkRow["kind"];
 const PURPOSE = { gift: "center-gift", community: "center-community" } as const;
@@ -109,6 +110,7 @@ export async function openLink(kind: LinkKind, token: string | null | undefined)
   if (!store || !pepper || !token || !TOKEN.test(token)) return null;
   const link = await store.linkByHash(hashToken(token, pepper));
   if (!link || link.kind !== kind || link.revoked_at || link.status === "revoked") return null;
+  if (!(await centerForMe(link.org_id))) return null; // Ф3 (§20): центр не показан этому человеку — ссылки как будто нет
   if (kind === "gift" && (link.status === "started" || link.status === "spent")) return { link, recipient: null, state: "started" };
   if (link.orgStatus !== "active") return null;
   return { link, recipient: openRecipient(link.id, link.recipient_enc), state: "ready" };

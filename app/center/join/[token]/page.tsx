@@ -8,7 +8,7 @@ import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { authService, currentAccount } from "@/lib/auth/server";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { openInvite } from "@/lib/centers/people";
 import { getT } from "@/lib/i18n/server";
 import { joinAction } from "./actions";
@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function JoinPage({ params }: { params: Promise<{ token: string }> }) {
-  if (!centersOn()) notFound();
+  if (!(await centersForMe())) notFound();
   const { token } = await params;
   const [invite, me, { t }] = await Promise.all([openInvite(token), currentAccount(), getT()]);
 

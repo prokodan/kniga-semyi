@@ -9,7 +9,7 @@ import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { currentAccount } from "@/lib/auth/server";
 import { openLink, type LinkKind } from "@/lib/centers/links";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { getT } from "@/lib/i18n/server";
 import { COMMUNITY_PCT } from "@/lib/payments/catalog";
 import { formatKzt } from "@/lib/payments/plans";
@@ -37,7 +37,7 @@ async function communityPrice(): Promise<{ now: string; was: string } | null> {
 }
 
 export async function LinkPage({ kind, token }: { kind: LinkKind; token: string }) {
-  if (!centersOn()) notFound();
+  if (!(await centersForMe())) notFound();
   const [opened, { t }] = await Promise.all([openLink(kind, token), getT()]);
   if (!opened || opened.state === "started") {
     const used = Boolean(opened);

@@ -61,7 +61,7 @@ function sealed(id: string, raw: string): { bodyEnc: string } | HelpNote {
 }
 
 const mailAbout = (org: Pick<OrgRow, "id" | "name" | "contact_enc">, accountId: string, kind: "ticket_sent" | "ticket_answered", t: { id: string; number: number }, d: TicketDeps) =>
-  mailTo(accountId, { kind, center: org.name, url: centerMailUrl(`/center/help/${t.id}`, d.origin ?? ""), vars: { n: String(t.number) } }, openContact(org)?.lang ?? "ru", d.mail);
+  mailTo(org.id, accountId, { kind, center: org.name, url: centerMailUrl(`/center/help/${t.id}`, d.origin ?? ""), vars: { n: String(t.number) } }, openContact(org)?.lang ?? "ru", d.mail);
 
 export async function openTicket(org: OrgRow, i: { id: string; topic: string; book: string; text: string }, w: Writer, d: TicketDeps = {}): Promise<HelpNote> {
   const topic = topicsFor(w.manager).find((t) => t === i.topic);

@@ -87,6 +87,7 @@ export function adminNav(r: NavRights): NavSection[] {
         ...item(r.staff, "/admin/staff", "Сотрудники"),
         ...item(r.ai, "/admin/ai", "ИИ: расход и модели"),
         ...item(r.platform, "/admin/providers", "Оплата и почта"),
+        ...item(r.platform, "/admin/show", "Закрытый показ"),
         ...item(true, "/admin/regions", "Где хранятся данные"),
         ...item(true, "/admin/mail-preview", "Как выглядят письма"),
         ...item(r.ai && r.tools, "/admin?view=tools", "Тестовые инструменты"),

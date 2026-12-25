@@ -121,7 +121,8 @@ export async function POST(req: Request) {
     };
     const before = await started();
 
-    // Ц7: ссылка центра — до создания книги. Не действует — 409, обычную платную книгу вместо подарка не создаём
+    // Ц7: ссылка центра — до создания книги. Не действует — 409, обычную платную книгу вместо подарка не создаём. Ф3: кому центры не
+    // открыты, тому entryLink отвечает «нет» — тот же 409
     const linkKind = centersOn() && isLinkKind(get("link")) ? (get("link") as "gift" | "community") : null;
     const link = linkKind && !before ? await entryLink(linkKind) : null;
     if (linkKind && !before && !link) return ok({ error: "link_gone", message: (await apiT())("cm.api.gone") }, 409);
