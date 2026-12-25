@@ -273,7 +273,8 @@ describe("#677 метрики на прогоне с разметкой (рас�
     const wrong = [
       { item: "R2", level: "partial", missing: [], cue: "", quote: { start: "Нас четверо: Валя старшая", end: "я, Коля, Люба" } },
       { item: "R3", level: "partial", missing: ["имя"], cue: "", quote: { start: "Мама шила на всю улицу", end: "машинка до ночи стучала" } },
-      // кусок об отце размечен как «Любовь и семья» — уйдёт не туда; о переселении (H4) разметки нет
+      // кусок об отце размечен как «Любовь и семья» — не туда; #2012: без соседей его не понять, и он остаётся в «Корнях».
+      // О переселении (H4) разметки нет
       { item: "L1", level: "partial", missing: [], cue: "", quote: KIM_ROOTS.touched![0]!.quote },
     ];
     const m = run([story(KIM_ROOTS, { touched: wrong }), story(KIM_HARDSHIP), story(KIM_LOVE)], {
@@ -285,8 +286,8 @@ describe("#677 метрики на прогоне с разметкой (рас�
     expect(m.excursion.status).toBe("fail");
     expect(m.excursion.details.join("\n")).toMatch(/вложенная экскурсия/);
     expect(m.return).toMatchObject({ status: "fail", value: "0 % (0 из 1)" });
-    expect(m.fragments).toMatchObject({ status: "fail", value: "0 % (0 из 2)" });
-    expect(m.fragments.details).toEqual(["не перенесён: roots-01 → hardship", "лишний перенос: roots-01 → love"]);
+    expect(m.fragments).toMatchObject({ status: "fail", value: "0 % (0 из 1)" });
+    expect(m.fragments.details.slice(0, 2)).toEqual(["не перенесён: roots-01 → hardship", expect.stringMatching(/^остался в своей главе: roots-01 · L1 — .*#2012/)]);
     expect(m.refused).toMatchObject({ status: "fail", num: 1 });
   });
 

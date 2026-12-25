@@ -119,6 +119,9 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
       <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm">
         ← Пульт
       </Link>
+      <Link href="/admin/chapters/relayout" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm">
+        Пересборка готовых книг по списку: было и стало →
+      </Link>
       {!db ? <Notice tone="info">База не настроена — глав нет.</Notice> : null}
       {privacy.logFailed ? <Notice tone="err">{LOG_FAILED_NOTE}</Notice> : null}
       {error ? <Notice tone="err">Не удалось прочитать главы: {error}. Если миграция ещё не применена — запустите migrate.</Notice> : null}
