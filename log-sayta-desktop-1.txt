@@ -1,0 +1,102 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.0.134.34:3000
+[32m[1m✓[22m[39m Ready in 74ms
+[32m[1m✓[22m[39m Running next.config.ts took 36ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 686 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 616 мс
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[2m[sql] область analytics: Kysely (unknown)[22m[2m[22m
+[sql] область staff: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+демо очищено: файлов 6
+[sql] область keys: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 366 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 580 мс
+демо готово за 1.1 с: глав 7, уточнений 8, словарь 10, голосов 0/8, сказка 4 стр. (bundled), книга ready, 22 стр.; киоск: глав 14, книга ready, 37 стр.
+[assemble] 0de30000/roots assemble → assembling (дальше)
+[assemble] 0de30000/roots retry → rejected
+[assemble] 0de30000/roots retry → rejected
+[assemble] 0de30000/roots — → rejected
+[assemble] 0de30000/roots — → rejected
+[assemble] 0de30000/childhood assemble → assembling (дальше)
+[assemble] 0de30000/work assemble → assembling (дальше)
+[assemble] 0de30000/youth assemble → assembling (дальше)
+[assemble] 0de30000/youth retry → rejected
+[assemble] 0de30000/love assemble → checking (дальше)
+[assemble] 0de30000/traditions assemble → assembling (дальше)
+[assemble] 0de30000/legacy assemble → checking (дальше)
+[assemble] 0de30000/childhood retry → rejected
+[admin/chapters] собрать сейчас: 0de30000 разделов 7
+[assemble] 0de30000/work retry → rejected
+[assemble] 0de30000/traditions retry → rejected
+[assemble] 0de30000/love judge → checking (дальше)
+[assemble] 0de30000/legacy judge → checking (дальше)
+[assemble] 0de30000/love polish → checking (дальше)
+[assemble] 0de30000/legacy polish → checking (дальше)
+[assemble] 0de30000/legacy polish → ready (дальше)
+[assemble] 0de30000/love polish → ready (дальше)
+[assemble] 0de30000/legacy translate:ko → checking (дальше)
+[assemble] 0de30000/love translate:ko → failed (дальше)
+[assemble] 0de30000/legacy back:ko → ready (дальше)
+[assemble] 0de30000/love link → связки нет — перед главой нет главы (дальше)
+[assemble] 0de30000/love — → готово
+[assemble] 0de30000/legacy link → связки нет — перед главой нет главы (дальше)
+[assemble] 0de30000/legacy behest:ko → «Наказ»: переведено 2 из 2 (дальше)
+[assemble] 0de30000/legacy — → готово
