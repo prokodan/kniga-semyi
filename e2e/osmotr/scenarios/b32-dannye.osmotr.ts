@@ -7,6 +7,7 @@ import { addMember, newCenter } from "../../centers-support";
 import { fastMicrophone } from "../../long-record.mic";
 import { ANGL, akk, db, eshche, glava, type Kniga, list, must, rows, setEst, setiNet, uchastnik, ushlo, vidno, vladelec } from "../b32-support";
 import { expect, osmotr, type Osm } from "../stand";
+import { expectVoiceLocked, voiceNext } from "../../voice-next";
 
 const proshlo = () => new Date(Date.now() - 60_000).toISOString();
 const vsyo = async (page: Page) => (await page.locator("body").innerText()).replace(/\s+/g, " ").trim();
@@ -285,15 +286,15 @@ osmotr("Родные: вопрос и голос", { role: "родной по с
     await p.getByTestId("voice-name").fill("Пётр");
     await p.getByTestId("voice-relation").selectOption({ index: 1 });
     await p.getByTestId("voice-agree").check();
-    await p.getByTestId("voice-next").click();
+    await voiceNext(p);
     await expect(p.getByTestId("voice-record")).toBeVisible();
   };
   await osm.check("11-47 Голос: пустая форма — понятный отказ", async () => {
     await page.goto(r2.path);
-    await page.getByTestId("voice-next").click();
+    await voiceNext(page);
     await page.waitForTimeout(800);
     await slova(page, osm);
-    await expect(page.getByTestId("voice-record")).toHaveCount(0);
+    await expectVoiceLocked(page);
   });
   await osm.check("11-47 Голос короче пяти секунд: понятный отказ", async () => {
     await fastMicrophone(page, 1);

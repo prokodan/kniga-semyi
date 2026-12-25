@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { ProgressFill } from "@/components/ui/motion/ProgressFill";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import type { BookProgress } from "@/lib/book/progress";
 import { useT } from "@/lib/i18n/client";
@@ -183,7 +184,7 @@ export function BookActions({
       {heavy && progress?.active && (
         <div data-testid="book-progress" role="status" className="flex flex-col gap-2 text-center">
           <div className="h-2 w-full overflow-hidden rounded-full bg-paper-deep" aria-hidden>
-            <div className="h-full bg-seal transition-all" style={{ width: `${progress.pct}%` }} />
+            <ProgressFill value={progress.pct / 100} className="bg-seal" />
           </div>
           <p>
             {t("pdf.progress", { stage: stageText(t, progress.stage ?? "queued"), pct: progress.pct })}

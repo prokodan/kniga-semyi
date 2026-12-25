@@ -31,6 +31,7 @@ export const record: Record<keyof typeof RU, string> = {
   "record.paywall.title": "The “Roots” chapter is recorded",
   "record.chooseBook": "Choose your book",
   "record.paywall.thanks": "Thank you! All your stories are saved.",
+  "record.paywall.today": "That is all for today, you can close this page. When your family chooses the book, open this same link: we will carry on from the same place.",
   "record.paywall.see": "See the “Roots” chapter",
   "record.paywall.note": "After choosing your book, tap “Continue recording” — we will carry on from the same place.",
   "record.thanks": "Thank you, {name}!",

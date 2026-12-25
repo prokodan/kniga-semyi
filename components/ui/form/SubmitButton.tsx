@@ -2,11 +2,12 @@
 // #2005: общая кнопка отправки. Пока действие идёт — серая, не нажимается второй раз и говорит, что делает: «Сохраняем…». Ширина не меняется.
 // Ставится на место <button type="submit" className=…> внутри <form action={действие}> или <ActionForm>: классы, name / value, data-testid — прежние.
 // Свой запрос вместо действия формы (fetch) — передайте pending. Сервер защищает от повтора сам: эта кнопка его не заменяет.
-import { useContext, useEffect, useId, useState, type ComponentProps } from "react";
+import { useContext, useId, useState, type ComponentProps } from "react";
 import { useFormStatus } from "react-dom";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dict/ru";
 import { FailNote } from "./FailNote";
+import { SlowNote } from "./SlowNote";
 import { FormFailContext } from "./context";
 
 /** Что делаем, пока идёт отправка. */
@@ -22,9 +23,6 @@ const BUSY: Readonly<Record<BusyVerb, Key>> = {
   open: "act.busy.open",
   check: "act.busy.check",
 };
-
-/** Через столько говорим «Дольше обычного» — раньше это лишняя тревога. */
-export const SLOW_MS = 12_000;
 
 export type SubmitButtonProps = ComponentProps<"button"> & {
   busy?: BusyVerb;
@@ -44,29 +42,15 @@ export function SubmitButton({ busy = "wait", pending, disabled, className = "",
   const status = useFormStatus();
   const fail = useContext(FormFailContext);
   const [width, setWidth] = useState<number>();
-  const [slow, setSlow] = useState(false);
 
   const going = pending ?? status.pending;
   const mine = going && (pending !== undefined || isPressed(status.data, rest.name, rest.value));
   const failed = !going && fail?.by === id ? fail : null;
 
-  useEffect(() => {
-    if (!mine) return;
-    const timer = setTimeout(() => setSlow(true), SLOW_MS);
-    return () => {
-      clearTimeout(timer);
-      setSlow(false);
-    };
-  }, [mine]);
-
   return (
     <>
       {failed && <FailNote kind={failed.kind} />}
-      {mine && slow && (
-        <p role="status" className="w-full text-left text-base">
-          {t("act.slow")}
-        </p>
-      )}
+      <SlowNote busy={mine} />
       <button
         {...rest}
         type={type}

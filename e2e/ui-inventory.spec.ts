@@ -46,7 +46,11 @@ const EDITION_CARDS = {
   "testid:shop-cta[digital-2]": "testid:edition-choose-standard",
   "testid:shop-cta[digital-3]": "testid:edition-choose-full",
 };
+/** П1 (#2064, флаг narrator_link): одна ссылка стала двумя — «Отправить рассказчику» (сразу вопросы) и «Отправить родным» (книга). */
+const SHARE_TWO = { "button «Отправить семье»": "button «Отправить родным»" };
 const MOVED: Record<string, Record<string, string>> = {
+  "book-owner@390": SHARE_TWO,
+  "book-owner@1280": SHARE_TWO,
   "checkout-plan@390": EDITION_CARDS,
   "checkout-plan@1280": EDITION_CARDS,
   "account@390": SETTINGS_DOOR,

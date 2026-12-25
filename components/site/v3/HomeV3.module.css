@@ -192,11 +192,8 @@
   }
 }
 
+/* без начала и конца: два круга начинаются и кончаются обычным видом (#2010) */
 @keyframes glow {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
   50% {
     opacity: 0.8;
   }
@@ -373,7 +370,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .glow {
-    animation: glow 8s ease-in-out infinite;
+    animation: glow 8s ease-in-out 2;
   }
 
   .bar {
@@ -424,6 +421,11 @@
   }
   .step:nth-child(3) .stepMark {
     animation: mark3 9s infinite;
+  }
+
+  /* #2010: часть страницы за краем экрана стоит (PauseOffscreen.tsx ставит data-motion-area="off"); атрибут дважды — чтобы перевесить .step:nth-child(1) .stepMark */
+  [data-motion-area="off"][data-motion-area] :is(.bar, .quote, .scene1, .scene2, .spreadScene, .word, .qr, .step, .stepMark) {
+    animation-play-state: paused;
   }
 
   /* появление блоков при прокрутке — только где браузер умеет; иначе блоки просто видны */

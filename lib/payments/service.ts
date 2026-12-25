@@ -36,9 +36,9 @@ import type { PromoOffer } from "./promo/rules";
 import type { RodHook } from "./rod/service";
 import { formatKzt } from "./plans";
 import { cartOfLines, whyChanged, type PriceChange } from "./recheck";
-import { IN_PRINT_REFUND_RU, isPrintLine, printStatusOf } from "./print";
+import { IN_PRINT_REFUND_RU, isPrintLine, printStatusOf, REFUND_ONLY_RU } from "./print";
 import { secondBookDebt, withheldOf, type BuyerFamily } from "./second-refund";
-import { FAMILY_DELETED, HELD_REFUND, isPaidStatus, NET_REFUND, netPaidKzt, OPEN_STATUSES, orderNumberLabel, type EntitlementRow, type EntitlementSource, type LegacyOrder, type OrderRow, type OrderStatus, type PaymentsStore, type PrintStage, type StatusPatch } from "./store";
+import { FAMILY_DELETED, HELD_REFUND, isPaidStatus, NET_REFUND, netPaidKzt, OPEN_STATUSES, orderNumberLabel, refundOnly, type EntitlementRow, type EntitlementSource, type LegacyOrder, type OrderRow, type OrderStatus, type PaymentsStore, type PrintStage, type StatusPatch } from "./store";
 
 export type RightState = "active" | "revoked" | "none";
 
@@ -848,6 +848,8 @@ export function createPayments(deps: PaymentsDeps) {
     if (!order.items.some(isPrintLine)) throw PaymentError.of("not_print", "api.pay.notPrint");
     if (!isPaidStatus(order.status)) throw PaymentError.of("not_paid", "api.pay.printNotPaid");
     if (order.print_stage === to) return order;
+    // #2052: старая вкладка «Печати» — отметка закрыла бы обычный возврат денег
+    if (!order.print_stage && refundOnly(order)) throw new PaymentError("not_print", REFUND_ONLY_RU);
     const from: (PrintStage | null)[] = to === "sent_to_print" ? [null] : ["sent_to_print"];
     const row = await store.setPrintStage(order.id, from, to, now().toISOString());
     if (row) return row;

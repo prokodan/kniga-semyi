@@ -29,6 +29,7 @@ import type {
   TouchedStoryRow,
   VoiceChild,
 } from "./types";
+import { RECENT_MAX } from "./types";
 
 type Row = Record<string, unknown>;
 
@@ -382,7 +383,7 @@ export class MemoryBookRepo implements BookRepo {
     return this.t.stories
       .filter((s) => s.status === "ready" && s.parent_story_id == null && s.block != null && Date.parse(s.updated_at as string) > Date.parse(since))
       .sort(byAt("updated_at", -1))
-      .slice(0, 300)
+      .slice(0, RECENT_MAX)
       .map((s) => pick<RecentStoryRow>(s, ["family_id", "storyteller_id", "block", "updated_at"]));
   }
 

@@ -4,9 +4,10 @@
 // Крупно, кнопки ≥ 48 px, мобильный первым. Код из письма; на тестовом сайте (адаптер dev) — подсказка с кодом на экране.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { FailNote, SlowNote } from "@/components/ui/form";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { useT } from "@/lib/i18n/client";
-import { errorText } from "@/lib/net-error";
+import { answerIn, errorText } from "@/lib/net-error";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { codeDigits, codeToSend } from "./auto-code";
@@ -99,6 +100,7 @@ export function EmailCodeForm({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email: to, purpose, ...(token ? { token } : {}) }),
+        signal: answerIn(),
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -117,7 +119,7 @@ export function EmailCodeForm({
       setWait(data.resendAfterSec ?? 60);
       setDevCode(data.devCode ?? null);
     } catch (e) {
-      setError(errorText(e, t("act.err.net"), t("code.err.sendShort")));
+      setError(errorText(e, t("act.err.net"), t("code.err.sendShort"), t("act.err.late")));
     } finally {
       setBusy(false);
     }
@@ -141,6 +143,7 @@ export function EmailCodeForm({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email, code }),
+        signal: answerIn(),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string; claim?: string; redirect?: string };
       if (!res.ok) throw new Error(data.message ?? t("code.err.wrong"));
@@ -158,7 +161,7 @@ export function EmailCodeForm({
       router.push(next);
       router.refresh();
     } catch (err) {
-      setError(errorText(err, t("act.err.net"), t("act.err.save")));
+      setError(errorText(err, t("act.err.net"), t("act.err.save"), t("act.err.late")));
       setBusy(false);
     }
   }
@@ -205,8 +208,9 @@ export function EmailCodeForm({
             data-testid="auth-email"
           />
         </label>
-        {error && <p className={k.error}>{error}</p>}
-        <button type="submit" disabled={busy || !email.trim()} className={k.primary} data-testid="auth-send">
+        {error && <FailNote text={error} className={k.error} />}
+        <SlowNote busy={busy} className={k.sent} />
+        <button type="submit" disabled={busy || !email.trim()} aria-busy={busy || undefined} className={k.primary} data-testid="auth-send">
           {busy ? t("code.sending") : t("code.send")}
         </button>
         {skip && (
@@ -252,8 +256,9 @@ export function EmailCodeForm({
           data-auto={auto || undefined}
         />
       </label>
-      {error && <p className={k.error}>{error}</p>}
-      <button type="submit" disabled={busy || codeDigits(code).length !== 6} className={k.primary} data-testid="auth-verify">
+      {error && <FailNote text={error} className={k.error} />}
+      <SlowNote busy={busy} className={k.sent} />
+      <button type="submit" disabled={busy || codeDigits(code).length !== 6} aria-busy={busy || undefined} className={k.primary} data-testid="auth-verify">
         {busy ? t("code.checking") : purpose === "reauth" ? t("code.confirm") : t("login.signIn")}
       </button>
       <div className="flex flex-wrap items-center justify-between gap-2">
