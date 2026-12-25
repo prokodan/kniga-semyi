@@ -19,4 +19,6 @@ export const common: Record<keyof typeof RU, string> = {
   "act.slow": "This is taking longer than usual. Please keep this page open.",
   "act.err.net": "No connection. Check your internet and try again.",
   "act.err.save": "We couldn't save this. Nothing is lost, please try again.",
+  "act.err.late": "The server is taking too long. Please try again.",
+  "act.err.latePay": "The server is taking too long. Check the book page first: if your purchase is already there, you don't need to pay again.",
 };

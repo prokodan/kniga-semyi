@@ -5,7 +5,8 @@ import path from "node:path";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { failKind } from "@/lib/net-error";
+import { errorText, failKind } from "@/lib/net-error";
+import { payFailText } from "@/lib/payments/screen";
 import { ActionForm, runAction } from "./ActionForm";
 import { FormFailContext } from "./context";
 import { isPressed, SubmitButton } from "./SubmitButton";
@@ -121,5 +122,50 @@ describe("кнопка", () => {
     const out = html(createElement(Invite));
     expect(out).toContain("ещё не отправляли");
     expect(out).toMatch(/<form[^>]*data-testid="invite"/);
+  });
+});
+
+/** Свой отказ без общего блока — и почему. Файл переведён — строку удалить. */
+const ERROR_LATER: Readonly<Record<string, string>> = {
+  "app/(family)/record/[token]/RecordFlow.tsx": "файл открыт в #2071 и #2068",
+  "app/(family)/record/[token]/recipe/RecipeFlow.tsx": "файл открыт в #2071",
+  "app/(family)/start/StartFormV2.tsx": "файл открыт в #2070",
+  "components/kiosk/KioskSession.tsx": "файл открыт в #2071",
+};
+
+describe("сторож: отказ слышно диктору (#2011), молчание сервера — не навсегда (#2007)", () => {
+  const all = [...files("app"), ...files("components")].map((f) => ({ f, src: readFileSync(path.join(ROOT, f), "utf8") }));
+  /** {error && <p …>{error}</p>} без role="alert": для диктора после нажатия ничего не произошло */
+  const mute = (src: string) => [...src.matchAll(/\{\(?(?:error|err)\b[^{}<>=]*(?:&&|\?)\s*\(?\s*<p\b(?![^>]*role="alert")/g)].length;
+
+  it("текст ошибки помечен role=alert", () => {
+    expect(all.filter(({ f, src }) => !(f in ERROR_LATER) && mute(src)).map(({ f }) => f)).toEqual([]);
+  });
+  it("в ERROR_LATER нет лишнего", () => {
+    expect(all.filter(({ f, src }) => f in ERROR_LATER && mute(src)).map(({ f }) => f).sort()).toEqual(Object.keys(ERROR_LATER).sort());
+  });
+  it.each([
+    "app/(auth)/_ui/EmailCodeForm.tsx",
+    "app/(family)/consent/[token]/langs/LangConsentForm.tsx",
+    "app/(family)/checkout/[token]/audiobook/AudiobookForm.tsx",
+    "app/(family)/checkout/[token]/lang/AddLangForm.tsx",
+    "app/(family)/checkout/[token]/gift/GiftForm.tsx",
+    "app/(family)/checkout/[token]/pay/PayDemo.tsx",
+    "app/(family)/extras/[token]/TaleBuy.tsx",
+  ])("%s: у каждого запроса предел, при ожидании — «Дольше обычного»", (f) => {
+    const { src } = all.find((x) => x.f === f)!;
+    expect(src.match(/signal: (answerIn\(|AbortSignal)/g)).toHaveLength(src.match(/\bfetch\(/g)!.length);
+    expect(src).toContain("<SlowNote busy={");
+  });
+  it("оплата без ответа: сначала проверить покупку, а не «попробуйте ещё раз»", () => {
+    const late = Object.assign(new Error("signal timed out"), { name: "TimeoutError" });
+    const t = ((k: string) => k) as unknown as Parameters<typeof payFailText>[1];
+    expect(payFailText(late, t, "pay.err.retry")).toBe("act.err.latePay");
+    expect(payFailText(new Error("Код уже использован"), t, "pay.err.retry")).toBe("Код уже использован");
+    expect(payFailText(new TypeError("Failed to fetch"), t, "pay.err.retry")).toBe("pay.err.net");
+  });
+  it("не дождались ответа — свои слова, без английского текста браузера", () => {
+    for (const name of ["TimeoutError", "AbortError"]) expect(errorText(Object.assign(new Error("The operation timed out"), { name }), "нет сети", "не вышло", "долго")).toBe("долго");
+    expect(errorText(Object.assign(new Error("x"), { name: "TimeoutError" }), "нет сети", "не вышло")).toBe("не вышло");
   });
 });

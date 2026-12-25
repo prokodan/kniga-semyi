@@ -352,7 +352,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false, re
             </button>
           </>
         )}
-        {(error ?? tale.error) && !writing && !readOnly ? <p className="text-danger">{error ?? tale.error}</p> : null}
+        {(error ?? tale.error) && !writing && !readOnly ? <p role="alert" className="text-danger">{error ?? tale.error}</p> : null}
       </section>
     );
   }
