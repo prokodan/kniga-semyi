@@ -1,0 +1,95 @@
+{
+ "scenario": "Планшет: «Показ» и «Чтение» без сети",
+ "file": "b32-planshet",
+ "role": "зал",
+ "device": "tablet-land",
+ "deviceTitle": "Планшет Android, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Центр с подключённым планшетом",
+   "status": "прошёл",
+   "ms": 94,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-06 «Показ»: книга на экране",
+   "status": "прошёл",
+   "ms": 415,
+   "page": "/kiosk/show",
+   "shots": [
+    "02-11-06-pokaz-kniga-na-ekrane.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-06 «Показ» больше минуты без сети: книги убраны",
+   "status": "прошёл",
+   "ms": 78865,
+   "page": "/kiosk/show",
+   "shots": [
+    "03-11-06-pokaz-bol-she-minuty-bez-seti-knig.jpg"
+   ],
+   "remarks": [
+    "Б3-2 зал tablet-land Здравствуйте! Рады вас видеть Сделано с Выйти"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-06 «Показ»: сеть вернулась, книга появилась сама",
+   "status": "прошёл",
+   "ms": 805,
+   "page": "/kiosk/show",
+   "shots": [
+    "04-11-06-pokaz-set-vernulas-kniga-poyavilas.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-06 «Чтение»: книга на экране",
+   "status": "прошёл",
+   "ms": 185,
+   "page": "/kiosk/read",
+   "shots": [
+    "05-11-06-chtenie-kniga-na-ekrane.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "11-06 «Чтение» больше минуты без сети: книги убраны",
+   "status": "прошёл",
+   "ms": 79803,
+   "page": "/kiosk/read",
+   "shots": [
+    "06-11-06-chtenie-bol-she-minuty-bez-seti-kn.jpg"
+   ],
+   "remarks": [
+    "Б3-2 зал tablet-land Здравствуйте! Рады вас видеть Сделано с Выйти"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "11-06 «Чтение»: сеть вернулась, книга появилась сама",
+   "status": "прошёл",
+   "ms": 19962,
+   "page": "/kiosk/read",
+   "shots": [
+    "07-11-06-chtenie-set-vernulas-kniga-poyavil.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}
