@@ -1,0 +1,64 @@
+{
+ "scenario": "Главная: блок языков",
+ "file": "f4-yazyki",
+ "role": "гость",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Главная, первый экран",
+   "status": "прошёл",
+   "ms": 743,
+   "page": "/",
+   "shots": [
+    "01-glavnaya-pervyy-ekran.jpg",
+    "01-glavnaya-pervyy-ekran-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Блок языков целиком",
+   "status": "прошёл",
+   "ms": 88,
+   "page": "/",
+   "shots": [
+    "02-blok-yazykov-celikom.jpg",
+    "02-blok-yazykov-celikom-ves.jpg"
+   ],
+   "remarks": [
+    "высота блока 408 px при ширине 1440"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Блок языков на экране",
+   "status": "прошёл",
+   "ms": 23,
+   "page": "/",
+   "shots": [
+    "03-blok-yazykov-na-ekrane.jpg",
+    "03-blok-yazykov-na-ekrane-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Цены",
+   "status": "прошёл",
+   "ms": 188,
+   "page": "/pricing",
+   "shots": [
+    "04-ceny.jpg",
+    "04-ceny-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
