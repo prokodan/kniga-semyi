@@ -150,3 +150,34 @@ describe("QR голоса", () => {
     expect(voiceSigOk(FAM, id, null)).toBe(false);
   });
 });
+
+describe("#1912: книга назначена к удалению — QR голоса закрыт", () => {
+  it("файл голоса — 404, пока удаление назначено; отменили — снова звучит", async () => {
+    const { linkId } = await linkOf();
+    const { id } = await saveVoice({ familyId: FAM, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: null });
+    const { GET } = await import("@/app/api/voices/audio/[familyId]/[id]/route");
+    const get = () => GET(new Request(`https://x${voiceAudioPath(FAM, id)}`), { params: Promise.resolve({ familyId: FAM, id }) });
+    vi.stubEnv("FLAGS_ON", "accounts_v1");
+    expect((await get()).status).toBe(200);
+    deletion.at = "2026-12-30T00:00:00.000Z";
+    expect((await get()).status).toBe(404);
+    deletion.at = null;
+    expect((await get()).status).toBe(200);
+  });
+
+  it("страница голоса — тоже", async () => {
+    const { getFamilyStore } = await import("@/lib/db/access");
+    const { family } = await getFamilyStore().createFamily({ name: "Семья 3В", gift_date: null, contact: null, storyteller: { name: "Рассказчик 3В" }, photo: null } as never);
+    const { linkId } = await linkOf(family.id);
+    const { id } = await saveVoice({ familyId: family.id, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: null });
+    // голоса есть только у «Полной»: право на заказ здесь не заводим
+    vi.doMock("@/lib/voices/flag", async (orig) => ({ ...(await orig<typeof import("./flag")>()), voicesOn: async () => true }));
+    const Page = (await import("@/app/listen/voice/[familyId]/[id]/page")).default;
+    const s = new URL(`https://x${voiceAudioPath(family.id, id)}`).searchParams.get("s")!;
+    const open = () => Page({ params: Promise.resolve({ familyId: family.id, id }), searchParams: Promise.resolve({ s }) });
+    vi.stubEnv("FLAGS_ON", "accounts_v1,book_editions,design_v3");
+    await expect(open()).resolves.toBeTruthy();
+    deletion.at = "2026-12-30T00:00:00.000Z";
+    await expect(open()).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND/);
+  });
+});

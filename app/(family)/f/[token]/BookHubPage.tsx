@@ -6,6 +6,7 @@ import { recordedPacks } from "@/content/packs";
 import { getT } from "@/lib/i18n/server";
 import Link from "next/link";
 import { after } from "next/server";
+import type { ReactNode } from "react";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { NextBook, UnlessNextBook } from "@/components/account-nav/NextBook";
 import { BookHub } from "@/components/book/BookHub";
@@ -30,6 +31,8 @@ import { newBookOffer } from "@/lib/payments/second-book";
 import { langPriceKzt, ownedBooks, paidCard, paymentsV2 } from "@/lib/payments/server";
 import { familyBookLangs, familyLangFlags, familyShowLangs } from "@/lib/pipeline/book-langs";
 import { choiceOf, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
+import { bookLangRows } from "@/lib/book/lang-rows";
+import { earlierBookLangs } from "@/lib/book/earlier-langs";
 import { entityPhotoPath } from "@/lib/tree";
 import { BlockProgress } from "../../_ui/BlockProgress";
 import { EditionProgress } from "../../_ui/EditionProgress";
@@ -40,7 +43,8 @@ import { WelcomeLink } from "../../_ui/WelcomeLink";
 import { BookLangs } from "./BookLangs";
 import { AddLangSheet } from "@/components/lang/AddLangSheet";
 import { addLangView } from "@/components/lang/add-lang";
-import { familyForAction } from "@/lib/authz/server";
+import { familyForAction, payGate } from "@/lib/authz/server";
+import { kinOn } from "@/lib/db/kin";
 import { LANG_EXTRA_KZT } from "@/lib/payments";
 import { PaidCard } from "./PaidCard";
 import { StorytellerPhoto } from "./StorytellerPhoto";
@@ -93,6 +97,7 @@ export async function BookHubPage({
   welcome = false,
   readOnly = false,
   v3 = false,
+  notices = null,
 }: {
   token: string;
   family: FamilyView;
@@ -105,6 +110,8 @@ export async function BookHubPage({
   readOnly?: boolean;
   /** Д3b (флаг design_v3): вид v3 — components/book/v3/BookHubV3.tsx и классы V3 */
   v3?: boolean;
+  /** #1897: баннеры страницы («Тестовый запуск», «Сохраните книгу») — под главной кнопкой */
+  notices?: ReactNode;
 }) {
   const c = v3 ? V3 : LEGACY;
   const { family, storyteller } = fv;
@@ -143,6 +150,13 @@ export async function BookHubPage({
   // 2А (решение Данила: «После оплаты — сразу в книгу. Дополнения предлагать там»): только тому, кто платит, и только в payments_v2
   const paid = justPaid && paymentsV2() && !readOnly && (await familyForAction(token, "pay").catch(() => null)) ? await paidCard(family.id, locale) : null;
   if (!view) return null;
+  // #1897: книгу с владельцем рассказчик по ссылке не оплачивает — «Сравнить версии», «Хотите полнее?» и цены языков ему не показываем
+  // (то же правило, что на экранах оплаты; сбой проверки — кнопки как раньше)
+  const canPay = !readOnly && (await payGate(token, family.id)).ok;
+  // #1898: «Внуки спрашивают» — строкой у оглавления, рядом с «Голосами семьи» (условие — как у карточки в «Переплёте»)
+  const kin = (await kinOn(family)) && (await familyForAction(token, "kin_manage").catch(() => null)) ? { title: t("kin.manage.card"), note: t("kin.manage.cardNote"), href: `/f/${token}/kin` } : null;
+  const showLangs = familyShowLangs(family);
+  const locked = langsLocked(fv.stories);
   // перевод «Рецепта семьи» на второй язык книги — своей функцией после ответа страницы (как прежняя страница)
   if (view.pendingRecipes) {
     const origin = await requestOrigin();
@@ -189,6 +203,7 @@ export async function BookHubPage({
             covered={progress.covered}
             state={editions}
             readOnly={readOnly}
+            canPay={canPay}
             v3={v3}
             added={addedLeft(editions.from, editions.current, recordedPacks(family.culture_packs), new Set(fv.stories.flatMap((s) => (s.question_id ? [s.question_id] : []))))}
           />
@@ -217,6 +232,8 @@ export async function BookHubPage({
           {skippedButtonText(view.loop, locale)}
         </Link>
       ) : null}
+      {/* поля баннеров — свои (они стояли над книгой): снимаем поля хаба; пусто — места не занимает */}
+      {notices ? <div className="-mx-5 -mt-6 empty:hidden sm:-mx-8">{notices}</div> : null}
     </>
   );
 
@@ -263,12 +280,18 @@ export async function BookHubPage({
       ) : readOnly ? null : langChange ? (
         <BookLangs
           token={token}
-          current={baseChoiceOf(familyShowLangs(family))}
-          change={{ locked: langsLocked(fv.stories), extras: extraBookLangs(family).map((l) => LANG_UI[l].name), offers: addLangOffers(familyShowLangs(family), langPrice, familyLangFlags(family)) }}
+          current={baseChoiceOf(showLangs)}
+          change={{
+            locked,
+            extras: extraBookLangs(family).map((l) => LANG_UI[l].name),
+            offers: canPay ? addLangOffers(showLangs, langPrice, familyLangFlags(family)) : [],
+            // #1932: пара семьи видна всегда, прежняя — чтобы вернуться
+            rows: bookLangRows(showLangs, locked || !anyLang ? [] : await earlierBookLangs(family.id), familyLangFlags(family)),
+          }}
           compact
         />
       ) : (
-        langKk && <BookLangs token={token} current={choiceOf(familyShowLangs(family))} />
+        langKk && <BookLangs token={token} current={choiceOf(showLangs)} />
       )}
       {secondBook && (askNext ? <UnlessNextBook familyId={family.id}>{secondBook}</UnlessNextBook> : secondBook)}
       {!isNew && !readOnly && (
@@ -283,9 +306,9 @@ export async function BookHubPage({
 
   // #1206 (багфикс, без флага): читатель — без плиток «Пригласить родных» и покупок (components/book/hub-tiles.ts)
   return v3 ? (
-    <BookHubV3 view={view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} />
+    <BookHubV3 view={view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} kin={kin} />
   ) : (
-    <BookHub view={view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} />
+    <BookHub view={view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} kin={kin} />
   );
 }
 

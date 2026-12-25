@@ -122,6 +122,8 @@ export const tale = {
   "tale.forChild": "для {name}",
   "tale.pageImgAlt": "Картинка к странице {n}",
   "tale.drawingOne": "Рисуем картинку…",
+  "tale.reader.drawing": "Картинки ещё рисуются",
+  "tale.reader.none": "Сказки пока нет. Когда семья её напишет, она появится здесь.",
   "tale.page.prev": "Предыдущая страница",
   "tale.page.next": "Следующая страница",
   "tale.changedNote": "Поменяли внуков или финал — это попадёт в сказку, если написать её заново.",

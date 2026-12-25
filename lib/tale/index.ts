@@ -65,6 +65,7 @@ import {
 import { buyTale2, getTaleAccess, grantTaleAccess, isStageFamily, refundTaleRewrite, TALE_REWRITES, tale2Paid, taleExtraPaid, spendTaleRewrite } from "./access";
 import { loadPriceBook, paymentsV2, serverPayments } from "@/lib/payments/server";
 import { fixMixedScript, latinPrompt } from "./clean";
+import { moralOf } from "./didactic";
 import { pdfFriendly } from "./image";
 import { cleanChildName, isTaleStory, pickTale2Stories, pickTaleStories, taleInputStories } from "./pick";
 import {
@@ -738,6 +739,17 @@ function writtenFor(base: TaleBaseData | undefined, view: TaleBaseView, spell: S
 
 const isStale = (extra: Extra) => Date.now() - Date.parse(extra.updated_at) > WRITING_STALE_MS;
 
+/**
+ * #1797: какие сказки у книги уже написаны — кабинет предупреждает о них перед удалением книги (в архив сказка не входит).
+ * Выключенный продукт не называем: его страница и PDF закрыты.
+ */
+export async function writtenTales(familyId: string): Promise<TaleKind[]> {
+  const [little, tale2] = await Promise.all([latestTale(familyId, "little"), latestTale(familyId, "tale2")]);
+  const out: TaleKind[] = little?.status === "ready" ? ["little"] : [];
+  if (tale2?.status === "ready" && taleBaseOn(flagCtx(await loadSource(familyId)), "tale2")) out.push("tale2");
+  return out;
+}
+
 export async function getTaleView(familyId: string, kind: TaleKind = "little", { token }: TaleViewer = {}): Promise<TaleView> {
   const [extra, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
   const ctx = flagCtx(src);
@@ -1122,7 +1134,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
       ...base,
       title: best.title,
       pages: best.pages,
-      moral: fixMixedScript(namesOnly((best.moral || plan.plan.moral).trim(), job.fullNames, job.people.fixedNames)) || null,
+      moral: fixMixedScript(namesOnly((lang === "ru" ? moralOf(best.moral || plan.plan.moral, best.pages.map((p) => p.text)) : best.moral || plan.plan.moral).trim(), job.fullNames, job.people.fixedNames)) || null,
       heroes,
       cover: { illustrationPrompt: latinPrompt(best.coverPrompt || `${heroLook} in a wide landscape; portrait cover: the top third is calm open sky for the title`, heroes) },
       // карточка героев — в начало каждой картинки (один герой одинаков на всех страницах)

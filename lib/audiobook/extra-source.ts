@@ -9,6 +9,7 @@ import { KIN_TITLE, kinAsker, kinPages } from "@/lib/book/level/kin";
 import { makeT } from "@/lib/i18n/translate";
 import type { Locale } from "@/lib/i18n/locales";
 import type { BookLang } from "@/lib/types";
+import { kinReadable } from "./extra";
 import type { ExtraFile, ExtraSource, KinAudio, VoiceAudio } from "./extra";
 
 const short = (id: string) => id.slice(0, 8);
@@ -35,7 +36,7 @@ async function kinFor(src: Src, lang: BookLang): Promise<KinAudio[]> {
     return pages.flatMap((p) => {
       const q = qs.find((x) => x.id === p.id);
       const story = q?.answerStoryId ? src.stories.find((s) => s.id === q.answerStoryId) : null;
-      if (!story) return [];
+      if (!story || !kinReadable(p.question, lang)) return []; // #1592: вопрос на другом языке — вместе с ответом, пары не рвём
       return [{ id: p.id, question: p.question, asker: kinAsker(p.by, p.age, lang), storyId: story.id, files: filesOf(story) }];
     });
   } catch (e) {

@@ -16,6 +16,7 @@ export async function EditionProgress({
   covered,
   state,
   readOnly = false,
+  canPay = true,
   v3 = false,
   added = [],
 }: {
@@ -25,6 +26,8 @@ export async function EditionProgress({
   /** В3a: добавленные апгрейдом вопросы без рассказа — по главам (components/edition/edition-view.ts addedLeft) */
   added?: readonly { block: LifeBlock; count: number }[];
   readOnly?: boolean;
+  /** #1897: книгу оплачивает владелец (payGate) — рассказчику по ссылке ни сравнения версий, ни «Хотите полнее?»; прогресс тот же */
+  canPay?: boolean;
   v3?: boolean;
 }) {
   const { t, tp, locale } = await getT();
@@ -44,7 +47,7 @@ export async function EditionProgress({
         <p className={soft}>
           <b className="text-ink">{t("ed.pre.free")}</b> {t("ed.pre.next", { a: a ?? 5, b: b ?? a ?? 8 })}
         </p>
-        {!readOnly && (
+        {!readOnly && canPay && (
           <Link href={`/checkout/${token}`} data-testid="edition-compare-link" className={link}>
             {t("ed.pre.compare")}
           </Link>
@@ -55,7 +58,7 @@ export async function EditionProgress({
 
   const hub = hubChapters(state.current, covered);
   const profile = EDITION_PROFILES[state.current];
-  const up = readOnly ? null : upgradeOffer(state);
+  const up = readOnly || !canPay ? null : upgradeOffer(state);
   return (
     <div className="flex flex-col gap-2" data-testid="edition-progress" data-edition={state.current}>
       <p className={soft}>

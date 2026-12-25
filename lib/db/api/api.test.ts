@@ -209,6 +209,12 @@ describe("SqlLangsRepo", () => {
     await repo.markTranslating([]);
     await repo.saveConsent({ family_id: family.id, storyteller_id: storyteller.id, reason: "add", from_langs: ["ru"], langs: ["ru", "kk"], text: "согласен" });
     expect((await db.selectFrom("book_lang_consents").select("langs").where("family_id", "=", family.id).executeTakeFirstOrThrow()).langs).toEqual(["ru", "kk"]);
+    // #1932: прежние пары — только из смен семьи, последняя первой; докупка («add») и чужая семья не в счёт
+    await repo.saveConsent({ family_id: family.id, storyteller_id: storyteller.id, reason: "change", from_langs: ["kk", "en"], langs: ["ru"], text: "согласен" });
+    await db.updateTable("book_lang_consents").set({ agreed_at: "2026-01-01T00:00:00Z" }).where("family_id", "=", family.id).where("reason", "=", "change").execute();
+    await repo.saveConsent({ family_id: family.id, storyteller_id: storyteller.id, reason: "change", from_langs: ["ru"], langs: ["ru", "kk"], text: "согласен" });
+    expect(await repo.earlierLangs(family.id)).toEqual([["ru"], ["kk", "en"]]);
+    expect(await repo.earlierLangs("00000000-0000-4000-8000-000000000000")).toEqual([]);
     const oid = await repo.saveOrder({ family_id: family.id, product: "lang", amount_kzt: 1000, extras: ["lang:kk"], status: "paid_demo", provider: "demo", paid_at: new Date().toISOString() });
     expect(oid).toBeTruthy();
   });

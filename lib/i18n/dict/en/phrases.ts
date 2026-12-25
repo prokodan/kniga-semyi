@@ -83,7 +83,7 @@ export const PHRASES_EN: Readonly<Record<string, string>> = {
   "Русский и корейский": "Russian and Korean",
   "Русский и казахский": "Russian and Kazakh",
   "Только русский": "Russian only",
-  "как сейчас: глава по-русски, рядом перевод на корейский": "a chapter in Russian with a Korean translation alongside",
+  "глава по-русски, рядом перевод на корейский": "a chapter in Russian with a Korean translation alongside",
   "глава по-русски, рядом перевод на казахский": "a chapter in Russian with a Kazakh translation alongside",
   "без перевода": "no translation",
   "После бесплатной главы сменить язык книги нельзя — можно только докупить ещё один язык.":
