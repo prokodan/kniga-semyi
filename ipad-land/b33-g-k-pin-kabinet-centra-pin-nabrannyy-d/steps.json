@@ -1,0 +1,37 @@
+{
+ "scenario": "кабинет центра: PIN, набранный до гидрации, включает «Войти»",
+ "file": "b33-g-k-pin",
+ "role": "PIN-киоск",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти', exact: true })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/aknc",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/aknc",
+   "shots": [
+    "02-konec-gotovogo-testa.jpg",
+    "02-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

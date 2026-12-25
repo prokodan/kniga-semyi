@@ -1,0 +1,236 @@
+{
+ "scenario": "Язык, выбранный кнопкой на планшете: и вопросы на нём",
+ "file": "b33-g-k-start",
+ "role": "волонтёр",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('kiosk-langs').getByRole('button', { name: '한국어'",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-kiosk-lang.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('kiosk-home-record')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-kiosk-home.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('kiosk-new-person')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/queue",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-kiosk-new.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByTestId('kiosk-country-next')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/queue",
+   "shots": [
+    "04-ekran-pered-click-getbytestid-kiosk-coun.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» locator('main form button[type=\"submit\"]').last()",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/new",
+   "shots": [
+    "05-ekran-pered-click-locator-main-form-butt.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('start-yes')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/new",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-start-yes.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByTestId('start-yes')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/new",
+   "shots": [
+    "07-ekran-pered-click-getbytestid-start-yes.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByTestId('start-yes')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/new",
+   "shots": [
+    "08-ekran-pered-click-getbytestid-start-yes.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» getByTestId('kiosk-finish')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/c57fc1b2…",
+   "shots": [
+    "09-ekran-pered-click-getbytestid-kiosk-fini.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByTestId('kiosk-done-close')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/c57fc1b2…",
+   "shots": [
+    "10-ekran-pered-click-getbytestid-kiosk-done.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «click» getByTestId('kiosk-langs').getByRole('button', { name: 'Engl",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "11-ekran-pered-click-getbytestid-kiosk-lang.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «click» getByTestId('kiosk-home-record')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "12-ekran-pered-click-getbytestid-kiosk-home.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «click» getByTestId('kiosk-new-person')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/queue",
+   "shots": [
+    "13-ekran-pered-click-getbytestid-kiosk-new.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «click» locator('main form button[type=\"submit\"]').last()",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/new",
+   "shots": [
+    "14-ekran-pered-click-locator-main-form-butt.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран перед «click» getByTestId('start-yes')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/new",
+   "shots": [
+    "15-ekran-pered-click-getbytestid-start-yes.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Экран перед «click» getByTestId('start-yes')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/new",
+   "shots": [
+    "16-ekran-pered-click-getbytestid-start-yes.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Экран перед «click» getByTestId('start-yes')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/new",
+   "shots": [
+    "17-ekran-pered-click-getbytestid-start-yes.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Экран перед «click» getByTestId('kiosk-finish')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/f6312ffe…",
+   "shots": [
+    "18-ekran-pered-click-getbytestid-kiosk-fini.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "Экран перед «click» getByTestId('kiosk-done-close')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/f6312ffe…",
+   "shots": [
+    "19-ekran-pered-click-getbytestid-kiosk-done.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk",
+   "shots": [
+    "20-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "ошибка страницы: ResizeObserver loop completed with undelivered notifications."
+ ]
+}

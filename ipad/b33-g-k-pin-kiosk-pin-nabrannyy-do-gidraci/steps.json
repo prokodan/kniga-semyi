@@ -1,0 +1,36 @@
+{
+ "scenario": "киоск: PIN, набранный до гидрации, включает «Войти»",
+ "file": "b33-g-k-pin",
+ "role": "PIN-киоск",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти', exact: true })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 4,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
