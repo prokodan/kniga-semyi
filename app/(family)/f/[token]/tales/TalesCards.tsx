@@ -38,9 +38,9 @@ export interface Tale2Card {
 
 const card = "overflow-hidden rounded-2xl border border-line bg-paper";
 const primary =
-  "flex min-h-12 items-center justify-center gap-2 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper transition-transform duration-[120ms] active:scale-[.98] active:bg-seal-dark motion-reduce:transition-none";
+  "press flex min-h-12 items-center justify-center gap-2 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark";
 const outline =
-  "flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink transition-transform duration-[120ms] active:scale-[.98] motion-reduce:transition-none";
+  "press flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink";
 
 function Lock() {
   const { t: tt } = useT();

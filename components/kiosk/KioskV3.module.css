@@ -3,6 +3,9 @@
  * полкой и заставка простоя. Анимируются только transform и opacity. Все анимации — внутри
  * prefers-reduced-motion: no-preference: при «уменьшить движение» всё стоит. Цвета — только токены (var(--color-*));
  * новых цветов нет.
+ *
+ * #2010: планшет стоит включённым весь день, поэтому вечного движения нет — два круга и покой. У @keyframes нет начала и
+ * конца: круг начинается и кончается обычным видом, и остановка не дёргает экран. Новая заставка — снова два круга.
  */
 
 /* Свечение: мягкое золото сверху (в макете — над заголовком), медленно «дышит» */
@@ -41,48 +44,36 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .glow {
-    animation: glow 10s ease-in-out infinite;
+    animation: glow 10s ease-in-out 2;
   }
 
   .idleGlow {
-    animation: glow 12s ease-in-out infinite;
+    animation: glow 12s ease-in-out 2;
   }
 
   .float {
-    animation: float 16s ease-in-out infinite;
+    animation: float 16s ease-in-out 2;
   }
 
   .hint {
-    animation: breathe 6s ease-in-out infinite;
+    animation: breathe 6s ease-in-out 2;
   }
 }
 
 @keyframes glow {
-  0%,
-  100% {
-    opacity: 0.3;
-  }
   50% {
     opacity: 0.75;
   }
 }
 
 @keyframes float {
-  0%,
-  100% {
-    transform: translate3d(0, -2.5vh, 0) scale(1);
-  }
   50% {
     transform: translate3d(0, 2.5vh, 0) scale(1.04);
   }
 }
 
 @keyframes breathe {
-  0%,
-  100% {
-    opacity: 0.6;
-  }
   50% {
-    opacity: 1;
+    opacity: 0.6;
   }
 }

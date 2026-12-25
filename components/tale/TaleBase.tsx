@@ -6,6 +6,7 @@
 // подождать конца книги и «Написать заново» со счётчиком одной перегенерации.
 import Link from "next/link";
 import { useState } from "react";
+import { ProgressFill } from "@/components/ui/motion/ProgressFill";
 import { useT } from "@/lib/i18n/client";
 import type { TaleAccessView, TaleBaseView, TaleFontSet, TaleKind, TaleLang, TaleThreshold } from "@/lib/tale/types";
 import { taleLook } from "./tale-look";
@@ -62,7 +63,7 @@ export function TaleLocked({ token, threshold: t, complete = false, v3 }: { toke
         {tt("tale.locked.bar", { label, have: Math.min(have, need), need })}
       </p>
       <div className="h-2 overflow-hidden rounded-button bg-line" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={need} aria-valuenow={Math.min(have, need)}>
-        <div className="h-full rounded-button bg-jade transition-all" style={{ width: `${Math.min(100, (have / Math.max(need, 1)) * 100)}%` }} />
+        <ProgressFill value={have / Math.max(need, 1)} className="rounded-button bg-jade" />
       </div>
     </div>
   );

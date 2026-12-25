@@ -277,6 +277,13 @@ body {
     min-height: 48px;
   }
 
+  /* Нажатие видно сразу и у всех, и при «уменьшить движение»: чуть темнее. Сжатие .98 — ниже, для остальных (#2006, единые правила §5). */
+  button:not(:disabled):active,
+  a.button:active,
+  .press:active {
+    filter: brightness(0.94);
+  }
+
   /* Раскрытие Disclosure: grid-rows 0fr → 1fr, 240 мс; стрелка поворачивается. Без поддержки ::details-content — как обычный <details>. */
   .disclosure > summary {
     list-style: none;

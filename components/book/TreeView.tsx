@@ -9,6 +9,7 @@
 // Р3в (флаг family_tree): слой «семья» — та же модель и пропс family (карточки из нескольких книг, свёрнутые ветви числом).
 // Нет family — разметка прежняя. Править в слое нельзя: расхождения других книг иначе записались бы в эту.
 import Link from "next/link";
+import { tapArea } from "@/components/book/tree-tap";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
@@ -45,7 +46,7 @@ type Box = { x: number; y: number; w: number; h: number };
 
 const MAX_SCALE = 1.6;
 const TAP_SLOP = 6;
-const ANIM_MS = 260;
+const ANIM_MS = 240;
 
 /** Правка древа — server actions аудитории (у семьи — по её токену). */
 export interface TreeActions {
@@ -733,9 +734,11 @@ function TreeCanvas({
               scroll={false}
               data-testid="tree-more"
               aria-label={tt("tree.more.aria", { n: c.count, name: owner?.name ?? "" })}
-              className="absolute flex items-center justify-center rounded-button border border-gold bg-paper text-base font-semibold text-ink"
+              className="press absolute flex items-center justify-center rounded-button border border-gold bg-paper text-base font-semibold text-ink"
               style={{ left: c.x, top: c.y, width: CARD.chipW, height: CARD.chipH }}
             >
+              {/* #2009: вид уменьшается вместе с древом, поле нажатия — нет; карточки людей лежат выше (z-[1]) и своих нажатий не теряют */}
+              <span aria-hidden data-tap className="absolute" style={tapArea(t?.s ?? 1)} />
               {tt("tree.more", { n: c.count })}
             </Link>
           );
@@ -803,7 +806,7 @@ function PersonCard({ n, photo, showKo, active, onOpen, family }: { n: TreeNode;
       data-testid="tree-person"
       data-from={from ? "other" : undefined}
       aria-label={ariaName(n, locale, [from, hasBook])}
-      className={`absolute block overflow-hidden rounded-card bg-paper p-0 text-center ${border} ${active ? "ring-2 ring-ink" : ""}`}
+      className={`absolute z-[1] block overflow-hidden rounded-card bg-paper p-0 text-center ${border} ${active ? "ring-2 ring-ink" : ""}`}
       style={{ left: n.x, top: n.y, width: CARD.w, height: CARD.h }}
     >
       {/* содержимое прижато к верху: Safari центрирует содержимое кнопки — так ничего не уходит вверх (#277) */}
