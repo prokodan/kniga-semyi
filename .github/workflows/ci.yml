@@ -219,7 +219,7 @@ jobs:
   # I13: главные пути в браузере на локальной базе Supabase (Docker на раннере) в AI_MODE=mock.
   # Отдельный job параллельно с ci — PR ждёт дольше не больше чем на пару минут. Профили: iPhone + iPad (WebKit),
   # #327: и Android — pixel (Chromium, Pixel 7): *.family.spec.ts на движке Chrome.
-  # Д5a (#1241), Р0 (#1888): один job упирался в 20 минут. Четыре шарда по проектам Playwright, у каждого своя сборка, база и сайт; какие
+  # Д5a (#1241), Р0 (#1888): один job упирался в 20 минут. Пять шардов по проектам Playwright, у каждого своя сборка, база и сайт; какие
   # проекты в каком шарде — action e2e-scope (вход shard). Обязательная проверка для слияния — job `e2e` ниже, он собирает итог.
   e2e-shard:
     name: e2e-shard (${{ matrix.shard }})
@@ -234,7 +234,7 @@ jobs:
     strategy:
       fail-fast: false # упавший шард не отменяет соседей: весь список падений виден за один прогон
       matrix:
-        shard: [family, family-2, android-saas, kiosk]
+        shard: [family, family-2, android-saas, voice-saas, kiosk]
     env:
       AI_MODE: mock
       CI: "true"

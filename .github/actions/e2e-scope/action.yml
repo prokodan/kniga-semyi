@@ -12,11 +12,11 @@ description: >-
   e2e/support|env|fixture.setup|skip-guard, package*.json, next.config.ts, supabase/migrations/**) и при любой неясности (нет списка файлов,
   ≥ 300 файлов). Метки читаются через API в момент запуска: «Re-run job» после добавления метки её подхватывает
   (в payload события метки устаревают). Покрытие не теряется: ночной e2e на main гоняет всё.
-  Д5a (#1241), Р0 (#1888): в CI набор делится на четыре параллельных шарда (вход shard) — из выбранных проектов остаются проекты шарда.
+  Д5a (#1241), Р0 (#1888): в CI набор делится на пять параллельных шардов (вход shard) — из выбранных проектов остаются проекты шарда.
   Новый проект Playwright надо добавить и в ALL, и в один шард: за этим следит scripts/e2e-shards.test.ts.
 inputs:
   shard:
-    description: "family | family-2 | android-saas | kiosk; пусто — все выбранные проекты"
+    description: "family | family-2 | android-saas | voice-saas | kiosk; пусто — все выбранные проекты"
     required: false
     default: ""
 outputs:
@@ -80,9 +80,10 @@ runs:
           "") keep="$ALL" ;;
           # admin идёт после iphone: /admin/tales смотрит на сказки, которые написал tales.family.spec
           family) keep="iphone admin admin-perf staff" ;;
-          # Р0 (#1888): вторая половина iPhone и голос (voice-library придёт зависимостью iphone-voice)
-          family-2) keep="iphone-2 iphone-voice" ;;
-          android-saas) keep="pixel saas saas-supabase-js" ;;
+          family-2) keep="iphone-2" ;; # Р0 (#1888): вторая половина iPhone
+          android-saas) keep="pixel saas" ;;
+          # голос (voice-library придёт зависимостью iphone-voice); saas-supabase-js идёт всегда — на PR без голоса шард не пуст
+          voice-saas) keep="saas-supabase-js iphone-voice" ;;
           kiosk) keep="ipad screens tablet-ipad tablet-android ui-inventory" ;;
           *) echo "::error::неизвестный шард «$SHARD»"; exit 1 ;;
         esac

@@ -46,12 +46,12 @@ const ci = Boolean(process.env.CI);
 const VOICE_SPECS = /(question-voice|voice-sync)\.family\.spec\.ts/;
 
 /**
- * Р0 (#1888): вторая половина набора iPhone — центры, Род и дерево, аккаунт и кабинет. Тот же телефон, те же тесты, но свой шард в CI
+ * Р0 (#1888): вторая половина набора iPhone — центры, Род и дерево, аккаунт и кабинет, запись и языки. Тот же телефон, те же тесты, но свой шард в CI
  * (e2e-shard family-2): один шард упирался в 20 минут. Новый спек сам попадает в iphone; сюда — по имени, если шарды разошлись по времени.
  * Спеки, которые сверяются с `project.name === "iphone"`, и tales (на него смотрит /admin/tales) оставлять в iphone.
  */
 const IPHONE_2_SPECS =
-  /[\\/](center|[\w-]+\.center|(centers-[\w-]+|rod-[\w-]+|family-tree|tree-screens|tree|narrator-tree|accounts|account-[\w-]+|cabinet|books-nav)\.family)\.spec\.ts$/;
+  /[\\/](center|[\w-]+\.center|(centers-[\w-]+|rod-[\w-]+|family-tree|tree-screens|tree|narrator-tree|accounts|account-[\w-]+|cabinet|books-nav|recorder|long-record|question-visible|langs-ui|languages-n2|lang-change|lang-live)\.family)\.spec\.ts$/;
 
 // Обычный прогон: все флаги включены (FLAGS_ON не задан).
 const flagsOnProjects: Project[] = [
