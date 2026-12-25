@@ -1,0 +1,83 @@
+{
+ "scenario": "Оплата без скидки Рода",
+ "file": "b32-bez-menu",
+ "role": "приглашённый",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пригласившая семья",
+   "status": "прошёл",
+   "ms": 2177,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Приглашённая семья",
+   "status": "прошёл",
+   "ms": 1142,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "4-49 «Да, это наши»: Род работает",
+   "status": "прошёл",
+   "ms": 1061,
+   "page": "/account/rod",
+   "shots": [
+    "03-4-49-da-eto-nashi-rod-rabotaet.jpg",
+    "03-4-49-da-eto-nashi-rod-rabotaet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-49 Оплата: 14 900 ₸, ни скидки, ни зачёта",
+   "status": "прошёл",
+   "ms": 196,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "04-4-49-oplata-14-900-ni-skidki-ni-zacheta.jpg",
+    "04-4-49-oplata-14-900-ni-skidki-ni-zacheta-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-49 «Тариф и покупки»: то же",
+   "status": "прошёл",
+   "ms": 211,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "05-4-49-tarif-i-pokupki-to-zhe.jpg",
+    "05-4-49-tarif-i-pokupki-to-zhe-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-49 Заказ на 14 900 ₸",
+   "status": "прошёл",
+   "ms": 470,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "06-4-49-zakaz-na-14-900.jpg",
+    "06-4-49-zakaz-na-14-900-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "6d49ade6",
+  "31661710"
+ ],
+ "site": []
+}

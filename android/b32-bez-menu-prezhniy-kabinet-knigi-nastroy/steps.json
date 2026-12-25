@@ -1,0 +1,138 @@
+{
+ "scenario": "Прежний кабинет: книги, настройки, архив, письма",
+ "file": "b32-bez-menu",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Две книги владельца",
+   "status": "прошёл",
+   "ms": 1627,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-07 «Мои книги»: прежний простой список",
+   "status": "прошёл",
+   "ms": 170,
+   "page": "/account",
+   "shots": [
+    "02-3-07-moi-knigi-prezhniy-prostoy-spisok.jpg",
+    "02-3-07-moi-knigi-prezhniy-prostoy-spisok-ves.jpg"
+   ],
+   "remarks": [
+    "ПР-Родня и аккаунт вторая android 51794468453 Вы — владелец Открыть книгу Участники, оплата, архив и удаление ПР-Родня и аккаунт первая android 51794468453 Вы — владелец Открыть книгу Участники, оплата, архив и удаление Создать ещё книгу"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "3-07 «Открыть книгу» ведёт в книгу",
+   "status": "прошёл",
+   "ms": 144,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "03-3-07-otkryt-knigu-vedet-v-knigu.jpg",
+    "03-3-07-otkryt-knigu-vedet-v-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-16 «Настройки», «Покупки», передача: страницы нет",
+   "status": "прошёл",
+   "ms": 195,
+   "page": "/account/transfer/<токен>",
+   "shots": [
+    "04-9-16-nastroyki-pokupki-peredacha-stranic.jpg"
+   ],
+   "remarks": [
+    "/account/settings 404 · /account/orders 404 · /account/transfer/… 404"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "9-16 В кабинете книги нет «Передать книгу»",
+   "status": "прошёл",
+   "ms": 102,
+   "page": "/account/books/ee9d570f…",
+   "shots": [
+    "05-9-16-v-kabinete-knigi-net-peredat-knigu.jpg",
+    "05-9-16-v-kabinete-knigi-net-peredat-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-52 Переключателя напоминаний нет ни в кабинете, ни на своей странице",
+   "status": "прошёл",
+   "ms": 98,
+   "page": "/account",
+   "shots": [
+    "06-9-52-pereklyuchatelya-napominaniy-net-ni.jpg",
+    "06-9-52-pereklyuchatelya-napominaniy-net-ni-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-52 Неделя без записи: напоминаний нет, код и чек приходят",
+   "status": "прошёл",
+   "ms": 7226,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "07-9-52-nedelya-bez-zapisi-napominaniy-net.jpg",
+    "07-9-52-nedelya-bez-zapisi-napominaniy-net-ves.jpg"
+   ],
+   "remarks": [
+    "письма: login_code, owner_claimed, owner_claimed, receipt"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "9-38 «Собрать архив» одним проходом",
+   "status": "прошёл",
+   "ms": 850,
+   "page": "/account/books/ee9d570f…",
+   "shots": [
+    "08-9-38-sobrat-arhiv-odnim-prohodom.jpg",
+    "08-9-38-sobrat-arhiv-odnim-prohodom-ves.jpg"
+   ],
+   "remarks": [
+    "Собираем архив. Это займёт несколько минут — пришлём письмо, когда он будет готов."
+   ]
+  },
+  {
+   "n": 9,
+   "title": "9-38 PDF небольшой книги: кнопка не зависает",
+   "status": "прошёл",
+   "ms": 595,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "09-9-38-pdf-nebol-shoy-knigi-knopka-ne-zavi.jpg",
+    "09-9-38-pdf-nebol-shoy-knigi-knopka-ne-zavi-ves.jpg",
+    "09-pdf-str-01.jpg",
+    "09-pdf-str-02.jpg",
+    "09-pdf-str-03.jpg",
+    "09-pdf-str-04.jpg"
+   ],
+   "remarks": [
+    "заданий book.pdf в очереди: 0",
+    "PDF: страниц 4"
+   ]
+  }
+ ],
+ "books": [
+  "ee9d570f",
+  "5d1f5403"
+ ],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}
