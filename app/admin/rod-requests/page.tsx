@@ -3,7 +3,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Badge, btnCls, btnGhostCls, Card, fmtTime, Notice } from "@/components/admin/ui";
+import { Confirm } from "@/components/admin/Confirm";
+import { Badge, btnCls, Card, fmtTime, Notice } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { flag } from "@/lib/flags";
 import { allowed, requireActor } from "@/lib/authz/server";
 import { isAdminConfigured } from "../ai/_lib/session";
@@ -66,21 +68,29 @@ export default async function RodRequestsPage({ searchParams }: { searchParams: 
                     )}
                   </p>
                   {v.canAnswer || v.canClose ? (
-                    <form action={personRequestAction} className="flex flex-wrap gap-2">
-                      <input type="hidden" name="id" value={r.id} />
-                      <input type="hidden" name="family" value={r.family_id} />
-                      <input type="hidden" name="region" value={r.region} />
+                    <div className="flex flex-wrap items-start gap-2">
                       {v.canAnswer ? (
-                        <button name="act" value="answered" className={btnCls}>
-                          Ответили просившему
-                        </button>
+                        <ActionForm action={personRequestAction}>
+                          <input type="hidden" name="id" value={r.id} />
+                          <input type="hidden" name="family" value={r.family_id} />
+                          <input type="hidden" name="region" value={r.region} />
+                          <input type="hidden" name="act" value="answered" />
+                          <SubmitButton busy="save" className={btnCls}>
+                            Ответили просившему
+                          </SubmitButton>
+                        </ActionForm>
                       ) : null}
                       {v.canClose ? (
-                        <button name="act" value="closed" className={btnGhostCls}>
-                          Закрыть просьбу
-                        </button>
+                        <Confirm
+                          action={personRequestAction}
+                          label="Закрыть просьбу"
+                          question="Просьба уйдёт из очереди, открыть её снова нельзя. Закрывайте, когда всё сделано или просьба ошибочная."
+                          yes="Да, закрыть"
+                          busy="save"
+                          fields={{ id: r.id, family: r.family_id, region: r.region, act: "closed" }}
+                        />
                       ) : null}
-                    </form>
+                    </div>
                   ) : null}
                 </Card>
               </li>

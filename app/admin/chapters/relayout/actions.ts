@@ -27,7 +27,7 @@ export async function relayoutAction(fd: FormData): Promise<void> {
   const repo = bookRepoOrNull();
   if (!repo) back("База не настроена, пересобирать нечего.", "err");
   const secret = env.cronSecret();
-  if (!secret) back("На этом окружении не задан CRON_SECRET: шаги сборки запустить нечем.", "err");
+  if (!secret) back("Сборка глав на этом сайте не настроена (CRON_SECRET). Напишите суперадмину.", "err");
   let res: Awaited<ReturnType<typeof applyRelayout>>;
   try {
     // рассказчик — из этой семьи: иначе план пуст и запускать нечего

@@ -102,7 +102,7 @@ async function qualityMaterials(pair: ReviewPair): Promise<Material[] | null> {
     const run = r.run_id ? runs.get(r.run_id) : undefined;
     const text = run?.kind === "text" ? texts.get(run.ref_id) : undefined;
     const personaId = run?.kind === "persona" ? run.ref_id : (text?.persona_id ?? "");
-    const persona = personas.get(personaId) ?? "банк";
+    const persona = personas.get(personaId) ?? "примеры";
     // #465: подсказки к словам — из словаря этой семьи / личности; риски пары — в режим «слова»
     const bio = bios.get(personaId) ?? "";
     const focus = asFocus(r.focus_terms, r.out_text, to, risks, familyDictionary(bio));
@@ -115,7 +115,7 @@ async function qualityMaterials(pair: ReviewPair): Promise<Material[] | null> {
       id: `quality:${r.id}`,
       pair,
       origin: "quality",
-      originLabel: run?.kind === "persona" ? "банк · прогон личности" : "банк · текст",
+      originLabel: run?.kind === "persona" ? "примеры · прогон личности" : "примеры · текст",
       title,
       persona,
       tags: [...tags, `персонаж: ${persona}`],
@@ -156,6 +156,8 @@ export async function createCheckLink(input: {
   ids: string[];
   /** #366: фокус-слова, поправленные руками (id материала → «слово, слово, …») */
   terms?: ReadonlyMap<string, string>;
+  /** Ключ повтора (#2051): такая ссылка уже есть — вернуть её, вторую не создавать */
+  token?: string | null;
 }): Promise<{ token: string; link: CheckLink; items: number }> {
   const { materials, source } = await loadMaterials(input.pair);
   const items = pickItems(materials, input.ids, input.kind, input.terms);
@@ -165,8 +167,11 @@ export async function createCheckLink(input: {
   const label = reviewerLabel(input.reviewer);
   if (!label) throw new CheckLinkError("Укажите имя проверяющего — сохраним только инициалы.");
   const days = Math.min(90, Math.max(1, Math.round(input.days || 14)));
-  const token = newReviewToken();
-  const link = await checkStore().store.createLink(
+  const token = input.token ?? newReviewToken();
+  const { store } = checkStore();
+  const same = input.token ? await store.findByHash(hashReviewToken(token)) : null;
+  if (same) return { token, link: same, items: (await store.bundle(same)).items.length };
+  const link = await store.createLink(
     {
       token_hash: hashReviewToken(token),
       pair: input.pair,

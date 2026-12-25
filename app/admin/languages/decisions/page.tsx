@@ -144,7 +144,7 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Se
                   <ActionForm action={returnPromptAction}>
                     <input type="hidden" name="id" value={p.id} />
                     <input type="hidden" name="back" value={back} />
-                    <SubmitButton busy="wait" className={btnGhostCls}>
+                    <SubmitButton className={btnGhostCls}>
                       Вернуть карточку
                     </SubmitButton>
                   </ActionForm>

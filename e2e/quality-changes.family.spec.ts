@@ -78,7 +78,7 @@ test("Изменения: было / стало, «Одобрить» неакт
   await card.getByTestId("reject-reason").fill("e2e: проверка отклонения");
   await card.getByTestId("reject-reopen").click();
   // #465: подтверждение «Отклонить …?» — сначала отмена, потом «Да»
-  await expect(card.getByTestId("reject-confirm")).toContainText("Отклонить предложение");
+  await expect(card.getByTestId("reject-confirm")).toContainText("Отклонить правку");
   await card.getByTestId("reject-no").click();
   await expect(card.getByTestId("reject-confirm")).toHaveCount(0);
   await card.getByTestId("reject-reopen").click();

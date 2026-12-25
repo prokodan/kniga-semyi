@@ -10,7 +10,7 @@ export function DbHint(props: { ready: boolean; what?: string }) {
       <div className="flex flex-col gap-2" data-testid="languages-db-hint">
         <p className="font-medium">На этом окружении нет базы для «Языков» (не задан DATABASE_URL).</p>
         <p>
-          Без неё {props.what ?? "не сохраняются ступени, журнал, награды носителям и сборки песочницы, а пилот и сигналы прода не считаются"}.
+          Без неё {props.what ?? "не сохраняются этапы, журнал, награды носителям и пробные сборки, а проба на части семей и сигналы прода не считаются"}.
           Задания носителям и их ответы видны — они идут прежним путём.
         </p>
         <ol className="list-decimal pl-5">

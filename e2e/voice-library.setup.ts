@@ -19,7 +19,7 @@ setup("библиотека озвучки: сервер собирает всю
     await expect(page.locator("[data-server-progress]")).toContainText(DONE, { timeout: 300_000 });
   });
 
-  await setup.step(`запасной способ: у ${TAB_PHRASES} фраз дублей нет — «Сгенерировать библиотеку» из вкладки их синтезирует`, async () => {
+  await setup.step(`запасной способ: у ${TAB_PHRASES} фраз дублей нет — «Озвучить все фразы» из вкладки их синтезирует`, async () => {
     const rows = await pgQuery<{ takes: string[] }>("select takes from public.voice_library where kind = 'question' order by text_key limit $1", [TAB_PHRASES]);
     const takes = rows.flatMap((r) => r.takes);
     expect(takes).toHaveLength(TAB_PHRASES * 3);
@@ -27,7 +27,7 @@ setup("библиотека озвучки: сервер собирает всю
     await page.reload();
     await page.getByText("Запасной способ: генерировать из этой вкладки").click();
     await expect(page.getByText(`Не готово: ${TAB_PHRASES} фраз.`)).toBeVisible({ timeout: 30_000 });
-    await page.getByRole("button", { name: /Сгенерировать библиотеку/ }).click();
+    await page.getByRole("button", { name: /Озвучить все фразы/ }).click();
     await expect(page.getByText(/Библиотека готова: (\d+) из \1 фраз/)).toBeVisible({ timeout: 60_000 });
     const [ready] = await pgQuery<{ n: number }>("select count(*)::int as n from public.voice_clips where hash = any($1) and status = 'ready'", [takes]);
     expect(ready?.n, "дубли синтезированы заново").toBe(takes.length);

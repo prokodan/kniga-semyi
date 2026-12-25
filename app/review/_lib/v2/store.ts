@@ -228,6 +228,8 @@ export interface NewTask {
   /** Имя проверяющего — храним только инициалы; пусто — «носитель» */
   reviewer?: string;
   days?: number;
+  /** Ключ повтора (#2051): такая ссылка уже есть — вернуть её, вторую не создавать */
+  token?: string | null;
 }
 
 export async function createTask(input: NewTask): Promise<{
@@ -236,15 +238,20 @@ export async function createTask(input: NewTask): Promise<{
   cards: number;
   controls: number;
 }> {
+  const { store } = checkStore();
+  const token = input.token ?? newReviewToken();
+  const same = input.token ? await store.findByHash(hashReviewToken(token)) : null;
+  if (same) {
+    const { items } = await store.bundle(same);
+    return { token, link: same, cards: items.length, controls: items.filter((i) => controlOf(i.prompt_version)).length };
+  }
   const catalog = await catalogFor(input.lang, input.type);
   if (!catalog.length) throw new TaskError("Для этого языка пока нечего проверять в этом типе — выберите другой тип или язык.");
-  const { store } = checkStore();
   const rows = (await taskRows().catch(() => [] as TaskRow[])).filter((r) => r.lang === input.lang && r.type === input.type);
   const controls = await controlsFor(input.lang, input.type, catalog, rows);
   const picked = pickCards(catalog, checkedMap(rows), controls, input.size, rows.length * REVIEW_TASK_SIZES[input.size]);
   const label = reviewerLabel(input.reviewer?.trim() || "носитель") ?? "Н.";
   const days = Math.min(90, Math.max(1, Math.round(input.days || 14)));
-  const token = newReviewToken();
   const seeds: CheckItemSeed[] = picked.map(({ card, control }, position) => ({
     position,
     kind: CARD_KIND[input.type],

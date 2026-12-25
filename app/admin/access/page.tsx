@@ -4,6 +4,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Badge, Notice, Section, btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { pseudoSalt } from "@/lib/privacy/pseudo";
 import { anonLabel } from "@/lib/privacy/label";
 import { REASON_CODES, REASON_RU, type ReasonCode } from "@/lib/privacy/config";
@@ -51,13 +52,13 @@ export default async function AccessPage({ searchParams }: { searchParams: Searc
   return (
     <SuperShell title="Открыть данные семьи" ok={one(sp.ok)} err={one(sp.err)}>
       <Notice tone="info">
-        Содержимое семьи (имя, ссылки, тексты) — только по break-glass: запрос с причиной → подтверждение другим суперадмином → {GRANT_MINUTES} мин.
+        Содержимое семьи (имя, ссылки, тексты) — открываются на час: запрос с причиной → подтверждение другим суперадмином → {GRANT_MINUTES} мин.
         Если суперадмин один — он подтверждает сам не раньше чем через {SOLO_DELAY_MINUTES} мин, тревога в бот уходит сразу. Каждый шаг виден
         семье в «Журнале доступа».
       </Notice>
       {!store ? <Notice tone="err">Хранилище суперадминки не настроено (нужен DATABASE_URL).</Notice> : null}
       {loadErr ? <Notice tone="err">Не удалось прочитать запросы: {loadErr}</Notice> : null}
-      {!me ? <Notice tone="err">Вы вошли по запасному PIN — break-glass запрашивает и подтверждает только сотрудник, вошедший кодом на почту.</Notice> : null}
+      {!me ? <Notice tone="err">Вы вошли по запасному PIN. Доступ к данным семьи запрашивает и подтверждает только сотрудник, вошедший кодом на почту.</Notice> : null}
       {me && !me.fresh ? (
         <Notice tone="info">
           Для запроса и подтверждения нужен свежий код (≤ 10 мин):{" "}
@@ -69,7 +70,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Searc
       ) : null}
 
       <Section title="Запросить доступ" hint={`Суперадминов: ${superadmins}. ${superadmins <= 1 ? "Вы один — подтвердите сами через 10 минут." : "Подтверждает другой суперадмин."}`}>
-        <form action={requestGrantAction} className="flex flex-col gap-2">
+        <ActionForm action={requestGrantAction} className="flex flex-col gap-2">
           <label className="flex flex-col gap-1">
             Полный id семьи (из карточки в «Семьи»)
             <input name="family" required defaultValue={one(sp.family) ?? ""} className={`${inputCls} font-mono`} pattern="[0-9a-fA-F-]{36}" />
@@ -91,10 +92,10 @@ export default async function AccessPage({ searchParams }: { searchParams: Searc
             Номер обращения или issue (необязательно; без имён и контактов)
             <input name="ticket" maxLength={40} placeholder="#123" className={inputCls} />
           </label>
-          <button type="submit" className={btnCls} disabled={!me}>
+          <SubmitButton busy="send" className={btnCls} disabled={!me}>
             Запросить доступ
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       </Section>
 
       <Section title={`Ждут подтверждения: ${pending.length}`}>
@@ -114,18 +115,18 @@ export default async function AccessPage({ searchParams }: { searchParams: Searc
                 </p>
                 {mine ? <p className="text-sm text-muted">Ваш запрос: {superadmins > 1 ? "подтверждает другой суперадмин." : `подтвердить сами можно с ${clock(at)}.`}</p> : null}
                 <div className="flex flex-wrap gap-2">
-                  <form action={approveGrantAction}>
+                  <ActionForm action={approveGrantAction}>
                     <input type="hidden" name="grant" value={g.id} />
-                    <button type="submit" className={btnCls} disabled={!me}>
+                    <SubmitButton className={btnCls} disabled={!me}>
                       Подтвердить
-                    </button>
-                  </form>
-                  <form action={closeGrantAction}>
+                    </SubmitButton>
+                  </ActionForm>
+                  <ActionForm action={closeGrantAction}>
                     <input type="hidden" name="grant" value={g.id} />
-                    <button type="submit" className={btnGhostCls} disabled={!me}>
+                    <SubmitButton className={btnGhostCls} disabled={!me}>
                       {mine ? "Отменить запрос" : "Отклонить"}
-                    </button>
-                  </form>
+                    </SubmitButton>
+                  </ActionForm>
                 </div>
               </li>
             );
@@ -151,12 +152,12 @@ export default async function AccessPage({ searchParams }: { searchParams: Searc
                     Открыть в «Семьи» →
                   </Link>
                 ) : null}
-                <form action={closeGrantAction}>
+                <ActionForm action={closeGrantAction}>
                   <input type="hidden" name="grant" value={g.id} />
-                  <button type="submit" className={btnGhostCls} disabled={!me}>
+                  <SubmitButton className={btnGhostCls} disabled={!me}>
                     Закрыть сейчас
-                  </button>
-                </form>
+                  </SubmitButton>
+                </ActionForm>
               </div>
             </li>
           ))}

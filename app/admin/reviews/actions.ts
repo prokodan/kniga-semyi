@@ -9,6 +9,7 @@ import { isLab } from "../ai/_lib/session";
 import { MODES, isReviewPair, reviewerLabel } from "./_lib/core";
 import { ReviewLinkError, createReviewLink, reviewStore } from "./_lib/store";
 import { flag } from "@/lib/flags";
+import { repeatFormToken } from "@/lib/repeat-key";
 import { isTaskLang, isTaskSize, isTaskType } from "@/app/review/_lib/v2/core";
 import { TaskError, createTask } from "@/app/review/_lib/v2/store";
 import { ASK_FIRST, confirmed } from "../_lib/confirm";
@@ -37,6 +38,7 @@ export async function createLinkAction(_prev: CreateState, fd: FormData): Promis
       setId: str(fd, "set"),
       reviewer: str(fd, "reviewer"),
       days: Number(str(fd, "days") || 14),
+      token: repeatFormToken(fd),
     });
     const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
     revalidatePath("/admin/reviews");
@@ -79,7 +81,7 @@ export async function createTaskAction(_prev: TaskState, fd: FormData): Promise<
   const days = Number(str(fd, "days") || 14);
   if (!Number.isFinite(days) || days < 1) return { kind: "err", message: "Срок — число дней от 1 до 90." };
   try {
-    const r = await createTask({ lang, type, size, reviewer, days });
+    const r = await createTask({ lang, type, size, reviewer, days, token: repeatFormToken(fd) });
     const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
     revalidatePath("/admin/reviews");
     return { kind: "ok", url: `${origin}/review/${r.token}`, cards: r.cards, controls: r.controls, lang, type };

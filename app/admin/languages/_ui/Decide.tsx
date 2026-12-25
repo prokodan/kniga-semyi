@@ -23,21 +23,21 @@ function DecideButtons({ f }: { f: QualityFinding }) {
       <ActionForm action={decideAction}>
         <Hidden name="id" value={f.id} />
         <Hidden name="verdict" value="accept" />
-        <SubmitButton busy="wait" className={`${btnCls} w-full`} data-testid="decide-accept">
+        <SubmitButton className={`${btnCls} w-full`} data-testid="decide-accept">
           Принять
         </SubmitButton>
       </ActionForm>
       <ActionForm action={decideAction}>
         <Hidden name="id" value={f.id} />
         <Hidden name="verdict" value="reject" />
-        <SubmitButton busy="wait" className={`${btnGhostCls} w-full`} data-testid="decide-reject">
+        <SubmitButton className={`${btnGhostCls} w-full`} data-testid="decide-reject">
           Отклонить
         </SubmitButton>
       </ActionForm>
       <ActionForm action={decideAction}>
         <Hidden name="id" value={f.id} />
         <Hidden name="verdict" value="second" />
-        <SubmitButton busy="wait" className={`${btnGhostCls} w-full`} data-testid="decide-second">
+        <SubmitButton className={`${btnGhostCls} w-full`} data-testid="decide-second">
           Спросить второго носителя
         </SubmitButton>
       </ActionForm>
@@ -50,7 +50,7 @@ function Reopen({ id, label = "Вернуть к решению" }: { id: string
     <ActionForm action={decideAction}>
       <Hidden name="id" value={id} />
       <Hidden name="verdict" value="reopen" />
-      <SubmitButton busy="wait" className={btnGhostCls}>
+      <SubmitButton className={btnGhostCls}>
         {label}
       </SubmitButton>
     </ActionForm>
@@ -86,7 +86,7 @@ function FindingBody({ f }: { f: QualityFinding }) {
           ⚠️ {c.warning}
         </p>
       ) : null}
-      {c.human ? <p className="text-xs text-ink-soft">Глоссарий и реалии меняются только вашим решением.</p> : null}
+      {c.human ? <p className="text-xs text-ink-soft">Словарь имён и местные слова меняются только вашим решением.</p> : null}
       <p className="font-mono text-xs break-all text-muted">id {f.id}</p>
     </div>
   );
@@ -138,7 +138,7 @@ export async function Decide({ canDecide }: { canDecide: boolean }) {
               {canDecide ? (
               <ActionForm action={proposeAcceptedAction}>
                 <Hidden name="pair" value={pair} />
-                <SubmitButton busy="wait" className={`${btnCls} w-full`} data-testid={`propose-${pair}`}>
+                <SubmitButton className={`${btnCls} w-full`} data-testid={`propose-${pair}`}>
                   Собрать правку {pairLabel(pair)}: принятых {fs.length}
                 </SubmitButton>
               </ActionForm>

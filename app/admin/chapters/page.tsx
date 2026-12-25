@@ -15,6 +15,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, btnCls, btnGhostCls, Card, fmtTime, inputCls, Notice, Section } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { BLOCKS } from "@/content/questions/blocks";
 import { COHERENCE_MIN, VOICE_MIN } from "@/lib/book/assemble/checks";
 import { getBookLevel, type BookLevelView } from "@/lib/book/build";
@@ -115,7 +116,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
       <p className="text-sm text-muted">
         Глава = раздел карты жизни одним связным текстом. Собирается через ~10 минут после готовой истории. Порог «Голоса» —{" "}
         {pct(VOICE_MIN)}, «Связности» — {COHERENCE_MIN}. Готовую главу семья видит на своей странице и в PDF (#464); отклонённую —
-        историями. Показ решает сравнение «глава против рассказов» (ОТК), а «Связность» — только подсказка, где чинить.
+        историями. Показ решает сравнение «глава против рассказов», а «Связность» — только подсказка, где чинить.
       </p>
       <Link href="/admin/chapters/relayout" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm">
         Пересборка готовых книг по списку: было и стало →
@@ -134,7 +135,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
         {options.length === 0 ? (
           <p className="text-sm text-muted">Семей с готовыми историями нет.</p>
         ) : (
-          <form action={assembleNowAction} className="flex flex-col gap-3">
+          <ActionForm action={assembleNowAction} className="flex flex-col gap-3">
             <label className="flex flex-col gap-1 text-sm">
               Семья
               <select name="family" required defaultValue="" className={inputCls}>
@@ -152,14 +153,14 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
               <input type="checkbox" name="force" className="size-5 accent-seal" />
               <span>Пересобрать заново и готовые, и отклонённые главы (после смены промпта сборщика; пока идёт сборка, семья видит истории)</span>
             </label>
-            <button type="submit" className={btnCls}>
+            <SubmitButton className={btnCls}>
               Собрать главы семьи сейчас
-            </button>
+            </SubmitButton>
             <p className="text-sm text-muted">
               Без галочки готовые и отклонённые главы не трогаем: соберутся разделы, которых ещё нет, и недостающие переводы. Шаги уже
               собранных по тем же историям глав берутся из кэша ИИ и денег не стоят.
             </p>
-          </form>
+          </ActionForm>
         )}
       </Section>
 
@@ -183,10 +184,10 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
 
       <Section
         id="passport"
-        title="Паспорт книги"
-        hint="ОТК: что семья видит в книге и почему — по той же спецификации, что прогон eval (lib/otk/spec.ts). «Глава против рассказов» — ответ отдельной модели-судьи в двух порядках; считается у семей с подфлагом judge_pairwise."
+        title="Проверка текста книги"
+        hint="Что семья видит в книге и почему, по тем же правилам, что и общий прогон проверок. «Глава против рассказов» — отдельная модель сравнивает их дважды, в разном порядке; считается не у всех семей."
       >
-        {passports.length === 0 ? <p className="text-sm text-muted">Семей с флагом и главами нет.</p> : null}
+        {passports.length === 0 ? <p className="text-sm text-muted">Семей с этой функцией и главами нет.</p> : null}
         {passports.map(({ id, storytellerId, result, p, rows: crit }) => (
           <Card key={`passport-${id}-${storytellerId}`}>
             <p className="font-medium">
@@ -271,7 +272,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
         title="Уровень книги"
         hint="Что видно только на всей книге: противоречия между главами (семья видит их на странице книги как «Проверьте: …» и правит истории сама — мы не правим), слова семьи без значения в глоссарии (во вставку «Слова нашей семьи» не попали) и связки между главами."
       >
-        {levels.length === 0 ? <p className="text-sm text-muted">Семей с флагом и главами нет.</p> : null}
+        {levels.length === 0 ? <p className="text-sm text-muted">Семей с этой функцией и главами нет.</p> : null}
         {levels.map(({ id, level }) => {
           const mine = ru.filter((r) => r.family_id === id);
           const linked = mine.filter((r) => r.link?.trim());
@@ -428,7 +429,7 @@ function Review({ row, seen }: { row: BookChapter; seen: boolean }) {
               </div>
             </details>
           ) : null}
-          <form action={reviewChapterAction} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <ActionForm action={reviewChapterAction} className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <input type="hidden" name="id" value={row.id} />
             <input type="hidden" name="action" value={action} />
             {action === "reset" ? null : (
@@ -437,13 +438,13 @@ function Review({ row, seen }: { row: BookChapter; seen: boolean }) {
                 <input name="by" required maxLength={60} placeholder="Ваше имя" autoComplete="name" className={inputCls} />
               </label>
             )}
-            <button type="submit" className={action === "chapter" ? btnCls : btnGhostCls}>
+            <SubmitButton className={action === "chapter" ? btnCls : btnGhostCls}>
               {label}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
           {action === "chapter" ? (
             <p className="text-sm text-muted">
-              Глава отклонена только по связности, голосу или сравнению с рассказами (ОТК) — факты, годы и слова рассказчика на месте. Прочитайте её перед решением.
+              Глава отклонена только по связности, голосу или сравнению с рассказами — факты, годы и слова рассказчика на месте. Прочитайте её перед решением.
             </p>
           ) : null}
         </>
@@ -519,7 +520,7 @@ function TranslationReview({ row, original, seen }: { row: BookChapter; original
         </div>
       </details>
       ) : null}
-      <form action={reviewChapterAction} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+      <ActionForm action={reviewChapterAction} className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <input type="hidden" name="id" value={row.id} />
         <input type="hidden" name="action" value={action} />
         {action === "reset" ? null : (
@@ -528,10 +529,10 @@ function TranslationReview({ row, original, seen }: { row: BookChapter; original
             <input name="by" required maxLength={60} placeholder="Ваше имя" autoComplete="name" className={inputCls} />
           </label>
         )}
-        <button type="submit" className={action === "chapter" ? btnCls : btnGhostCls}>
+        <SubmitButton className={action === "chapter" ? btnCls : btnGhostCls}>
           {action === "reset" ? "Вернуть как было" : "Показать главой"}
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
     </div>
   );
 }
