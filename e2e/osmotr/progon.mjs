@@ -24,7 +24,7 @@ export const NABORY = {
     { scenarios: "n1-start,n1-pravki,n1-vpered,n1-oplata,n1-rodnye,n1-gotovo,n1-novoe", devices: PHONES_PC, parts: 2 },
     { scenarios: "b3-1-g1,b3-1-g2,b3-1-g3,b3-1-g4,b3-1-g5,b3-1-g6,b3-1-g7,b3-1-g8,b3-1-g8a,b3-1-g9,b3-1-g10,b3-1-g11,b3-1-g12,b3-1-g13,b3-1-g14,b3-1-g15", devices: "основные", parts: 4 },
     { scenarios: "b5-semya,b5-vnuk,proba,stranicy", devices: "основные", parts: 1 },
-    { scenarios: "n1-bez-start", devices: "iphone,android", parts: 2 },
+    { scenarios: "n1-bez-start", devices: "iphone,android", parts: 1 },
     { scenarios: "b3-1-prod,n1-prod", devices: PHONES_PC, parts: 1, flags: "как в проде" },
   ],
   rodnya: [
