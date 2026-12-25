@@ -105,6 +105,14 @@ export async function openSiteMenu(page: Page) {
   if ((await page.getByTestId("site-menu").getAttribute("open")) === null) await button.click();
 }
 
+/** Ссылка шапки на анкету: в меню телефона — «Создать книгу», в строке компьютера — «Начать». */
+export async function headerStart(page: Page) {
+  await openSiteMenu(page);
+  const menu = page.getByTestId("site-menu-button");
+  const row = (await menu.count()) > 0 && !(await menu.isVisible()); // шапка v3 шире 820 px
+  return page.getByRole("banner").getByRole("link", { name: row ? "Начать" : "Создать книгу", exact: true });
+}
+
 /** «Записать» через заглушку: старт → подождать → «Готово». */
 export async function recordWithMic(page: Page, startLabel: string, ms: number) {
   await page.getByRole("button", { name: startLabel }).click();
