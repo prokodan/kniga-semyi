@@ -31,6 +31,7 @@ export const record: Partial<Record<keyof typeof RU, string>> = {
   "record.paywall.title": "Розділ «Коріння» записано",
   "record.chooseBook": "Вибрати книгу",
   "record.paywall.thanks": "Дякуємо! Усі розповіді збережено.",
+  "record.paywall.today": "На сьогодні все, сторінку можна закрити. Коли родина обере книгу, відкрийте це саме посилання: продовжимо з того самого місця.",
   "record.paywall.see": "Переглянути розділ «Коріння»",
   "record.paywall.note": "Після вибору книги натисніть «Продовжити запис» — продовжимо з того самого місця.",
   "record.thanks": "Дякуємо, {name}!",

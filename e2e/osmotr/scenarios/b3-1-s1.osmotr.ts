@@ -3,6 +3,7 @@ import { E2E_ENV } from "../../env";
 import { audioFile, SAVED, SAVED_WAIT } from "../../support";
 import { db, ENGLISH, member, mic, must, newBook, pay, promoCode, readyStories, seen } from "../b31";
 import { expect, osmotr } from "../stand";
+import { voiceNext } from "../../voice-next";
 
 const HINT = () => localStorage.setItem("ks:mic-hint-hidden", "1");
 
@@ -50,7 +51,7 @@ osmotr("№3 Голос родного: записал и закрыл вкла�
     await consent();
   });
   await osm.step("Записал голос, остановил", async () => {
-    await page.getByTestId("voice-next").click();
+    await voiceNext(page);
     await expect(page.getByTestId("voice-record")).toBeVisible();
     await page.getByRole("button", { name: "Начать запись" }).click();
     await page.waitForTimeout(6_000);
@@ -60,7 +61,7 @@ osmotr("№3 Голос родного: записал и закрыл вкла�
     await page.goto("about:blank");
     await page.goto(path);
     await consent();
-    await page.getByTestId("voice-next").click();
+    await voiceNext(page);
     await expect(page.getByText(/не успели отправить/)).toBeVisible({ timeout: 10_000 });
   });
 });

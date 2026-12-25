@@ -6,6 +6,7 @@ import { E2E_ENV } from "../../env";
 import { wav } from "../../support";
 import { db, labs, member, must, newBook, orders, pay, readyStories, seen, signedIn, mic, type Family } from "../b31";
 import { expect, osmotr, type Osm } from "../stand";
+import { expectVoiceLocked, voiceNext } from "../../voice-next";
 
 const hdr = (f: Family) => ({ "x-family-token": f.token });
 const okDialogs = (p: Page) => p.on("dialog", (d) => void d.accept().catch(() => undefined));
@@ -294,8 +295,8 @@ osmotr("6-33 6-34 Голоса семьи: ссылка с экрана, род�
   const g = await osm.person();
   await mic(g, 8);
   await osm.step("Родной открыл ссылку", async () => { await g.goto(`/voices/${link}`); await expect(g.getByTestId("voice-consent")).toBeVisible(); await expect(g.getByTestId("voice-left")).toContainText("3"); }, { page: g });
-  await osm.check("Без имени и согласия к записи не пускают", async () => { await g.getByTestId("voice-next").click(); await expect(g.getByTestId("voice-record")).toHaveCount(0); await expect(g.getByRole("alert").first()).toBeVisible(); osm.note(await g.getByRole("alert").first().innerText()); }, { page: g });
-  await osm.step("Имя, кем приходится, согласие", async () => { await g.getByTestId("voice-name").fill("Алия"); await g.getByTestId("voice-relation").selectOption("granddaughter"); await g.getByTestId("voice-agree").check(); await g.getByTestId("voice-next").click(); await expect(g.getByTestId("voice-record")).toBeVisible(); }, { page: g });
+  await osm.check("Без имени и согласия к записи не пускают", async () => { await voiceNext(g); osm.note(await expectVoiceLocked(g)); }, { page: g });
+  await osm.step("Имя, кем приходится, согласие", async () => { await g.getByTestId("voice-name").fill("Алия"); await g.getByTestId("voice-relation").selectOption("granddaughter"); await g.getByTestId("voice-agree").check(); await voiceNext(g); await expect(g.getByTestId("voice-record")).toBeVisible(); }, { page: g });
   await osm.step("Записал 8 секунд", async () => {
     const box = g.getByTestId("voice-record");
     await box.getByRole("button", { name: /Начать|Записать/ }).first().click();
