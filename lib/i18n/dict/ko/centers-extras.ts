@@ -83,6 +83,7 @@ export const centersExtras: Record<keyof typeof RU, string> = {
   "cx.e.audio.staff": "센터 책임자가 책을 확인하고 낭독을 시작할 수 있어요.",
   "cx.e.r.ok": "추가했어요.",
   "cx.e.r.started": "시작했어요. 책을 읽고 있고, 완성된 장이 여기에 나와요.",
+  "cx.e.r.retried": "녹음을 다시 만들고 있어요. 완성된 장이 여기에 나와요. 잔액에서 차감된 것은 없어요.",
   "cx.e.r.empty": "센터 잔액에 이 구성이 없어요. 차감된 것은 없어요.",
   "cx.e.r.closed": "추가하지 못했어요. 책이 이미 가족에게 있거나 이 책에는 추가할 수 없어요. 차감된 것은 없어요.",
   "cx.e.r.early": "아직 일러요. 완성된 이야기가 적어요. 차감된 것은 없어요.",

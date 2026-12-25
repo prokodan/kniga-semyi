@@ -83,6 +83,7 @@ export const centersExtras: Record<keyof typeof RU, string> = {
   "cx.e.audio.staff": "The head of the center can check the book and start the narration.",
   "cx.e.r.ok": "Done: the extra has been added.",
   "cx.e.r.started": "Started: the book is being read aloud, chapters will appear here.",
+  "cx.e.r.retried": "We're putting the recording together again, chapters will appear here. Nothing was taken from the balance.",
   "cx.e.r.empty": "The center's balance has none of this extra. Nothing was charged.",
   "cx.e.r.closed": "Not added: the book is already with the family or this extra isn't available for it. Nothing was charged.",
   "cx.e.r.early": "Too early: the book doesn't have enough finished stories. Nothing was charged.",
