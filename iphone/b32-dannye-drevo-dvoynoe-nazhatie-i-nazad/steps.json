@@ -1,0 +1,80 @@
+{
+ "scenario": "Древо: двойное нажатие и «Назад»",
+ "file": "b32-dannye",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга бабушки",
+   "status": "прошёл",
+   "ms": 815,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-32 Двойное «Добавить»: человек один",
+   "status": "прошёл",
+   "ms": 3412,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "02-11-32-dvoynoe-dobavit-chelovek-odin.jpg",
+    "02-11-32-dvoynoe-dobavit-chelovek-odin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-32 Двойное «Сохранить» в карточке",
+   "status": "прошёл",
+   "ms": 3949,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-11-32-dvoynoe-sohranit-v-kartochke.jpg",
+    "03-11-32-dvoynoe-sohranit-v-kartochke-ves.jpg"
+   ],
+   "remarks": [
+    "сообщения: ✓ Сохранили"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-39 «Назад» при открытой карточке: закрылась карточка, древо осталось",
+   "status": "упал",
+   "ms": 22970,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-11-39-nazad-pri-otkrytoy-kartochke-zakry-upal.jpg",
+    "04-11-39-nazad-pri-otkrytoy-kartochke-zakry-upal-ves.jpg"
+   ],
+   "remarks": [
+    "адрес: /f/…; карточка открыта: false"
+   ],
+   "error": "expect(page).toHaveURL(expected) failed\n\nExpected pattern: /\\/tree/\nReceived string:  \"http://localhost:3000/f/<скрыто>\"\nTimeout: 20000ms\n\nCall log:\n  - Expect \"toHaveURL\" with timeout 20000ms"
+  },
+  {
+   "n": 5,
+   "title": "11-32 Двойное «Объединить»: объединение одно",
+   "status": "прошёл",
+   "ms": 6776,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "05-11-32-dvoynoe-ob-edinit-ob-edinenie-odno.jpg",
+    "05-11-32-dvoynoe-ob-edinit-ob-edinenie-odno-ves.jpg"
+   ],
+   "remarks": [
+    "людей было 6, стало 7; ✓ Объединили — теперь это один человек"
+   ]
+  }
+ ],
+ "books": [
+  "d0131cd2"
+ ],
+ "site": []
+}

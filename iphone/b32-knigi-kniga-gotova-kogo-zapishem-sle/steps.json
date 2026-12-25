@@ -1,0 +1,114 @@
+{
+ "scenario": "Книга готова: кого запишем следующим",
+ "file": "b32-knigi",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга Анны",
+   "status": "прошёл",
+   "ms": 4019,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-kniga-anny.jpg",
+    "01-kniga-anny-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-14 Карточка «Кого запишем следующим?», не оплачено",
+   "status": "прошёл",
+   "ms": 710,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-3-14-kartochka-kogo-zapishem-sleduyuschi.jpg",
+    "02-3-14-kartochka-kogo-zapishem-sleduyuschi-ves.jpg"
+   ],
+   "remarks": [
+    "Книга готова: Анна. Кого запишем следующим? Записать ещё одного родного Позже"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "3-14 Оплачено: скидка владельцу",
+   "status": "прошёл",
+   "ms": 442,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-3-14-oplacheno-skidka-vladel-cu.jpg",
+    "03-3-14-oplacheno-skidka-vladel-cu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "3-14 Рассказчик без входа: о скидке ничего",
+   "status": "прошёл",
+   "ms": 1948,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-3-14-rasskazchik-bez-vhoda-o-skidke-nich.jpg",
+    "04-3-14-rasskazchik-bez-vhoda-o-skidke-nich-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "3-14 «Записать ещё одного родного» ведёт на старт",
+   "status": "прошёл",
+   "ms": 148,
+   "page": "/start",
+   "shots": [
+    "05-3-14-zapisat-esche-odnogo-rodnogo-vedet.jpg",
+    "05-3-14-zapisat-esche-odnogo-rodnogo-vedet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "3-14 «Позже» прячет, и после перезагрузки",
+   "status": "прошёл",
+   "ms": 2090,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "06-3-14-pozzhe-pryachet-i-posle-perezagruzk.jpg",
+    "06-3-14-pozzhe-pryachet-i-posle-perezagruzk-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "3-15 books_nav выключен: готовая книга без полоски и карточки",
+   "status": "прошёл",
+   "ms": 1779,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "07-3-15-books-nav-vyklyuchen-gotovaya-kniga.jpg",
+    "07-3-15-books-nav-vyklyuchen-gotovaya-kniga-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "3-15 books_nav выключен: запись без вопроса",
+   "status": "прошёл",
+   "ms": 6080,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "08-3-15-books-nav-vyklyuchen-zapis-bez-vopr.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "ebfa024a",
+  "3adb7212"
+ ],
+ "site": []
+}
