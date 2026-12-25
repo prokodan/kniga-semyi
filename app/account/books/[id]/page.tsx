@@ -14,6 +14,8 @@ import { exportView } from "@/lib/jobs/cabinet/export-view";
 import { deleteOnFor, EXPORT_KEEP_DAYS, exportLink } from "@/lib/jobs/cabinet/service";
 import { track } from "@/lib/analytics/track";
 import { flag } from "@/lib/flags";
+import { memberLinkToken } from "@/lib/db/access";
+import { writtenTales } from "@/lib/tale";
 import { paymentsV2, refundPlanOf, refundSecondBookOn } from "@/lib/payments/server";
 import { TEMPLATE_OF } from "@/lib/mail/lifecycle/rules";
 import { formatKzt } from "@/lib/payments/plans";
@@ -229,6 +231,31 @@ export default async function BookCabinetPage({ params, searchParams }: { params
       </header>
       {body}
     </main>
+  );
+}
+
+/**
+ * #1797 (ROD.md, случай 8): книгу удаляют — сказка уходит с ней, а в архив она не входит. Показываем, только если сказка уже
+ * написана (подарок или купленная), и ведём на её страницу: там PDF.
+ */
+async function TaleGoesToo({ id }: { id: string }) {
+  const tales = await writtenTales(id).catch(() => []);
+  if (!tales.length) return null;
+  const me = await currentAccount();
+  const token = me ? await memberLinkToken(id, me.accountId).catch(() => null) : null;
+  const c = await cls();
+  const { t } = await getT();
+  return (
+    <div className="flex flex-col gap-3" data-testid="deletion-tale">
+      <p className={c.inset}>{t("acc.book.del.tale")}</p>
+      {token
+        ? tales.map((kind) => (
+            <Link key={kind} href={`/extras/${encodeURIComponent(token)}/${kind === "tale2" ? "tale2" : "little-story"}`} className={c.secondary} data-testid={`deletion-tale-${kind}`}>
+              {t("acc.book.del.taleOpen", { title: t(kind === "tale2" ? "tale.tale2.title" : "tale.little.title") })}
+            </Link>
+          ))
+        : null}
+    </div>
   );
 }
 
@@ -483,6 +510,7 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
           ) : (
             <>
               <p className={c.soft}>{t("acc.book.del.text", { days: DELETION_GRACE_DAYS })}</p>
+              <TaleGoesToo id={id} />
               {reauthHint}
               <form action={scheduleDeletionAction} className="flex flex-col gap-3">
                 <input type="hidden" name="family" value={id} />

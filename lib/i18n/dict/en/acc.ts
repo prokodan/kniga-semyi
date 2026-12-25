@@ -256,6 +256,8 @@ export const acc: Record<keyof typeof RU, string> = {
   "acc.book.del.cancelOwner": "Only the book's owner can cancel the deletion.",
   "acc.book.del.demo": "This is a demo book — it can't be deleted.",
   "acc.book.del.text": "We'll delete everything: stories, voice, chapters, photos and the tree. After the request you'll have {days} days to change your mind — after that the book can't be restored. You can download the archive first.",
+  "acc.book.del.tale": "The fairy tale will be deleted together with the book. It is not part of the archive, so download it as a PDF first.",
+  "acc.book.del.taleOpen": "Open “{title}”",
   "acc.book.del.confirm": "I understand that after {days} days the book can't be restored",
   "acc.book.del.submit": "Delete the book",
   "acc.book.del.ownerOnly": "Only the book's owner can delete it.",

@@ -119,6 +119,8 @@ export const tale: Partial<Record<keyof typeof RU, string>> = {
   "tale.forChild": "{name}에게",
   "tale.pageImgAlt": "{n}쪽 그림",
   "tale.drawingOne": "그림을 그리는 중…",
+  "tale.reader.drawing": "그림을 아직 그리고 있어요",
+  "tale.reader.none": "아직 동화가 없어요. 가족이 동화를 쓰면 여기에 나타나요.",
   "tale.page.prev": "이전 쪽",
   "tale.page.next": "다음 쪽",
   "tale.changedNote": "손주나 결말을 바꾸면, 동화를 다시 쓸 때 반영돼요.",

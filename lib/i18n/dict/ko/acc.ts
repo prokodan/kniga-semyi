@@ -256,6 +256,8 @@ export const acc: Partial<Record<keyof typeof RU, string>> = {
   "acc.book.del.cancelOwner": "삭제 취소는 책 주인만 할 수 있어요.",
   "acc.book.del.demo": "데모 책이라서 삭제할 수 없어요.",
   "acc.book.del.text": "이야기, 음성, 장, 사진, 가족 나무까지 모두 삭제해요. 요청 후 {days}일 동안은 마음을 바꿀 수 있고, 그 뒤에는 책을 복구할 수 없어요. 먼저 아카이브를 내려받을 수 있어요.",
+  "acc.book.del.tale": "책과 함께 동화도 삭제돼요. 동화는 아카이브에 들어가지 않으니 먼저 PDF로 내려받아 주세요.",
+  "acc.book.del.taleOpen": "‘{title}’ 열기",
   "acc.book.del.confirm": "{days}일 뒤에는 책을 복구할 수 없다는 점을 이해했어요",
   "acc.book.del.submit": "책 삭제하기",
   "acc.book.del.ownerOnly": "책은 주인만 삭제할 수 있어요.",

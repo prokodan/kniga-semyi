@@ -90,3 +90,28 @@ describe("внуки из других книг семьи (Р4а, флаг fami
     expect(cover({ ...ready, dedication: [{ name: "Алина", nameKo: "" }] })).not.toMatch(/Алин[^<]*Тимур/);
   });
 });
+
+describe("#1965: ссылка «только читать» — сказку читают, но не пишут", () => {
+  const html = (initial: TaleView, readOnly: boolean, buyHref?: string) => renderToStaticMarkup(h(TaleBook, { token: "tok", initial, v3: true, readOnly, ...(buyHref ? { buyHref, shop: true } : {}) }));
+  // кнопки «страница назад / вперёд» — чтение, они остаются
+  const TURN = /<button[^>]*aria-label="(?:Предыдущая|Следующая) страница"[\s\S]*?<\/button>/g;
+  const ACTIONS = /<button|<textarea|<input|\/checkout\//;
+
+  it.each(STATES)("%s: ни одной кнопки, поля и ссылки на оплату", (_name, initial, buyHref) => {
+    const langs = initial.base ? { ...initial, base: { ...initial.base, langs: ["ru" as const] } } : initial; // смена языка — чтение, её проверяет ниже
+    expect(html(langs, true, buyHref).replace(TURN, "")).not.toMatch(ACTIONS);
+  });
+
+  it("ещё не написана — спокойная строка вместо «Написать» и «Купить»", () => {
+    expect(html(view({ base, access: access({}) }), true)).toContain('data-testid="tale-reader-none"');
+    expect(html(view({ base, access: access({}) }), false)).not.toContain("tale-reader-none");
+  });
+
+  it("готова, рисунков нет — текст читается, вместо вечной полосы — «рисунки появятся»", () => {
+    const ready = view({ status: "ready", title: "Сказка", base, access: access({}), cover: page(null), pages: [page(null), page(null)] });
+    const out = html(ready, true);
+    expect(out).toContain("Жила-была.");
+    expect(out).toContain('data-testid="tale-reader-drawing"');
+    expect(out).not.toMatch(/progressbar|Рисуем/);
+  });
+});

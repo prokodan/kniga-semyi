@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { TaleBackLinks, TaleFontFaces, TaleHeading, TaleLead } from "@/components/tale/TaleBase";
 import { TaleBook } from "@/components/tale/TaleBook";
+import { canWriteHere } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { getT } from "@/lib/i18n/server";
 import { flagFor } from "@/lib/source-flag";
@@ -34,6 +35,7 @@ export default async function Tale2Page({ params }: { params: Promise<{ token: s
   if (!flagFor("tales_v2", ctx)) redirect(`/extras/${token}`);
   // D1: покупка — только в допах («Оформить в допах →»), «назад» — к «Сказкам и историям»
   const tale = await getTaleView(view.family.id, "tale2", { token });
+  const readOnly = !(await canWriteHere(token, view.family.id)); // #1965: читатель листает и скачивает PDF, писать и рисовать — семья
   const ko = uiHasKorean(familyShowLangs(view.family));
   const v3 = await designV3For(view.family);
   const { t } = await getT();
@@ -41,7 +43,7 @@ export default async function Tale2Page({ params }: { params: Promise<{ token: s
   const lead = t("tale.lead.tale2");
   // Ф2 (флаг payments_v2): покупка — на экране «Тариф и покупки»
   const book = (
-    <TaleBook key="tale2" token={token} initial={tale} v3={v3} {...(paymentsV2() ? { buyHref: `/checkout/${token}/plan#tale`, shop: true } : { buyHref: `/extras/${token}#tale` })} />
+    <TaleBook key="tale2" token={token} initial={tale} readOnly={readOnly} v3={v3} {...(paymentsV2() ? { buyHref: `/checkout/${token}/plan#tale`, shop: true } : { buyHref: `/extras/${token}#tale` })} />
   );
 
   // #1227 (флаг design_v3): шапка и кнопки v3; книжка и действия — те же. Без флага — разметка ниже, как была

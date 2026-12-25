@@ -3,6 +3,7 @@
 // Карточка: возраст и цена, «закрыта» / «готова» / «оформлена», главное действие и «Что внутри».
 import type { Metadata } from "next";
 import { BLOCKS } from "@/content/questions/blocks";
+import { canWriteHere } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { getT } from "@/lib/i18n/server";
@@ -31,6 +32,7 @@ export default async function TalesRoute({ params }: { params: Promise<{ token: 
   const ctx = { familyId: fv.family.id, labs: fv.family.labs, source: fv.family.source };
   const tale2On = flagFor("tales_v2", ctx);
   const [little, tale2] = await Promise.all([safe(getTaleView(fv.family.id, "little")), tale2On ? safe(getTaleView(fv.family.id, "tale2")) : null]);
+  const readOnly = !(await canWriteHere(token, fv.family.id)); // #1965: читателю — без «Продолжить рассказ» и «Оформить»
   const t = encodeURIComponent(token);
 
   const book = little?.access?.book ?? tale2?.access?.book ?? null;
@@ -61,6 +63,7 @@ export default async function TalesRoute({ params }: { params: Promise<{ token: 
       ko={uiHasKorean(familyShowLangs(fv.family))}
       little={littleCard}
       tale2={tale2Card}
+      readOnly={readOnly}
     />
   );
 }

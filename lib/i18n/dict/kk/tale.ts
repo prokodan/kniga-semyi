@@ -119,6 +119,8 @@ export const tale: Partial<Record<keyof typeof RU, string>> = {
   "tale.forChild": "{name} үшін",
   "tale.pageImgAlt": "{n}-бетке сурет",
   "tale.drawingOne": "Сурет салып жатырмыз…",
+  "tale.reader.drawing": "Суреттер әлі салынып жатыр",
+  "tale.reader.none": "Ертегі әзірге жоқ. Отбасы оны жазғанда, ол осы жерде пайда болады.",
   "tale.page.prev": "Алдыңғы бет",
   "tale.page.next": "Келесі бет",
   "tale.changedNote": "Немерелерді немесе соңын өзгертсеңіз, ертегіні қайта жазғанда ол ертегіге енеді.",

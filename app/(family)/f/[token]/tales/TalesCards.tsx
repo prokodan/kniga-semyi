@@ -112,7 +112,7 @@ function Inside({ items }: { items: string[] }) {
   );
 }
 
-export function TalesCards({ familyName, hubHref, ko, little, tale2 }: { familyName: string; hubHref: string; ko: boolean; little: LittleCard; tale2: Tale2Card | null }) {
+export function TalesCards({ familyName, hubHref, ko, little, tale2, readOnly = false }: { familyName: string; hubHref: string; ko: boolean; little: LittleCard; tale2: Tale2Card | null; readOnly?: boolean }) {
   const { t: tt } = useT();
   const pct = little.sectionsDone === null ? 0 : Math.round((little.sectionsDone / Math.max(little.sectionsTotal, 1)) * 100);
   const th = tale2?.threshold;
@@ -181,9 +181,11 @@ export function TalesCards({ familyName, hubHref, ko, little, tale2 }: { familyN
                   </span>
                 </div>
               ) : null}
-              <Link href={little.recordHref} className={`${outline} mt-1`}>
-                {tt("tale.cards.continue")}
-              </Link>
+              {readOnly ? null : (
+                <Link href={little.recordHref} className={`${outline} mt-1`}>
+                  {tt("tale.cards.continue")}
+                </Link>
+              )}
             </div>
           )}
           <Inside
@@ -219,6 +221,10 @@ export function TalesCards({ familyName, hubHref, ko, little, tale2 }: { familyN
                   {tt("tale.openTale")}
                 </Link>
               </div>
+            ) : readOnly ? (
+              <p data-testid="tale-reader-none" className="px-5 pb-4 text-ink-soft">
+                {tt("tale.reader.none")}
+              </p>
             ) : tale2.paid && th ? (
               <p data-testid="tale-paid-later" className="px-5 pb-4 text-ink">
                 {tt("tale.extras.paidLater")} {tt("api.tale.threshold", thresholdVars(th))}

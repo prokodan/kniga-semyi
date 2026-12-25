@@ -6,7 +6,7 @@ import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { DEMO_STORIES } from "@/lib/book/pdf/demo";
 import taleFixture from "@/fixtures/ai/tale.json";
 import { grantTaleAccess } from "./access";
-import { createTale, getTaleView, illustratePage, TaleError, writeTale } from "./index";
+import { createTale, getTaleView, illustratePage, TaleError, writeTale, writtenTales } from "./index";
 import { knownWords, neutralizeChildName } from "./address";
 import { cleanChildName, pickTaleStories, taleInputStories, type TaleStory } from "./pick";
 import { TALE_STYLE_PORTRAIT } from "./types";
@@ -97,12 +97,14 @@ describe("сказка в AI_MODE=mock", () => {
 
   it("текст из fixtures/ai/tale.json и SVG-заглушки на каждую страницу", async () => {
     const id = await family(4);
+    expect(await writtenTales(id)).toEqual([]); // #1797: предупреждать перед удалением ещё не о чем
     const t0 = Date.now();
     const view = await createTale(id, { childName: "Алиса" });
     expect(Date.now() - t0).toBeLessThan(2 * 60 * 1000);
     expect(view.status).toBe("ready");
     expect(view.title).toBe(taleFixture.title);
     expect(view.childName).toBe("Алиса");
+    expect(await writtenTales(id)).toEqual(["little"]); // #1797: кабинет скажет о ней перед удалением книги
     expect(view.pages).toHaveLength(taleFixture.pages.length);
     expect(view.illustrated).toBe(view.pages.length);
     for (const p of view.pages) expect(p.image).toMatch(/^data:image\/svg\+xml;base64,/);

@@ -16,7 +16,7 @@ import { hangulNamesIn, hangulOf, hardIn, humanKind, langYearSpans, realWorldExt
 import type { AiRouter, RunOptions } from "@/lib/ai/router";
 import type { AiInput, AiOutput } from "@/lib/ai/types";
 import { LIFE_BLOCKS, type BookLang, type LifeBlock } from "@/lib/types";
-import { DIDACTIC_RETRY_MIN, didacticOutsideMoral, latinKnown, latinWords, moralPageIndex } from "./didactic";
+import { brokenWords, DIDACTIC_RETRY_MIN, didacticOutsideMoral, latinKnown, latinWords, moralPageIndex, shortKnown } from "./didactic";
 import type { TaleStory } from "./pick";
 import { TALE2_PAGES } from "./types";
 
@@ -703,7 +703,8 @@ export function storedPlan(attempts: readonly (PlanAttempt & { model?: string | 
 
 export interface TextViolation {
   // #652: didactic — назидательные фразы вне страницы морали (от порога DIDACTIC_RETRY_MIN), latin — слово латиницей (опечатка модели)
-  code: "life_number" | "date" | "real" | "hard" | "didactic" | "latin";
+  // #674: broken — обрывок слова («ле птицами»)
+  code: "life_number" | "date" | "real" | "hard" | "didactic" | "latin" | "broken";
   /** Страница (с 1) */
   page: number;
   message: string;
@@ -750,6 +751,9 @@ export function checkText(
     // слово латиницей — опечатка у сказки кириллицей и хангылем; у английской и турецкой (ТР3) сказки латиница — её письмо
     const latin = lang === "en" || lang === "tr" ? [] : latinWords(text, latinKnown(ctx.stories));
     if (latin.length) v.push({ code: "latin", page, message: `стр. ${page}: слово латиницей — «${latin.join("», «")}». Это опечатка: напиши его по-русски` });
+    // #674: обрывок слова — только у русской сказки (список коротких слов — русский)
+    const broken = lang === "ru" ? brokenWords(text, shortKnown(ctx.stories)) : [];
+    if (broken.length) v.push({ code: "broken", page, message: `стр. ${page}: обрывок слова — «${broken.join("», «")}». Это опечатка: напиши слово целиком или убери его` });
   });
   const didactic = didacticOutsideMoral(pages, lang);
   if (didactic.reduce((a, p) => a + p.hits.length, 0) >= DIDACTIC_RETRY_MIN) {
