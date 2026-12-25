@@ -13,7 +13,7 @@ import { familyRegion } from "@/lib/db/region-scope";
 import { filesEncState } from "@/lib/db/storage/files-enc";
 import { dataRegion } from "@/lib/hosting";
 import type { T } from "@/lib/i18n/translate";
-import { regionInfo } from "@/lib/regions/registry";
+import { DEFAULT_DATA_REGION, regionInfo } from "@/lib/regions/registry";
 import { checkDelivery, needsDelivery, type Delivery } from "./delivery";
 import { isPaidStatus, type OrderRow, type PaymentsStore } from "./store";
 
@@ -32,8 +32,10 @@ async function familyKeys() {
 }
 
 function regionKey(): Buffer | null {
-  const region = familyRegion();
-  return regionAuthKeys(region, dataRegion(), regionInfo(region)?.envPrefix ?? null)?.key ?? null;
+  // «eu» — ещё и «регион не найден»: база тогда этой выкладки (sqlFor), и ключ её же (kz1 без общего индекса регионов)
+  const own = dataRegion();
+  const region = familyRegion() === DEFAULT_DATA_REGION ? own : familyRegion();
+  return regionAuthKeys(region, own, regionInfo(region)?.envPrefix ?? null)?.key ?? null;
 }
 
 async function seal(store: DeliveryStore, o: { family_id: string; order_id: string }, text: string): Promise<string | null> {

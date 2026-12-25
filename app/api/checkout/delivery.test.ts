@@ -65,6 +65,16 @@ describe("адрес до оплаты печати", () => {
     memoryDeliveryStore().rows.delete("00000000-0000-4000-8000-000000000001");
   });
 
+  it("выкладка kz1 без общего индекса регионов: область «eu» — это её же база, шифруем её ключом", async () => {
+    vi.stubEnv("DATA_REGION", "kz1");
+    const { token } = await newFamily();
+    const r = await pay(token, { plan: "print-1", delivery: DELIVERY });
+    expect(r).toMatchObject({ status: 201, data: { status: "paid" } });
+    const row = (await memoryDeliveryStore().get(r.data.orderId))!;
+    for (const v of Object.values(DELIVERY)) expect(row.delivery_enc).not.toContain(v);
+    expect(await readDelivery(await order(r.data.orderId))).toEqual(DELIVERY);
+  });
+
   it("адрес не сохранился — оплата не начинается", async () => {
     const { token } = await newFamily();
     const put = vi.spyOn(memoryDeliveryStore(), "put").mockRejectedValueOnce(new Error("db"));
