@@ -1,0 +1,85 @@
+{
+ "scenario": "prefers-reduced-motion — без поворота страниц, затуханием",
+ "file": "b33-g-k-archive",
+ "role": "PIN-киоск",
+ "device": "tablet-land",
+ "deviceTitle": "Планшет Android, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /kiosk/archive?tempo=0.3",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-ekran-pered-goto-kiosk-archive-tempo-0-3.jpg",
+    "02-ekran-pered-goto-kiosk-archive-tempo-0-3-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» locator('[data-shelf-book=\"00000000-0000-4000-8000-000007762",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/archive",
+   "shots": [
+    "03-ekran-pered-click-locator-data-shelf-boo.jpg",
+    "03-ekran-pered-click-locator-data-shelf-boo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByRole('button', { name: 'Следующая страница' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/archive",
+   "shots": [
+    "04-ekran-pered-click-getbyrole-button-name.jpg",
+    "04-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByRole('button', { name: /Назад к полкам/ })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/archive",
+   "shots": [
+    "05-ekran-pered-click-getbyrole-button-name.jpg",
+    "05-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/archive",
+   "shots": [
+    "06-konec-gotovogo-testa.jpg",
+    "06-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

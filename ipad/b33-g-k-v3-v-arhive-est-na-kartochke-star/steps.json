@@ -1,0 +1,71 @@
+{
+ "scenario": "в архиве — есть; на карточке старейшины и в «Показе 2.0» — нет",
+ "file": "b33-g-k-v3",
+ "role": "PIN-киоск",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "/kiosk",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /kiosk/archive?idle=1",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-ekran-pered-goto-kiosk-archive-idle-1.jpg",
+    "02-ekran-pered-goto-kiosk-archive-idle-1-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /kiosk/new?country=KZ&idle=1",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/archive",
+   "shots": [
+    "03-ekran-pered-goto-kiosk-new-country-kz-id.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /kiosk/archive/show2?idle=1&tempo=0.1",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/new",
+   "shots": [
+    "04-ekran-pered-goto-kiosk-archive-show2-idl.jpg",
+    "04-ekran-pered-goto-kiosk-archive-show2-idl-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/archive/show2",
+   "shots": [
+    "05-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

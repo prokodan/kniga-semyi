@@ -1,0 +1,48 @@
+{
+ "scenario": "показ 2.0: prefers-reduced-motion — без зума и перелистывания, затуханием",
+ "file": "b33-g-k-show2",
+ "role": "PIN-киоск",
+ "device": "tablet-land",
+ "deviceTitle": "Планшет Android, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /kiosk/archive/show2?book=00000000-0000-4000-8000-0000077610",
+   "status": "прошёл",
+   "ms": 4,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-ekran-pered-goto-kiosk-archive-show2-boo.jpg",
+    "02-ekran-pered-goto-kiosk-archive-show2-boo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/archive/show2",
+   "shots": [
+    "03-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
