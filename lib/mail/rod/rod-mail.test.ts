@@ -136,6 +136,20 @@ describe.each([
     }
   });
 
+  it("Ф3: письмо — только когда Род открыт обеим семьям; вторую вернули в список — событие дождалось", async () => {
+    const listed = new Set<string>();
+    const d: RodNoticeDeps = { ...deps(), open: async () => ({ all: false, to: (id) => Boolean(id) && listed.has(id!) }) };
+    await ask(a, b);
+    for (const who of [[], [a], [b]]) {
+      listed.clear();
+      for (const x of who) listed.add(x.accountId);
+      expect(await run(d)).toMatchObject({ sent: 0, skipped: 1, failed: 0 });
+    }
+    listed.add(a.accountId).add(b.accountId);
+    expect(await run(d)).toMatchObject({ sent: 1 });
+    expect([got(a), got(b)]).toEqual([["requested"], []]);
+  });
+
   it("два запуска одновременно — одно письмо", async () => {
     await ask(a, b);
     await Promise.all([run(), run(), run()]);
