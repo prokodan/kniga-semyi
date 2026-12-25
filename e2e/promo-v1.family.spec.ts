@@ -42,6 +42,14 @@ test("промокоды: кампания в админке → ссылка �
     expect(overflow, "прокрутка вбок").toBeLessThanOrEqual(0);
   });
 
+  await test.step("#1913: лишний «%» в ссылке — главная без кода, а не ошибка сервера", async () => {
+    for (const bad of ["50%25", "%25E0%25A4%25A"]) {
+      const res = await page.request.get(`/checkout/promo/${bad}`, { maxRedirects: 0 });
+      expect(res.status(), bad).toBe(303);
+      expect(res.headers()["set-cookie"] ?? "", bad).not.toContain("promo");
+    }
+  });
+
   await test.step("несуществующий код: ошибка, экран жив", async () => {
     const input = page.locator("#promo-code");
     await input.fill("NOPE0000");

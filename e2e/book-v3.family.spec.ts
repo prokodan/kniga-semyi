@@ -172,4 +172,23 @@ test.describe("Д3b: книга и глава v3", () => {
       });
     }
   });
+
+  test("#1977: очень длинная фамилия на экране книги видна целиком", async ({ page }) => {
+    const { TOKEN, TELLER } = keys();
+    const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+    const { error } = await db.from("storytellers").update({ name: "Константинопольская-Преображенская-Рождественская Александра" }).eq("id", TELLER);
+    expect(error).toBeNull();
+    for (const size of WIDTHS) {
+      await page.setViewportSize(size);
+      await page.goto(`/book/${TOKEN}`);
+      const out = await page.getByTestId("book-cover-name").evaluate((name) => {
+        const card = name.closest("section")!.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(name);
+        return [...range.getClientRects()].filter((r) => r.left < card.left || r.right > card.right).length;
+      });
+      expect(out, `${size.width}: имя за краем карточки`).toBe(0);
+    }
+    await shot(page, "book-long-name");
+  });
 });

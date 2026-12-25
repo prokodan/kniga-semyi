@@ -27,3 +27,8 @@ export function coverFamilyLine(title: string, storytellerName: string): string 
   const s = coverSurname(title, storytellerName);
   return s ? `Семья ${s}` : null;
 }
+
+/** #1977: кегль строки обложки — пока всегда прежний (правка — следующим коммитом) */
+export function coverFontSize(_text: string, base: number, _size: "A5" | "A4" = "A5"): number {
+  return base;
+}
