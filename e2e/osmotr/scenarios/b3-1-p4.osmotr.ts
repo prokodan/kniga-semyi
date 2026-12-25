@@ -1,6 +1,6 @@
 // Б3-1, четвёртый заход: строки области 1, где споткнулся тест или нужен второй взгляд.
 import type { Page } from "@playwright/test";
-import { agreeConsent, SAVED_ANY, SAVED_WAIT } from "../../support";
+import { agreeConsent, openStartMore, SAVED_ANY, SAVED_WAIT } from "../../support";
 import { db, ENGLISH, mic, must, newBook, readyStories, seen } from "../b31";
 import { expect, osmotr } from "../stand";
 
@@ -95,6 +95,7 @@ osmotr("1-56 Сборка без сети: что на экране через �
     await page.goto(`/book/${f.token}`);
     const build = page.getByRole("button", { name: /^(Собрать|Пересобрать)/ });
     await expect(build).toBeEnabled();
+    await page.waitForLoadState("networkidle").catch(() => undefined); // скрипты страницы нужны до обрыва сети
     await page.context().setOffline(true);
     await build.click();
     await page.waitForTimeout(500);
@@ -105,7 +106,7 @@ osmotr("1-56 Сборка без сети: что на экране через �
     const now = await text();
     osm.note(`через 10 секунд адрес ${new URL(page.url()).protocol}, экран: ${around(now, /Нет связи/)}`);
     expect(now).toMatch(/Нет связи/);
-    expect(now).toMatch(/Собрать/);
+    expect(now).toMatch(/Собрать|Пересобрать/); // steps_forward: первый PDF уже собрался сам
   });
   await osm.check("Сеть вернулась: книга собирается с той же страницы", async () => {
     await page.context().setOffline(false);
@@ -119,6 +120,7 @@ osmotr("1-14 Битая картинка на /start: книга с ней", { r
   await osm.step("Заполнил форму, выбрал битую картинку", async () => {
     await page.goto("/start?country=KZ");
     await page.getByLabel("Имя, как зовут в семье").fill("Вымышленная Мария");
+    await openStartMore(page); // короткая форма (start_short): фото свёрнуто
     await page.locator('input[type="file"]').first().setInputFiles({ name: "foto.jpg", mimeType: "image/jpeg", buffer: Buffer.from("это не фото") });
     await page.waitForTimeout(2_000);
     osm.note(`на экране: ${around(await seen(page), /фото/i)}`);
@@ -147,7 +149,7 @@ osmotr("1-14 Битая картинка на /start: книга с ней", { r
 osmotr("1-33 Отправка без сети: слова на экране", { role: "рассказчик", timeoutMin: 4 }, async ({ page, osm }) => {
   await mic(page, 8);
   await page.addInitScript(() => localStorage.setItem("ks:mic-hint-hidden", "1"));
-  const f = await newBook(osm, page, { what: "без сети" });
+  const f = await newBook(osm, page, { what: "слова без сети" });
   const send = page.getByRole("button", { name: "Отправить рассказ" });
   await osm.step("Записал ответ, выключил сеть, отправил", async () => {
     await openRecord(page, f.token);

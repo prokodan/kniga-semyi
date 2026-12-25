@@ -183,8 +183,9 @@ osmotr("Древо: правки людей", { role: "владелец", timeou
   await osm.check("3-24 Такой уже есть: отказ", async () => {
     await dobavit("Мельник Остап");
     await page.waitForTimeout(2_000);
-    osm.note(`на экране: ${(await page.getByRole("status").allInnerTexts()).join(" / ")}`);
-    await expect(page.getByRole("status")).toContainText(/уже есть/i);
+    const otvet = await vidno(page, /уже есть/);
+    osm.note(`на экране: ${otvet.join(" / ")}`);
+    expect(otvet.length, "отказ виден рядом с кнопкой").toBeGreaterThan(0);
     expect((await lyudi(b.id)).filter((n) => n === "Мельник Остап")).toHaveLength(1);
   });
   await osm.check("3-22 «Это тот же человек…»: выбрать второго", async () => {

@@ -33,7 +33,11 @@ export async function newBook(osm: Osm, page: Page, o: { what: string; packs?: s
 }
 
 /** Готовые рассказы демо — прямо в местную базу стенда. */
-export async function readyStories(f: Family, n: number, o: { block?: string; status?: string; extra?: Record<string, unknown> } = {}) {
+/**
+ * `own` — рассказ словами самой записи (расшифровка = текст). Без него тексты образца — пересказ: дословны 25–43 % фраз,
+ * а проверка голоса требует 55 %, поэтому главу из них сборка отклоняет ВСЕГДА. Нужна собранная глава — ставить `own`.
+ */
+export async function readyStories(f: Family, n: number, o: { block?: string; status?: string; own?: boolean; extra?: Record<string, unknown> } = {}) {
   const seeds = o.block ? FIXTURE_STORY_SEEDS.filter((s) => s.block === o.block) : FIXTURE_STORY_SEEDS;
   return must<{ id: string }[]>(
     "рассказы",
@@ -43,7 +47,7 @@ export async function readyStories(f: Family, n: number, o: { block?: string; st
         Array.from({ length: n }, (_, i) => {
           const s = seeds[i % seeds.length]!;
           return {
-            family_id: f.familyId, storyteller_id: f.storytellerId, block: s.block, question_id: s.question_id, transcript: s.transcript,
+            family_id: f.familyId, storyteller_id: f.storytellerId, block: s.block, question_id: s.question_id, transcript: o.own ? s.edit.text_ru : s.transcript,
             text_ru: s.edit.text_ru, title: s.edit.title, quote: s.edit.quote, status: o.status ?? "ready", duration_sec: 120,
             created_at: new Date(Date.now() - (60 - i) * 60_000).toISOString(), ...o.extra,
           };
@@ -84,8 +88,15 @@ export async function pay(page: Page, f: Family, plan: string, key = crypto.rand
   expect(res.ok(), await res.text()).toBe(true);
 }
 
+/** Рассказчик: ссылка книги без входа, у которой уже есть владелец (отдельной роли участника у рассказчика нет). */
+export async function narrator(osm: Osm, f: Family): Promise<{ page: Page; token: string }> {
+  const owner = await must<{ account_id: string }[]>("владелец", db().from("family_members").select("account_id").eq("family_id", f.familyId).eq("role", "owner"));
+  if (!owner[0]) throw new Error("у книги нет владельца: заведите её вошедшим (signedIn)");
+  return { page: await osm.person(), token: f.token };
+}
+
 /** Участник книги со входом по почте в своём окне. Возвращает окно и его личную ссылку на книгу. */
-export async function member(osm: Osm, f: Family, role: "owner" | "editor" | "viewer" | "narrator"): Promise<{ page: Page; token: string; email: string }> {
+export async function member(osm: Osm, f: Family, role: "owner" | "editor" | "viewer"): Promise<{ page: Page; token: string; email: string }> {
   const page = await osm.person();
   const email = osm.email(role);
   await osm.login(email, page, "/account");
@@ -224,7 +235,8 @@ export async function refund(p: Page, order: Order, o: { amount?: number; net?: 
   await reason.selectOption(o.reason ?? "family_request");
   if (o.net) await form.locator('input[name="net"]').check();
   // via: команда видит форму другого заказа семьи, номер подменяем — так проверяется отказ сервера
-  if (o.via) await form.locator('input[name="order"]').evaluate((e, id) => { (e as HTMLInputElement).value = id; }, order.id);
+  // Остаток в форме — от чужого заказа (#1980): убираем, иначе сервер остановится раньше, на «Остаток изменился».
+  if (o.via) await form.locator('input[name="order"]').evaluate((e, id) => { (e as HTMLInputElement).form?.querySelector('input[name="left"]')?.remove(); (e as HTMLInputElement).value = id; }, order.id);
   await Promise.all([p.waitForURL(/[?&](ok|err)=/, { timeout: 20_000 }), form.locator('button[type="submit"]').click()]);
   const u = new URL(p.url());
   return u.searchParams.get("ok") ?? `отказ: ${u.searchParams.get("err")}`;

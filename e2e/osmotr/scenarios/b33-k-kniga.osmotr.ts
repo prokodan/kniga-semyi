@@ -232,7 +232,17 @@ osmotr("8-12 8-18 8-23 8-24 8-26 8-27 Запись: пауза, пропуск, 
     osm.note(`счётчик после возвращения: ${(await k.getByText(/Записано рассказов сегодня/).allInnerTexts()).join() || "не показан"}`);
   }, { page: k });
   await osm.check("«Семье позже»: на «Спасибо!» кода нет, есть кнопка «Показать код для семьи»", async () => {
-    await tell();
+    // «Продолжить» возвращает к уточнению, если его не дослушали; ответ на уточнение — дополнение, в счёт рассказов не идёт (#1937)
+    const title = k.getByRole("heading").first();
+    for (let i = 0; i < 4; i++) {
+      const was = await title.innerText();
+      const more = (await k.getByText(/уточнение \d из \d/).count()) > 0;
+      await tell();
+      if (!more) break;
+      osm.note(`ответ на уточнение: ${was}`);
+      await expect(title).not.toHaveText(was, { timeout: 60_000 });
+      await expect(k.getByTestId("record-start")).toBeVisible({ timeout: 60_000 });
+    }
     await expect(k.getByText(/Записано рассказов сегодня: [12]/)).toBeVisible({ timeout: 60_000 });
     await k.getByTestId("kiosk-finish").click();
     await expect(k.getByTestId("kiosk-done")).toContainText("Спасибо! Ваш рассказ сохранён");

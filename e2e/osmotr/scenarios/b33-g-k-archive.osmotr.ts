@@ -2,4 +2,4 @@
 import { gotovye } from "../gotovye";
 import "../../kiosk-archive-v2.kiosk.spec";
 
-gotovye("PIN-киоск", { project: "ipad", max: 30, serial: true });
+gotovye("PIN-киоск", { project: "ipad", max: 30, serial: true, ownSize: true });

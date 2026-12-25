@@ -257,8 +257,14 @@ osmotr("Двойная сборка PDF", { role: "владелец", timeoutMin
   await glava(b.id);
   await osm.step("11-30 Двойное нажатие сборки", async () => {
     await page.goto(`/book/${b.token}`);
-    await page.getByRole("button", { name: /Собрать/ }).first().dblclick();
-    await expect(page.getByRole("link", { name: /Открыть/ }).first()).toBeVisible({ timeout: 180_000 });
+    // steps_forward: первый PDF собирается сам, как только открыли страницу, — тогда нажимать нечего
+    const knopka = page.getByRole("button", { name: /Собрать/ }).first();
+    const gotovo = page.getByRole("link", { name: /Открыть/ }).first();
+    const sama = page.getByRole("progressbar").or(gotovo);
+    await expect(knopka.or(sama).first()).toBeVisible({ timeout: 30_000 });
+    if (await knopka.isVisible()) await knopka.dblclick();
+    else osm.note("собирается сама, кнопки «Собрать» нет");
+    await expect(gotovo).toBeVisible({ timeout: 180_000 });
   });
   await osm.check("11-30 Второе устройство тоже нажало: «уже собирается», файл один", async () => {
     const h = { "x-family-token": b.token };

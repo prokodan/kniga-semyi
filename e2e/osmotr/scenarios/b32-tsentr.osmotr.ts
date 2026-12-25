@@ -3,7 +3,8 @@ import { test, type Page } from "@playwright/test";
 import { centerLinkToken } from "@/lib/db/token-core";
 import { addMember, newCenter } from "../../centers-support";
 import { bookFromTablet, pairTablet } from "../../centers-books-support";
-import { E2E_ENV } from "../../support";
+import { E2E_ENV, holdScripts } from "../../support";
+import { settle } from "../b33";
 import { ANGL, db, must, rows, setEst, setiNet, vidno } from "../b32-support";
 import { expect, osmotr, type Osm } from "../stand";
 
@@ -52,6 +53,7 @@ osmotr("Центр: формы без сети и дважды", { role: "рук
   }, () => page.getByTestId("elder-form").locator("button[type=submit]"), "org_elders");
   await forma("Счёт", async () => {
     await page.goto("/center/balance/buy");
+    await settle(page); // набранное до загрузки скриптов — отдельный сценарий ниже
     await page.locator("[data-item=book] input").fill("3");
     await expect(page.getByTestId("buy-go")).toBeEnabled();
   }, () => page.getByTestId("buy-go"), "org_invoices");
@@ -258,4 +260,20 @@ osmotr("Двое берут одну книгу и один подарок", { r
     expect(bal).toEqual(bal0);
   });
   await osm.check("11-57 Экран второго", async () => slova(vtoroy, osm), { page: vtoroy });
+});
+
+osmotr("Счёт центра: количество набрано, пока страница ещё грузится", { role: "руководитель центра" }, async ({ page, osm }) => {
+  await tsentr(osm, page, `Б3-2 Медленный центр ${osm.device}`);
+  const release = await holdScripts(page);
+  await osm.step("Медленная сеть: количество набрано до загрузки скриптов", async () => {
+    await page.goto("/center/balance/buy", { waitUntil: "commit" });
+    await page.locator("[data-item=book] input").fill("3");
+    await release();
+  });
+  await osm.check("На экране 3 книги: сумма посчитана, «Получить счёт» работает", async () => {
+    await page.waitForLoadState("networkidle").catch(() => undefined);
+    await expect(page.locator("[data-item=book] input")).toHaveValue("3");
+    await expect(page.getByTestId("buy-go")).toBeEnabled({ timeout: 20_000 });
+    await expect(page.getByTestId("buy-total")).not.toHaveText(/^0/);
+  });
 });

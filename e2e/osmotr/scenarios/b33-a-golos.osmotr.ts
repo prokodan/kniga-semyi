@@ -26,11 +26,16 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     const box = p.locator("[data-narrator]");
     osm.note(`сейчас: ${await box.getAttribute("data-narrator")}; стиль: ${flat(await p.locator("label[for=style]").innerText())}`);
     await box.locator('input[value="f"]').check();
+    // 3А: без отметки «Да, этим голосом зазвучат все новые аудиокниги» браузер не отправляет форму
+    await box.getByRole("button", { name: "Сохранить диктора" }).click();
+    expect(await box.locator("[name=confirm]").evaluate((e) => (e as HTMLInputElement).validity.valueMissing)).toBe(true);
+    await box.locator("[name=confirm]").check();
     osm.note(await press(p, box.getByRole("button", { name: "Сохранить диктора" })));
     await p.goto("/admin/voice");
     osm.note(`после: ${await box.getAttribute("data-narrator")}`);
     expect(await box.getAttribute("data-narrator")).toBe("f");
     await box.locator('input[value="auto"]').check();
+    await box.locator("[name=confirm]").check();
     osm.note(`обратно: ${await press(p, box.getByRole("button", { name: "Сохранить диктора" }))}`);
   }, { page: p });
   await osm.check("Весь список без отбора: как быстро отвечает", async () => {
@@ -174,7 +179,14 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     osm.note(await progress(p));
   }, { page: p });
   await osm.check("10-99: старые файлы, повтор ошибок", async () => {
-    osm.note(`старые: ${await press(p, p.getByRole("button", { name: /Обработать старые файлы/ }))}`);
+    // #2065 (PR #2088): кнопка есть, только пока есть записи до студийной обработки
+    const old = p.getByRole("button", { name: /Обработать старые файлы/ });
+    osm.note(`старых записей нет, кнопок «Обработать»: ${await old.count()}`);
+    if (clips[1]) await must("старая запись", db().from("voice_clips").update({ audio_version: 0 }).eq("hash", clips[1]!.hash));
+    await p.goto("/admin/voice?lang=ko");
+    await expect(old).toBeVisible();
+    osm.note(`старые: ${await press(p, old)}`);
+    osm.note(`после обработки кнопок: ${await old.count()}`);
     osm.note(`кнопки: ${flat((await p.locator("header button, #library button").filter({ visible: true }).allInnerTexts()).slice(0, 8).join(" | "))}`);
   }, { page: p });
   await osm.check("10-104: «Какие фразы надо пересинтезировать»", async () => {
@@ -243,6 +255,7 @@ osmotr("10-103 Слова семьи в «Голосе»", { role: "лабора
     osm.note(flat(await p.locator("#words").innerText()).slice(-300));
     const w = await must<{ say: string; source: string }[]>("слова", db().from("family_word_voice").select("say, source").eq("family_id", id));
     osm.note(`в базе: ${w.map((x) => `${x.say}/${x.source}`).join(", ")}`);
-    await say.scrollIntoViewIfNeeded();
+    await expect(say).toBeVisible(); // список перерисовывается после «Сохранить»
+    await p.locator("#words").scrollIntoViewIfNeeded();
   }, { page: p });
 });

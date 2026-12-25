@@ -12,6 +12,9 @@ const noStaff = async () => {
 };
 const form = (p: Page) => p.locator('form:has(input[name="email"])');
 const row = (p: Page, id: string) => p.locator("[data-staff]").filter({ has: p.locator(`input[name=id][value="${id}"]`) });
+/** 3А: меню — 8 разделов над каждой страницей; ссылки всех разделов лежат в раскрывающемся «Меню» и на компьютере. */
+const MENU = "[data-testid=admin-menu] a[href^='/admin']";
+const SECTIONS = { superadmin: ["Сегодня", "Семьи", "Деньги", "Печать", "Центры", "Книги", "Языки", "Настройки"], support: ["Сегодня", "Семьи", "Деньги", "Печать", "Центры", "Настройки"], lab: ["Сегодня", "Книги", "Языки", "Настройки"] } as const;
 const DOORS = ["/admin/families", "/admin/centers", "/admin/quality", "/admin/access", "/admin/staff", "/admin/providers", "/admin/promo", "/admin/feedback", "/admin/regions", "/admin/mail-preview", "/admin/rod-requests", "/admin/chapters", "/admin/reviews", "/admin/ai", "/admin/voice", "/admin/tales"];
 
 osmotr("10-02…10-04 PIN, чужая почта, выход", { role: "PIN-админки, гость" }, async ({ page, osm }) => {
@@ -58,8 +61,13 @@ osmotr("10-08 Все ссылки пульта, А-2, А-4", { role: "супер
   await page.goto("/admin");
   for (const role of ["superadmin", "support", "lab"] as const) {
     const s = await team(osm, role);
-    await osm.check(`Меню: ${role}`, async () => osm.note(await seen(s.page, "main", 1500)), { page: s.page });
-    const links = await s.page.locator("[data-testid=admin-ops] a, [data-testid=admin-super] a, [data-testid=admin-lab] a, main section ul a[href^='/admin']").evaluateAll((l) => [...new Set(l.map((a) => (a as HTMLAnchorElement).getAttribute("href")!))]);
+    await osm.check(`Меню: ${role}`, async () => {
+      osm.note(await seen(s.page, "main", 1500));
+      const got = await s.page.locator("[data-testid=admin-nav] > div > ul > li").evaluateAll((l) => l.map((x) => x.textContent!.trim()));
+      osm.note(`разделы: ${got.join(" · ")}`);
+      expect(got).toEqual([...SECTIONS[role]]);
+    }, { page: s.page });
+    const links = await s.page.locator(`${MENU}, main section ul a[href^='/admin']`).evaluateAll((l) => [...new Set(l.map((a) => (a as HTMLAnchorElement).getAttribute("href")!))]);
     const menu = links.filter((h) => h.startsWith("/admin"));
     await osm.check(`Каждая ссылка открывается: ${role}`, async () => {
       const bad: string[] = [];
@@ -67,9 +75,9 @@ osmotr("10-08 Все ссылки пульта, А-2, А-4", { role: "супер
         const r = await where(s.page, h.split("#")[0]!);
         const back = await s.page.locator("main a[href='/admin'], header a[href='/admin'], nav a[href='/admin']").count();
         const anchor = h.includes("#") ? await s.page.locator(`[id="${h.split("#")[1]}"]`).count() : 1;
-        if (r !== "200" || !back || !anchor) bad.push(`${h}: ${r}${back ? "" : ", нет ссылки на пульт"}${anchor ? "" : ", якоря на странице нет"}`);
+        if (r !== "200" || !back || !anchor) bad.push(`${h}: ${r}${back ? "" : ", нет меню"}${anchor ? "" : ", якоря на странице нет"}`);
       }
-      osm.note(`ссылок ${menu.length}: ${bad.join("; ") || "все открылись, назад ведёт «Пульт»"}`);
+      osm.note(`ссылок ${menu.length}: ${bad.join("; ") || "все открылись, на каждой есть меню"}`);
       expect(bad.filter((b) => !b.includes(": 200"))).toEqual([]);
     }, { page: s.page, shot: false });
     await osm.check(`Закрытое по адресу: ${role}`, async () => {
@@ -77,9 +85,6 @@ osmotr("10-08 Все ссылки пульта, А-2, А-4", { role: "супер
       for (const d of [...DOORS, "/admin/languages/sandbox"]) if (!menu.some((h) => h.split("#")[0] === d)) out.push(`${d}: ${await where(s.page, d)}`);
       osm.note(out.join("; ") || "всё в меню");
     }, { page: s.page, shot: false });
-    if (role !== "lab") {
-      await osm.check(`Лаборатория в меню: ${role}`, async () => osm.note(`блок «Лаборатория»: ${await s.page.goto("/admin").then(() => s.page.getByTestId("admin-lab").count())}`), { page: s.page, shot: false });
-    }
     for (const p of ["/admin/regions", "/admin/tales", "/admin/feedback", "/admin/rod-requests", "/admin/reviews", "/admin/quality", "/admin/chapters", "/admin/voice", "/admin/languages"])
       if (role === "superadmin") await osm.check(`Страница ${p}`, () => s.page.goto(p), { page: s.page });
   }
@@ -89,13 +94,16 @@ osmotr("10-09, 10-10 Фикстура и голос", { role: "PIN-админк�
   await noStaff();
   const p = await byPin(osm);
   await page.goto("/admin");
-  await osm.check("10-09 «Сбросить фикстуру»", async () => {
-    await p.getByRole("button", { name: "Сбросить фикстуру" }).click();
-    await expect(p.getByText(/Фикстура сброшена за/)).toBeVisible({ timeout: 180_000 });
+  await osm.check("10-09 «Настройки → Тестовые инструменты» → «Собрать заново»", async () => {
+    await p.goto("/admin?view=tools");
+    const box = p.getByTestId("tools-reset");
+    await box.locator("summary").click();
+    await box.getByRole("button", { name: "Да, собрать заново" }).click();
+    await expect(p.getByText(/Тестовая семья собрана заново за/)).toBeVisible({ timeout: 180_000 });
     osm.note(await says(p));
   }, { page: p });
-  await osm.check("10-09 Ссылки фикстуры открываются", async () => {
-    const links = await p.locator("section", { has: p.getByText("Ссылки фикстуры") }).last().locator("a").evaluateAll((l) => l.map((a) => ({ h: (a as HTMLAnchorElement).href, t: a.textContent?.trim() ?? "" })));
+  await osm.check("10-09 Ссылки тестовой семьи открываются", async () => {
+    const links = await p.locator("section", { has: p.getByText("Ссылки тестовой семьи") }).last().locator("a").evaluateAll((l) => l.map((a) => ({ h: (a as HTMLAnchorElement).href, t: a.textContent?.trim() ?? "" })));
     const bad: string[] = [];
     for (const l of links) {
       const r = await p.request.get(l.h);
@@ -105,25 +113,27 @@ osmotr("10-09, 10-10 Фикстура и голос", { role: "PIN-админк�
     expect(bad, "ссылки с ошибкой").toEqual([]);
     expect(links.length).toBeGreaterThan(3);
   }, { page: p, shot: false });
-  const send = async (o: { key?: boolean; file?: { name: string; mimeType: string; buffer: Buffer }; consent?: boolean; force?: boolean }) => {
-    await p.goto("/admin");
-    const f = p.locator("form", { has: p.locator("select[name=key]") });
+  const send = async (o: { key?: boolean; file?: { name: string; mimeType: string; buffer: Buffer }; consent?: boolean; force?: boolean }, w = p) => {
+    await w.goto("/admin?view=tools");
+    const f = w.locator("form", { has: w.locator("select[name=key]") });
     if (o.key) await f.locator("select[name=key]").selectOption({ index: 1 });
     if (o.file) await f.locator("input[name=file]").setInputFiles(o.file);
     if (o.consent) await f.locator("input[name=consent]").check();
     if (o.force) await f.evaluate((e: HTMLFormElement) => (e.noValidate = true));
-    return press(p, f.getByRole("button", { name: "Загрузить голос" }));
+    return press(w, f.getByRole("button", { name: "Загрузить голос" }));
   };
   const small = await osm.voice(3);
   await osm.check("10-10 Без галочки согласия", async () => osm.note(await send({ key: true, file: small, force: true })), { page: p });
   await osm.check("10-10 Без файла", async () => osm.note(await send({ key: true, consent: true, force: true })), { page: p });
   await osm.check("10-10 Файл больше 1 МБ", async () => osm.note(await send({ key: true, consent: true, file: { name: "bolshoy.wav", mimeType: "audio/wav", buffer: Buffer.alloc(1_300_000, 1) } })), { page: p });
   await osm.check("10-10 Файл больше 2 МБ", async () => osm.note(await send({ key: true, consent: true, file: { name: "ogromny.wav", mimeType: "audio/wav", buffer: Buffer.alloc(3_000_000, 1) } })), { page: p });
+  // отдельная вкладка: прежняя после файла больше предела (2 МБ) остаётся на странице сбоя с незаконченной отправкой
+  const w = await p.context().newPage();
   await osm.check("10-10 Голос загружен", async () => {
-    const t = await send({ key: true, consent: true, file: small });
+    const t = await send({ key: true, consent: true, file: small }, w);
     osm.note(t);
     expect(t).toContain("загружен");
-  }, { page: p });
+  }, { page: w });
 });
 
 osmotr("10-11 Предпросмотр v3", { role: "оператор" }, async ({ page, osm }) => {
@@ -257,7 +267,14 @@ osmotr("10-18…10-21 Сотрудники", { role: "суперадмин, PIN-
     await form(p).locator("select[name=role]").selectOption(role);
     return press(p, form(p).getByRole("button", { name: "Сохранить" }));
   };
-  for (const role of ["support", "lab", "superadmin", "center"] as const) {
+  await osm.check("10-18 Роль «центр» новому сотруднику не предлагается", async () => {
+    await a.page.goto("/admin/staff");
+    const roles = await form(a.page).locator("select[name=role] option").evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value));
+    osm.note(roles.join(", "));
+    expect(roles).toEqual(expect.arrayContaining(["support", "lab", "superadmin"]));
+    expect(roles).not.toContain("center"); // центры входят в свой кабинет; роль осталась только у прежних записей
+  }, { page: a.page });
+  for (const role of ["support", "lab", "superadmin"] as const) {
     const mail = osm.email(`nov-${role}`);
     await osm.check(`10-18 Добавить: ${role}`, async () => {
       osm.note(await add(a.page, mail, role));
@@ -309,7 +326,7 @@ osmotr("10-18…10-21 Сотрудники", { role: "суперадмин, PIN-
   await osm.check("10-20 Добавить свою же почту с ролью ниже", async () => {
     osm.note(`добавил себя как «поддержка»: ${await add(a.page, a.mail, "support")}`);
     const r = await staffRow(a.mail);
-    osm.note(`роль в базе теперь: ${r?.role}; меню: ${await a.page.goto("/admin").then(() => a.page.getByTestId("admin-super").count())}`);
+    osm.note(`роль в базе теперь: ${r?.role}; ссылок в меню: ${await a.page.goto("/admin").then(() => a.page.locator(MENU).count())}`);
     expect(r?.role, "последний суперадмин сам себя понизил через «Добавить»").toBe("superadmin");
   }, { page: a.page });
   await must("вернуть", db().from("staff").update({ role: "superadmin" }).eq("id", me));
@@ -332,8 +349,10 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
   const s = (await team(osm, "superadmin", "/admin/ai")).page;
   await osm.check("10-22 Расход", async () => {
     osm.note(await seen(s, "main", 1200));
-    const r = await s.request.get("/api/admin/ai/summary");
-    osm.note(`сводка: ${r.status()}; гостю: ${(await page.request.get("/api/admin/ai/summary")).status()}`);
+    // #2065 (PR #2088): адрес сводки в JSON никто не вызывал, его удалили; гость чисел не видит в любом случае
+    const guest = await page.request.get("/api/admin/ai/summary");
+    osm.note(`сводка в JSON: ${(await s.request.get("/api/admin/ai/summary")).status()}; гостю: ${guest.status()}`);
+    expect([401, 404]).toContain(guest.status());
     expect(await s.content()).not.toMatch(/AIza|sk-[A-Za-z0-9]{10}/);
   }, { page: s });
   const prov = s.locator("#provider-openai");
@@ -361,7 +380,7 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
   const id = await step.getAttribute("id");
   const box = s.locator(`[id="${id}"]`);
   const openIt = async () => {
-    if ((await box.getAttribute("open")) === null) await box.locator("summary").click();
+    if ((await box.getAttribute("open")) === null) await box.locator("summary").first().click();
   };
   await osm.check("10-24 Шаг: выключить и включить", async () => {
     await openIt();
@@ -412,17 +431,13 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
     await expect(pin).toHaveURL(/\/admin$/);
     await adminLogin(pin, "/admin");
     await pin.goto("/admin/ai");
-    await expect(pin.getByRole("heading", { name: "ИИ: расход и провайдеры" })).toBeVisible();
+    await expect(pin.getByRole("heading", { name: "ИИ: расход и модели" })).toBeVisible();
   }, { page: pin });
   const q = (await team(osm, "superadmin", "/admin/providers", "sa-prov")).page;
-  await osm.check("10-27 Шаг ИИ в «Провайдерах»", async () => {
-    const li = q.locator("[data-ai-step]").first();
-    osm.note(await pressAsked(q, li, "Выключить шаг", "Да, выключить"));
-    osm.note(await press(q, li.getByRole("button", { name: "Включить шаг" })));
-    await li.locator("select[name=pinned]").selectOption({ index: 1 });
-    osm.note(await press(q, li.getByRole("button", { name: "Сохранить" })));
-    await li.locator("select[name=pinned]").selectOption("");
-    osm.note(await press(q, li.getByRole("button", { name: "Сохранить" })));
+  // 3А (#2063): шаги и порядок моделей — только на /admin/ai (10-23, 10-24), здесь остались оплата и почта
+  await osm.check("10-27 Шагов ИИ здесь больше нет", async () => {
+    await expect(q.locator("main").getByRole("heading", { name: "Оплата и почта" })).toBeVisible();
+    await expect(q.getByText("Выключить шаг")).toHaveCount(0);
   }, { page: q });
   await osm.check("10-27 Оплата: что можно выбрать", async () => {
     for (const l of await q.locator("[data-pay]").all()) osm.note(`${await l.getAttribute("data-pay")}: «${await l.getAttribute("data-pay-status")}», выбрать нельзя: ${await l.locator("input").isDisabled()}`);
@@ -433,9 +448,5 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
     osm.note(`smtp без ключей: ${await pressAsked(q, q.locator("#mail"), "Сохранить почту", "Да, сменить почту")}; ${await seen(q, "#mail", 400)}`);
     await q.locator("[data-mail=console] input").check();
     osm.note(await pressAsked(q, q.locator("#mail"), "Сохранить почту", "Да, сменить почту"));
-  }, { page: q });
-  await osm.check("10-27 Ссылка на порядок моделей", async () => {
-    await q.getByRole("link", { name: /Порядок моделей/ }).click();
-    await expect(q).toHaveURL(/\/admin\/ai/);
   }, { page: q });
 });

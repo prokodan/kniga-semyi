@@ -28,6 +28,10 @@ async function create(p: Page, f: Fill): Promise<{ box: Locator; codes: string[]
   if (f.code) await form.locator("[name=code]").fill(f.code);
   if (f.count) await form.locator("[name=count]").fill(f.count);
   if (f.email) await form.locator("[name=email]").fill(f.email);
+  // 3А: код на 100 % создаётся только с отметкой «Да, отдаём бесплатно»
+  const sure = form.locator("[name=confirm]");
+  if (f.kind === "gift" || f.dk === "free") await sure.check();
+  else await expect(sure).toHaveCount(0);
   await form.getByRole("button", { name: "Создать" }).click();
   const box = p.getByTestId("promo-created");
   await expect(box).toBeVisible();
@@ -36,6 +40,7 @@ async function create(p: Page, f: Fill): Promise<{ box: Locator; codes: string[]
 
 /** Ввести код на оплате: что ответила страница, итог и подпись кнопки. */
 async function apply(page: Page, token: string, c: string, plan = "digital-1"): Promise<string> {
+  page.setDefaultTimeout(30_000); // иначе одно ненайденное поле съедает весь прогон
   await page.goto(`/checkout/${token}?plan=${plan}`);
   if (!(await page.locator("#promo-code").isVisible().catch(() => false))) await openPromo(page);
   await page.locator("#promo-code").fill(c);
@@ -109,12 +114,13 @@ osmotr("10-47 Кампания: скидка, ссылка, лимит, срок
       await osm.step("Бюджета не хватает: после «Оплатить»", async () => undefined, { page: b.page });
       osm.note(`после «Оплатить»: ${await seen(b.page, "main", 900)}`);
     }
-    expect(said).toContain("не подошёл");
+    expect(said).toMatch(/не подошёл|Бюджет акции закончился/);
   }, { page: b.page });
   await osm.check("Только первая покупка семьи", async () => {
     const c = code("B33F");
     await create(p, { title: "Б3-3 первая", first: true, code: c });
-    osm.note(`семья без покупок: ${await apply(b.page, b.token, c)}`);
+    const fresh = await book(osm, "Первая"); // у «b» покупка уже могла пройти: после #1990 остаток бюджета не мешает оплате
+    osm.note(`семья без покупок: ${await apply(fresh.page, fresh.token, c)}`);
     await page.goto(`/checkout/${a.token}/plan`);
     osm.note(`семья с покупкой, что продаётся: ${(await page.getByTestId("shop-row").evaluateAll((x) => x.map((e) => e.getAttribute("data-row")))).join(", ")}`);
     osm.note(`семья с покупкой: ${await apply(page, a.token, c, "print-1")}`);

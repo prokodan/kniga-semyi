@@ -8,7 +8,8 @@ test.describe.configure({ mode: "default" });
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const menu = async (p: Page) => {
   await p.goto("/admin");
-  return flat((await p.locator("main a").allInnerTexts()).join(" | "));
+  // 3А: меню — над страницей; все пункты лежат в «Меню» и тогда, когда видны только разделы
+  return flat((await p.locator("[data-testid=admin-menu] li a, main a").evaluateAll((l) => l.map((a) => a.textContent ?? ""))).join(" | "));
 };
 
 osmotr("7-02 / 7-03 / 7-107 / 7-108 Центры с выключенным флагом", { role: "гость" }, async ({ page, osm }) => {
@@ -53,8 +54,8 @@ osmotr("10-29 / 10-51 / 10-54 / 10-59 / 10-85 / 10-95 Админка: выклю
   await osm.check("Меню", async () => {
     const m = await menu(p);
     osm.note(m);
-    expect(m).not.toContain("Центры: заявки");
-    expect(m).not.toMatch(/Род:|Просьбы Рода/);
+    expect(m).toContain("Все семьи");
+    for (const off of ["Все центры", "Заявки", "Просьбы «уберите меня»", "Примеры для проверки", "Готовность"]) expect(m, off).not.toContain(off);
   }, { page: p });
   await osm.check("10-29: фильтры семей", async () => {
     await p.goto("/admin/families");

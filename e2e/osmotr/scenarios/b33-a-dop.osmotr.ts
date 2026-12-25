@@ -1,7 +1,7 @@
 // Б3-3, добор: лаборатория жмёт в карточке семьи (10-07), печать семьи из раздела центров (А-5), оператор и просьба Рода (А-4), АКНЦ по ссылке (7-56).
 import { randomUUID } from "node:crypto";
 import { test, type Page } from "@playwright/test";
-import { byPin, DAY, db, expect, must, press, seen, settle, team } from "../b33";
+import { byPin, DAY, db, expect, must, press, pressAsked, seen, settle, team } from "../b33";
 import { agreeConsent } from "../../support";
 import { osmotr } from "../stand";
 import { planOffer } from "../../plan-shop";
@@ -29,8 +29,9 @@ osmotr("10-07 Лаборатория: меню и нажатия в карточ
   const { page: p } = await team(osm, "lab", "/admin");
   await osm.check("Меню лаборатории", async () => {
     osm.note(await seen(p, "main", 900));
-    await expect(p.locator("main")).toContainText("Лаборатория");
-    await expect(p.locator("main")).not.toContainText("Суперадминка");
+    const got = await p.locator("[data-testid=admin-nav] > div > ul > li").evaluateAll((l) => l.map((x) => x.textContent!.trim()));
+    osm.note(`разделы: ${got.join(" · ")}`);
+    expect(got).toEqual(["Сегодня", "Книги", "Языки", "Настройки"]);
   }, { page: p });
   await osm.check("/admin/access", async () => {
     await p.goto("/admin/access");
@@ -92,7 +93,9 @@ osmotr("А-5 Печать семьи, нажатая в «Центры — Пе�
     await osm.check(`«${name}»: где оказались`, async () => {
       await p.goto("/admin/centers/print");
       await expect(row).toBeVisible();
-      osm.note(`${await press(p, row.getByRole("button", { name }))}; адрес: ${at(p)}`);
+      const said = name === "Передано в типографию" ? await pressAsked(p, row, name, "Да, книга в типографии") : await press(p, row.getByRole("button", { name }));
+      osm.note(`${said}; адрес: ${at(p)}`);
+      await expect(p).toHaveURL(/\/admin\/centers\/print/);
     }, { page: p });
   }
 });
@@ -148,7 +151,7 @@ osmotr("7-56 Ссылка АКНЦ: вопросы и сумма со скидк
   await osm.check("Оплатить", async () => {
     await page.getByRole("button", { name: "Оплатить (демо)" }).click();
     await page.waitForURL(/paid=1/);
-    const fam = await must<{ id: string }>("семья", db().from("families").select("id").eq("access_token", token).single());
+    const fam = await must<{ id: string }>("семья", db().from("families").select("id").eq("name", osm.bookName("По ссылке")).single()); // ссылка в базе лежит хешем
     const o = await must<{ amount_kzt: number }[]>("заказ", db().from("orders").select("amount_kzt").eq("family_id", fam.id));
     osm.note(`заказ на ${o.map((x) => x.amount_kzt).join(", ")} ₸`);
   });

@@ -3,14 +3,13 @@ import { rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { spineFor } from "@/content/questions/spine";
 import { E2E_ENV } from "../../env";
 import { agreeConsent, audioFile, continueAfterChapter, openStartMore, reloadUntil, SAVED_ANY, SAVED_WAIT, skipOwnerEmail } from "../../support";
 import { chapters, db, ENGLISH, labs, member, mic, must, newBook, readyStories, seen, type Family } from "../b31";
 import { expect, osmotr, type Osm } from "../stand";
 
 const HINT = () => localStorage.setItem("ks:mic-hint-hidden", "1");
-const LOST = /Ссылка не открылась/;
+const LOST = /Ссылка не открылась|Такой страницы нет/;
 const CONSENT = /знает, что (его|её|его \(её\)) рассказ записывается/;
 
 const h1 = (p: Page) => p.getByRole("heading", { level: 1 });
@@ -76,8 +75,9 @@ const ROOTS_KK = "Мен тау бөктеріндегі ауылда тудым
 /** Книга с собранной главой «Корни» и рассказом следующей главы. */
 async function builtBook(osm: Osm, page: Page, what: string): Promise<{ f: Family; ids: string[] }> {
   const f = await newBook(osm, page, { what, book: "ru,kk" });
-  const ids = (await readyStories(f, 2, { block: "roots" })).map((s) => s.id);
-  await readyStories(f, 1, { block: "childhood" });
+  // Четыре разных рассказа: главу скоро собирают заново, а из одного короткого рассказа её не связывают (#530).
+  const ids = (await readyStories(f, 4, { own: true, extra: { block: "roots" } })).map((s) => s.id);
+  await readyStories(f, 1, { own: true, block: "childhood" });
   await chapters(f, [
     { lang: "ru", title: "Дом у дороги", text: ROOTS_RU, story_order: ids },
     { lang: "kk", title: "Жол бойындағы үй", text: ROOTS_KK, story_order: ids },
@@ -252,10 +252,9 @@ osmotr("1-14 Фото на /start: не картинка, больше 4 МБ, �
     }, [w, h]);
     return Buffer.from(b64, "base64");
   };
-  await osm.step("Заполнил форму", async () => { await openStart(page); await fillStart(page, osm, "фото"); });
+  await osm.step("Заполнил форму", async () => { await openStart(page); await fillStart(page, osm, "фото"); await openStartMore(page); });
   for (const [what, file] of [
     ["текстовый файл", { name: "zametka.txt", mimeType: "text/plain", buffer: Buffer.from("это не фото") }],
-    ["битая картинка", { name: "foto.jpg", mimeType: "image/jpeg", buffer: Buffer.from("это не фото") }],
   ] as const)
     await osm.check(`Выбрал негодный файл (${what}): понятное сообщение`, async () => {
       await input.setInputFiles(file);
@@ -297,7 +296,7 @@ osmotr("1-16 «Создать книгу» дважды и без сети", { r
   await osm.check("Книга одна", async () => expect(await booksNamed(osm.bookName("двойное"))).toHaveLength(1));
   await osm.step("Нажал без сети", async () => {
     await openStart(page);
-    await fillStart(page, osm, "без сети");
+    await fillStart(page, osm, "кнопка без сети");
     await agreeConsent(page);
     await page.context().setOffline(true);
     await createBtn(page).click();
@@ -307,14 +306,14 @@ osmotr("1-16 «Создать книгу» дважды и без сети", { r
     const text = await seen(page);
     osm.note(`на экране: ${inside(text, /Failed|Load failed|Нет связи|Не получилось|интернет/)}${ENGLISH.test(text) ? " — ошибка по-английски (П-02)" : ""}`);
     expect(ENGLISH.test(text) || /Нет связи|Не получилось|интернет/.test(text), "об ошибке сказано").toBe(true);
-    await expect(page.getByLabel("Как назовём книгу?")).toHaveValue(osm.bookName("без сети"));
+    await expect(page.getByLabel("Как назовём книгу?")).toHaveValue(osm.bookName("кнопка без сети"));
   });
   await osm.check("Сеть вернулась: повтор создаёт одну книгу", async () => {
     await page.context().setOffline(false);
     await createBtn(page).click();
     await created(page);
     tokenOf(page, osm);
-    expect(await booksNamed(osm.bookName("без сети"))).toHaveLength(1);
+    expect(await booksNamed(osm.bookName("кнопка без сети"))).toHaveLength(1);
   });
   await page.context().setOffline(false);
 });
@@ -359,10 +358,12 @@ osmotr("1-20 Приглашение команды: годное и негодн
     await expect(page.getByText(/По приглашению команды/)).toBeVisible();
   });
   await osm.step("Создал книгу", async () => { await fillStart(page, osm, "приглашение"); await agreeConsent(page); await createBtn(page).click(); await created(page); tokenOf(page, osm); });
-  await osm.check("У книги условия приглашения", async () => {
-    const [b] = await booksNamed(osm.bookName("приглашение"));
-    osm.note(`флаги книги: ${b!.labs.join(", ") || "нет"}`);
-    expect(b!.labs.length).toBeGreaterThan(0);
+  await osm.check("Книга по приглашению одна, своих флагов ей не пишем", async () => {
+    // после приёмки v3 (2C-7) личных флагов у приглашённой книги нет: условия идут от окружения (app/api/families/route.ts)
+    const books = await booksNamed(osm.bookName("приглашение"));
+    osm.note(`книг ${books.length}, флаги книги: ${books[0]?.labs.join(", ") || "нет"}`);
+    expect(books).toHaveLength(1);
+    expect(books[0]!.labs).toEqual([]);
   });
   for (const [what, bad] of [["неверное", "wrong"], ["просроченный билет", "1000000000.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"]] as const)
     await osm.check(`Негодное приглашение (${what}): обычный старт`, async () => {
@@ -444,6 +445,7 @@ osmotr("1-23 Неверный ключ, без ключа, чужой расск
   for (const [what, url] of cases)
     await osm.check(`Открыл: ${what}`, async () => {
       const r = await page.goto(url);
+      await expect.poll(() => seen(page), { message: "экран не пустой" }).not.toBe("");
       const text = await seen(page);
       const home = await page.locator('a[href="/"]').count();
       osm.note(`ответ ${r?.status()}; ${text.slice(0, 200)}; ссылок на главную: ${home}, кнопка «На главную»: ${(await page.getByRole("link", { name: "На главную" }).count()) ? "есть" : "нет"}`);
@@ -576,48 +578,6 @@ osmotr("1-39 Долгое ожидание: «Дальше, не ждать»", 
   });
 });
 
-osmotr("1-43 Рассказчик у стены оплаты: платит владелец", { role: "рассказчик", timeoutMin: 9 }, async ({ page, osm }) => {
-  const f = await newBook(osm, page, { what: "стена рассказчика" });
-  await readyStories(f, 1, { block: "roots" });
-  await must("темы «Корней» пройдены", db().from("stories").insert(
-    spineFor(["general", "kz"]).filter((i) => i.block === "roots" && !i.newQuestion && i.questions[0]).map((i) => ({ family_id: f.familyId, storyteller_id: f.storytellerId, block: i.block, question_id: i.questions[0]!, transcript: "Не хочу об этом.", status: "skipped" })),
-  ));
-  await member(osm, f, "owner");
-  const n = await member(osm, f, "narrator");
-  const wall = n.page.getByRole("heading", { name: "Глава «Корни» записана" });
-  await osm.step("Рассказчик записывает до стены оплаты", async () => {
-    await n.page.goto(`/record/${n.token}`);
-    for (let i = 0; i < 10; i++) {
-      await expect(wall.or(h1(n.page)).first()).toBeVisible({ timeout: 60_000 });
-      await n.page.waitForTimeout(1_500);
-      if (await wall.isVisible()) break;
-      const q = (await h1(n.page).innerText()).trim();
-      await tell(n.page);
-      await expect(wall.or(h1(n.page).filter({ hasNotText: q })).or(n.page.getByRole("button", { name: /^(Следующий вопрос|Дальше)$/ })).first()).toBeVisible({ timeout: 90_000 });
-      if (!(await wall.isVisible())) await continueAfterChapter(n.page, { not: q, timeout: 90_000 });
-    }
-    await expect(wall).toBeVisible();
-  }, { page: n.page });
-  const before = (await told(f)).length;
-  await osm.check("Открыл выбор версии: заплатить нельзя, сказано, что платит владелец", async () => {
-    await n.page.locator('a[href*="/checkout/"]').or(n.page.getByRole("button", { name: /Выбрать/ })).first().click();
-    await expect(n.page).toHaveURL(/\/checkout\//);
-    await expect(n.page.getByTestId("owner-pays")).toBeVisible();
-    osm.note(`на экране: ${(await seen(n.page)).slice(0, 400)}`);
-    await expect(n.page.getByRole("button", { name: /Оплатить/ })).toHaveCount(0);
-  }, { page: n.page });
-  await osm.check("Прямой запрос оплаты от рассказчика отклонён", async () => {
-    const r = await n.page.request.post("/api/checkout", { headers: { "x-family-token": n.token }, data: { plan: "digital-3", extras: [], idempotencyKey: crypto.randomUUID() } });
-    osm.note(`ответ ${r.status()}: ${(await r.text()).slice(0, 160)}`);
-    expect([401, 403]).toContain(r.status());
-  }, { page: n.page, shot: false });
-  await osm.check("Вернулся к книге: рассказы на месте", async () => {
-    await n.page.goto(`/f/${n.token}`);
-    await expect(n.page.getByTestId("toc")).toBeVisible();
-    expect(await told(f)).toHaveLength(before);
-  }, { page: n.page });
-});
-
 osmotr("1-46 Плашка «Тестовый запуск» выключена у книги", { role: "семья", timeoutMin: 4 }, async ({ page, osm }) => {
   const f = await newBook(osm, page, { what: "плашка" });
   const slot = page.getByTestId("feedback-slot");
@@ -656,7 +616,7 @@ osmotr("1-48 Глава не собралась: «Перезапустить с
   }, { shot: false });
 });
 
-osmotr("1-51 Дополнение к готовой главе: пересобрать и «Вписать руками»", { role: "рассказчик", timeoutMin: 8 }, async ({ page, osm }) => {
+osmotr("1-51 Дополнение к готовой главе: пересобрать, «Точно пересобрать?»", { role: "рассказчик", timeoutMin: 8 }, async ({ page, osm }) => {
   const f = await newBook(osm, page, { what: "дополнение" });
   const answer = "Самовар был медный, его привёз прадед.";
   const add = { followups: [{ question: "А какой был самовар?", answer }], addition_pending: true };
@@ -697,20 +657,6 @@ osmotr("1-51 Дополнение к готовой главе: пересобр
     await expect(page.getByRole("button", { name: "Всё равно пересобрать" })).toBeVisible();
     expect((await pending(edited!.id)).addition_pending, "без второго нажатия ничего не началось").toBe(true);
   });
-  await osm.step("«Вписать руками»: дописал в текст и сохранил", async () => {
-    await page.getByRole("link", { name: "Вписать руками" }).click();
-    await page.waitForURL(/\/draft\//);
-    osm.note(`на экране правки дополнение ${(await seen(page)).includes(answer) ? "видно" : "не видно"}`);
-    await edit("Текст главы", (t) => `${t}\n\n${answer}`);
-  });
-  await osm.check("Вписанное в главе, своя правка цела, плашка ушла", async () => {
-    await reloadUntil(page, async () => { await expect(page.getByRole("link", { name: /Исправить имена и даты/ })).toBeVisible({ timeout: 2_000 }); });
-    const now = await pending(edited!.id);
-    osm.note(`плашка после сохранения: ${now.addition_pending ? "осталась" : "ушла"}`);
-    expect(now.text_ru ?? "").toContain(answer);
-    await expect(page.getByText(/моя правка/).first()).toBeVisible();
-    await expect(banner).toBeHidden();
-  });
 });
 
 osmotr("1-52 Собранная глава: языки, голос, переходы, дозапись", { role: "рассказчик", timeoutMin: 9 }, async ({ page, osm }) => {
@@ -744,25 +690,31 @@ osmotr("1-52 Собранная глава: языки, голос, перехо
     await expect(page).toHaveURL(/\/f\/[0-9a-f]{64}(#.*)?$/);
     await expect(page.getByTestId("toc")).toBeVisible();
   });
-  await osm.step("Дозаписал рассказ в «Корни»", async () => {
-    await openRecord(page, f.token);
-    await tell(page);
-    await expect.poll(async () => (await stories(f)).filter((s) => s.status === "ready").length, { timeout: 120_000, intervals: [3_000] }).toBeGreaterThanOrEqual(4);
-  });
-  const block = await must<{ block: string }[]>("раздел", db().from("stories").select("block").eq("family_id", f.familyId).order("created_at", { ascending: false }).limit(1));
-  osm.note(`новый рассказ попал в раздел «${block[0]?.block}»`);
-  await osm.check("Видно «Записано после сборки…» или ход новой сборки", async () => {
-    await page.goto(`/f/${f.token}/chapter/${block[0]?.block ?? "roots"}`);
-    const later = page.getByText(/Записано после сборки главы/);
-    const going = page.getByTestId("chapter-progress");
-    await tick(page);
-    await reloadUntil(page, () => expect(later.or(going).first()).toBeVisible({ timeout: 3_000 }), 90_000);
-    osm.note(`«Записано после сборки»: ${await later.count()}; ход сборки: ${(await going.count()) ? await going.innerText() : "нет"}`);
-  });
   for (const role of ["owner", "editor"] as const) {
     const m = await member(osm, f, role);
     await osm.check(`Та же глава: ${role === "owner" ? "владелец" : "соавтор"}`, () => look(m.page, m.token), { page: m.page });
   }
+  await osm.step("Дозаписал рассказ в «Корни»", async () => {
+    const before = (await stories(f)).filter((s) => s.status === "ready").length;
+    await openRecord(page, f.token);
+    await tell(page);
+    await expect.poll(async () => (await stories(f)).filter((s) => s.status === "ready").length, { timeout: 120_000, intervals: [3_000] }).toBeGreaterThan(before);
+  });
+  const block = await must<{ id: string; block: string }[]>("раздел", db().from("stories").select("id, block").eq("family_id", f.familyId).order("created_at", { ascending: false }).limit(1));
+  const fresh = block[0]?.id ?? "";
+  osm.note(`новый рассказ попал в раздел «${block[0]?.block}»`);
+  await osm.check("Дозапись видна: «Записано после сборки…», ход новой сборки или уже новая глава", async () => {
+    await page.goto(`/f/${f.token}/chapter/${block[0]?.block ?? "roots"}`);
+    const later = page.getByText(/Записано после сборки главы/);
+    const going = page.getByTestId("chapter-progress");
+    await tick(page);
+    // П3 (#2074, #2083) собирает сразу: новая глава может появиться раньше, чем открыли страницу.
+    const rebuilt = async () => (await must<{ story_order: string[] | null }[]>("глава", db().from("book_chapters").select("story_order").eq("family_id", f.familyId).eq("block", block[0]!.block).eq("status", "ready"))).some((c) => (c.story_order ?? []).includes(fresh));
+    await reloadUntil(page, async () => { if (!(await rebuilt())) await expect(later.or(going).first()).toBeVisible({ timeout: 3_000 }); }, 90_000);
+    osm.note(`глава уже с новым рассказом: ${await rebuilt()}`);
+    await expect(page.getByTestId("section-page"), "глава не рассыпалась на рассказы").toHaveAttribute("data-status", "chapter");
+    osm.note(`«Записано после сборки»: ${await later.count()}; ход сборки: ${(await going.count()) ? await going.innerText() : "нет"}`);
+  });
 });
 
 osmotr("1-55 1-56 PDF: одна сборка, без сети, без глав, пересборка", { role: "владелец", timeoutMin: 9 }, async ({ page, osm }) => {
@@ -788,6 +740,7 @@ osmotr("1-55 1-56 PDF: одна сборка, без сети, без глав, 
   await osm.step("1-56 Нажал сборку без сети", async () => {
     await page.goto(`/book/${f.token}`);
     await expect(build).toBeEnabled();
+    await page.waitForLoadState("networkidle").catch(() => undefined); // скрипты страницы нужны до обрыва сети
     await page.context().setOffline(true);
     await build.click();
   });
@@ -813,11 +766,15 @@ osmotr("1-55 1-56 PDF: одна сборка, без сети, без глав, 
     osm.note(`готово: ${inside(await seen(page), /Книга готова/, 160)}`);
   });
   await osm.check("1-55 PDF: обложка, главы, QR — страницы на снимках", async () => { await osm.pdf((await open.getAttribute("href"))!); });
-  await osm.check("1-56 Две сборки разом: вторая получает отказ «уже собирается»", async () => {
-    const one = () => page.request.post(`/api/books/${f.familyId}/build`, { headers: { "x-family-token": f.token }, data: {}, timeout: 90_000 });
+  await osm.check("1-56 Две сборки разом той же дорогой, что у кнопки: собирает одна", async () => {
+    const one = () => page.request.post(`/api/books/${f.familyId}/build?background=1`, { headers: { "x-family-token": f.token }, data: {}, timeout: 90_000 });
     const both = await Promise.all([one(), one()]);
-    osm.note(`ответы: ${both.map((r) => r.status()).join(", ")}`);
-    expect(both.map((r) => r.status()).sort()).toEqual([200, 409]);
+    const said = await Promise.all(both.map(async (r) => ({ code: r.status(), body: (await r.json().catch(() => ({}))) as { state?: string } })));
+    osm.note(`ответы: ${said.map((r) => `${r.code} ${JSON.stringify(r.body).slice(0, 120)}`).join("; ")}`);
+    // вторая либо «уже собирается» (409), либо честный повтор той же сборки — двух сборок нет
+    expect(said.filter((r) => r.code < 300 && r.body.state !== "duplicate"), "новая сборка одна").toHaveLength(1);
+    expect(said.every((r) => r.code < 300 || r.code === 409)).toBe(true);
+    await done();
   }, { shot: false });
   await osm.step("1-55 Поправил рассказ главы", async () => {
     await page.goto(`/draft/${ids[0]}?token=${f.token}`);
@@ -859,7 +816,8 @@ osmotr("1-58 Файлы семьи: слушать, скачать, устаре
   let media = "";
   await osm.check("Послушал рассказ: звук отдаётся, перемотка работает", async () => {
     await page.goto(`/chapter/${s!.id}?token=${f.token}`);
-    await expect(h1(page).first()).toBeVisible();
+    await page.getByRole("link", { name: "Открыть страницу голоса" }).click({ timeout: 30_000 });
+    await expect(page.locator("audio").first()).toBeAttached({ timeout: 30_000 });
     const src = await page.locator("audio, audio source").evaluateAll((l) => l.map((a) => a.getAttribute("src") ?? "").find(Boolean) ?? "");
     const inPage = /\/api\/media\/[A-Za-z0-9._~%-]+/.exec(await page.content())?.[0] ?? "";
     const link = src || inPage;

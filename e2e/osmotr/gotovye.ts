@@ -2,6 +2,7 @@
 // сменился, стенд снимает его (маски, замечания и проверка секретов — те же, что у своих сценариев). Код спеков не меняем.
 import { test, type Browser, type Page } from "@playwright/test";
 import { DEVICE, deviceUse } from "./run";
+import { redact } from "./secrets";
 import { Osm } from "./stand";
 
 type State = { osm: Osm; last: string; shots: number; max: number; busy: boolean };
@@ -23,7 +24,7 @@ async function snap(page: Page, title: string) {
     if (now && now !== s.last) {
       s.last = now;
       s.shots += 1;
-      await s.osm.step(title.slice(0, 90), async () => undefined, { page });
+      await s.osm.step(redact(title).slice(0, 90), async () => undefined, { page });
     }
   } catch {
     /* снимок не должен ронять готовый тест */
@@ -57,16 +58,56 @@ function patch(page: Page, browser: Browser) {
   };
 }
 
+/** Спеки проходят прежнюю форму /start (start_v3 выключен, как в проде и в обычном e2e): на стенде со всеми флагами её нет — тесты идут в n1-bez-start.
+ *  #572 там же: он ждёт файл вопроса прямо из хранилища, а при files_enc файлы отдаёт само приложение. */
+const PREZHNIY_START = [
+  "/start на en проходит до книги",
+  "/start v2: имя, название и год",
+  "казахская семья: выбор на старте",
+  "новый /start: три блока",
+  "новый /start по ссылке АКНЦ",
+  "RU + KR по ссылке АКНЦ: как было",
+  "общая ссылка /start: ничего не отмечено",
+  "RU + KR: первая глава → смена закрыта",
+  "ссылка центра АКНЦ: книга в центре",
+  "книга RU + KZ: глава RU | KZ",
+  "книга RU + KZ: без корейского",
+  "книга только RU: без корейского",
+  "новая семья: старт → согласие",
+  "запись (RU + KZ): закрыли вкладку",
+  "запись (только RU): закрыли вкладку",
+  "/admin/families: режимов версий нет",
+  "/start: политика в той же вкладке",
+  "приглашение команды: билет",
+  "интервью «дедушки» от /start",
+  "#572: вопрос звучит хорошим голосом",
+];
+/** Эти спеки в n1-bez-start берём только ради тестов из списка: остальное в них от /start не зависит и идёт в b3-1-g*. */
+const TOLKO_START = /[\\/](family|(recorder|langs-ui|version|interview-walk|question-voice)\.family)\.spec\.ts$/;
+const BEZ_START = (process.env.OSM_SCENARIOS ?? "").includes("n1-bez-start");
+
+/** Свой предел времени спек считает без съёмки: на длинных страницах админки снимки съедают минуты. Меньше обычного предела стенда не даём. */
+const ownTimeout = test.setTimeout.bind(test);
+test.setTimeout = (ms) => ownTimeout(ms && Math.max(ms, 8 * 60_000));
+
 /** Подключить съёмку к файлу. project — имя проекта, под которое написан спек (часть тестов идёт «только на iphone»). */
-export function gotovye(role: string, o: { project?: string; max?: number; serial?: boolean } = {}) {
+/** Другому файлу рядом — своё имя проекта: byFile: { "tales.family": "iphone" }. */
+export function gotovye(role: string, o: { project?: string; byFile?: Record<string, string>; max?: number; serial?: boolean; ownSize?: boolean } = {}) {
   if (!o.serial) test.describe.configure({ mode: "default" });
   test.beforeEach(async ({ page, browser }, info) => {
-    if (info.project.name !== (o.project ?? "iphone")) Object.defineProperty(info.project, "name", { value: o.project ?? "iphone", configurable: true, writable: true });
+    const project = Object.entries(o.byFile ?? {}).find(([f]) => info.file.includes(f))?.[1] ?? o.project ?? "iphone";
+    if (info.project.name !== project) Object.defineProperty(info.project, "name", { value: project, configurable: true, writable: true });
+    const start = PREZHNIY_START.some((t) => info.title.startsWith(t));
+    test.skip(!BEZ_START && start, "прежняя форма /start — сценарий n1-bez-start");
+    test.skip(BEZ_START && !start && TOLKO_START.test(info.file), "от формы /start не зависит — сценарии b3-1-g*");
+    // сказки для этого теста пишет tales.family.spec, а он подключён к админке только в b33-g-admin
+    test.skip(info.title.startsWith("#614 сказки") && info.file.endsWith("admin.spec.ts") && project !== "admin", "нужны написанные сказки — сценарий b33-g-admin");
     patch(page, browser);
     const size = deviceUse(DEVICE).viewport;
-    if (size) await page.setViewportSize(size);
+    // ownSize: спек сам перебирает размеры экрана и ждёт на каждом своё — размер устройства стенда их бы сломал
+    if (size && !o.ownSize) await page.setViewportSize(size);
     const osm = new Osm(page, browser, info, info.title, role);
-    await osm.watch(page);
+    await osm.watch(page, { hold: false }); // готовые спеки сами знают про «Готово» с отсчётом (#816)
     state = { osm, last: "", shots: 0, max: o.max ?? 14, busy: false };
   });
   test.afterEach(async ({ page }, info) => {

@@ -150,6 +150,7 @@ osmotr("Древо «Семья»: бабушка и дедушка", { role: "�
   await osm.check("3-39 Снова два человека", async () => {
     await page.getByRole("dialog").getByTestId("family-split-yes").click();
     await expect(page.getByText("Разъединили. Теперь это разные люди.")).toBeVisible();
+    await osm.quiet(page);
     await semya(page, g);
     await expect(karta(page, "Игорь")).toHaveCount(2);
   });

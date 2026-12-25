@@ -111,20 +111,20 @@ osmotr("10-56 Письма: языки, темы, текст", { role: "опер
     await p.getByRole("link", { name: "Қазақша" }).click();
     await expect(p.getByRole("link", { name: "Қазақша" })).toHaveAttribute("aria-current", "true");
     await expect(p.getByRole("link", { name: "Тёмная" })).toHaveAttribute("aria-current", "true");
-    await p.locator("summary").first().click();
+    await p.locator("[data-mail-preview] summary").first().click(); // первый summary страницы теперь «Меню» (на компьютере скрыт)
     await expect(p.locator("pre").first()).toBeVisible();
   }, { page: p });
   // каждое письмо отдельным снимком в два столбца не видно: кладём первые шесть писем целиком
   for (const i of [0, 3, 6, 9]) await osm.step(`Письмо ${i + 1}`, async () => p.locator("[data-mail-preview]").nth(i).scrollIntoViewIfNeeded().catch(() => undefined), { page: p });
 });
 
-const tab = (p: Page) => p.getByTestId("admin-centers-nav").getByRole("link");
+const tab = (p: Page) => p.getByTestId("admin-nav-items").getByRole("link");
 osmotr("10-58 Центры: вкладки и счётчики", { role: "оператор", timeoutMin: 10 }, async ({ osm }) => {
   const org = await newCenter(osm.bookName("Вкладки"));
   const wait = await newCenter(osm.bookName("Заявка"));
   await must("заявка", db().from("orgs").update({ status: "review", submitted_at: new Date().toISOString() }).eq("id", wait));
   const { page: p } = await team(osm, "support", "/admin/centers");
-  await osm.check("Пять вкладок", async () => {
+  await osm.check("Четыре вкладки", async () => {
     await p.goto("/admin/centers");
     const names = await tab(p).allInnerTexts();
     osm.note(`вкладки: ${names.join(" | ")}`);
@@ -138,7 +138,9 @@ osmotr("10-58 Центры: вкладки и счётчики", { role: "опе
   }, { page: p });
   await osm.check("Счётчик дел на пульте", async () => {
     await p.goto("/admin");
-    osm.note((await p.getByRole("link", { name: /Центры/ }).allInnerTexts()).join(" | "));
+    const today = p.getByTestId("admin-today");
+    osm.note(await today.locator("a").evaluateAll((l) => l.map((a) => `${a.textContent} [${a.getAttribute("data-count")}]`).join(" | ")));
+    await expect(today.locator("a[href='/admin/centers/requests']")).toHaveAttribute("data-count", /^[1-9]/);
     await p.goto("/admin/centers");
     await expect(p.locator("main")).toContainText(osm.bookName("Вкладки"));
     void org;
