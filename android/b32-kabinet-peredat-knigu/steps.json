@@ -1,0 +1,129 @@
+{
+ "scenario": "Передать книгу",
+ "file": "b32-kabinet",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 536,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-39 Без участников: кому передать — некому, сказано что делать",
+   "status": "прошёл",
+   "ms": 327,
+   "page": "/account/books/3d3989b1…",
+   "shots": [
+    "02-9-39-bez-uchastnikov-komu-peredat-nekomu.jpg",
+    "02-9-39-bez-uchastnikov-komu-peredat-nekomu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-39 «Передать книгу» участнику",
+   "status": "прошёл",
+   "ms": 396,
+   "page": "/account/books/3d3989b1…",
+   "shots": [
+    "03-9-39-peredat-knigu-uchastniku.jpg",
+    "03-9-39-peredat-knigu-uchastniku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-40 «Отменить передачу»: ссылка больше не действует",
+   "status": "прошёл",
+   "ms": 416,
+   "page": "/account/transfer/<скрыто>",
+   "shots": [
+    "04-9-40-otmenit-peredachu-ssylka-bol-she-ne.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-40 11-51 Ссылка старше 7 дней: «Срок передачи истёк»",
+   "status": "прошёл",
+   "ms": 430,
+   "page": "/account/transfer/<скрыто>",
+   "shots": [
+    "05-9-40-11-51-ssylka-starshe-7-dney-srok-pe.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-55 Задание чистки отменяет просроченную передачу, вход не тронут",
+   "status": "прошёл",
+   "ms": 101,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "итог чистки: {\"mail\":0,\"rate\":0,\"codes\":0,\"batches\":1,\"changes\":0,\"partial\":false,\"sessions\":0,\"transfers\":0}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "9-39 Новый владелец принял книгу",
+   "status": "прошёл",
+   "ms": 863,
+   "page": "/account/books/3d3989b1…",
+   "shots": [
+    "07-9-39-novyy-vladelec-prinyal-knigu.jpg",
+    "07-9-39-novyy-vladelec-prinyal-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "9-39 Новый — владелец, прежний — участник",
+   "status": "прошёл",
+   "ms": 161,
+   "page": "/account/books/3d3989b1…",
+   "shots": [
+    "08-9-39-novyy-vladelec-prezhniy-uchastnik.jpg",
+    "08-9-39-novyy-vladelec-prezhniy-uchastnik-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "9-39 Запись в журнале",
+   "status": "прошёл",
+   "ms": 33,
+   "page": "/account/books/3d3989b1…",
+   "shots": [
+    "09-9-39-zapis-v-zhurnale.jpg",
+    "09-9-39-zapis-v-zhurnale-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "9-39 Письма обоим",
+   "status": "прошёл",
+   "ms": 3003,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "прежнему: login_code,owner_claimed,lc_welcome,owner_transferred; новому: login_code,owner_transfer_ask,owner_transfer_ask,owner_transfer_ask,owner_transferred"
+   ]
+  }
+ ],
+ "books": [
+  "3d3989b1"
+ ],
+ "site": []
+}

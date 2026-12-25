@@ -1,0 +1,175 @@
+{
+ "scenario": "Древо: из рассказов — главы, «Ещё в рассказах», родство",
+ "file": "b32-drevo",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга с людьми",
+   "status": "прошёл",
+   "ms": 1442,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-N01 Чужие муж и жена: не на древе, ждут в «Ещё в рассказах»",
+   "status": "прошёл",
+   "ms": 242,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "02-3-n01-chuzhie-muzh-i-zhena-ne-na-dreve-z.jpg",
+    "02-3-n01-chuzhie-muzh-i-zhena-ne-na-dreve-z-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-29 Составное родство на древе",
+   "status": "прошёл",
+   "ms": 162,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-3-29-sostavnoe-rodstvo-na-dreve.jpg",
+    "03-3-29-sostavnoe-rodstvo-na-dreve-ves.jpg"
+   ],
+   "remarks": [
+    "Айша: А Айша ПЛЕМЯННИЦА; Рустам: Р Рустам ВНУЧАТЫЙ ПЛЕМЯННИК; Эдуард: Э Эдуард БРАТ СУПРУГА",
+    "ниже: раздела «Ещё в рассказах» нет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "3-29 Списком: кто кем приходится",
+   "status": "прошёл",
+   "ms": 50,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-3-29-spiskom-kto-kem-prihoditsya.jpg",
+    "04-3-29-spiskom-kto-kem-prihoditsya-ves.jpg"
+   ],
+   "remarks": [
+    "РАССКАЗЧИК И СЕМЬЯ Б Белова Нонна сестра · 1937 С Семён брат О Орлов Пётр Назарович 📖 книга · 1940 О Орлова Тамара жена · 1943 Э Эдуард брат супруга ДЕТИ Б Белова Юлия племянница · 1965 А Айша племянница О Орлов Денис Петрович сын · 1968 К Ксения Орлова невестка · 1970 О Орлова Лидия дочь · 1973 ВНУКИ Р Рустам внучатый племянник М Марк Орлов внук · 1998 Г Гусев Ян внук · 2001"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "3-23 Человек из «Ещё в рассказах»: «Поставить на древо»",
+   "status": "прошёл",
+   "ms": 177,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "05-3-23-chelovek-iz-esche-v-rasskazah-posta.jpg",
+    "05-3-23-chelovek-iz-esche-v-rasskazah-posta-ves.jpg"
+   ],
+   "remarks": [
+    "роль: мама"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "3-23 «Поставить»",
+   "status": "прошёл",
+   "ms": 125,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "06-3-23-postavit.jpg",
+    "06-3-23-postavit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "3-23 «Поставить на место» у стоящего",
+   "status": "прошёл",
+   "ms": 965,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "07-3-23-postavit-na-mesto-u-stoyaschego.jpg",
+    "07-3-23-postavit-na-mesto-u-stoyaschego-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "3-28 «Вспоминают в главах»: глава и человек в ней",
+   "status": "прошёл",
+   "ms": 811,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "08-3-28-vspominayut-v-glavah-glava-i-chelov.jpg",
+    "08-3-28-vspominayut-v-glavah-glava-i-chelov-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "3-28 «Записать историю …»: старт с именем",
+   "status": "прошёл",
+   "ms": 21977,
+   "page": "/start",
+   "shots": [
+    "09-3-28-zapisat-istoriyu-start-s-imenem.jpg"
+   ],
+   "remarks": [
+    "кнопка: Записать историю жены\n→",
+    "имя в старте: поле ещё не показано"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "3-31 Порядок в ряду постоянный",
+   "status": "прошёл",
+   "ms": 474,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "10-3-31-poryadok-v-ryadu-postoyannyy.jpg",
+    "10-3-31-poryadok-v-ryadu-postoyannyy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "3-31 3-32 PDF с древом",
+   "status": "прошёл",
+   "ms": 345,
+   "page": "",
+   "shots": [
+    "11-pdf-str-01.jpg",
+    "11-pdf-str-02.jpg",
+    "11-pdf-str-03.jpg",
+    "11-pdf-str-04.jpg",
+    "11-pdf-str-05.jpg",
+    "11-pdf-str-06.jpg",
+    "11-pdf-str-07.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 7"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "3-30 kin_phrases и tree_order выключены",
+   "status": "прошёл",
+   "ms": 360,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "12-3-30-kin-phrases-i-tree-order-vyklyuchen.jpg",
+    "12-3-30-kin-phrases-i-tree-order-vyklyuchen-ves.jpg"
+   ],
+   "remarks": [
+    "РАССКАЗЧИК И СЕМЬЯ Б Белова Нонна сестра · 1937 С Семён брат Э Эдуард брат О Орлов Пётр Назарович 📖 книга · 1940 О Орлова Тамара жена · 1943 ДЕТИ Б Белова Юлия племянница · 1965 А Айша дочь О Орлов Денис Петрович сын · 1968 К Ксения Орлова невестка · 1970 О Орлова Лидия дочь · 1973 А Архип дочь ВНУКИ Р Рустам внук М Марк Орлов внук · 1998 Г Гусев Ян внук · 2001"
+   ]
+  }
+ ],
+ "books": [
+  "38343cea"
+ ],
+ "site": []
+}

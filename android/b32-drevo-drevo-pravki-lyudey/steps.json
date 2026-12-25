@@ -1,0 +1,279 @@
+{
+ "scenario": "Древо: правки людей",
+ "file": "b32-drevo",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга бабушки с людьми",
+   "status": "прошёл",
+   "ms": 550,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-20 Карточка человека",
+   "status": "прошёл",
+   "ms": 819,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "02-3-20-kartochka-cheloveka.jpg",
+    "02-3-20-kartochka-cheloveka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-20 «Исправить»: поля, «Отмена» ничего не меняет",
+   "status": "прошёл",
+   "ms": 382,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-3-20-ispravit-polya-otmena-nichego-ne-me.jpg",
+    "03-3-20-ispravit-polya-otmena-nichego-ne-me-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "3-20 Заполнить все поля",
+   "status": "прошёл",
+   "ms": 102,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-3-20-zapolnit-vse-polya.jpg",
+    "04-3-20-zapolnit-vse-polya-ves.jpg"
+   ],
+   "remarks": [
+    "поля «По-корейски» нет: в книге не выбран корейский"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "3-20 «Сохранить»: видно на карточке и древе",
+   "status": "прошёл",
+   "ms": 129,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "05-3-20-sohranit-vidno-na-kartochke-i-dreve.jpg",
+    "05-3-20-sohranit-vidno-na-kartochke-i-dreve-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "3-21 Год 1700",
+   "status": "прошёл",
+   "ms": 2885,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "06-3-21-god-1700.jpg",
+    "06-3-21-god-1700-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: ; лист открыт: true"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "3-21 Умер раньше, чем родился",
+   "status": "прошёл",
+   "ms": 2883,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "07-3-21-umer-ran-she-chem-rodilsya.jpg",
+    "07-3-21-umer-ran-she-chem-rodilsya-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: ; лист открыт: true"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "3-21 Пустое имя",
+   "status": "упал",
+   "ms": 2822,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "08-3-21-pustoe-imya-upal.jpg",
+    "08-3-21-pustoe-imya-upal-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: ✓ Сохранили; лист открыт: false"
+   ],
+   "error": "отказ виден, лист не мешает\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 9,
+   "title": "3-21 Место длиннее 80 знаков",
+   "status": "прошёл",
+   "ms": 2802,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "09-3-21-mesto-dlinnee-80-znakov.jpg",
+    "09-3-21-mesto-dlinnee-80-znakov-ves.jpg"
+   ],
+   "remarks": [
+    "в поле знаков: 80",
+    "на экране: ✓ Сохранили"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "3-24 «Добавить» спит, пока нет имени, роли и «для кого»",
+   "status": "прошёл",
+   "ms": 337,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "10-3-24-dobavit-spit-poka-net-imeni-roli-i.jpg",
+    "10-3-24-dobavit-spit-poka-net-imeni-roli-i-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "3-24 Добавить сына: на древе, поля пусты",
+   "status": "прошёл",
+   "ms": 96,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "11-3-24-dobavit-syna-na-dreve-polya-pusty.jpg",
+    "11-3-24-dobavit-syna-na-dreve-polya-pusty-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "3-24 Такой уже есть: отказ",
+   "status": "прошёл",
+   "ms": 2068,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "12-3-24-takoy-uzhe-est-otkaz.jpg",
+    "12-3-24-takoy-uzhe-est-otkaz-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: «Мельник Остап» уже есть — найдите на древе или в «Ещё в рассказах» и нажмите «Поставить на место»"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "3-22 «Это тот же человек…»: выбрать второго",
+   "status": "прошёл",
+   "ms": 756,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "13-3-22-eto-tot-zhe-chelovek-vybrat-vtorogo.jpg",
+    "13-3-22-eto-tot-zhe-chelovek-vybrat-vtorogo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "3-22 «Объединить» → «Да, это один человек»",
+   "status": "прошёл",
+   "ms": 391,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "14-3-22-ob-edinit-da-eto-odin-chelovek.jpg",
+    "14-3-22-ob-edinit-da-eto-odin-chelovek-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "3-25 Добавить фото",
+   "status": "прошёл",
+   "ms": 855,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "15-3-25-dobavit-foto.jpg",
+    "15-3-25-dobavit-foto-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "3-25 «Другое фото» и «Убрать фото» на карточке",
+   "status": "прошёл",
+   "ms": 1282,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "16-3-25-drugoe-foto-i-ubrat-foto-na-kartoch.jpg",
+    "16-3-25-drugoe-foto-i-ubrat-foto-na-kartoch-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "3-25 Файл не картинка: понятный отказ",
+   "status": "прошёл",
+   "ms": 2010,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "17-3-25-fayl-ne-kartinka-ponyatnyy-otkaz.jpg",
+    "17-3-25-fayl-ne-kartinka-ponyatnyy-otkaz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "3-25 «Убрать фото»",
+   "status": "прошёл",
+   "ms": 126,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "18-3-25-ubrat-foto.jpg",
+    "18-3-25-ubrat-foto-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "3-27 Читатель открывает карточку на древе",
+   "status": "прошёл",
+   "ms": 1693,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "19-3-27-chitatel-otkryvaet-kartochku-na-dre.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "3-27 Только смотреть",
+   "status": "прошёл",
+   "ms": 12,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "20-3-27-tol-ko-smotret.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "3-17 Читатель у пустого древа: без «вручную»",
+   "status": "упал",
+   "ms": 20572,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "21-3-17-chitatel-u-pustogo-dreva-bez-vruchn-upal.jpg",
+    "21-3-17-chitatel-u-pustogo-dreva-bez-vruchn-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText('Древо появится, когда соберётся первая глава.', { exact: true })\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [
+  "52e6dd7f",
+  "7c353325"
+ ],
+ "site": []
+}

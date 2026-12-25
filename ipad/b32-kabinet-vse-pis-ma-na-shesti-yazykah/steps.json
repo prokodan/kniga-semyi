@@ -1,0 +1,135 @@
+{
+ "scenario": "Все письма на шести языках",
+ "file": "b32-kabinet",
+ "role": "сотрудник",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Вход сотрудника",
+   "status": "прошёл",
+   "ms": 1187,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-54 Письма: ru, светлая тема",
+   "status": "прошёл",
+   "ms": 762,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "02-9-54-pis-ma-ru-svetlaya-tema.jpg",
+    "02-9-54-pis-ma-ru-svetlaya-tema-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46; замечаний нет"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "9-54 Письма: ru, тёмная тема",
+   "status": "прошёл",
+   "ms": 789,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "03-9-54-pis-ma-ru-temnaya-tema.jpg",
+    "03-9-54-pis-ma-ru-temnaya-tema-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46; замечаний нет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "9-54 Письма: en, светлая тема",
+   "status": "прошёл",
+   "ms": 866,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "04-9-54-pis-ma-en-svetlaya-tema.jpg",
+    "04-9-54-pis-ma-en-svetlaya-tema-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46; receipt: Пример позиции"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "9-54 Письма: kk, светлая тема",
+   "status": "прошёл",
+   "ms": 788,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "05-9-54-pis-ma-kk-svetlaya-tema.jpg",
+    "05-9-54-pis-ma-kk-svetlaya-tema-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46; замечаний нет"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "9-54 Письма: ko, светлая тема",
+   "status": "прошёл",
+   "ms": 854,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "06-9-54-pis-ma-ko-svetlaya-tema.jpg",
+    "06-9-54-pis-ma-ko-svetlaya-tema-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46; receipt: Пример позиции"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "9-54 Письма: ko, тёмная тема",
+   "status": "прошёл",
+   "ms": 773,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "07-9-54-pis-ma-ko-temnaya-tema.jpg",
+    "07-9-54-pis-ma-ko-temnaya-tema-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46; receipt: Пример позиции"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "9-54 Письма: uk, светлая тема",
+   "status": "прошёл",
+   "ms": 864,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "08-9-54-pis-ma-uk-svetlaya-tema.jpg",
+    "08-9-54-pis-ma-uk-svetlaya-tema-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46; замечаний нет"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "9-54 Письма: tr, светлая тема",
+   "status": "прошёл",
+   "ms": 1343,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "09-9-54-pis-ma-tr-svetlaya-tema.jpg",
+    "09-9-54-pis-ma-tr-svetlaya-tema-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46; receipt: Пример позиции"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
