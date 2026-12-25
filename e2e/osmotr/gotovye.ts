@@ -103,7 +103,7 @@ export function gotovye(role: string, o: { project?: string; byFile?: Record<str
     const start = PREZHNIY_START.some((t) => info.title.startsWith(t));
     test.skip(!BEZ_START && start, "прежняя форма /start — сценарий n1-bez-start");
     test.skip(BEZ_START && !start && TOLKO_START.test(info.file), "от формы /start не зависит — сценарии b3-1-g*");
-    test.skip(!APPLE && info.title.startsWith("#593: Slow 3G"), "медленная сеть — проверка для iPhone: так же в спеке и в CI");
+    test.skip(!APPLE && info.title.startsWith("#593: "), "голос вопроса на телефоне Apple — проверка для iPhone: так же в спеке и в CI");
     // сказки для этого теста пишет tales.family.spec, а он подключён к админке только в b33-g-admin
     test.skip(info.title.startsWith("#614 сказки") && info.file.endsWith("admin.spec.ts") && project !== "admin", "нужны написанные сказки — сценарий b33-g-admin");
     patch(page, browser);

@@ -75,6 +75,7 @@ test("книга RU + KZ: глава RU | KZ из story_texts, без корей
       },
       90_000,
     );
+    await page.setViewportSize(SIZES[0]); // переключатель языка есть только на телефоне: шире 768 px обе страницы рядом
     await chapter.click();
     await expect(page.getByRole("heading", { name: editFixture.title })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Қазақша" })).toBeVisible();

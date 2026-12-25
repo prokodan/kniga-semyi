@@ -6,7 +6,7 @@ import editFixture from "@/fixtures/ai/edit.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { FIXTURE_ENTITIES, FIXTURE_FAMILY, FIXTURE_STORY_SEEDS, FIXTURE_TALE } from "@/fixtures/sample/family";
-import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, openFirstSection, startFirstStory, SAVED_ADD, SAVED_WAIT, SAVED } from "./support";
+import { audioFile, reloadUntil, continueAfterChapter, firstStoryLink, agreeConsent, openFirstSection, startFirstStory, SAVED_ADD, SAVED_WAIT, SAVED, showLang } from "./support";
 import { openFold } from "./plan-shop";
 
 const T = FIXTURE_FAMILY.access_token;
@@ -68,9 +68,9 @@ test("новая семья: старт → согласие → ответ → 
     await reloadUntil(page, () => expect(chapter).toContainText("читать →", { timeout: 2000 }));
     await chapter.click();
     await expect(page.getByRole("heading", { name: editFixture.title })).toBeVisible();
-    await page.getByRole("tab", { name: "한국어" }).click();
+    await showLang(page, "한국어");
     await expect(page.getByRole("heading", { name: translateFixture.title_ko })).toBeVisible();
-    await page.getByRole("tab", { name: "Русский" }).click();
+    await showLang(page, "Русский");
     await expect(page.getByText("Наведите камеру — и услышите голос")).toBeVisible();
     await expect(page.locator("section svg").first()).toBeVisible();
   });
