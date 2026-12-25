@@ -1,3 +1,4 @@
+import { DictPreload } from "@/lib/i18n/DictPreload";
 import { I18nProvider } from "@/lib/i18n/client";
 import { CenterNameProvider } from "@/components/center/CenterName";
 import { cabinetOn } from "@/lib/centers/look";
@@ -10,6 +11,7 @@ export default async function CenterLayout({ children }: { children: React.React
   if (cabinetOn()) return <CenterNameProvider value={await centerTitle("center")}>{children}</CenterNameProvider>;
   return (
     <I18nProvider locale="ru" enabled={false}>
+      <DictPreload locale="ru" />
       <CenterNameProvider value={await centerTitle("center")}>{children}</CenterNameProvider>
     </I18nProvider>
   );

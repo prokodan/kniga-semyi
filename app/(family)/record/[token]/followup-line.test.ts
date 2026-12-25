@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PHRASES } from "@/lib/interview/engine";
 import { stripServiceNotes } from "@/lib/interview/phrases/meta";
-import { SAVED_SHORT, SAVED_TOAST_MS, rootQuestion, savedFull } from "./followup-line";
+import { SAVED_TOAST_MS, rootQuestion, savedFull, savedShort } from "./followup-line";
 
 describe("#851 п. 3 → З1: над уточнением — без служебной связки; плашка", () => {
   it("З1 (#4): при возврате к записи остаётся «Продолжим с того места…», служебная связка снимается", () => {
@@ -18,7 +18,7 @@ describe("#851 п. 3 → З1: над уточнением — без служе�
   });
 
   it("плашки; «Записали.» исчезает через 2,5 с", () => {
-    expect(SAVED_SHORT).toBe("Записали.");
+    expect(savedShort()).toBe("Записали.");
     expect(savedFull("question")).toBe("Спасибо! Рассказ сохранён.");
     expect(savedFull("followup")).toBe("Спасибо! Дополнение сохранено.");
     expect(SAVED_TOAST_MS).toBe(2_500);
