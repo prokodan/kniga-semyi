@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { inviteTokens, rodStore, type InviteTokens, type RodAwayInfo, type RodReader, type RodStore, type WorldScope } from "@/lib/db/rod";
 import { flag } from "@/lib/flags";
 import type { RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember, RodMode } from "@/lib/types";
+import { repeatId } from "@/lib/repeat-key";
 import { INVITE_MS, REQUEST_MS, rodLimits, type RodLimits } from "./limits";
 import { consentValid, ROD_TEXT_VERSIONS } from "./rules";
 import { applyOps, joinedBy, RodError, RodPlan, rodsIn, type RodLine, type RodTeller, type RodOp, type RodWorld } from "./state";
@@ -183,11 +184,11 @@ export class RodService {
 
   // ---------------- приглашение, запрос, подтверждение ----------------
 
-  /** Ссылка на 14 дней. rod — в какой Род (если книга в нескольких); separate — «Отдельный Род» (случай 11). */
-  async invite(by: RodActor, o: { anchor: string; rod?: string | null; separate?: boolean }): Promise<{ id: string; token: string; expiresAt: string }> {
+  /** Ссылка на 14 дней. rod — в какой Род (если книга в нескольких); separate — «Отдельный Род» (случай 11); key — ключ формы: повтор даёт ту же ссылку. */
+  async invite(by: RodActor, o: { anchor: string; rod?: string | null; separate?: boolean; key?: string }): Promise<{ id: string; token: string; expiresAt: string }> {
     await this.needWarning(by.familyId);
     const now = this.now();
-    const id = this.newId();
+    const id = repeatId(o.key ?? "", by.familyId, o.anchor, o.rod ?? null, o.separate ?? false) ?? this.newId();
     const token = this.d.tokens.of(id);
     const row: RodInvite = {
       id,
@@ -229,6 +230,13 @@ export class RodService {
     const v = await this.byToken(token, this.d.store);
     if (!v || !RodPlan.inviteOpen(v, this.now())) return false;
     return (await this.d.store.world({ families: [v.family_id] })).owners.has(v.family_id);
+  }
+  /** Эта книга уже просилась по этой ссылке: второе нажатие «Отправить запрос» — не «ссылка погасла» (#1924) */
+  async alreadyAsked(by: RodActor, token: string): Promise<boolean> {
+    const v = await this.byToken(token, this.d.store);
+    if (!v) return false;
+    const world = await this.d.store.world({ families: [by.familyId, v.family_id] });
+    return world.owners.get(by.familyId) === by.accountId && new RodPlan({ world, now: this.now(), newId: this.newId, lines: new Map() }).requestedBy(v, by.familyId);
   }
   private async byToken(token: string, r: RodReader): Promise<RodInvite | null> {
     const hash = this.d.tokens.hash(token);

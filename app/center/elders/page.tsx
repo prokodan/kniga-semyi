@@ -1,11 +1,12 @@
 // Ц5 (флаг centers_v1, docs/v3/CENTERS.md §12.2, угроза У9): «Старейшины» — кого ждут на запись. Раздел только для руководителя и
 // сотрудников: ни общему PIN, ни команде, ни планшету телефонов не видно.
+import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import { getKioskStore } from "@/app/api/kiosk/_lib/store";
 import { CenterShell } from "@/components/center/Shell";
 import { StatusChip } from "@/components/center/StatusChip";
 import { CV3 } from "@/components/center/v3";
-import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { ActionForm, RepeatKey, SubmitButton } from "@/components/ui/form";
 import { addDays, centerDay, eldersReady, listElders, type ElderItem } from "@/lib/centers/elders";
 import { centerPage } from "@/lib/centers/gate";
 import { STATUS } from "@/lib/centers/status";
@@ -61,6 +62,7 @@ export default async function CenterEldersPage({ searchParams }: { searchParams:
             {t("cb.elders.add")}
           </h2>
           <ActionForm action={addElderAction} className="flex flex-col gap-4 sm:max-w-md" data-testid="elder-form">
+            <RepeatKey name="key" value={randomUUID()} />
             <label className={LABEL}>
               {t("cb.elders.name")}
               <input name="name" required maxLength={120} autoComplete="off" className={CV3.input} />

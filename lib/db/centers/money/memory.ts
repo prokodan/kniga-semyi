@@ -11,7 +11,7 @@ import type { MemoryCenterStore } from "../memory";
 import type { CenterActor } from "../types";
 import { EXAMPLE_PRICES, type PriceSeed } from "./example-prices";
 import { bestPrices, countMismatches } from "./sums";
-import { daysAgo, UUID, type Adjust, type Charged, type ExtraResult, type MoneyStore, type NewExtra, type NewInvoice, type NewLink } from "./types";
+import { daysAgo, giftRevocable, UUID, type Adjust, type Charged, type ExtraResult, type MoneyStore, type NewExtra, type NewInvoice, type NewLink } from "./types";
 
 const JOB: CenterActor = { kind: "job", ref: null };
 const at = () => new Date().toISOString();
@@ -132,7 +132,10 @@ export class MemoryMoneyStore implements MoneyStore {
     return [...this.center.links.values()]
       .filter((l) => l.org_id === orgId)
       .reverse()
-      .map((l) => ({ ...this.linkRow(l), bookNumber: this.center.rows.get(l.org_book_id ?? "")?.number ?? null }));
+      .map((l) => {
+        const book = this.center.rows.get(l.org_book_id ?? "");
+        return { ...this.linkRow(l), bookNumber: book?.number ?? null, revocable: giftRevocable(l, Boolean(book && (book.first_chapter_at || this.center.chargeFamily.has(book.id)))) };
+      });
   }
 
   private addLink(orgId: string, kind: OrgLinkRow["kind"], i: NewLink, recipient: string | null) {

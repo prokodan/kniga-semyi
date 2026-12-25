@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { ActionForm, RepeatKey, SubmitButton } from "@/components/ui/form";
 import { requireAccount } from "@/lib/auth/server";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -74,6 +75,7 @@ export default async function InvitePage({ searchParams }: { searchParams: Searc
       <ActionForm action={createInviteAction} className={c.card}>
         <input type="hidden" name="family" value={bookId} />
         <input type="hidden" name="person" value={chosen.personId} />
+        <RepeatKey name="key" value={randomUUID()} />
         {rods.length > 0 && (
           <fieldset className="flex flex-col gap-3" data-testid="rod-where">
             <legend className={`${c.text} pb-2`}>{t("rt.where.invite")}</legend>

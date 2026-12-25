@@ -6,7 +6,7 @@ import Link from "next/link";
 import { DeskNote } from "@/components/center/help/Note";
 import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
-import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { ActionForm, RepeatKey, SubmitButton } from "@/components/ui/form";
 import { centerPage } from "@/lib/centers/gate";
 import { printOffer } from "@/lib/centers/invoices";
 import { COPIES_MAX, printableBook } from "@/lib/centers/print";
@@ -52,7 +52,7 @@ export default async function PrintNewPage({ searchParams }: { searchParams: Pro
             <ActionForm action={printAddAction} className="flex flex-col gap-3" data-testid="print-add">
               <p className="text-lg text-walnut">{t("cd.p.add", { add: formatKzt(offer.add.addKzt) })}</p>
               <p className="text-walnut">{t("cd.p.add.why", { print: formatKzt(offer.add.printKzt), paid: formatKzt(offer.add.paidKzt) })}</p>
-              <input type="hidden" name="key" value={randomUUID()} />
+              <RepeatKey name="key" value={randomUUID()} />
               <input type="hidden" name="book" value={book.id} />
               <input type="hidden" name="seen" value={offer.add.addKzt} />
               <SubmitButton busy="add" className={`${CV3.btn} self-start`}>
@@ -83,7 +83,7 @@ export default async function PrintNewPage({ searchParams }: { searchParams: Pro
         <ActionForm action={orderPrintAction} className={CV3.card} data-testid="print-form">
           <h2 className={CV3.h2}>{t("cd.p.book", { n: book.number })}</h2>
           {free ? null : <p className="text-walnut">{tp("cd.p.left", left)}</p>}
-          <input type="hidden" name="id" value={randomUUID()} />
+          <RepeatKey value={randomUUID()} />
           <input type="hidden" name="book" value={book.id} />
           <label className="flex flex-col gap-1 text-walnut">
             {t("cd.p.f.copies")}

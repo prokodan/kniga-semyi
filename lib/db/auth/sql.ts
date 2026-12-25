@@ -514,6 +514,21 @@ export class SqlAuthStore implements AuthStore {
     return rows as InviteRow[];
   }
 
+  async acceptedInvite(emailHmac: string, codeHmac: string): Promise<InviteRow | null> {
+    const row = await tagged("family_invites", () =>
+      this.db
+        .selectFrom("family_invites")
+        .select(INVITE_COLS)
+        .where("email_hmac", "=", emailHmac)
+        .where("code_hmac", "=", codeHmac)
+        .where("accepted_at", "is not", null)
+        .orderBy("accepted_at", "desc")
+        .limit(1)
+        .executeTakeFirst(),
+    );
+    return (row as InviteRow | undefined) ?? null;
+  }
+
   async insertInvite(row: Omit<InviteRow, "attempts" | "accepted_at" | "revoked_at">, at: string) {
     await tagged("family_invites", () =>
       withTx(this.db, async (tx) => {

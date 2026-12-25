@@ -7,7 +7,7 @@ import type { BookLedger } from "@/lib/centers/print-add";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
 import { CENTER_EXTRAS_FLAGS, CENTER_EXTRAS_LAB } from "@/lib/source-rules";
-import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
+import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgLinkRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
 import { addKioskLab, hasLineForBook } from "../../sql/centers";
 import { json, withTx, type DbOrTx, type Tx } from "../../sql/core";
 import { writeEvent } from "../sql";
@@ -15,7 +15,7 @@ import { firstChapter, JOB, now, revokeRight } from "./returns";
 import { bestPrices, countMismatches } from "./sums";
 import type { CenterActor } from "../types";
 import {
-  daysAgo, INVOICE_COLS, LINK_COLS, PRICE_REF, UUID,
+  daysAgo, giftRevocable, INVOICE_COLS, LINK_COLS, PRICE_REF, UUID,
   type Adjust, type CenterLink, type Charged, type ExtraResult, type MoneyStore, type NewExtra, type NewInvoice, type NewLink, type OpenLink, type TeamInvoice,
 } from "./types";
 
@@ -144,12 +144,13 @@ export class SqlMoneyStore implements MoneyStore {
       .selectFrom("org_links")
       .leftJoin("org_books", "org_books.id", "org_links.org_book_id")
       .select(LINK_COLS.map((c) => `org_links.${c}` as const))
-      .select("org_books.number as bookNumber")
+      .leftJoin("families", "families.id", "org_books.family_id")
+      .select(["org_books.number as bookNumber", "org_books.first_chapter_at as chapterAt", "org_books.charge_family_id as chargeFamily", "families.moved_to as movedTo"])
       .where("org_links.org_id", "=", orgId)
       .orderBy("org_links.created_at", "desc")
       .limit(500)
       .execute();
-    return rows as CenterLink[];
+    return rows.map(({ chapterAt, chargeFamily, movedTo, ...l }) => ({ ...l, revocable: giftRevocable(l as OrgLinkRow, Boolean(chapterAt || chargeFamily || movedTo)) })) as CenterLink[];
   }
 
   async createGift(orgId: string, i: NewLink & { recipientEnc: string }, actor: CenterActor) {

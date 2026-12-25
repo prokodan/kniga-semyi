@@ -9,6 +9,7 @@ import { requireCenterBooksStore, type NewElderRow, type SecondResult } from "@/
 import { familyRegion } from "@/lib/db/region-scope";
 import { dataRegion } from "@/lib/hosting";
 import { regionInfo } from "@/lib/regions/registry";
+import { repeatId } from "@/lib/repeat-key";
 import type { ElderStatus, OrgElderRow } from "@/lib/types";
 import { CENTER } from "./settings";
 
@@ -112,6 +113,8 @@ export interface NewElderInput {
   volunteerId: string;
   /** Галочка «Человек не против» */
   agreed: boolean;
+  /** Ключ формы (#1922): второе нажатие не внесёт человека дважды */
+  key?: string;
 }
 
 export type ElderNote = "added" | "need_yes" | "need_name" | "bad_phone" | "bad_day" | "no_volunteer" | "not_ready";
@@ -130,7 +133,7 @@ async function newRow(orgId: string, input: NewElderInput, by: string | null, ac
   if (visitOn && (!isDay(visitOn) || visitOn < today || visitOn > addDays(today, 365))) return { note: "bad_day" };
   const key = elderKey();
   if (!key) return { note: "not_ready" };
-  const id = randomUUID();
+  const id = repeatId(input.key ?? "", orgId, name, phone, visitOn, input.volunteerId) ?? randomUUID();
   return {
     row: {
       id,

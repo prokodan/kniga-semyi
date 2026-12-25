@@ -120,6 +120,8 @@ export class MemoryCenterBooksStore implements CenterBooksStore {
 
   async addElder(orgId: string, e: NewElderRow) {
     if (!isOrgId(orgId) || !this.center.orgs.has(orgId)) return false;
+    const before = this.center.elders.get(e.id);
+    if (before) return before.org_id === orgId; // повтор нажатия (#1922)
     this.putElder(orgId, e);
     return true;
   }
