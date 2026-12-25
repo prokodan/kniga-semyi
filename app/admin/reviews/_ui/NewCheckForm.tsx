@@ -1,11 +1,11 @@
 "use client";
-// #353: «Новая ссылка» — пара → проверяющий (имя, язык интерфейса) → что проверять (текст / слова) → материал
+// #353: «Проверка перевода: своя ссылка» — пара → проверяющий (имя, язык интерфейса) → что проверять (текст / слова) → материал
 // (галочки, фильтр по тегам) → срок → ссылка + QR. Ссылка показывается один раз (в базе — хэш токена).
 // #366: в режиме «слова» фокус-слова каждого текста можно поправить руками (сервер оставит только слова из перевода).
 import { useActionState, useMemo, useState } from "react";
 import { btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
-import { TERMS_MIN, estimateMinutes, type CheckKind, type UiLang } from "./_lib/core";
-import { createCheckAction, type CreateCheckState } from "./actions";
+import { TERMS_MIN, estimateMinutes, type CheckKind, type UiLang } from "../../quality/checks/_lib/core";
+import { createCheckAction, type CreateCheckState } from "../../quality/checks/actions";
 
 export interface MaterialOption {
   id: string;

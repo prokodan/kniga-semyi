@@ -1,9 +1,10 @@
-// #352 (docs/v2/QUALITY_LOOP.md §3.1): вкладка «Банк» — вымышленные личности и тексты с нюансами по парам.
+// #352 (docs/v2/QUALITY_LOOP.md §3.1): «Примеры для проверки» (раздел «Языки») — сверху, что ждёт решения (./Doubts.tsx), ниже вымышленные личности и тексты с нюансами по парам.
 // Колонки: новые → в проверке → проверены → архив; у карточки — прогонов, ссылок, проверено, средняя оценка.
 // «+ Личность», «+ Текст» (вручную), «Сгенерировать N» (шаг ИИ quality_generate), «В архив», «Прогнать» (Actions →
 // quality-run на staging). Сид банка — Actions → quality-run, action seed.
 import Link from "next/link";
 import { Badge, Card, Notice, Section, btnCls, btnGhostCls, fmtTime, fmtUsd, inputCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { bucketOf, defaultPack, wordCount } from "@/lib/quality/core";
 import {
   BANK_BUCKETS,
@@ -24,6 +25,7 @@ import {
 } from "@/lib/quality/types";
 import { addPersonaAction, addTextAction, generateAction, runAction, setStatusAction } from "../actions";
 import { QUALITY_RUN_URL, qualityRepo } from "../_lib/store";
+import { Doubts } from "./Doubts";
 
 export const dynamic = "force-dynamic";
 /** «Сгенерировать N» ждёт модель — до лимита функции */
@@ -64,15 +66,15 @@ function Tags({ tags }: { tags: readonly string[] }) {
 
 function StatusButton({ pair, kind, id, archived }: { pair: QualityPair; kind: "persona" | "text"; id: string; archived: boolean }) {
   return (
-    <form action={setStatusAction}>
+    <ActionForm action={setStatusAction}>
       <input type="hidden" name="pair" value={pair} />
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="status" value={archived ? "active" : "archived"} />
-      <button type="submit" className={btnGhostCls}>
+      <SubmitButton busy="wait" className={btnGhostCls}>
         {archived ? "Вернуть из архива" : "В архив"}
-      </button>
-    </form>
+      </SubmitButton>
+    </ActionForm>
   );
 }
 
@@ -144,9 +146,15 @@ export default async function QualityBankPage({ searchParams }: { searchParams: 
 
   return (
     <div className="flex flex-col gap-4" data-testid="quality-bank">
+      <header className="border-b border-line pb-3">
+        <h1 className="font-serif text-2xl">Примеры для проверки</h1>
+        <p className="text-sm text-ink-soft">Вымышленные люди и рассказы, на которых проверяем перевод.</p>
+      </header>
       {sp.msg ? <Notice tone={sp.tone === "err" ? "err" : "ok"}>{sp.msg}</Notice> : null}
-      {memory ? <Notice tone="info">База не настроена — банк живёт в памяти сервера (локальный режим).</Notice> : null}
-      {failed ? <Notice tone="err">Не удалось прочитать банк. Если миграция #352 ещё не прошла — запустите workflow migrate.</Notice> : null}
+      {memory ? <Notice tone="info">База не настроена: примеры живут в памяти сервера.</Notice> : null}
+      {failed ? <Notice tone="err">Не удалось прочитать примеры. Обновите страницу.</Notice> : null}
+
+      <Doubts />
 
       <nav className="flex flex-wrap gap-2 text-sm" aria-label="Языковая пара">
         {QUALITY_PAIRS.map((p) => (
@@ -162,7 +170,7 @@ export default async function QualityBankPage({ searchParams }: { searchParams: 
       </nav>
 
       <Section
-        title={`Банк ${PAIR_RU[pair]}`}
+        title={`Примеры ${PAIR_RU[pair]}`}
         hint="Только вымышленные люди и тексты. Главы живых семей сюда не попадают никогда."
       >
         <p className="text-sm" data-testid="quality-summary">
@@ -181,26 +189,25 @@ export default async function QualityBankPage({ searchParams }: { searchParams: 
             </Link>
           ))}
         </nav>
-        <form action={runAction} className="flex flex-wrap items-end gap-2">
+        <ActionForm action={runAction} className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="pair" value={pair} />
           <label className="flex flex-col gap-1 text-sm">
-            Что прогнать на staging
+            Что прогнать
             <select name="kind" className={inputCls} defaultValue="all">
               <option value="all">Всё активное в паре</option>
               <option value="text">Только тексты</option>
               <option value="persona">Только личности</option>
             </select>
           </label>
-          <button type="submit" className={btnCls} data-testid="quality-run">
+          <SubmitButton busy="wait" className={btnCls} data-testid="quality-run">
             Прогнать
-          </button>
+          </SubmitButton>
           <a className="flex min-h-12 items-center text-sm underline" href={QUALITY_RUN_URL}>
-            Actions → quality-run
+            Запустить вручную
           </a>
-        </form>
+        </ActionForm>
         <p className="text-xs text-muted">
-          Боевые промпты и маршруты ИИ staging; лимит — $2 на прогон и $5 на сутки (меняются при ручном запуске в Actions). В каждом прогоне
-          записаны коммит, хэши файлов prompts/* и модели.
+          Прогон идёт на тестовом сайте теми же текстами ИИ, что у семей. Лимит: $2 на прогон и $5 на сутки.
         </p>
       </Section>
 
@@ -262,8 +269,8 @@ export default async function QualityBankPage({ searchParams }: { searchParams: 
         </ul>
       </Section>
 
-      <Section title="Сгенерировать" hint="Шаг ИИ quality_generate — самая сильная модель OpenAI по ключу staging. До 6 штук за раз, ≈ 20–50 с.">
-        <form action={generateAction} className="flex flex-col gap-3" data-testid="quality-generate">
+      <Section title="Сгенерировать" hint="Пишет ИИ, до 6 штук за раз, от 20 до 50 секунд.">
+        <ActionForm action={generateAction} className="flex flex-col gap-3" data-testid="quality-generate">
           <input type="hidden" name="pair" value={pair} />
           <div className="flex flex-wrap gap-2 text-sm">
             <label className="flex min-h-12 items-center gap-2 rounded-button border border-line bg-paper px-3">
@@ -274,25 +281,25 @@ export default async function QualityBankPage({ searchParams }: { searchParams: 
             </label>
           </div>
           <label className="flex flex-col gap-1 text-sm">
-            Сколько (N)
+            Сколько
             <input name="n" type="number" min={1} max={6} defaultValue={3} className={inputCls} />
           </label>
           <TagBoxes />
-          <p className="text-xs text-muted">Теги не выбраны — возьмём те, текстов на которые в банке меньше всего.</p>
+          <p className="text-xs text-muted">Теги не выбраны — возьмём те, на которые текстов меньше всего.</p>
           <label className="flex flex-col gap-1 text-sm">
             Чей рассказ (для текстов)
             <PersonaSelect personas={livePersonas} optional="По очереди все личности пары" />
           </label>
-          <button type="submit" className={btnCls}>
+          <SubmitButton busy="wait" className={btnCls}>
             Сгенерировать
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       </Section>
 
       <Section title="Добавить вручную">
         <details>
           <summary className="flex min-h-12 cursor-pointer items-center font-medium">+ Личность</summary>
-          <form action={addPersonaAction} className="mt-2 flex flex-col gap-3">
+          <ActionForm action={addPersonaAction} className="mt-2 flex flex-col gap-3">
             <input type="hidden" name="pair" value={pair} />
             <label className="flex flex-col gap-1 text-sm">
               Имя (вымышленное)
@@ -315,14 +322,14 @@ export default async function QualityBankPage({ searchParams }: { searchParams: 
               <textarea name="speech_style" rows={3} className={`${inputCls} py-2`} />
             </label>
             <TagBoxes />
-            <button type="submit" className={btnCls}>
+            <SubmitButton busy="wait" className={btnCls}>
               Добавить личность
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </details>
         <details>
           <summary className="flex min-h-12 cursor-pointer items-center font-medium">+ Текст</summary>
-          <form action={addTextAction} className="mt-2 flex flex-col gap-3">
+          <ActionForm action={addTextAction} className="mt-2 flex flex-col gap-3">
             <input type="hidden" name="pair" value={pair} />
             <label className="flex flex-col gap-1 text-sm">
               Чей рассказ
@@ -341,14 +348,14 @@ export default async function QualityBankPage({ searchParams }: { searchParams: 
               <input name="focus_terms" className={inputCls} autoComplete="off" />
             </label>
             <TagBoxes />
-            <button type="submit" className={btnCls}>
+            <SubmitButton busy="wait" className={btnCls}>
               Добавить текст
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </details>
       </Section>
 
-      <Section title="Последние прогоны" hint="Подробности и тексты — в quality_runs / quality_items (staging); проверка носителем — вкладка «Проверки».">
+      <Section title="Последние прогоны" hint="Отдать носителю — на странице «Задания носителям».">
         {runs.length === 0 ? <p className="text-ink-soft">Прогонов пары пока не было.</p> : null}
         <ul className="flex flex-col gap-1 text-sm" data-testid="quality-runs">
           {runs.map((r) => (
@@ -357,7 +364,7 @@ export default async function QualityBankPage({ searchParams }: { searchParams: 
               <span>{r.kind === "persona" ? "личность" : "текст"}</span>
               <span>{r.kind === "persona" ? nameOf.get(r.ref_id) : (texts.find((t) => t.id === r.ref_id)?.event ?? "—")}</span>
               <span className="text-muted">
-                {fmtTime(r.created_at)} · {fmtUsd(r.cost_usd)} · вызовов {r.calls} · {r.commit_sha?.slice(0, 7) ?? "—"} · translate:{" "}
+                {fmtTime(r.created_at)} · {fmtUsd(r.cost_usd)} · вызовов {r.calls} · {r.commit_sha?.slice(0, 7) ?? "—"} · перевод:{" "}
                 {(r.models.used?.translate ?? []).join(", ") || "—"}
               </span>
             </li>

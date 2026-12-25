@@ -7,7 +7,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { env } from "@/lib/env";
 import { appendAccessLog } from "@/lib/db/access-log";
 import { paymentsV2, refundSecondBookOn, serverPayments } from "@/lib/payments/server";
 import { rodCreditFor } from "@/lib/payments/rod/server";
@@ -16,6 +15,7 @@ import { netPaidKzt } from "@/lib/payments/store";
 import { clientIp } from "../ai/_lib/attempts";
 import { requireActor } from "@/lib/authz/server";
 import { adminActorId, ipHash } from "../_lib/privacy";
+import { NO_RIGHT } from "../_lib/texts";
 import { REFUND_REASONS } from "./_lib/refund";
 
 function back(raw: FormDataEntryValue | null, kind: "ok" | "err", message: string, anchor?: string): never {
@@ -30,8 +30,8 @@ function back(raw: FormDataEntryValue | null, kind: "ok" | "err", message: strin
 export async function refundOrderAction(fd: FormData) {
   const ret = fd.get("return");
   // S1в: возврат — действие сервиса refund (оператор / суперадмин), проверка — lib/authz
-  if (!env.adminPin() || !(await requireActor("staff", { action: "refund" }).then(() => true, () => false))) {
-    back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  if (!(await requireActor("staff", { action: "refund" }).then(() => true, () => false))) {
+    back(ret, "err", NO_RIGHT);
   }
   if (!paymentsV2()) back(ret, "err", "Возврат доступен с флагом payments_v2.");
   const orderId = String(fd.get("order") ?? "");

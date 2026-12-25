@@ -11,9 +11,8 @@ import { requireDeskStore } from "@/lib/db/centers/desk";
 import { requireMoneyStore, type TeamInvoice } from "@/lib/db/centers/money";
 import { makeT } from "@/lib/i18n/translate";
 import { formatKzt } from "@/lib/payments/plans";
-import { one, type Search } from "../../_ui/SuperShell";
+import { one, SuperShell, type Search } from "../../_ui/SuperShell";
 import { centersPage } from "../_lib/gate";
-import { CentersShell } from "../_ui/CentersShell";
 import { adjustAction, paidAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -63,7 +62,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
   const canPay = staff.kind === "superadmin";
   const payers = orgs.filter((o) => o.billing === "balance" && (o.status === "active" || o.status === "leaving"));
   return (
-    <CentersShell title="Счета центров" tab="invoices" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title="Счета центров" ok={one(sp.ok)} err={one(sp.err)}>
       <Section title="Ждут оплаты" hint="Отмечайте, когда деньги пришли на счёт. Понадобится свежий вход кодом.">
         {waiting.length ? (
           <ul className="flex flex-col gap-3" data-testid="invoices-waiting">
@@ -139,6 +138,6 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
           </details>
         </Section>
       )}
-    </CentersShell>
+    </SuperShell>
   );
 }

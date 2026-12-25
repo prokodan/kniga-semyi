@@ -6,7 +6,7 @@
 //      запросе уже ушла — у команды есть время вмешаться). Сначала grant_open в access_log, потом открытие: не записалось —
 //      не открываем. Доступ — 60 мин;
 //   3) закрытие: вручную (grant_close), отклонение / отмена запроса (grant_cancel), по сроку (grant_close, причина expired —
-//      строку дописывает уборка sweepExpired при следующем заходе в «Доступ к семье»).
+//      строку дописывает уборка sweepExpired при следующем заходе на странице «Открыть данные семьи»).
 // Права «кто может» решает lib/authz (open_grant / approve_grant) в вызывающем; здесь — правила самого break-glass.
 import { isReasonCode, REASON_RU, TICKET_RE, type ReasonCode } from "@/lib/privacy/config";
 import { anonLabel } from "@/lib/privacy/label";
@@ -99,7 +99,7 @@ export const alertText = {
   request(a: { label: string; reason: ReasonCode; ticket: string | null; env: string; solo: boolean; selfAt: string }): string {
     const ticket = a.ticket ? ` · обращение ${a.ticket}` : "";
     const next = a.solo
-      ? `суперадмин один — подтвердит сам не раньше ${clock(a.selfAt)}; если это не вы — закройте запрос в «Доступ к семье»`
+      ? `суперадмин один — подтвердит сам не раньше ${clock(a.selfAt)}; если это не вы — закройте запрос на странице «Открыть данные семьи»`
       : "ждёт подтверждения другим суперадмином";
     return `🚨 Break-glass (${a.env}): запрошен доступ к семье ${a.label} · причина: ${REASON_RU[a.reason]}${ticket} · ${next}`;
   },

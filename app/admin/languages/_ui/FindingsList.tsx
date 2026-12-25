@@ -1,7 +1,7 @@
-// #354 (docs/v2/QUALITY_LOOP.md §3.3): вкладка «Находки» — разбор отзывов проверяющих по компонентам (промпт перевода,
-// глоссарий, правило проверки, словарь имён, модель) и парам: сколько нашли, сколько раз, примеры «было → правка
-// носителя», кнопка «Предложить правку» (Actions → quality-propose → PR quality/<пара>-<дата>). Разбор — pg_cron раз в
-// час, сразу после «Готово» у проверяющего и кнопкой «Разобрать сейчас». Только вымышленные тексты банка / eval / демо.
+import "server-only";
+// «Решить» списком: замечания по местам правки (была вкладка «Находки» #354 раздела «Качество», 3А). Сверху — что ждёт решения (./Decide.tsx),
+// ниже — все замечания пары: сколько нашли, сколько раз, примеры «было → правка носителя», «Собрать правку». Разбор — раз в час, сразу
+// после «Готово» у проверяющего и кнопкой «Разобрать сейчас». Только вымышленные тексты.
 import Link from "next/link";
 import { Badge, Card, Notice, Section, btnCls, btnGhostCls, fmtTime, fmtUsd } from "@/components/admin/ui";
 import { digestDailyUsd } from "@/lib/quality/digest";
@@ -20,16 +20,12 @@ import {
   type QualityProposal,
 } from "@/lib/quality/findings";
 import { PAIR_RU, QUALITY_PAIRS, type QualityPair } from "@/lib/quality/types";
-import { digestAction, proposeAction, setFindingAction } from "./actions";
-import { QUALITY_PROPOSE_URL, canDispatch, digestRepo } from "./_lib/store";
-import { voicePhraseOf } from "./_lib/voice";
-import { promoteVoiceAction } from "@/app/admin/languages/actions";
-
-export const dynamic = "force-dynamic";
-/** «Разобрать сейчас» ждёт модель — до лимита функции */
-export const maxDuration = 60;
-
-type Search = Promise<{ pair?: string; all?: string; msg?: string; tone?: string }>;
+import { digestAction, proposeAction, setFindingAction } from "@/app/admin/quality/findings/actions";
+import { QUALITY_PROPOSE_URL, canDispatch, digestRepo } from "@/app/admin/quality/findings/_lib/store";
+import { voicePhraseOf } from "@/app/admin/quality/findings/_lib/voice";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { Decide } from "./Decide";
+import { one } from "./Shell";
 
 const SEV_TONE: Record<FindingSeverity, "ok" | "near" | "over"> = { minor: "ok", major: "near", critical: "over" };
 const DIGEST_RU: Record<QualityDigest["status"], string> = {
@@ -70,7 +66,7 @@ function fixLine(f: QualityFinding): string {
   return "";
 }
 
-function FindingRow({ f, pair, prs }: { f: QualityFinding; pair: QualityPair; prs: Map<string, QualityProposal> }) {
+function FindingRow({ f, pair, prs, canDecide }: { f: QualityFinding; pair: QualityPair; prs: Map<string, QualityProposal>; canDecide: boolean }) {
   const pr = f.proposal_id ? prs.get(f.proposal_id) : undefined;
   const fix = fixLine(f);
   return (
@@ -82,7 +78,7 @@ function FindingRow({ f, pair, prs }: { f: QualityFinding; pair: QualityPair; pr
         </span>
         {f.status === "proposed" ? (
           <span className={chip}>
-            в предложении{pr?.pr_url ? (
+            в правке{pr?.pr_url ? (
               <>
                 {" "}
                 <a href={pr.pr_url} className="ml-1 underline">
@@ -94,7 +90,7 @@ function FindingRow({ f, pair, prs }: { f: QualityFinding; pair: QualityPair; pr
         ) : f.status === "dismissed" ? (
           <span className={chip}>скрыта</span>
         ) : f.status === "accepted" ? (
-          <span className={chip}>принята — ждёт предложения</span>
+          <span className={chip}>принята, ждёт общей правки</span>
         ) : null}
         <span className="text-xs text-muted">{fmtTime(f.updated_at)}</span>
       </div>
@@ -103,24 +99,23 @@ function FindingRow({ f, pair, prs }: { f: QualityFinding; pair: QualityPair; pr
       </p>
       {fix ? <p className="text-sm text-ink-soft">Правка: {fix}</p> : null}
       <Evidence f={f} />
-      {f.status !== "proposed" ? (
-        <form action={setFindingAction}>
+      {canDecide && f.status !== "proposed" ? (
+        <ActionForm action={setFindingAction}>
           <input type="hidden" name="pair" value={pair} />
           <input type="hidden" name="id" value={f.id} />
           <input type="hidden" name="status" value={f.status === "dismissed" ? "new" : "dismissed"} />
-          <button type="submit" className={btnGhostCls}>
+          <SubmitButton busy="wait" className={btnGhostCls}>
             {f.status === "dismissed" ? "Вернуть" : "Скрыть"}
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       ) : null}
     </li>
   );
 }
 
-export default async function QualityFindingsPage({ searchParams }: { searchParams: Search }) {
-  const sp = await searchParams;
-  const pair: QualityPair = (QUALITY_PAIRS as readonly string[]).includes(sp.pair ?? "") ? (sp.pair as QualityPair) : "ru-kk";
-  const showAll = sp.all === "1";
+export async function FindingsList({ sp, canDecide, cards }: { sp: Record<string, string | string[] | undefined>; canDecide: boolean; /** Включён ли вид по одной карточке */ cards: boolean }) {
+  const pair: QualityPair = (QUALITY_PAIRS as readonly string[]).includes(one(sp.pair)) ? (one(sp.pair) as QualityPair) : "ru-kk";
+  const showAll = one(sp.all) === "1";
   const { repo, memory } = digestRepo();
   let findings: QualityFinding[] = [];
   let digests: QualityDigest[] = [];
@@ -151,15 +146,16 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
   const last = digests[0];
   const dispatchOk = canDispatch();
   const href = (q: { pair?: string; all?: boolean }) => {
-    const u = new URLSearchParams({ pair: q.pair ?? pair, ...((q.all ?? showAll) ? { all: "1" } : {}) });
-    return `/admin/quality/findings?${u}`;
+    const u = new URLSearchParams({ view: "list", pair: q.pair ?? pair, ...((q.all ?? showAll) ? { all: "1" } : {}) });
+    return `/admin/languages/decisions?${u}`;
   };
 
   return (
     <div className="flex flex-col gap-4" data-testid="quality-findings">
-      {sp.msg ? <Notice tone={sp.tone === "err" ? "err" : "ok"}>{sp.msg}</Notice> : null}
-      {memory ? <Notice tone="info">База не настроена — разбор живёт в памяти сервера (локальный режим), отзывов в нём нет.</Notice> : null}
-      {failed ? <Notice tone="err">Не удалось прочитать находки. Если миграция #354 ещё не прошла — запустите workflow migrate.</Notice> : null}
+      {memory ? <Notice tone="info">База не настроена: разбор живёт в памяти сервера, отзывов в нём нет.</Notice> : null}
+      {failed ? <Notice tone="err">Не удалось прочитать замечания. Обновите страницу.</Notice> : null}
+
+      <Decide canDecide={canDecide} />
 
       <nav className="flex flex-wrap gap-2 text-sm" aria-label="Языковая пара">
         {QUALITY_PAIRS.map((p) => (
@@ -175,20 +171,11 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
       </nav>
 
       <Section
-        title={`Находки ${PAIR_RU[pair]}`}
-        hint={
-          <>
-            Разбор отзывов проверяющих (шаг ИИ quality_analyze — самая сильная модель): раз в час и сразу после «Готово» у
-            проверяющего. Одинаковые ошибки сливаются. Автопорога нет (#465): каждую находку решает человек на экране{" "}
-            <Link href="/admin/quality" className="underline">
-              «Сейчас»
-            </Link>{" "}
-            (Принять / Отклонить / Спросить второго носителя); «Предложить правку» берёт только принятые.
-          </>
-        }
+        title={`Все замечания ${PAIR_RU[pair]}`}
+        hint="Разбор ответов проверяющих: раз в час и сразу после «Готово». Одинаковые ошибки сливаются. Решает каждый раз человек, правка собирается только из принятых."
       >
         <p className="text-sm" data-testid="findings-summary">
-          Новых <b>{count("new")}</b> · в предложениях <b>{count("proposed")}</b> · скрытых <b>{count("dismissed")}</b> · на разбор за
+          Новых <b>{count("new")}</b> · в правках <b>{count("proposed")}</b> · скрытых <b>{count("dismissed")}</b> · на разбор за
           сутки <b>{fmtUsd(spent)}</b> из {fmtUsd(daily)}
           {last ? (
             <span className="text-muted">
@@ -199,22 +186,23 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
           ) : null}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <form action={digestAction}>
+          <ActionForm action={digestAction}>
             <input type="hidden" name="pair" value={pair} />
-            <button type="submit" className={btnCls} data-testid="digest-now">
+            <SubmitButton busy="check" className={btnCls} data-testid="digest-now">
               Разобрать сейчас
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
           <Link href={href({ all: !showAll })} className="flex min-h-12 items-center text-sm underline">
-            {showAll ? "Скрыть скрытые и предложенные" : "Показать все, со скрытыми"}
+            {showAll ? "Показать только новые" : "Показать все, со скрытыми"}
           </Link>
-          <a className="flex min-h-12 items-center text-sm underline" href={QUALITY_PROPOSE_URL}>
-            Actions → quality-propose
-          </a>
         </div>
-        {!dispatchOk ? (
+        {!dispatchOk && canDecide ? (
           <Notice tone="info">
-            На этом окружении нет GITHUB_TOKEN: «Предложить правку» подскажет запустить Actions → quality-propose вручную (#362).
+            Правки с этого сайта сами не собираются: запустите сборку{" "}
+            <a className="underline" href={QUALITY_PROPOSE_URL}>
+              вручную
+            </a>
+            .
           </Notice>
         ) : null}
       </Section>
@@ -225,10 +213,9 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
           <div className="flex flex-col gap-3" data-component="voice">
             <h3 className="font-serif text-lg">Голос</h3>
             <p className="text-xs text-muted">
-              Отметки носителей о голосе фраз библиотеки. «Принять озвучку» — в прод уедет озвучка одной фразы, выбранная на staging
-              (workflow voice-promote); перед этим послушайте дубли в{" "}
+              Отметки носителей о том, как звучат фразы. Варианты записи — на странице{" "}
               <Link href="/admin/voice" className="underline">
-                /admin/voice
+                «Голос вопросов»
               </Link>
               .
             </p>
@@ -238,18 +225,13 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
                   <p className="text-base" data-testid="finding-summary">
                     {f.summary}
                   </p>
-                  {phrase ? (
-                    <form action={promoteVoiceAction} className="flex flex-col gap-1">
-                      <input type="hidden" name="key" value={phrase.key} />
-                      <input type="hidden" name="back" value={href({})} />
-                      <button type="submit" className={btnGhostCls} data-testid="promote-voice">
-                        Принять озвучку (только эта фраза)
-                      </button>
-                      <span className="text-xs text-muted">Фраза «{phrase.ref}» · {phrase.lang}</span>
-                    </form>
-                  ) : (
-                    <p className="text-xs text-muted">Фразы нет в студийной библиотеке — её озвучивает живой синтез.</p>
-                  )}
+                  {phrase && cards ? (
+                    <Link href={`/admin/languages/decisions?lang=${phrase.lang}`} className="flex min-h-12 items-center underline">
+                      Послушать и решить: фраза «{phrase.ref}»
+                    </Link>
+                  ) : !phrase ? (
+                    <p className="text-xs text-muted">Готовой записи этой фразы нет: её озвучивает живой голос.</p>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -266,7 +248,7 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
                 <div>
                   <h3 className="font-serif text-lg">{COMPONENT_RU[g.component]}</h3>
                   <p className="text-sm text-ink-soft" data-testid="component-counters">
-                    находок <b className="text-ink">{g.findings.length}</b> · новых <b className="text-ink">{g.open}</b> · нашли раз{" "}
+                    замечаний <b className="text-ink">{g.findings.length}</b> · новых <b className="text-ink">{g.open}</b> · нашли раз{" "}
                     <b className="text-ink">{g.hits}</b>
                     {g.worst ? (
                       <>
@@ -277,29 +259,31 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
                   </p>
                   <p className="text-xs text-muted">Куда правка: {COMPONENT_WHERE[g.component]}</p>
                 </div>
-                <form action={proposeAction}>
+                {canDecide ? (
+                <ActionForm action={proposeAction}>
                   <input type="hidden" name="pair" value={pair} />
                   <input type="hidden" name="component" value={g.component} />
-                  <button type="submit" className={btnCls} disabled={!g.open} data-testid={`propose-${g.component}`}>
-                    {g.component === "model_route" ? "Завести issue" : "Предложить правку"}
-                  </button>
-                </form>
+                  <SubmitButton busy="wait" className={btnCls} disabled={!g.open} data-testid={`propose-${g.component}`}>
+                    {g.component === "model_route" ? "Завести задачу" : "Собрать правку"}
+                  </SubmitButton>
+                </ActionForm>
+                ) : null}
               </div>
               {shown.length ? (
                 <ul className="flex flex-col gap-3">
                   {shown.slice(0, 30).map((f) => (
-                    <FindingRow key={f.id} f={f} pair={pair} prs={prs} />
+                    <FindingRow key={f.id} f={f} pair={pair} prs={prs} canDecide={canDecide} />
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-muted">{g.findings.length ? "Новых нет — остальные в предложениях или скрыты." : "Пока ничего не нашли."}</p>
+                <p className="text-sm text-muted">{g.findings.length ? "Новых нет: остальные в правках или скрыты." : "Пока ничего не нашли."}</p>
               )}
             </div>
           </Card>
         );
       })}
 
-      <Section title="Предложения правок" hint="PR quality/<пара>-<дата> — только промпт перевода, глоссарий, правила проверки, золотой набор. До / после и «Одобрить» — вкладка «Изменения».">
+      <Section title="Собранные правки" hint="Сравнение «было / стало» и выпуск — на странице «Правки перед выпуском».">
         {proposals.length ? (
           <ul className="flex flex-col gap-2 text-sm" data-testid="proposals">
             {proposals.map((p) => (
@@ -310,17 +294,17 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
                     PR #{p.pr_number} · {p.branch}
                   </a>
                 ) : (
-                  <span>{p.branch ?? "ветка ещё не создана"}</span>
+                  <span>{p.branch ?? "ещё собирается"}</span>
                 )}
                 <span className="text-muted">
-                  находок {p.findings.length} · {p.components.join(", ")} · {fmtTime(p.created_at)}
+                  замечаний {p.findings.length} · {p.components.join(", ")} · {fmtTime(p.created_at)}
                 </span>
                 {p.error ? <span className="text-danger">{p.error.slice(0, 160)}</span> : null}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted">Предложений по этой паре ещё не было.</p>
+          <p className="text-sm text-muted">Правок по этой паре ещё не было.</p>
         )}
       </Section>
     </div>

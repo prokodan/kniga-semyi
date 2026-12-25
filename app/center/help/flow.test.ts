@@ -384,6 +384,8 @@ describe("статистика", () => {
     expect((await csv()).r.status).toBe(401);
     vi.stubEnv("FLAGS_ON", "design_v3");
     expect((await csv()).r.status).toBe(404);
-    for (const f of [PAGES.stats, PAGES.help, PAGES.prints, PAGES.order, PAGES.adminHelp, PAGES.adminPrint]) expect(await html(f), f).toBe("404");
+    for (const f of [PAGES.stats, PAGES.help, PAGES.prints, PAGES.order, PAGES.adminHelp]) expect(await html(f), f).toBe("404");
+    // «Печать» в админке одна для семей и центров: без флага центров страница есть, но не вошедшего уводит на вход
+    expect(await html(PAGES.adminPrint)).toBe("→ /admin");
   });
 });

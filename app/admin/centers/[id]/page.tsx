@@ -13,9 +13,8 @@ import { requireCenterStore } from "@/lib/db/centers";
 import { requireDeskStore } from "@/lib/db/centers/desk";
 import { makeT } from "@/lib/i18n/translate";
 import { REASON_CODES, REASON_RU, type ReasonCode } from "@/lib/privacy/config";
-import { one, type Search } from "../../_ui/SuperShell";
+import { one, SuperShell, type Search } from "../../_ui/SuperShell";
 import { centersPage } from "../_lib/gate";
-import { CentersShell } from "../_ui/CentersShell";
 import { openCabinetAction, setPinAction, startBalanceAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +39,7 @@ export default async function CenterAdminPage({ params, searchParams }: { params
     ["Планшетов", counts.tablets],
   ];
   return (
-    <CentersShell title={org.name} tab="list" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title={org.name} ok={one(sp.ok)} err={one(sp.err)}>
       <StatusChip status={STATUS.org[org.status]} t={makeT("ru")} />
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="admin-center-numbers">
         {numbers.map(([label, value]) => (
@@ -139,6 +138,6 @@ export default async function CenterAdminPage({ params, searchParams }: { params
           </Link>
         </Section>
       ) : null}
-    </CentersShell>
+    </SuperShell>
   );
 }

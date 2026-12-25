@@ -84,9 +84,6 @@ export default async function PromoAdminPage({ searchParams }: { searchParams: S
         <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
         <h1 className="font-serif text-2xl">Промокоды</h1>
       </div>
-      <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4">
-        ← Пульт
-      </Link>
     </header>
   );
 

@@ -1,6 +1,5 @@
 // /admin/ai — админка ИИ: расход, квоты, ошибки, переключатели провайдеров. Вход — на /admin.
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BookCostSection, CacheCoolingSection, ErrorsSection, QuotaSection, SpendSection } from "@/components/admin/AiReadouts";
 import { ProvidersSection, RoutesSection } from "@/components/admin/AiControls";
@@ -11,7 +10,7 @@ import { loadAdminData, type AdminData } from "./_lib/data";
 import { isLab, isAdminConfigured } from "./_lib/session";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "ИИ · админка · Книга семьи", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "ИИ: расход и модели · админка · Книга семьи", robots: { index: false, follow: false } };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -46,13 +45,7 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Sear
   const mode = getAiMode();
 
   return (
-    <Shell
-      right={
-        <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4">
-          ← Пульт
-        </Link>
-      }
-    >
+    <Shell>
       {ok ? <Notice tone="ok">{ok}</Notice> : null}
       {err ? <Notice tone="err">{err}</Notice> : null}
       <Notice tone="info">
@@ -90,15 +83,14 @@ export default async function AdminAiPage({ searchParams }: { searchParams: Sear
   );
 }
 
-function Shell({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
+function Shell({ children }: { children: React.ReactNode }) {
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-6 sm:px-6">
       <header className="flex min-h-14 items-center justify-between gap-3 border-b border-line pb-3">
         <div>
           <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
-          <h1 className="font-serif text-2xl">ИИ: расход и провайдеры</h1>
+          <h1 className="font-serif text-2xl">ИИ: расход и модели</h1>
         </div>
-        {right}
       </header>
       {children}
     </main>

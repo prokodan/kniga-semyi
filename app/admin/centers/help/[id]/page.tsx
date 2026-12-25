@@ -9,9 +9,8 @@ import { STATUS } from "@/lib/centers/status";
 import { readMessages, TEXT_MAX } from "@/lib/centers/tickets";
 import { requireCareStore, UUID } from "@/lib/db/centers/care";
 import { makeT } from "@/lib/i18n/translate";
-import { one, type Search } from "../../../_ui/SuperShell";
+import { one, SuperShell, type Search } from "../../../_ui/SuperShell";
 import { centersPage } from "../../_lib/gate";
-import { CentersShell } from "../../_ui/CentersShell";
 import { answerAction, closeAction } from "../actions";
 import { Due } from "../Due";
 
@@ -28,7 +27,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   if (!found) notFound();
   const { ticket: x } = found;
   return (
-    <CentersShell title={`Обращение № ${x.number}`} tab="help" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title={`Обращение № ${x.number}`} ok={one(sp.ok)} err={one(sp.err)}>
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <Link href={`/admin/centers/${x.org_id}`} className="inline-flex min-h-12 items-center underline underline-offset-4">
           {x.orgName}
@@ -71,6 +70,6 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           </form>
         ) : null}
       </Section>
-    </CentersShell>
+    </SuperShell>
   );
 }

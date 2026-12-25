@@ -91,7 +91,7 @@ test("Изменения: было / стало, «Одобрить» неакт
   const { data } = await db.from("quality_proposals").select("status, reject_reason").eq("id", id).single();
   expect(data).toEqual({ status: "rejected", reject_reason: "e2e: проверка отклонения" });
 
-  await page.goto(`/admin/quality/history?pair=ru-kk&id=${id}`);
+  await page.goto(`/admin/quality/changes?view=past&pair=ru-kk&id=${id}`);
   const row = page.locator(`#p-${id.slice(0, 8)}`);
   await expect(row.getByTestId("history-metrics")).toContainText("смысл 4.1 → 4.4");
   await expect(row).toContainText("e2e: проверка отклонения");
