@@ -109,6 +109,8 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         const { reconcilePayments } = await import("@/lib/payments/server");
         const r = await reconcilePayments();
         if (r.checked || r.regranted) console.log(`[jobs] платежи: проверено ${r.checked}, оплачено ${r.paid}, отказ ${r.failed}, истекло ${r.expired}, права дописаны ${r.regranted}, ждут ${r.stillPending}${r.errors ? `, ошибок ${r.errors}` : ""}`);
+        // #1896: деньги есть, а права не записались — остальные заказы уже сверены, а заход помечаем упавшим: тревога в бот (ALERTS.deadKinds)
+        if (r.grantErrors > 0) throw new Error(`payments.reconcile: права не записаны, заказов: ${r.grantErrors}`);
         return { note: { ...r } };
       },
     },

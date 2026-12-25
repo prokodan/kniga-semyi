@@ -381,7 +381,13 @@ export class SupabasePaymentsStore implements PaymentsStore {
       );
     if (e2) fail("entitlements", e2);
     const has = new Set(((ents ?? []) as { order_id: string | null }[]).map((e) => e.order_id));
-    return paid.filter((o) => !has.has(o.id));
+    const orphans = paid.filter((o) => !has.has(o.id));
+    if (orphans.length === 0) return [];
+    // #1896: семью удалили — заказ остался, права выдать некому
+    const { data: fams, error: e3 } = await this.db.from("families").select("id").in("id", [...new Set(orphans.map((o) => o.family_id))]);
+    if (e3) fail("families", e3);
+    const alive = new Set(((fams ?? []) as { id: string }[]).map((f) => f.id));
+    return orphans.filter((o) => alive.has(o.family_id));
   }
 
   async paidBookFamilies(from: string, to: string, mode?: OrderMode) {

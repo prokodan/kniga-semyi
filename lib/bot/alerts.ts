@@ -182,10 +182,10 @@ export function evaluateAlerts(i: AlertInput): Alert[] {
     });
   }
 
-  // Т7б (#1048): PDF книги и архив семьи — задание ушло в dead (человек видит «не получилось»). По виду, без семей.
-  for (const [kind, label] of Object.entries(ALERTS.deadKinds)) {
+  // Т7б (#1048), #1896: PDF книги, архив семьи, сверка оплат — задание ушло в dead. По виду, без семей.
+  for (const [kind, { label, meaning }] of Object.entries(ALERTS.deadKinds)) {
     const n = i.jobs?.deadKinds?.[kind] ?? 0;
-    if (n > 0) out.push({ key: `jobs_dead:${kind}`, critical: false, text: `☠️ Задания «${label}» (${e(kind)}) ушли в dead за сутки: <b>${n}</b> — человеку показано «не получилось»` });
+    if (n > 0) out.push({ key: `jobs_dead:${kind}`, critical: false, text: `☠️ Задания «${label}» (${e(kind)}) ушли в dead за сутки: <b>${n}</b> — ${meaning}` });
   }
 
   // Т12 (#1128): запись глобального индекса из региона не дослана (health.regions.index_retry — только числа)

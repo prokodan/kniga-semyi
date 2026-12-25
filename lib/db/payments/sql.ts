@@ -434,6 +434,7 @@ export class SqlPaymentsStore implements PaymentsStore {
         .where("paid_at", ">=", since)
         .where((eb) => eb.or([eb("refund_request_reason", "is", null), eb("refund_request_reason", "<>", "duplicate")]))
         .where((eb) => eb.not(eb.exists(eb.selectFrom("entitlements").select("entitlements.id").whereRef("entitlements.order_id", "=", "orders.id"))))
+        .where((eb) => eb.exists(eb.selectFrom("families").select("families.id").whereRef("families.id", "=", "orders.family_id"))) // #1896: семью удалили — заказ остался, права выдать некому
         .orderBy("paid_at", "asc")
         .limit(limit)
         .execute(),

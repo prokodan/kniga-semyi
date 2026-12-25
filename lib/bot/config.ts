@@ -64,7 +64,11 @@ export const ALERTS = {
   /** Т7б (#1033): предохранитель пересборки глав закрыл столько отметок за последние сутки (рост счётчика) — тревога. */
   refreshClosedGrowthDay: 1,
   /** Т7б (#1048): виды заданий jobs, у которых dead за сутки — тревога (каждое — отдельный ключ). Остальные виды видны в /status. */
-  deadKinds: { "book.pdf": "PDF книги", "family.export": "архив семьи" } as Record<string, string>,
+  deadKinds: {
+    "book.pdf": { label: "PDF книги", meaning: "человеку показано «не получилось»" },
+    "family.export": { label: "архив семьи", meaning: "человеку показано «не получилось»" },
+    "payments.reconcile": { label: "сверка оплат", meaning: "оплаченное могло не выдаться, смотреть логи «[payments] сверка»" }, // #1896
+  } as Record<string, { label: string; meaning: string }>,
   /** Т12 (#1128): запись глобального индекса из региона не дослана дольше N минут (задание region_index.write в очереди) — тревога. */
   indexRetryMin: 60,
   /** Доля неудачных вызовов ИИ (error / timeout / rate_limited) за час. */
