@@ -314,6 +314,29 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       expect((await s.printQueue(500)).some((x) => x.id === o.id)).toBe(true);
     });
 
+    it("#2052: заказ удалённой семьи и двойная оплата печатью не становятся: в очереди их нет, отметку «в типографии» не поставить", async () => {
+      const t = new Date().toISOString();
+      const put = async (reason: string | null) => {
+        const f = await fam();
+        const { order: o } = await s.insertOrder({ ...order(f, `k-${crypto.randomUUID()}`, 39_900), items: [{ sku: "book.print.standard", title: "Печатная · Стандарт", unitKzt: 39_900, discountKzt: 0, totalKzt: 39_900, rule: null }] });
+        await s.markPaid(o.id, ["created"], { status: "paid", paid_at: t, ...(reason ? { refund_requested_at: t, refund_request_reason: reason } : {}) }, []);
+        if (reason === "family_deleted") await drop(f);
+        return o.id;
+      };
+      const [gone, twice, asked, live] = [await put("family_deleted"), await put("duplicate"), await put("changed_mind"), await put(null)];
+      const queue = (await s.printQueue(1000)).map((o) => o.id);
+      expect(queue).toContain(live);
+      expect(queue).toContain(asked); // семья попросила вернуть — решает оператор, заказ на месте
+      expect(queue).not.toContain(gone);
+      expect(queue).not.toContain(twice);
+      const p = createPayments({ store: s, providers: {}, defaultProvider: "demo", priceBook: async () => defaultPriceBook() });
+      for (const id of [gone, twice]) {
+        await expect(p.setPrintStage(id, "sent_to_print")).rejects.toMatchObject({ code: "not_print" });
+        expect((await s.getOrder(id))?.print_stage ?? null).toBeNull();
+      }
+      expect((await p.setPrintStage(live, "sent_to_print")).print_stage).toBe("sent_to_print");
+    });
+
     it("уведомление провайдера — один раз (provider, event_id)", async () => {
       const e = { provider: "demo", event_id: `evt-${crypto.randomUUID()}`, order_id: null, kind: "paid" as const, amount_kzt: 100, body_hash: "a".repeat(64) };
       expect(await s.recordEvent(e)).toBe(true);
