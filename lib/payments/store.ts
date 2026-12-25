@@ -159,6 +159,9 @@ export interface PaidTotals {
   demo: { orders: number; kzt: number };
 }
 
+/** #2035: orders.refund_request_reason — оплата пришла, когда семьи уже нет: прав нет, деньги вернуть (заявка в админке). */
+export const FAMILY_DELETED = "family_deleted";
+
 export interface PaymentsStore {
   /** Действующие строки прайса региона «*» на момент at (по SKU — последняя valid_from ≤ at). */
   prices(at: string): Promise<PriceRow[]>;
@@ -235,6 +238,8 @@ export interface PaymentsStore {
    * #1896: только заказы живых семей — заказ удалённой остаётся (Р16), но права ей записать уже некуда.
    */
   paidWithoutRights(since: string, limit: number): Promise<OrderRow[]>;
+  /** #2035: семья ещё есть. Заказ удаление переживает (Р16), права без семьи записать нельзя. */
+  familyExists(familyId: string): Promise<boolean>;
   /**
    * Т3, метрики бота: сколько семей (не демо), созданных в [from, to), владеют оплаченной книгой — действующее право
    * book.* из заказа или переноса demo_orders (источники order и migration; подарок, центр и демо-семьи — нет).
@@ -509,6 +514,10 @@ export class MemoryPaymentsStore implements PaymentsStore {
         .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.number - b.number))
         .slice(0, limit),
     );
+  }
+
+  async familyExists(familyId: string) {
+    return !this.goneFamilies.has(familyId);
   }
 
   async paidWithoutRights(since: string, limit: number) {

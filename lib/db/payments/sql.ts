@@ -425,6 +425,10 @@ export class SqlPaymentsStore implements PaymentsStore {
     return rows.map(asOrder);
   }
 
+  async familyExists(familyId: string) {
+    return Boolean(await this.db.selectFrom("families").select("id").where("id", "=", familyId).executeTakeFirst());
+  }
+
   async paidWithoutRights(since: string, limit: number) {
     const rows = await tagged("orders", () =>
       this.db
