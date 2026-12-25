@@ -10,20 +10,19 @@ import { openContact } from "./apply";
 import { addDays, orgDay } from "./elders";
 import { mailTo, type Mail } from "./mail-account";
 import { openText, sealText } from "./secret";
+import { isWorkday } from "./workdays";
 
 export const TEXT_MAX = 2000;
-/** Команда работает по часам Алматы, пн–пт. */
+/** Команда работает по часам Алматы, пн–пт, кроме праздников Казахстана (./workdays). */
 const TEAM_TZ = "Asia/Almaty";
 
 /** Тема «Оплата» — только руководителю: сотрудник её не выбирает и таких обращений не видит. */
 export const topicsFor = (manager: boolean): TicketTopic[] => TICKET_TOPICS.filter((t) => manager || t !== "pay");
 
-const weekend = (day: string) => [0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay());
-
-/** «Ответить до»: один рабочий день. Спросили в пятницу, субботу или воскресенье — понедельник. */
+/** «Ответить до»: один рабочий день. Спросили в пятницу, субботу или воскресенье — понедельник, а если он праздник — следующий рабочий. */
 export function answerBy(askedAt: string): string {
   let day = addDays(orgDay(TEAM_TZ, new Date(askedAt)), 1);
-  while (weekend(day)) day = addDays(day, 1);
+  while (!isWorkday(day)) day = addDays(day, 1);
   return day;
 }
 export const isLate = (askedAt: string, now: Date = new Date()): boolean => orgDay(TEAM_TZ, now) > answerBy(askedAt);

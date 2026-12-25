@@ -1,7 +1,8 @@
 // Ц7 (docs/v3/CENTERS.md §8): прайс, баланс, счета и ссылки центра. Два адаптера — Kysely (./sql.ts) и память (./memory.ts), контракт один.
 // ПРАВИЛО: первый аргумент — orgId. Исключения — MONEY_BY_KEY: вопрос по ключу ссылки или книги, админка команды и задания.
 // Остаток меняет только lib/centers/balance.ts.
-import type { BalanceUnit, InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgLinkRow, OrgPriceRow, OrgStatus } from "@/lib/types";
+import type { NewFamily } from "@/lib/db/family/types";
+import type { BalanceUnit, Family, InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgLinkRow, OrgPriceRow, OrgStatus, Storyteller } from "@/lib/types";
 import type { BookLedger } from "@/lib/centers/print-add";
 import { CENTER } from "@/lib/centers/settings";
 import type { CenterActor } from "../types";
@@ -121,8 +122,8 @@ export interface MoneyStore {
   linkByHash(tokenHmac: string): Promise<OpenLink | null>;
   /** Меняет только отметку «открыта». */
   markOpened(linkId: string): Promise<void>;
-  /** Книга начата по ссылке общины: запомнить, чья скидка. */
-  joinCommunity(linkId: string, familyId: string, orgRef: string): Promise<void>;
+  /** Книгу начинают по ссылке общины: обычная книга и запись, чья скидка, — одной транзакцией (#1849). Зовёт lib/centers/create.ts. */
+  startCommunity(linkId: string, orgRef: string, family: NewFamily): Promise<{ family: Family; storyteller: Storyteller }>;
   /** Центр, чья скидка обещана книге; нет — null. */
   communityOf(familyId: string): Promise<{ orgId: string; name: string } | null>;
 
@@ -139,7 +140,7 @@ export interface MoneyStore {
 }
 
 export const MONEY_BY_KEY = [
-  "linkByHash", "markOpened", "joinCommunity", "communityOf", "teamInvoices", "teamInvoice", "payInvoice", "charge", "lowBalances", "mismatches",
+  "linkByHash", "markOpened", "startCommunity", "communityOf", "teamInvoices", "teamInvoice", "payInvoice", "charge", "lowBalances", "mismatches",
 ] as const satisfies readonly (keyof MoneyStore)[];
 
 /** Общий прайс центров в org_prices. */

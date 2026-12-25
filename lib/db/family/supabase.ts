@@ -10,7 +10,7 @@ import { getObjectStore } from "../storage";
 import { ensureFamilyKeyOnCreate } from "../keys/server";
 import { newToken } from "../token-core";
 import { tokenConfig, tokenService } from "../tokens";
-import { isTokenShape, packsToWrite, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
+import { isTokenShape, langsToWrite, packsToWrite, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
 
 function fail(what: string, error: { message: string } | null): never {
   throw new Error(`${what}: ${error?.message ?? "нет данных"}`);
@@ -39,7 +39,7 @@ export class SupabaseFamilyStore implements FamilyStore {
         source: "family",
         // А5: традиции пишем всегда (без выбора — общие); языки книги без выбора — умолчание базы
         culture_packs: packsToWrite(input),
-        ...(input.langs ? { book_langs: input.langs.book_langs } : {}),
+        ...langsToWrite(input).family,
         // приглашение команды: флаги v2 (колонка #223); без приглашения не пишем — умолчание базы
         ...(input.labs?.length ? { labs: input.labs } : {}),
         // Чат 2C-1 (флаг family_region): страна рассказчика; без флага не пишем — колонки может ещё не быть
@@ -60,7 +60,7 @@ export class SupabaseFamilyStore implements FamilyStore {
 
     const { data: st, error: stError } = await this.db
       .from("storytellers")
-      .insert({ family_id: family.id, ...input.storyteller, ...(input.langs ? { spoken_langs: input.langs.spoken_langs } : {}) })
+      .insert({ family_id: family.id, ...input.storyteller, ...langsToWrite(input).storyteller })
       .select("*")
       .single();
     if (stError || !st) {
