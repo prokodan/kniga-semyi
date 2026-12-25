@@ -7,7 +7,7 @@ import { createClient } from "@supabase/supabase-js";
 import { fakeMicrophone, recordWithMic } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
-const RESTORED = /Нашли запись, которую вы не успели отправить/;
+const RESTORED = /Нашли запись, которую вы не успели отправить.*Прослушайте и отправьте/;
 const LEAVE = "Уйти без сохранения? Правки пропадут.";
 const TEXT = "Мы жили в доме у реки. Мама пекла хлеб в глиняной печи, а отец чинил лодки соседям.";
 const PARAS = ["Мы жили в доме у реки.", "Мама пекла хлеб в глиняной печи."];

@@ -53,7 +53,9 @@ test.describe("браузер по-английски", () => {
     await expect(page.getByRole("heading", { name: "Book created ✓" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Maria Ivanova — книга семьи" })).toBeVisible();
     await expect(page.getByTestId("continue-record")).toHaveText("Record the first story");
-    await expect(page.getByRole("button", { name: "Send to family" }).first()).toBeVisible();
+    // П1 (флаг narrator_link): две подписанные ссылки вместо одной
+    await expect(page.getByRole("button", { name: "Send to the storyteller" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send to relatives" })).toBeVisible();
   });
 });
 
