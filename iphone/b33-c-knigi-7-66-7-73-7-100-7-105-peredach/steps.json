@@ -1,0 +1,412 @@
+{
+ "scenario": "7-66…7-73, 7-100, 7-105 Передача: карточка, ссылка, отказ, сроки",
+ "file": "b33-c-knigi",
+ "role": "руководитель, ссылка, владелец, система",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "7-68 Карточка: PDF A6",
+   "status": "прошёл",
+   "ms": 778,
+   "page": "/center/books/6ed1371b…/handover",
+   "shots": [
+    "01-7-68-kartochka-pdf-a6.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Три способа передачи",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/6ed1371b…/handover",
+   "shots": [
+    "02-tri-sposoba-peredachi.jpg",
+    "02-tri-sposoba-peredachi-ves.jpg",
+    "02-pdf-str-01.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 1"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "7-68 Семья открывает карточку через 5 дней",
+   "status": "прошёл",
+   "ms": 334,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "03-7-68-sem-ya-otkryvaet-kartochku-cherez-5.jpg"
+   ],
+   "remarks": [
+    "Вместе с книгой перейдут рассказы, голос, древо и всё, что за неё оплачено. Укажите почту. Пришлём код, пароль не нужен Ваша почта Получить код"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "7-68 Имя и «Отправить в центр»",
+   "status": "прошёл",
+   "ms": 546,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "04-7-68-imya-i-otpravit-v-centr.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Форма «Забрать книгу»",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "05-forma-zabrat-knigu.jpg",
+    "05-forma-zabrat-knigu-ves.jpg"
+   ],
+   "remarks": [
+    "письма руководителю: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "7-72 Чужой человек с той же карточкой: «уже забирают»",
+   "status": "прошёл",
+   "ms": 825,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран «Книгу уже забирают»",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "07-ekran-knigu-uzhe-zabirayut.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "7-69 «Да, это семья»",
+   "status": "прошёл",
+   "ms": 1500,
+   "page": "/center/books/6ed1371b…/handover",
+   "shots": [
+    "08-7-69-da-eto-sem-ya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Просьба семьи в карточке книги",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/6ed1371b…",
+   "shots": [
+    "09-pros-ba-sem-i-v-kartochke-knigi.jpg",
+    "09-pros-ba-sem-i-v-kartochke-knigi-ves.jpg"
+   ],
+   "remarks": [
+    "письма семье: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "У семьи после «Да»",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "10-u-sem-i-posle-da.jpg",
+    "10-u-sem-i-posle-da-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "7-72 Уже забранная книга у чужого",
+   "status": "прошёл",
+   "ms": 821,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран «Книгу уже забрали»",
+   "status": "прошёл",
+   "ms": 46,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "12-ekran-knigu-uzhe-zabrali.jpg"
+   ],
+   "remarks": [
+    "Войти"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "7-69 «Нет, это не семья»",
+   "status": "прошёл",
+   "ms": 4314,
+   "page": "/center/books/ce8e027e…/handover",
+   "shots": [
+    "13-7-69-net-eto-ne-sem-ya.jpg",
+    "13-7-69-net-eto-ne-sem-ya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Что видит семья после заявки",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "14-chto-vidit-sem-ya-posle-zayavki.jpg"
+   ],
+   "remarks": [
+    "заметка центру: refused"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Человек после «Нет»",
+   "status": "прошёл",
+   "ms": 41,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "15-chelovek-posle-net.jpg"
+   ],
+   "remarks": [
+    "На главную"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "7-70 Ссылка: WhatsApp, скопировать, письма",
+   "status": "прошёл",
+   "ms": 495,
+   "page": "/center/books/3162b0de…/handover",
+   "shots": [
+    "16-7-70-ssylka-whatsapp-skopirovat-pis-ma.jpg",
+    "16-7-70-ssylka-whatsapp-skopirovat-pis-ma-ves.jpg"
+   ],
+   "remarks": [
+    "WhatsApp: https://wa.me/; текст с именем рассказчика: false",
+    "кнопка после «Скопировать»: «Скопировано ✓»"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "7-70 Письмо № 1",
+   "status": "прошёл",
+   "ms": 3714,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "заметка mailed; писем: 1"
+   ]
+  },
+  {
+   "n": 18,
+   "title": "7-70 Письмо № 2",
+   "status": "прошёл",
+   "ms": 3727,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "заметка mailed; писем: 1"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "7-70 Письмо № 3",
+   "status": "прошёл",
+   "ms": 3701,
+   "page": "/center/books/3162b0de…/handover",
+   "shots": [
+    "19-7-70-pis-mo-3.jpg",
+    "19-7-70-pis-mo-3-ves.jpg"
+   ],
+   "remarks": [
+    "заметка mailed; писем: 1"
+   ]
+  },
+  {
+   "n": 20,
+   "title": "7-70 Письмо № 4",
+   "status": "прошёл",
+   "ms": 3651,
+   "page": "/center/books/3162b0de…/handover",
+   "shots": [
+    "20-7-70-pis-mo-4.jpg",
+    "20-7-70-pis-mo-4-ves.jpg"
+   ],
+   "remarks": [
+    "заметка many; писем: 0"
+   ]
+  },
+  {
+   "n": 21,
+   "title": "7-70 «Отозвать»: код не действует",
+   "status": "прошёл",
+   "ms": 2120,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "Экран «Этот код не действует»",
+   "status": "прошёл",
+   "ms": 9,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "22-ekran-etot-kod-ne-deystvuet.jpg"
+   ],
+   "remarks": [
+    "На главную"
+   ]
+  },
+  {
+   "n": 23,
+   "title": "7-72 Неверный адрес",
+   "status": "прошёл",
+   "ms": 57,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "23-7-72-nevernyy-adres.jpg"
+   ],
+   "remarks": [
+    "Язык сайта: Русский ▾ Этот код не действует Попросите в центре новый. С книгой ничего не случилось. На главную"
+   ]
+  },
+  {
+   "n": 24,
+   "title": "7-72 Срок кода с планшета вышел через 15 минут",
+   "status": "прошёл",
+   "ms": 1427,
+   "page": "/center/books/7be8b647…/handover",
+   "shots": [
+    "24-7-72-srok-koda-s-plansheta-vyshel-cherez.jpg",
+    "24-7-72-srok-koda-s-plansheta-vyshel-cherez-ves.jpg"
+   ],
+   "remarks": [
+    "срок кода, минут: 15"
+   ]
+  },
+  {
+   "n": 25,
+   "title": "Экран «Срок кода вышел»",
+   "status": "прошёл",
+   "ms": 80,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "25-ekran-srok-koda-vyshel.jpg"
+   ],
+   "remarks": [
+    "На главную"
+   ]
+  },
+  {
+   "n": 26,
+   "title": "7-105, 7-100 Центр молчит: напоминание через 7 дней, отмена через 30",
+   "status": "прошёл",
+   "ms": 3811,
+   "page": "/center/books/2572bc83…",
+   "shots": [
+    "26-7-105-7-100-centr-molchit-napominanie-ch.jpg",
+    "26-7-105-7-100-centr-molchit-napominanie-ch-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "Что видит семья после заявки",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "27-chto-vidit-sem-ya-posle-zayavki.jpg"
+   ],
+   "remarks": [
+    "новых писем руководителю на 8-й день после двух заданий: 1"
+   ]
+  },
+  {
+   "n": 28,
+   "title": "Семья: срок ответа вышел",
+   "status": "прошёл",
+   "ms": 24,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "28-sem-ya-srok-otveta-vyshel.jpg"
+   ],
+   "remarks": [
+    "На главную · письма семье: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 29,
+   "title": "7-67, 7-66 Забрал с планшета, решил за показ, отвязал навсегда",
+   "status": "прошёл",
+   "ms": 4103,
+   "page": "/center/books",
+   "shots": [
+    "29-7-67-7-66-zabral-s-plansheta-reshil-za-p.jpg",
+    "29-7-67-7-66-zabral-s-plansheta-reshil-za-p-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 30,
+   "title": "«Книга теперь ваша» и вопрос о показе",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "30-kniga-teper-vasha-i-vopros-o-pokaze.jpg",
+    "30-kniga-teper-vasha-i-vopros-o-pokaze-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 31,
+   "title": "Карточка книги, которая у семьи",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/c74b9b15…",
+   "shots": [
+    "31-kartochka-knigi-kotoraya-u-sem-i.jpg",
+    "31-kartochka-knigi-kotoraya-u-sem-i-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 32,
+   "title": "«Отвязать навсегда»: вопрос",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/c74b9b15…",
+   "shots": [
+    "32-otvyazat-navsegda-vopros.jpg",
+    "32-otvyazat-navsegda-vopros-ves.jpg"
+   ],
+   "remarks": [
+    "карточка у центра: 404"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

@@ -1,0 +1,159 @@
+{
+ "scenario": "7-62, 7-64, 7-65, 7-98 Просьба о доступе и показ в центре",
+ "file": "b33-c-knigi",
+ "role": "руководитель, владелец, соавтор, читатель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "7-62 Центр просит доступ: сотрудникам и экрану",
+   "status": "прошёл",
+   "ms": 675,
+   "page": "/center/books/6332c616…",
+   "shots": [
+    "01-7-62-centr-prosit-dostup-sotrudnikam-i-e.jpg",
+    "01-7-62-centr-prosit-dostup-sotrudnikam-i-e-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Блок «Попросить доступ»",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/6332c616…",
+   "shots": [
+    "02-blok-poprosit-dostup.jpg",
+    "02-blok-poprosit-dostup-ves.jpg"
+   ],
+   "remarks": [
+    "ответ asked; письма владельцу: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "7-62 Владелец видит вопрос и отвечает «Не сейчас»",
+   "status": "прошёл",
+   "ms": 789,
+   "page": "/account/books/6332c616…",
+   "shots": [
+    "03-7-62-vladelec-vidit-vopros-i-otvechaet-n.jpg",
+    "03-7-62-vladelec-vidit-vopros-i-otvechaet-n-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Вопрос у владельца",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/6332c616…",
+   "shots": [
+    "04-vopros-u-vladel-ca.jpg",
+    "04-vopros-u-vladel-ca-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "7-62 Раньше 30 дней снова попросить нельзя",
+   "status": "прошёл",
+   "ms": 145,
+   "page": "/center/books/6332c616…",
+   "shots": [
+    "05-7-62-ran-she-30-dney-snova-poprosit-nel.jpg",
+    "05-7-62-ran-she-30-dney-snova-poprosit-nel-ves.jpg"
+   ],
+   "remarks": [
+    "Попросить доступ Вы уже просили 25 декабря. Снова можно 24 января"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "7-62 Через 30 дней просят снова, владелец разрешает",
+   "status": "прошёл",
+   "ms": 1543,
+   "page": "/center/books/6332c616…",
+   "shots": [
+    "06-7-62-cherez-30-dney-prosyat-snova-vladel.jpg",
+    "06-7-62-cherez-30-dney-prosyat-snova-vladel-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Показ в центре у владельца",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/6332c616…",
+   "shots": [
+    "07-pokaz-v-centre-u-vladel-ca.jpg",
+    "07-pokaz-v-centre-u-vladel-ca-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "7-58 Книга семьи у центра: только читать",
+   "status": "прошёл",
+   "ms": 2416,
+   "page": "/book/<ссылка>",
+   "shots": [
+    "08-7-58-kniga-sem-i-u-centra-tol-ko-chitat.jpg",
+    "08-7-58-kniga-sem-i-u-centra-tol-ko-chitat-ves.jpg"
+   ],
+   "remarks": [
+    "П Книга: Пример Просимый ▾ O ← Книга семьи · Пример Просимый КНИГА СЕМЬИ Пример Просимый Книга семьи · Пример Просимый Готово для книги: 8 глав (8 рассказов). В книге будут обложка, оглавление, главы на русском, QR-коды на голос. Собираем PDF… Книга в очереди · 0%. Можно закрыть страницу — книга соберётся сама.",
+    "кнопок правки: 0"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "7-64 Владелец включает экран и выключает сотрудникам",
+   "status": "прошёл",
+   "ms": 6410,
+   "page": "/account/books/6332c616…",
+   "shots": [
+    "09-7-64-vladelec-vklyuchaet-ekran-i-vyklyuc.jpg",
+    "09-7-64-vladelec-vklyuchaet-ekran-i-vyklyuc-ves.jpg"
+   ],
+   "remarks": [
+    "на полке показа есть книга: 0"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "7-65 Соавтор: решать за показ нельзя",
+   "status": "прошёл",
+   "ms": 219,
+   "page": "/account/books/6332c616…",
+   "shots": [
+    "10-7-65-soavtor-reshat-za-pokaz-nel-zya.jpg",
+    "10-7-65-soavtor-reshat-za-pokaz-nel-zya-ves.jpg"
+   ],
+   "remarks": [
+    "Участники o•••@e•••.com владелец o•••@e•••.com (вы) соавтор Выйти из книги Все, у кого есть ссылка семьи рассказчик Записывают рассказы, читают книгу, правят свои истории и написание имён. Оплата, приглашения и архив — только в аккаунте. Соавтор записывает и правит книгу вместе с вами, приглашает родных и скачивает архив; читатель только читает и с"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "7-65 Читатель: решать за показ нельзя",
+   "status": "прошёл",
+   "ms": 288,
+   "page": "/account/books/6332c616…",
+   "shots": [
+    "11-7-65-chitatel-reshat-za-pokaz-nel-zya.jpg",
+    "11-7-65-chitatel-reshat-za-pokaz-nel-zya-ves.jpg"
+   ],
+   "remarks": [
+    "Участники o•••@e•••.com владелец o•••@e•••.com соавтор o•••@e•••.com (вы) читатель Выйти из книги Все, у кого есть ссылка семьи рассказчик Записывают рассказы, читают книгу, правят свои истории и написание имён. Оплата, приглашения и архив — только в аккаунте. Приглашать в книгу могут владелец и соавторы. Оплата Оплат пока не было. Когда вы что-то "
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

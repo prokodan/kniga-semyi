@@ -1,0 +1,24 @@
+{
+ "scenario": "7-25, 7-26 Чужой центр и ручки без права",
+ "file": "b33-c-lyudi",
+ "role": "руководитель, сотрудник",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "В центре Б: вопрос, счёт и карточка",
+   "status": "упал",
+   "ms": 478084,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for getByTestId('buy-go')\n    - locator resolved to <button disabled type=\"submit\" data-testid=\"buy-go\" data-submit=\"_R_kciqnpfiv5vbb_\" class=\"press inline-flex items-center justify-center gap-2 rounded-button text-center font-semibold disabled:opacity-50 min-h-12 px-5 py-2 text-body-v3 bg-copper text-on-copper hover:brightness-110 active:brightness-95 w-full sm:w-auto sm:self-start\">Получить счёт</button>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n    - element is not stable\n  - retrying click action"
+  }
+ ],
+ "books": [],
+ "site": []
+}
