@@ -62,7 +62,7 @@ import { audioMimeOf, partSeconds, pieceSeconds, spanParts, type PieceSeconds, t
 import { readTouched } from "./fragments";
 import { placedStories, storedFragments, type StoredFragments } from "./layout";
 import { chapterPieces, type MovedPiece, type TellerStory } from "./multi-topic";
-import { chapterGaps, chapterTitle, familyVocabulary, orderStories, sourceHash, thinChapter, type SourceStory } from "./source";
+import { chapterGaps, chapterTitle, familyVocabulary, orderStories, sourceHash, thinChapter, type ChapterSource, type SourceStory } from "./source";
 import { POLISH_ATTEMPTS, checkPolish, cleanModel, factIssues, judgePolishFacts, parseBody, polishDraft, polishInput, polishReasons, polishRetryNote, readPolish, restoredReport, storyTexts, type PolishIssue, type StoredPolish } from "./polish";
 import { translateChapter } from "./translate";
 
@@ -309,8 +309,10 @@ export async function loadSource(repo: BookRepo, key: ChapterKey, o: { placed?: 
   const fragments = storedFragments(pieces, placed);
   const self = teller.entity_id ? entities.find((e) => e.id === teller.entity_id) : undefined;
   const gender = narratorGender({ storyteller: teller.gender ?? null, entity: self?.gender ?? null, answers: textsAll.map((s) => s.text_ru), name: teller.name });
+  const src: ChapterSource = { block: head, ...(group.blocks.length > 1 ? { blocks: group.blocks, title: group.title?.ru } : {}), ...(profile ? { edition: profile.edition } : {}), storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin !== "ru" ? { lang: origin } : {}), ...(q1 ? { q1 } : {}), ...(anyLang && origin !== "ru" ? { langRules: true } : {}) };
+  if (!teller.gender) src.gender = await builtGender(repo, { ...key, block: head }, src);
   return {
-    src: { block: head, ...(group.blocks.length > 1 ? { blocks: group.blocks, title: group.title?.ru } : {}), ...(profile ? { edition: profile.edition } : {}), storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin !== "ru" ? { lang: origin } : {}), ...(q1 ? { q1 } : {}), ...(anyLang && origin !== "ru" ? { langRules: true } : {}) },
+    src,
     origin,
     ...(anyLang ? { anyLang: true } : {}),
     langs: chapterLangs(fam),
@@ -322,6 +324,18 @@ export async function loadSource(repo: BookRepo, key: ChapterKey, o: { placed?: 
     group,
     storyBlock: new Map(tellerStories.filter((s) => inGroup(s.block)).map((s) => [s.id, s.block])),
   };
+}
+
+/**
+ * #2014: пол теперь считаем по всем рассказам, а он входит в хэш главы. Готовая глава сама не пересобирается: если рассказы в ней те
+ * же и отличается только пол, выведенный кодом, — оставляем тот, с которым она собрана. Пришёл новый рассказ или семья выбрала пол
+ * сама (storytellers.gender) — глава собирается с верным.
+ */
+async function builtGender(repo: BookRepo, key: ChapterKey, src: ChapterSource): Promise<ChapterSource["gender"]> {
+  const mains = (await rowsOf(repo, key)).filter((r) => isMainRow(r) && r.source_hash);
+  if (!mains.length) return src.gender;
+  const built = ([src.gender, "f", "m", null] as const).find((gender) => mains.some((r) => r.source_hash === sourceHash({ ...src, gender })));
+  return built === undefined ? src.gender : built;
 }
 
 /** #894: пропущенное рассказчиком во всех сессиях (как lib/book/complete-db.ts); сбой — пусто (пробелы как раньше). */
