@@ -1,10 +1,10 @@
 "use client";
 // Т7а (#1037, флаг accounts_v1): «Новая ссылка для родных» в кабинете книги — владелец со свежим кодом. Новая ссылка приходит
 // в ответе server action (в URL, журнал и письмо не попадает); позже её можно открыть из «Мои книги» → «Открыть книгу».
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
-import { SubmitButton } from "@/components/ui/form";
+import { ActionForm, SubmitButton, useAnswer } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 
 export type OwnerLinkState = { ok: boolean; message: string; link?: string } | null;
@@ -39,7 +39,7 @@ const V3: typeof LEGACY = {
 };
 
 export function OwnerLinkForm({ familyId, action }: { familyId: string; action: OwnerLinkAction }) {
-  const [state, run] = useActionState(action, null);
+  const [state, form] = useAnswer(action, null);
   const [copied, setCopied] = useState(false);
   const c = useEntryV3() ? V3 : LEGACY;
   const { t } = useT();
@@ -65,7 +65,7 @@ export function OwnerLinkForm({ familyId, action }: { familyId: string; action: 
     );
   }
   return (
-    <form action={run} className="flex flex-col gap-3">
+    <ActionForm {...form} className="flex flex-col gap-3">
       <input type="hidden" name="family" value={familyId} />
       <label className={c.check}>
         <input type="checkbox" name="confirm" value="yes" required className={c.checkbox} data-testid="owner-link-confirm" />
@@ -79,6 +79,6 @@ export function OwnerLinkForm({ familyId, action }: { familyId: string; action: 
       <SubmitButton busy="create" className={c.danger} data-testid="owner-link-reissue">
         {t("acc.form.link.issue")}
       </SubmitButton>
-    </form>
+    </ActionForm>
   );
 }

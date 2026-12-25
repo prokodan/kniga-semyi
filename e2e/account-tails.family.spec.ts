@@ -150,6 +150,13 @@ test("передача владения целиком: соавтор → «П�
   const form = page.getByTestId("transfer-form");
   await expect(form.getByTestId("transfer-to").locator("option")).toHaveCount(1);
   await form.getByTestId("transfer-confirm").check();
+  // #1929: обрыв связи — причина над кнопкой, галочка на месте, повтор отправляет (раньше — экран «Что-то пошло не так»)
+  const cut = (url: URL) => url.pathname === cabinet;
+  await page.route(cut, (r) => (r.request().method() === "POST" ? r.abort("internetdisconnected") : r.fallback()));
+  await form.getByTestId("transfer-submit").click();
+  await expect(form.getByTestId("form-fail")).toHaveText("Нет связи. Проверьте интернет и попробуйте ещё раз.");
+  await expect(form.getByTestId("transfer-confirm")).toBeChecked();
+  await page.unroute(cut);
   await form.getByTestId("transfer-submit").click();
   await expect(page.getByTestId("transfer-ok")).toContainText("Письмо отправлено");
   const link = await page.getByTestId("dev-transfer-link").getAttribute("href");
@@ -159,6 +166,19 @@ test("передача владения целиком: соавтор → «П�
   await page.goto(cabinet);
   await expect(page.getByTestId("transfer-pending")).toContainText("Ждём подтверждения");
   await expect(page.getByTestId("transfer-cancel")).toBeVisible();
+
+  // #1927: ссылку открыл не тот аккаунт → «Войти другой почтой» выходит и открывает пустой вход, а не ту же страницу по кругу
+  const stranger = await newPhone(browser);
+  await stranger.context().setExtraHTTPHeaders({ "x-forwarded-for": test.info().project.name === "pixel" ? "198.51.100.104" : "198.51.100.103" }); // лимит кодов на адрес
+  await stranger.goto(`/login?next=${encodeURIComponent(path)}`);
+  await stranger.getByTestId("auth-email").fill(email("third"));
+  await stranger.getByTestId("auth-send").click();
+  await enterDevCode(stranger);
+  await expect(stranger.getByTestId("transfer-err")).toHaveAttribute("data-err", "other_account");
+  await stranger.getByTestId("transfer-switch").click();
+  await expect(stranger).toHaveURL(/\/login\?next=/);
+  await expect(stranger.getByTestId("auth-email")).toHaveValue("");
+  await stranger.context().close();
 
   // получатель: страница из письма → «Принять книгу» → он владелец
   await co.goto(path);

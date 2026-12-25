@@ -11,6 +11,7 @@ export const accountNav: Record<keyof typeof RU, string> = {
   "an.menu.orders": "Purchases",
   "an.menu.settings": "Settings",
   "an.menu.logout": "Sign out",
+  "an.logout.fail": "We couldn't sign you out. Check your internet and try again.",
   "an.menu.loggingOut": "Signing out…",
   "an.back": "← My books",
   "an.orders.meta": "Purchases",

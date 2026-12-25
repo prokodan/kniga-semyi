@@ -9,6 +9,7 @@ import { failKind } from "@/lib/net-error";
 import { ActionForm, runAction } from "./ActionForm";
 import { FormFailContext } from "./context";
 import { isPressed, SubmitButton } from "./SubmitButton";
+import { useAnswer } from "./useAnswer";
 
 const ROOT = path.resolve(__dirname, "../../..");
 
@@ -46,9 +47,11 @@ describe("сторож: форма с действием отвечает на �
     });
     expect(bad).toEqual([]);
   });
-  it("простая <form action={…}> — только там, где форма сама показывает ответ действия (useActionState)", () => {
-    const bad = all.filter(({ f, src }) => !later(f) && plainForms(src).length > 0 && !/useActionState|onSubmit=/.test(src)).map(({ f }) => f);
+  it("простой <form action={…}> нет нигде: обрыв связи на нём стирает введённое; ответ действия — useAnswer", () => {
+    const bad = all.filter(({ f, src }) => !later(f) && plainForms(src).length > 0 && !/onSubmit=/.test(src)).map(({ f }) => f);
     expect(bad).toEqual([]);
+    const state = all.filter(({ f, src }) => !later(f) && /\buseActionState[<(]/.test(src)).map(({ f }) => f);
+    expect(state).toEqual([]);
   });
   it("список «потом» не устарел", () => {
     const stale = Object.keys(LATER).filter((f) => !all.some((x) => x.f === f && plainForms(x.src).length > 0));
@@ -113,5 +116,14 @@ describe("кнопка", () => {
     expect(out).toContain("<form");
     expect(out).toContain('data-testid="f"');
     expect(out).toContain('value="1"');
+  });
+  it("useAnswer: до отправки — начальное состояние, без JavaScript — обычная форма с тем же действием", () => {
+    function Invite() {
+      const [state, form] = useAnswer(async () => "отправлено", "ещё не отправляли");
+      return createElement(ActionForm, { ...form, "data-testid": "invite" } as never, createElement("p", null, state));
+    }
+    const out = html(createElement(Invite));
+    expect(out).toContain("ещё не отправляли");
+    expect(out).toMatch(/<form[^>]*data-testid="invite"/);
   });
 });

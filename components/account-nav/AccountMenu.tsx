@@ -3,12 +3,13 @@
 // Меню — <details>, как меню сайта в SiteHeaderV3: открывается без JS, Escape и выбор пункта закрывают. Кнопки ≥ 48 px.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import { type KeyboardEvent, type MouseEvent } from "react";
 import { buttonCls } from "@/components/ui/v3/Button";
 import { openCenterAction } from "@/app/center/actions";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import type { CenterChoice } from "@/lib/centers/members";
 import { useT } from "@/lib/i18n/client";
+import { useLogout } from "./useLogout";
 
 const PANEL =
   "absolute top-full right-0 z-30 mt-2 flex w-72 max-w-[calc(100vw-2rem)] flex-col rounded-card-v3 border border-line bg-paper p-2 text-body-v3 text-walnut shadow-card";
@@ -51,7 +52,8 @@ interface MenuProps {
 export function AccountMenu({ initial, photo = null, centers = [], current = null }: MenuProps) {
   const { t } = useT();
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  // книга по ссылке остаётся открытой — после выхода остаёмся на ней, шапка покажет «Сохранить» / «Войти»
+  const { busy, failed, leave } = useLogout(() => router.refresh());
   return (
     <details className="relative shrink-0" data-testid="account-nav" data-state="menu" onKeyDown={closeOnEscape}>
       <summary
@@ -80,18 +82,17 @@ export function AccountMenu({ initial, photo = null, centers = [], current = nul
           </Link>
         </div>
         <div className="mt-1 border-t border-line pt-1">
+          {failed && (
+            <p role="alert" className="px-4 py-2 text-danger" data-testid="logout-fail">
+              {t("an.logout.fail")}
+            </p>
+          )}
           <button
             type="button"
             disabled={busy}
             data-testid="account-nav-logout"
             className={`${ITEM} text-ink-soft disabled:opacity-60`}
-            onClick={async () => {
-              setBusy(true);
-              await fetch("/api/auth/logout", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => undefined);
-              // книга по ссылке остаётся открытой — после выхода остаёмся на ней, шапка покажет «Сохранить» / «Войти»
-              router.refresh();
-              setBusy(false);
-            }}
+            onClick={leave}
           >
             {busy ? t("an.menu.loggingOut") : t("an.menu.logout")}
           </button>

@@ -49,6 +49,9 @@ test("безопасность аккаунта: сессии, выйти на �
     await expect(page.getByTestId("reauth-state")).toContainText("Вы только что подтвердили вход кодом");
     // предупреждения «почта не принимает письма» нет
     await expect(page.getByTestId("email-bounced")).toHaveCount(0);
+    // #1057: прежний ящик не открывается — в кабинете прямо сказано, что смена через поддержку
+    await expect(page.getByTestId("email-lost")).toContainText("Напишите в поддержку");
+    await expect(page.getByTestId("email-lost").getByRole("link")).toHaveAttribute("href", /^mailto:/);
     expect(await page.content()).not.toContain(me);
   });
 

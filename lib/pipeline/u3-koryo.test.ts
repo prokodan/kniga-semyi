@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { KORYO_CORE, nameHints, reconcileNames } from "@/lib/interview/names";
-import { cleanFacts, droppedPlaces, entitiesFromChapter, factPeople, lowerCommonWords, lowerDroppedPlaces, properName } from "./entities";
+import { cleanFacts, droppedPlaces, entitiesFromChapter, factPeople, lowerCommonWords, lowerDroppedPlaces, properName, properPerson } from "./entities";
 
 describe("U3-1: «из-под Посьета» → «Подпосьет»", () => {
   const card = { storytellerName: "Ким Мария", birthPlace: "Уштобе", familyName: "Семья Ким" };
@@ -157,6 +157,50 @@ describe("#798: регистр в тексте главы — со строчн�
     expect(droppedPlaces(f, src)).toEqual(["Рисе"]);
     expect(lowerDroppedPlaces(txt, f, src).text).toBe("Работал на Шахте имени Ленина. Рис сеяли, на рисе и выросли.");
     expect(lowerDroppedPlaces(txt, f, "").text).toBe(txt);
+  });
+});
+
+describe("#800: имена и названия, которые расшифровка записала со строчной", () => {
+  it("название из нескольких слов — не только по первому слову", () => {
+    const src = "работал на шахте имени ленина, жили на улице Бая Жорокова, потом на рисовом поле, учился в институте имени Абая";
+    expect(properName("шахта имени Ленина", src)).toBe(true);
+    expect(properName("Улица Бая Жорокова", src)).toBe(true);
+    expect(properName("институт имени Абая", src)).toBe(true);
+    expect(properName("рисовое поле", src)).toBe(false);
+    expect(properName("Поле рисовое", src)).toBe(false);
+    expect(cleanFacts([{ type: "place", value: "Улица Бая Жорокова" }, { type: "place", value: "Рисовом поле" }], src)).toEqual([{ type: "place", value: "Улица Бая Жорокова" }]);
+  });
+  it("«бабка пелагея» — человек; бытовое слово — нет", () => {
+    const src = "дед иван кузнецом был, бабка пелагея дома сидела, тётю клаву помню, сосед заходил";
+    const f = (value: string) => ({ type: "person" as const, value });
+    expect(cleanFacts([f("Пелагея"), f("Иван"), f("Клава"), f("Сосед"), f("Кузнец")], src).map((x) => x.value)).toEqual(["Пелагея", "Иван", "Клава"]);
+    expect(entitiesFromChapter({ text_ru: "Бабка Пелагея дома сидела.", facts: [f("Пелагея")] }, [], src).map((d) => d.name_ru)).toEqual(["Пелагея"]);
+  });
+  it("человек из словаря семьи — и без слова родства", () => {
+    const src = "пришёл ербол, сели мы";
+    expect(properPerson("Ербол", src)).toBe(false);
+    expect(properPerson("Ербол", src, [], ["Ербол"])).toBe(true);
+    expect(cleanFacts([{ type: "person", value: "Ербол" }], src, [], ["Ербол"])).toHaveLength(1);
+    expect(entitiesFromChapter({ text_ru: "Ербол пришёл.", facts: [{ type: "person", value: "Ербол" }] }, [], src, ["Ербол"])).toHaveLength(1);
+  });
+  it("«Рис» в facts, «на Рисе» в тексте — со строчной; Ким не «кимчи»", () => {
+    const src = "отец бригадир на рисе был, рис сеяли";
+    expect(lowerDroppedPlaces("Отец был бригадир на Рисе, сеяли Рис.", [{ type: "place", value: "Рис" }], src).text).toBe("Отец был бригадир на рисе, сеяли рис.");
+    expect(lowerCommonWords("Ели мы Кимчи.", "ели мы ким", [], ["Ким"]).text).toBe("Ели мы Кимчи.");
+  });
+});
+
+describe("#898: корейское имя из двух слогов через пробел", () => {
+  const h = (...e: string[]) => nameHints({ storytellerName: "Ким Мария", entities: e });
+  it("имя уже есть у семьи, слога «Чоу» не бывает — пишем как в словаре; падеж второго слога цел", () => {
+    expect(reconcileNames("Брата звали Чоу Су.", h("Чол Су")).text).toBe("Брата звали Чол Су.");
+    expect(reconcileNames("Чоу Сун пришла.", h("Пак Чол Сун")).text).toBe("Чол Сун пришла.");
+    expect(reconcileNames("Помню Чоу Суна.", h("Пак Чол Сун")).text).toBe("Помню Чол Суна.");
+  });
+  it("братья с общим слогом, имени нет в словаре, две цели, обычные слова — не трогаем", () => {
+    for (const [t, e] of [["Был ещё Чон Су.", ["Чол Су"]], ["Брата звали Чоу Су.", []], ["Пришёл Чоу Су.", ["Чол Су", "Чон Су"]], ["Чоу Ок пела.", ["Чол Су"]], ["Ким Чоу Ли.", ["Ким Чол"]]] as const) {
+      expect(reconcileNames(t, h(...e)).text, t).toBe(t);
+    }
   });
 });
 

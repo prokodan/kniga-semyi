@@ -4,6 +4,7 @@
 // пока next !== null и не queued. Очередь вопросов ведёт интервью-агент I10 (/api/sessions): ему нужна
 // расшифровка — ждём её недолго и идём дальше (рассказ уже сохранён). Без API интервью — идём по банку сами.
 import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
 import Link from "next/link";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls, MAIN } from "@/components/ui/Button";
@@ -665,7 +666,7 @@ export function RecordFlow(props: {
         setPhase("loading");
         return void start();
       }
-      setError(e instanceof UploadError ? e.message : tr("record.err.move"));
+      setError(errorText(e, tr("act.err.net"), tr("record.err.move")));
       setPhase("ask");
     }
   }

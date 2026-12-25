@@ -98,6 +98,8 @@ interface KinOwn {
    * каждый раз звучит с ним — возвращаем вместе: «дедушка Сәрсен» → «нағашы ата Сәрсен», а не просто «ата».
    */
   prefix?: string;
+  /** #846: слово какой традиции — у семьи с другой в тексте ему взяться неоткуда (dropForeignKin) */
+  from?: "kz" | "koryo";
 }
 
 const PAPA: Paradigm = ["папа", "папы", "папе", "папу", "папой", "папе"];
@@ -121,9 +123,9 @@ const KIN: KinGroup[] = [
   {
     russian: [PAPA, OTEC],
     own: [
-      { forms: ["көке", "көкем", "көкемнің", "көкеме", "көкемді", "көкеммен", "көкемде"], paradigm: fixed("көке") },
-      { forms: ["аппади"], paradigm: fixed("аппади") },
-      { forms: ["әке", "әкем", "әкемнің", "әкеме", "әкемді", "әкеммен", "әкемде"], paradigm: fixed("әке") },
+      { forms: ["көке", "көкем", "көкемнің", "көкеме", "көкемді", "көкеммен", "көкемде"], paradigm: fixed("көке"), from: "kz" },
+      { forms: ["аппади"], paradigm: fixed("аппади"), from: "koryo" },
+      { forms: ["әке", "әкем", "әкемнің", "әкеме", "әкемді", "әкеммен", "әкемде"], paradigm: fixed("әке"), from: "kz" },
       // #462: украинское «тато» (и «татові», «таті»), «батя», «батько» — склоняются, как говорит рассказчик
       { forms: [...TATO, "татові", "таті", "татко"], paradigm: TATO },
       { forms: [...BATYA, "батею"], paradigm: BATYA },
@@ -133,27 +135,27 @@ const KIN: KinGroup[] = [
   {
     russian: [MAMA, MAT],
     own: [
-      { forms: [...APA, "апою", "апам", "апамның", "апама", "апамды", "апаммен", "апамда"], paradigm: APA },
-      { forms: ["омани"], paradigm: fixed("омани") },
-      { forms: ["ене", "енем"], paradigm: fixed("ене") },
+      { forms: [...APA, "апою", "апам", "апамның", "апама", "апамды", "апаммен", "апамда"], paradigm: APA, from: "kz" },
+      { forms: ["омани"], paradigm: fixed("омани"), from: "koryo" },
+      { forms: ["ене", "енем"], paradigm: fixed("ене"), from: "kz" },
     ],
   },
   {
     russian: [BABUSHKA],
     own: [
       // #462: казахские падежи («әжемнің», «әжеме», «әжемді», «әжеммен») узнаём, в русский текст возвращаем «әже»
-      { forms: ["әже", "әжем", "әжемнің", "әжеме", "әжемді", "әжеммен", "әжемде", "әжей"], paradigm: fixed("әже"), prefix: "нағашы" },
+      { forms: ["әже", "әжем", "әжемнің", "әжеме", "әжемді", "әжеммен", "әжемде", "әжей"], paradigm: fixed("әже"), prefix: "нағашы", from: "kz" },
       // расшифровка без казахских букв: «аже» — как записано
-      { forms: ["аже", "ажем", "ажека"], paradigm: fixed("аже") },
-      { forms: ["хальмони"], paradigm: fixed("хальмони") },
+      { forms: ["аже", "ажем", "ажека"], paradigm: fixed("аже"), from: "kz" },
+      { forms: ["хальмони"], paradigm: fixed("хальмони"), from: "koryo" },
       { forms: ["бабуся", "бабуси", "бабусе", "бабусю", "бабусей"], paradigm: ["бабуся", "бабуси", "бабусе", "бабусю", "бабусей", "бабусе"] },
     ],
   },
   {
     russian: [DEDUSHKA, DED],
     own: [
-      { forms: ["харабади"], paradigm: fixed("харабади") },
-      { forms: ["ата", "атам", "атамның", "атама", "атамды", "атаммен"], paradigm: fixed("ата"), prefix: "нағашы" },
+      { forms: ["харабади"], paradigm: fixed("харабади"), from: "koryo" },
+      { forms: ["ата", "атам", "атамның", "атама", "атамды", "атаммен"], paradigm: fixed("ата"), prefix: "нағашы", from: "kz" },
     ],
   },
 ];
@@ -240,6 +242,85 @@ export function keepKinship(text: string, source: string): { text: string; resto
   }
   const voc = keepVocative(out, source);
   return { text: voc.text, restored: [...restored, ...voc.restored] };
+}
+
+/** #846: падеж чужого слова («көкемнің» — род., «к көке» — дат.): по казахскому окончанию, иначе по слову перед ним. */
+function foreignCase(o: KinOwn, form: string, prev: string): number {
+  const own = caseIndex(o.paradigm, form, prev);
+  if (own >= 0 && new Set(o.paradigm).size > 1) return own;
+  if (/м(?:нің|ның)$/.test(form)) return 1;
+  if (/м[еа]$/.test(form) && form !== o.paradigm[0]) return 2;
+  if (/м(?:ді|ды)$/.test(form)) return 3;
+  if (/ммен$/.test(form)) return 4;
+  if (/м(?:де|да)$/.test(form)) return 5;
+  if (GEN_CUES.has(prev)) return 1;
+  if (prev === "к" || prev === "ко") return 2;
+  if (prev === "с" || prev === "со") return 4;
+  if (prev === "о" || prev === "об" || prev === "при") return 5;
+  return ACC_PREPS.has(prev) || ACC_VERBS.test(prev) ? 3 : 0;
+}
+
+/**
+ * #846: слово родства чужой традиции, которого рассказчик не говорил («Көке» у корё-семьи), — вернуть к слову рассказчика, а
+ * если он никак не называл — к русскому. Слово есть в рассказе, в словаре семьи или в подсказках (`allowed`) — не трогаем;
+ * рассказ на казахском или корейском — слова своей традиции законны. «Алма-Ата» — не «ата».
+ */
+export function dropForeignKin(text: string, source: string, allowed: readonly string[] = []): { text: string; dropped: number } {
+  const src = tokens(source);
+  const known = tokens(allowed.join(" "));
+  const home = { kz: /[әғқңөұүһ]/iu.test(source), koryo: /\p{Script=Hangul}/u.test(source) };
+  let dropped = 0;
+  let out = text;
+  for (const g of KIN) {
+    for (const o of g.own) {
+      if (!o.from || home[o.from] || o.forms.some((f) => src.has(lower(f)) || known.has(lower(f)))) continue;
+      const said = g.own.filter((x) => x !== o && x.forms.some((f) => src.has(lower(f))));
+      const to = (g.russian.find((p) => p.some((f) => src.has(lower(f)))) ?? (said.length === 1 ? said[0]!.paradigm : undefined)) ?? g.russian[0]!;
+      const before = out;
+      const was = dropped;
+      out = before.replace(TOKEN, (w, at: number) => {
+        const lw = lower(w);
+        if (!o.forms.some((f) => lower(f) === lw)) return w;
+        const prev = wordBefore(before, at);
+        if (before[at - 1] === "-" || before[at + w.length] === "-" || prev === "алма") return w;
+        dropped += 1;
+        return withCase(w, to[foreignCase(o, lw, prev)]!);
+      });
+      if (dropped > was) out = fixAbout(out, [...new Set(to)]);
+    }
+  }
+  return { text: out, dropped };
+}
+
+/**
+ * #2017: «аммай» — бабушка, а редактура, приводя варианты слов к подсказкам, писала «омани» (мать). Слова корё мар, которые
+ * мы знаем по смыслу (глоссарий пакета koryo), и похожие на них, которых не знаем: пока носитель не подтвердил, слово семьи
+ * остаётся как сказано.
+ */
+const KORYO_WORDS: { means: "mother" | "grandmother" | "unknown"; forms: string[] }[] = [
+  { means: "mother", forms: ["омани", "оммани", "аммони", "омай"] },
+  { means: "grandmother", forms: ["хальмони", "хальмэ", "хальмай"] },
+  { means: "unknown", forms: ["аммай", "амай", "аммя", "амя", "аммэ"] },
+];
+
+/**
+ * Вернуть слово семьи, если редактура подменила его словом с другим смыслом: в рассказе сказано ровно одно такое слово и в
+ * тексте его нет, а стоит слово другого смысла, которого никто не говорил. Вариант того же слова («хальмэ» → «хальмони») — не сюда.
+ */
+export function keepKoryoWord(text: string, source: string): { text: string; restored: number } {
+  const src = tokens(source);
+  const have = tokens(text);
+  const said = KORYO_WORDS.flatMap((g) => g.forms.filter((f) => src.has(f)).map((form) => ({ form, means: g.means })));
+  if (said.length !== 1 || have.has(said[0]!.form)) return { text, restored: 0 };
+  const own = said[0]!;
+  const swapped = new Set(KORYO_WORDS.filter((g) => g.means !== own.means).flatMap((g) => g.forms).filter((f) => have.has(f)));
+  let restored = 0;
+  const out = text.replace(TOKEN, (w) => {
+    if (!swapped.has(lower(w))) return w;
+    restored += 1;
+    return withCase(w, own.form);
+  });
+  return { text: out, restored };
 }
 
 /** #462: «об отце» → «о тате», «о маме» → «об апе»: предлог «о / об» — по первой букве слова, которое вернули. */
@@ -472,6 +553,10 @@ export function ladderStory(text: string, facts: AiOutput<"edit">["facts"], peop
 export interface EditV2Notes {
   unclear: number;
   kinship: string[];
+  /** #846: слова родства чужой традиции, которых нет в рассказе, — убраны */
+  foreignKin: number;
+  /** #2017: слово семьи, подменённое словом с другим смыслом («аммай» → «омани»), возвращено */
+  koryoWord: number;
   time: number;
   echo: number;
   /** #496: годы приведены к правилу — сокращение как сказано, полный год словами → цифрами */
@@ -489,23 +574,34 @@ export interface EditV2Notes {
 export function finishEditV2(
   out: AiOutput<"edit">,
   /** people — люди из словаря семьи (имена): по ним и по facts делится абзац-перечень имён (#501) */
-  ctx: { source: string; questions: string[]; people?: readonly string[]; /** история пункта «Жеті ата» (#547) */ ancestors?: boolean },
+  ctx: { source: string; questions: string[]; people?: readonly string[]; /** история пункта «Жеті ата» (#547) */ ancestors?: boolean; /** #846: слова из подсказок и словаря семьи — их не считаем чужими */ allowed?: readonly string[] },
 ): { text_ru: string; title: string; quote: string | null; facts: AiOutput<"edit">["facts"]; notes: EditV2Notes } {
   const u = dropUnclear(out.text_ru);
-  const k = keepKinship(u.text, ctx.source);
+  const own = [...(ctx.allowed ?? []), ...(ctx.people ?? [])];
+  const w = keepKoryoWord(u.text, ctx.source);
+  const f = dropForeignKin(w.text, ctx.source, own);
+  const k = keepKinship(f.text, ctx.source);
   const t = timeInWords(k.text, ctx.source);
   const y = yearsInText(t.text, ctx.source);
   const e = dropQuestionEcho(y.text, ctx.questions, ctx.source);
-  const fixShort = (s: string) => yearsInText(timeInWords(keepKinship(s, ctx.source).text, ctx.source).text, ctx.source).text;
+  const fixShort = (s: string) => yearsInText(timeInWords(keepKinship(dropForeignKin(keepKoryoWord(s, ctx.source).text, ctx.source, own).text, ctx.source).text, ctx.source).text, ctx.source).text;
   const rawTitle = dropUnclearShort(out.title, "title") ?? out.title;
   const rawQuote = dropUnclearShort(out.quote, "quote");
   const n = splitNameLists(e.text || y.text, out.facts, ctx.people);
   const l = ladderStory(n.text, out.facts, ctx.people, ctx.ancestors);
+  // #2017: человек в фактах — тем же словом; родство, которое модель взяла от подменённого слова («мать»), не переносим
+  const facts = out.facts.map((x) => {
+    const v = keepKoryoWord(x.value, ctx.source);
+    if (!v.restored) return x;
+    const rest = { ...x, value: v.text };
+    delete rest.relation;
+    return rest;
+  });
   return {
     text_ru: l.text,
     title: fixShort(rawTitle),
     quote: rawQuote === null ? null : fixShort(rawQuote),
-    facts: out.facts,
-    notes: { unclear: u.dropped, kinship: k.restored, time: t.fixed, echo: e.dropped, years: y.fixed, names: n.split, ladders: l.ladders },
+    facts,
+    notes: { unclear: u.dropped, kinship: k.restored, foreignKin: f.dropped, koryoWord: w.restored, time: t.fixed, echo: e.dropped, years: y.fixed, names: n.split, ladders: l.ladders },
   };
 }

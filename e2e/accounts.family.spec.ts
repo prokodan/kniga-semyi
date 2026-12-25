@@ -55,6 +55,14 @@ test("вход по коду: /login → код → кабинет → выхо�
   expect(c?.httpOnly).toBe(true);
   expect(c?.sameSite).toBe("Lax");
 
+  // #1928: без связи «Выйти» не уводит со страницы и говорит, что выход не удался; связь вернулась — выходит
+  await page.route("**/api/auth/logout", (r) => r.abort("internetdisconnected"));
+  await page.getByTestId("account-logout").click();
+  await expect(page.getByTestId("logout-fail")).toHaveText("Выйти не получилось. Проверьте интернет и попробуйте ещё раз.");
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByTestId("account-logout")).toBeEnabled();
+  await page.unroute("**/api/auth/logout");
+
   await page.getByTestId("account-logout").click();
   await expect(page).toHaveURL(/\/login/);
   await page.goto("/account");

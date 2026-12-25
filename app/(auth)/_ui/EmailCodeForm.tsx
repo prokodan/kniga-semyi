@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 
@@ -107,7 +108,7 @@ export function EmailCodeForm({
       setWait(data.resendAfterSec ?? 60);
       setDevCode(data.devCode ?? null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("code.err.sendShort"));
+      setError(errorText(e, t("act.err.net"), t("code.err.sendShort")));
     } finally {
       setBusy(false);
     }
@@ -148,7 +149,7 @@ export function EmailCodeForm({
       router.push(next);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("code.err.wrong"));
+      setError(errorText(err, t("act.err.net"), t("act.err.save")));
       setBusy(false);
     }
   }
