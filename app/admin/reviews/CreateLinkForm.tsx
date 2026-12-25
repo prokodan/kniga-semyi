@@ -1,7 +1,9 @@
 "use client";
 // #232: форма «Новая ссылка» — пара, режим, набор, инициалы, срок. Готовая ссылка показывается один раз (в базе — хэш).
-import { useActionState, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { btnCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, RepeatKey, SubmitButton, useAnswer } from "@/components/ui/form";
+import { useLast } from "@/components/admin/useLast";
 import { createLinkAction, type CreateState } from "./actions";
 
 export interface SetOption {
@@ -18,7 +20,8 @@ const PAIRS = [
 ];
 
 export function CreateLinkForm({ sets }: { sets: SetOption[] }) {
-  const [state, action, pending] = useActionState<CreateState, FormData>(createLinkAction, { kind: "idle" });
+  const [state, send] = useAnswer<CreateState>(createLinkAction, { kind: "idle" });
+  const made = useLast(state.kind === "ok" ? state.url : null); // имя стираем только после удачи
   const [pair, setPair] = useState("ru-ko");
   const [mode, setMode] = useState<"texts" | "questions">("texts");
   const options = useMemo(() => sets.filter((s) => s.pair === pair && s.mode === mode), [sets, pair, mode]);
@@ -26,7 +29,8 @@ export function CreateLinkForm({ sets }: { sets: SetOption[] }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <form action={action} className="flex flex-col gap-3">
+      <ActionForm {...send} keep className="flex flex-col gap-3">
+        <RepeatKey key={`k${made}`} name="repeat" />
         <label className="flex flex-col gap-1 text-sm">
           Языковая пара
           <select name="pair" className={inputCls} value={pair} onChange={(e) => setPair(e.target.value)}>
@@ -57,16 +61,16 @@ export function CreateLinkForm({ sets }: { sets: SetOption[] }) {
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Проверяющий — только инициалы
-          <input name="reviewer" className={inputCls} placeholder="А. К." maxLength={40} required autoComplete="off" />
+          <input key={made} name="reviewer" className={inputCls} placeholder="А. К." maxLength={40} required autoComplete="off" />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Срок, дней
           <input name="days" type="number" min={1} max={90} defaultValue={14} className={inputCls} />
         </label>
-        <button type="submit" className={btnCls} disabled={pending || !options.some((o) => o.count > 0)}>
-          {pending ? "Создаю…" : "Создать ссылку"}
-        </button>
-      </form>
+        <SubmitButton busy="create" className={btnCls} disabled={!options.some((o) => o.count > 0)}>
+          Создать ссылку
+        </SubmitButton>
+      </ActionForm>
       {state.kind === "err" ? (
         <p className="rounded-card bg-paper-deep p-3 text-sm text-danger" role="alert">
           {state.message}

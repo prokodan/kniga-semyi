@@ -8,6 +8,7 @@ import { requestOrigin } from "@/lib/book/chapter";
 import { env } from "@/lib/env";
 import { requireActor } from "@/lib/authz/server";
 import { flag } from "@/lib/flags";
+import { repeatFormToken } from "@/lib/repeat-key";
 import { isLab } from "../ai/_lib/session";
 import { isN2Kind } from "@/app/review/_lib/n2/core";
 import { N2Error, createN2Task } from "@/app/review/_lib/n2/store";
@@ -265,13 +266,14 @@ export async function newTaskAction(_prev: NewTaskState, fd: FormData): Promise<
         block: isBlock(block) ? block : undefined,
         real: type === "dialog" && real,
         reviewer: str(fd, "reviewer"),
+        token: repeatFormToken(fd),
       });
       token = r.token;
       cards = r.cards;
       note = r.note;
       if (note) console.log(`[languages] задание ${type} · ${lang}: ${note}`);
     } else if (isTaskType(type)) {
-      const r = await createTask({ lang, type, size: "S", reviewer: str(fd, "reviewer") });
+      const r = await createTask({ lang, type, size: "S", reviewer: str(fd, "reviewer"), token: repeatFormToken(fd) });
       token = r.token;
       cards = r.cards;
     } else return { kind: "err", message: "Выберите тип задания." };

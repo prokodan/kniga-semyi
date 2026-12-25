@@ -156,6 +156,8 @@ export async function createCheckLink(input: {
   ids: string[];
   /** #366: фокус-слова, поправленные руками (id материала → «слово, слово, …») */
   terms?: ReadonlyMap<string, string>;
+  /** Ключ повтора (#2051): такая ссылка уже есть — вернуть её, вторую не создавать */
+  token?: string | null;
 }): Promise<{ token: string; link: CheckLink; items: number }> {
   const { materials, source } = await loadMaterials(input.pair);
   const items = pickItems(materials, input.ids, input.kind, input.terms);
@@ -165,8 +167,11 @@ export async function createCheckLink(input: {
   const label = reviewerLabel(input.reviewer);
   if (!label) throw new CheckLinkError("Укажите имя проверяющего — сохраним только инициалы.");
   const days = Math.min(90, Math.max(1, Math.round(input.days || 14)));
-  const token = newReviewToken();
-  const link = await checkStore().store.createLink(
+  const token = input.token ?? newReviewToken();
+  const { store } = checkStore();
+  const same = input.token ? await store.findByHash(hashReviewToken(token)) : null;
+  if (same) return { token, link: same, items: (await store.bundle(same)).items.length };
+  const link = await store.createLink(
     {
       token_hash: hashReviewToken(token),
       pair: input.pair,

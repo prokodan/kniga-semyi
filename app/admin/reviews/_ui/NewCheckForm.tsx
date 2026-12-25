@@ -2,8 +2,9 @@
 // #353: «Проверка перевода: своя ссылка» — пара → проверяющий (имя, язык интерфейса) → что проверять (текст / слова) → материал
 // (галочки, фильтр по тегам) → срок → ссылка + QR. Ссылка показывается один раз (в базе — хэш токена).
 // #366: в режиме «слова» фокус-слова каждого текста можно поправить руками (сервер оставит только слова из перевода).
-import { useActionState, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, RepeatKey, SubmitButton, useAnswer } from "@/components/ui/form";
 import { TERMS_MIN, estimateMinutes, type CheckKind, type UiLang } from "../../quality/checks/_lib/core";
 import { createCheckAction, type CreateCheckState } from "../../quality/checks/actions";
 
@@ -38,7 +39,7 @@ const num = "flex size-7 shrink-0 items-center justify-center rounded-button bg-
 const chip = "min-h-12 rounded-button border px-3 text-sm";
 
 export function NewCheckForm({ materials, tagsByPair }: { materials: MaterialOption[]; tagsByPair: Record<string, string[]> }) {
-  const [state, action, pending] = useActionState<CreateCheckState, FormData>(createCheckAction, { kind: "idle" });
+  const [state, send] = useAnswer<CreateCheckState>(createCheckAction, { kind: "idle" });
   const [pair, setPair] = useState("ru-ko");
   const [ui, setUi] = useState<UiLang>("ko");
   const [kind, setKind] = useState<CheckKind>("text");
@@ -92,7 +93,8 @@ export function NewCheckForm({ materials, tagsByPair }: { materials: MaterialOpt
   }
 
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <ActionForm {...send} keep className="flex flex-col gap-3">
+      <RepeatKey name="repeat" />
       <fieldset className={step}>
         <legend className={stepTitle}>
           <span className={num}>1</span> Пара
@@ -280,9 +282,9 @@ export function NewCheckForm({ materials, tagsByPair }: { materials: MaterialOpt
           {state.message}
         </p>
       ) : null}
-      <button type="submit" className={btnCls} disabled={pending || chosen.length === 0}>
-        {pending ? "Создаю…" : `Создать ссылку · текстов: ${chosen.length}`}
-      </button>
-    </form>
+      <SubmitButton busy="create" className={btnCls} disabled={chosen.length === 0}>
+        {`Создать ссылку · текстов: ${chosen.length}`}
+      </SubmitButton>
+    </ActionForm>
   );
 }

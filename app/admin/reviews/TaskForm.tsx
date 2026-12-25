@@ -1,8 +1,10 @@
 "use client";
 // Л1e (#1273, флаг review_v2): «Создать задание» — три поля (язык, что проверить, размер) → ссылка /review/<токен>.
 // Карточки подбираются сами: не проверенные → изменённые после проверки → контрольные. Ссылка показывается один раз.
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { btnCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, RepeatKey, SubmitButton, useAnswer } from "@/components/ui/form";
+import { useLast } from "@/components/admin/useLast";
 import { createTaskAction, type TaskState } from "./actions";
 
 export interface LangOption {
@@ -28,7 +30,8 @@ const SIZES = [
 ] as const;
 
 export function TaskForm({ langs }: { langs: LangOption[] }) {
-  const [state, action, pending] = useActionState<TaskState, FormData>(createTaskAction, { kind: "idle" });
+  const [state, send] = useAnswer<TaskState>(createTaskAction, { kind: "idle" });
+  const made = useLast(state.kind === "ok" ? state.url : null); // имя стираем только после удачи
   const [lang, setLang] = useState(langs.find((l) => l.code === "kk")?.code ?? langs[0]?.code ?? "ru");
   const [type, setType] = useState<"phrases" | "ui" | "book">("phrases");
   const [copied, setCopied] = useState(false);
@@ -37,7 +40,8 @@ export function TaskForm({ langs }: { langs: LangOption[] }) {
 
   return (
     <div className="flex flex-col gap-3" data-testid="review-task-form">
-      <form action={action} className="flex flex-col gap-3">
+      <ActionForm {...send} keep className="flex flex-col gap-3">
+        <RepeatKey key={`k${made}`} name="repeat" />
         <label className="flex flex-col gap-1 text-sm">
           Язык
           <select name="lang" className={inputCls} value={lang} onChange={(e) => setLang(e.target.value)}>
@@ -70,16 +74,16 @@ export function TaskForm({ langs }: { langs: LangOption[] }) {
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Кому — имя носителя (в базе останутся только инициалы)
-          <input name="reviewer" required maxLength={60} autoComplete="off" className={inputCls} placeholder="Айгерим К." />
+          <input key={made} name="reviewer" required maxLength={60} autoComplete="off" className={inputCls} placeholder="Айгерим К." />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Срок, дней
           <input name="days" type="number" inputMode="numeric" min={1} max={90} defaultValue={14} className={inputCls} />
         </label>
-        <button type="submit" className={btnCls} disabled={pending || empty}>
-          {pending ? "Создаю…" : "Создать задание"}
-        </button>
-      </form>
+        <SubmitButton busy="create" className={btnCls} disabled={empty}>
+          Создать задание
+        </SubmitButton>
+      </ActionForm>
       {state.kind === "err" ? (
         <p className="rounded-card bg-paper-deep p-3 text-sm text-danger" role="alert">
           {state.message}
