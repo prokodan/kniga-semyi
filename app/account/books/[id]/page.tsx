@@ -14,9 +14,11 @@ import { exportView } from "@/lib/jobs/cabinet/export-view";
 import { deleteOnFor, EXPORT_KEEP_DAYS, exportLink } from "@/lib/jobs/cabinet/service";
 import { track } from "@/lib/analytics/track";
 import { flag } from "@/lib/flags";
-import { refundPlanOf, refundSecondBookOn } from "@/lib/payments/server";
+import { paymentsV2, refundPlanOf, refundSecondBookOn } from "@/lib/payments/server";
 import { TEMPLATE_OF } from "@/lib/mail/lifecycle/rules";
 import { formatKzt } from "@/lib/payments/plans";
+import { DeliveryFieldsForm } from "@/components/pay/DeliveryFields";
+import { hasDelivery } from "@/lib/payments/delivery-server";
 import { printStatusOf } from "@/lib/payments/print";
 import { getT } from "@/lib/i18n/server";
 import { actorText, dateTimeText, dayText, logActionText, orderStatusText, orderTitle, printStatusText, reasonText, refundRequestText, resourceText, ROLE_KEY } from "../../_lib/labels";
@@ -31,6 +33,7 @@ import {
   setMemberRoleAction,
   requestExportAction,
   requestRefundAction,
+  saveDeliveryAction,
   requestTransferAction,
   revokeInviteAction,
   scheduleDeletionAction,
@@ -576,6 +579,10 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
   const { t, locale } = await getT();
   // П2 (#1055, флаг refund_second_book): первую книгу возвращаем за вычетом скидки второй — сумму видно до заявки
   const plan = owner && !o.refund_requested_at && !printLocked && (o.status === "paid" || o.status === "partially_refunded") ? await refundPlanOf(o.id) : null;
+  // 2А (#1910): кому и куда отправить печатную книгу — владельцу; сам адрес не показываем, только «сохранён»
+  const wantsAddress = owner && paymentsV2() && (print === "paid" || print === "sent_to_print") && (o.status === "paid" || o.status === "partially_refunded");
+  const hasAddress = wantsAddress ? await hasDelivery({ id: o.id, family_id: id }) : false;
+  const v3 = wantsAddress ? await designV3() : false;
   const netRefund = o.status === "refunded" && o.refunded_kzt > 0 && o.refunded_kzt < o.amount_kzt;
   return (
     <li className={c.order} data-testid="order" data-order={o.number}>
@@ -588,6 +595,24 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
         <p className={c.small} data-testid="print-status" data-print-status={print}>
           {t("acc.book.order.print", { status: printStatusText(t, print) })}
         </p>
+      ) : null}
+      {wantsAddress ? (
+        <div className={hasAddress ? undefined : c.alertBox} data-testid="print-delivery" data-has={hasAddress ? "1" : "0"}>
+          <p className={hasAddress ? c.small : undefined}>{hasAddress ? t("acc.delivery.have") : t("acc.delivery.missing")}</p>
+          {hasAddress && print !== "paid" ? null : (
+            <details className={c.details} open={!hasAddress}>
+              <summary className={c.summary}>{hasAddress ? t("acc.delivery.change") : t("pay.delivery.title")}</summary>
+              <form action={saveDeliveryAction} className="flex flex-col gap-3">
+                <input type="hidden" name="family" value={id} />
+                <input type="hidden" name="order" value={o.id} />
+                <DeliveryFieldsForm v3={v3} id={`delivery-${o.number}`} />
+                <button type="submit" className={hasAddress ? c.secondary : c.primary} data-testid="delivery-save">
+                  {t("acc.delivery.save")}
+                </button>
+              </form>
+            </details>
+          )}
+        </div>
       ) : null}
       <p className={c.text}>
         {formatKzt(o.amount_kzt)}

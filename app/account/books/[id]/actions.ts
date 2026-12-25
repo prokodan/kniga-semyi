@@ -17,6 +17,10 @@ import { CabinetError, cancelDeletion, markExportRequested, REFUND_REQUEST_NEED,
 import { reissueFamilyLink, revokeMemberLinks } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
 import { setNarratorTree } from "@/lib/tree/family-layer";
+import { DELIVERY_FIELDS, checkDelivery } from "@/lib/payments/delivery";
+import { deliveryEditable, isPrintOrder, saveDelivery } from "@/lib/payments/delivery-server";
+import { paymentsV2, serverPayments } from "@/lib/payments/server";
+import { isPaidStatus } from "@/lib/payments/store";
 import type { InviteState } from "./_ui/InviteForm";
 import type { OwnerLinkState } from "./_ui/OwnerLinkForm";
 import type { TransferState } from "./_ui/TransferForm";
@@ -80,6 +84,20 @@ export async function requestRefundAction(fd: FormData) {
     fail(t, id, e, "pay");
   }
   back(id, "ok", t("acc.act.refundSent", { n: number }), "pay");
+}
+
+/** 2А (#1910): кому и куда отправить печатную книгу — книги, оплаченные до того, как адрес стали спрашивать, и замена адреса. */
+export async function saveDeliveryAction(fd: FormData) {
+  const t = await apiT();
+  const { id } = await gate(t, fd, REFUND_REQUEST_NEED, "pay");
+  const orderId = String(fd.get("order") ?? "");
+  const order = paymentsV2() && isId(orderId) ? await serverPayments().getStatus(orderId) : null;
+  if (!order || order.family_id !== id || !isPaidStatus(order.status) || !isPrintOrder(order)) back(id, "err", t("acc.act.orderNotFound"), "pay");
+  if (!(await deliveryEditable(order))) back(id, "err", t("acc.delivery.closed"), "pay");
+  const { value, bad } = checkDelivery(Object.fromEntries(DELIVERY_FIELDS.map((f) => [f, fd.get(f)])));
+  if (bad.length) back(id, "err", t(`pay.delivery.bad.${bad[0]!}`), "pay");
+  if (!(await saveDelivery(order, value).catch(() => false))) back(id, "err", t("acc.err.generic"), "pay");
+  back(id, "ok", t("acc.delivery.saved"), "pay");
 }
 
 export async function requestExportAction(fd: FormData) {

@@ -13,6 +13,9 @@ import { POST as webhook } from "../payments/webhook/[provider]/route";
 import { POST as payDemo } from "./pay/route";
 import { createDemoProvider } from "@/lib/payments/providers/demo";
 
+/** #1910: печать продаём только с адресом */
+const DELIVERY = { name: "Тестовый Получатель", phone: "+7 700 000 00 00", address: "Алматы, улица Примерная, 1" };
+
 async function newFamily() {
   const form = new FormData();
   form.set("name", "Книга семьи Ким");
@@ -157,7 +160,7 @@ describe("POST /api/checkout — флаг payments_v2", () => {
 
   it("двойной тап без ключа — один заказ", async () => {
     const { token } = await newFamily();
-    const [r1, r2] = await Promise.all([pay(token, { plan: "print-2" }), pay(token, { plan: "print-2" })]);
+    const [r1, r2] = await Promise.all([pay(token, { plan: "print-2", delivery: DELIVERY }), pay(token, { plan: "print-2", delivery: DELIVERY })]);
     const [a, b] = [await r1.json(), await r2.json()];
     expect(a.orderId).toBe(b.orderId);
     expect(a.amountKzt).toBe(59_900);
@@ -171,7 +174,7 @@ describe("POST /api/checkout — флаг payments_v2", () => {
     expect(up).toMatchObject({ amountKzt: 2_000, discountKzt: 12_900 });
     const second = await (await pay(token, { plan: "digital-2", idempotencyKey: crypto.randomUUID() })).json();
     expect(second).toMatchObject({ amountKzt: 2_000, discountKzt: 12_900, status: "paid" });
-    const print = await (await pay(token, { plan: "print-1", idempotencyKey: crypto.randomUUID() })).json();
+    const print = await (await pay(token, { plan: "print-1", delivery: DELIVERY, idempotencyKey: crypto.randomUUID() })).json();
     expect(print).toMatchObject({ amountKzt: 25_000, discountKzt: 14_900, status: "paid" });
 
     const other = (await newFamily()).token;
@@ -195,7 +198,7 @@ describe("POST /api/checkout — флаг payments_v2", () => {
     vi.stubEnv("PAY_DEMO_FLOW", "redirect");
     try {
       const { token } = await newFamily();
-      const a = await (await pay(token, { plan: "print-1", idempotencyKey: crypto.randomUUID() })).json();
+      const a = await (await pay(token, { plan: "print-1", delivery: DELIVERY, idempotencyKey: crypto.randomUUID() })).json();
       expect(a.status).toBe("pending");
       expect(a.redirectUrl).toBe(`/checkout/${encodeURIComponent(token)}/pay?order=${a.orderId}`);
       const famId = mem().orders.find((o) => o.id === a.orderId)!.family_id;

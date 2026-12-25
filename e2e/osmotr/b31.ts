@@ -6,6 +6,7 @@ import { spineFor } from "@/content/questions/spine";
 import { adminLogin, wav } from "../support";
 import { expect, type Osm } from "./stand";
 import { CHAT } from "./run";
+import { DELIVERY } from "../delivery";
 
 export type Family = { token: string; familyId: string; storytellerId: string; name: string };
 
@@ -79,7 +80,7 @@ export async function labs(f: Family, list: string[]) {
 
 /** Демо-оплата ручкой, которой платит экран. */
 export async function pay(page: Page, f: Family, plan: string, key = crypto.randomUUID()) {
-  const res = await page.request.post("/api/checkout", { headers: { "x-family-token": f.token }, data: { plan, extras: [], idempotencyKey: key } });
+  const res = await page.request.post("/api/checkout", { headers: { "x-family-token": f.token }, data: { plan, extras: [], idempotencyKey: key, ...(plan.startsWith("print-") ? { delivery: DELIVERY } : {}) } });
   expect(res.ok(), await res.text()).toBe(true);
 }
 

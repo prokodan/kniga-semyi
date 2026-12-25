@@ -9,10 +9,11 @@ import { countRu } from "@/lib/centers/units-ru";
 import { requireCareStore, type TeamPrint } from "@/lib/db/centers/care";
 import { PRINT_NEXT } from "@/lib/db/centers/care/rules";
 import { makeT } from "@/lib/i18n/translate";
+import { printQueueWithDeliveries } from "@/lib/payments/delivery-server";
 import { paymentsV2, serverPayments } from "@/lib/payments/server";
 import type { PrintStatus } from "@/lib/types";
 import { PrintQueue } from "../../families/_ui/PrintQueue";
-import { printStageAction } from "../../families/print-action";
+import { printDeliveredAction, printStageAction } from "../../families/print-action";
 import { one, type Search } from "../../_ui/SuperShell";
 import { centersPage } from "../_lib/gate";
 import { CentersShell } from "../_ui/CentersShell";
@@ -103,9 +104,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
     store.teamPrints("sent", 200),
     store.teamPrints(null, 100),
     paymentsV2()
-      ? serverPayments()
-          .store.printQueue(50)
-          .catch((e: unknown) => {
+      ? printQueueWithDeliveries(serverPayments().store, 50).catch((e: unknown) => {
             console.error("[centers] печать семей:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
             return null;
           })
@@ -126,7 +125,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
       {families ? (
         <section className="flex flex-col gap-2">
           <h2 className="font-serif text-lg">Печать для семей (не центры)</h2>
-          <PrintQueue orders={families} returnTo="/admin/families" stageAction={printStageAction} />
+          <PrintQueue {...families} returnTo="/admin/families" stageAction={printStageAction} deliveredAction={printDeliveredAction} />
         </section>
       ) : null}
     </CentersShell>

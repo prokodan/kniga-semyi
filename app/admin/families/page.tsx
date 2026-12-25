@@ -24,8 +24,9 @@ import { refundOrderAction } from "./refund-action";
 import { cancelFamilyDeletionAction, deleteFamilyByRequestAction } from "./delete-action";
 import { CabinetQueue } from "./_ui/CabinetQueue";
 import { PrintQueue } from "./_ui/PrintQueue";
-import { printStageAction } from "./print-action";
+import { printDeliveredAction, printStageAction } from "./print-action";
 import { audiobookRetryAction } from "./audiobook-action";
+import { printQueueWithDeliveries } from "@/lib/payments/delivery-server";
 import { paymentsV2, refundSecondBookOn, serverPayments } from "@/lib/payments/server";
 import { cabinetStore } from "@/lib/db/cabinet";
 import { flag } from "@/lib/flags";
@@ -198,9 +199,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
     : null;
   // S3d (#1015, флаг payments_v2): оплаченная печать — отметки «в типографии» / «отправлено»
   const prints = paymentsV2()
-    ? await serverPayments()
-        .store.printQueue(50)
-        .catch((e: unknown) => {
+    ? await printQueueWithDeliveries(serverPayments().store, 50).catch((e: unknown) => {
           console.error("[admin/families] печать:", e instanceof Error ? e.message.slice(0, 120) : e);
           return null;
         })
@@ -281,7 +280,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
 
       {prints ? (
         <div id="print" className="scroll-mt-4">
-          <PrintQueue orders={prints} returnTo={returnTo} stageAction={printStageAction} />
+          <PrintQueue {...prints} returnTo={returnTo} stageAction={printStageAction} deliveredAction={printDeliveredAction} />
         </div>
       ) : null}
 

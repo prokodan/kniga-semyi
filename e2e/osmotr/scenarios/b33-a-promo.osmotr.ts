@@ -2,6 +2,7 @@
 import { type Locator, type Page } from "@playwright/test";
 import { ago, DAY, db, expect, letterKinds, must, press, seen, team, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
+import { fillDelivery } from "../../delivery";
 
 type Fill = { kind?: "campaign" | "personal" | "gift"; title: string; dk?: "pct" | "kzt" | "free"; value?: string; gift?: string; days?: string; uses?: string; budget?: string; code?: string; count?: string; email?: string; first?: boolean; print?: boolean };
 const code = (what: string) => `${what}${Math.random().toString(36).slice(2, 7)}`.toUpperCase();
@@ -44,6 +45,7 @@ async function apply(page: Page, token: string, c: string, plan = "digital-1"): 
   return `«${(await page.getByTestId("promo-status").allInnerTexts()).join(" | ")}»; итог ${await page.getByTestId("checkout-total").innerText()}; кнопка «${(await page.getByTestId("checkout-pay").innerText()).trim()}»`;
 }
 async function pay(page: Page, token: string) {
+  await fillDelivery(page);
   await page.getByTestId("checkout-pay").click();
   await page.waitForURL((u) => !u.pathname.startsWith(`/checkout/${token}`), { timeout: 60_000 });
 }

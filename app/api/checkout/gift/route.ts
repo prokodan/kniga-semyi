@@ -6,6 +6,9 @@ import { orderWithPromo, startPromo } from "@/lib/payments/promo/checkout";
 import { editionBookSku, serverPayments } from "@/lib/payments/server";
 import { PaymentError } from "@/lib/payments/service";
 import { apiT, paymentText } from "@/app/api/_lib/t";
+import { checkDelivery, needsDelivery } from "@/lib/payments/delivery";
+import { deliveryOpen, saveDeliveryOrStop } from "@/lib/payments/delivery-server";
+import { DeliveryInput } from "@/lib/payments/delivery-input";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../../_family/http";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +17,8 @@ const Body = z.object({
   code: z.string().min(1).max(40),
   /** только узнать, что за подарок (экран до кнопки «Активировать») */
   preview: z.boolean().optional(),
+  /** 2А (#1910): подарок — печатная книга: кому и куда её отправить */
+  delivery: DeliveryInput,
 });
 
 // POST /api/checkout/gift — Л1f (флаг promo_v1): «Активировать подарок» по ссылке семьи: { token, code, preview? }.
@@ -35,7 +40,9 @@ export async function POST(req: Request) {
     // книга уже есть в том же или более полном виде — подарок ей не нужен (код не тратим)
     const q = await p.preview({ familyId: view.family.id, items: [{ sku }], promo: promo.offer });
     if (q.lines[0]?.rule === "owned") throw new AccessError("bad_request", t("api.gift.owned"));
-    if (body.preview) return ok({ gift: { sku, title: skuTitle(sku, locale), code: promo.shown } });
+    if (body.preview) return ok({ gift: { sku, title: skuTitle(sku, locale), code: promo.shown, ...(needsDelivery(sku) ? { print: true } : {}) } });
+    const delivery = needsDelivery(sku) ? checkDelivery(body.delivery) : null;
+    if (delivery?.bad.length) throw new AccessError("bad_request", t("api.pay.needDelivery"));
 
     const r = await orderWithPromo(p, promo, {
       familyId: view.family.id,
@@ -44,6 +51,7 @@ export async function POST(req: Request) {
     });
     let order = r.order;
     if (!r.promo.applied || order.amount_kzt !== 0) throw new AccessError("bad_request", t("api.promo.notValid"));
+    if (delivery && deliveryOpen(order)) await saveDeliveryOrStop(t, order, delivery.value);
     if (order.status === "created" || order.status === "pending") {
       const origin = new URL(req.url).origin;
       const start = await p.createPayment(order, { returnUrl: `${origin}/`, failUrl: `${origin}/`, resultUrl: `${origin}/` });
