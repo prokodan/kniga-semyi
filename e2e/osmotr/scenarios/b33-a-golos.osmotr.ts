@@ -241,6 +241,7 @@ osmotr("10-103 Слова семьи в «Голосе»", { role: "лабора
     await must("слово", db().from("family_entities").insert({ family_id: id, kind: "person", name_ru: "Ёжанна", source: "auto" }));
     await p.goto(`/admin/voice?family=${id}#words`);
     osm.note(`заполнить: ${await press(p, p.getByRole("button", { name: /Заполнить произношение/ }))}`);
+    await p.waitForURL(/[?&](ok|err)=/, { timeout: 90_000 }); // страница «Голос» тяжёлая: ответ приходит переходом, набранное до него пропадёт вместе со старой страницей
     const say = p.getByLabel("Как произносить: Ёжанна");
     await expect(say).toBeVisible();
     osm.note(`форма: ${await say.inputValue()}`);
