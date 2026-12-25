@@ -111,6 +111,11 @@ async function ownKin(familyId: string): Promise<boolean> {
   return flagFor("interview_kin", await sourceCtxOf(familyId));
 }
 
+/** [Ф2] (флаг careful_talk): «хватит», «не помню», голое «нет» и горе — без расспросов, другая тема. */
+async function careful(familyId: string): Promise<boolean> {
+  return flagFor("careful_talk", await sourceCtxOf(familyId));
+}
+
 /** В2a (#1487, флаг book_editions): вопросы родных, которые ещё могут прозвучать, — только у Полной версии. Иначе пусто, как до В2a. */
 async function kinAsks(familyId: string, storytellerId: string): Promise<KinAsk[]> {
   const e = await edition(familyId);
@@ -156,7 +161,7 @@ function background(work: Promise<unknown>): void {
 }
 
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang, langLive, ownKin, edition, kinAsks, kinAnswered });
+  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang, langLive, ownKin, careful, edition, kinAsks, kinAnswered });
   return instance;
 }
 
