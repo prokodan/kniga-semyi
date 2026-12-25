@@ -47,7 +47,7 @@ test("каждый из шести языков: страница на своё�
     await ctx.addCookies([{ name: "ui_locale", value: l, url: baseURL! }]);
     const page = await ctx.newPage();
     const js = watch(page);
-    await page.goto("/start");
+    await page.goto("/start?country=KZ"); // страна известна — сразу форма, без шага страны
     await expect(page.locator("html")).toHaveAttribute("lang", l);
     await expect(page.getByRole("heading", { name: dictOf(l)!["start.title"]! })).toBeVisible();
     await expect.poll(js.langs, { message: l }).toEqual([l]);
