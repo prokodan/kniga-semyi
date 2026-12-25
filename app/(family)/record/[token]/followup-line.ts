@@ -9,7 +9,6 @@ import { makeT, type T } from "@/lib/i18n/translate";
 const RU = makeT("ru");
 
 /** Короткая плашка перед уточнением. */
-export const SAVED_SHORT = RU("iv.saved.short");
 export const savedShort = (t: T = RU): string => t("iv.saved.short");
 
 /** Полная плашка: после ответа на уточнение — «Дополнение», после ответа на вопрос — «Рассказ». */

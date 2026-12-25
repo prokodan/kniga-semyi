@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { LOCALE_COOKIE, pickLocale } from "@/lib/i18n/locales";
-import { makeT } from "@/lib/i18n/translate";
+import { six, type SixKey } from "@/lib/i18n/six";
 import { isNetError } from "@/lib/net-error";
 import { reportClientError } from "@/lib/observability/client";
 
@@ -20,7 +20,7 @@ function cookieLocale() {
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const locale = cookieLocale();
-  const t = makeT(locale);
+  const t = (key: SixKey) => six(locale, key); // П3 № 6: словарь мог и не загрузиться — строки здесь свои
   const [net] = useState(() => isNetError(error)); // #1929: как в app/error.tsx
   useEffect(() => {
     console.error("[global-error]", error.digest ?? "", error.message);
