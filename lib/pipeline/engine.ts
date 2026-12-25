@@ -357,7 +357,10 @@ export function createPipeline(deps: PipelineDeps) {
         try {
           // #418 (флаг spoken_mixed): у семей с kz / ua — ещё слова пакетов из текста главы (без флага — пусто)
           const mixed = repo.mixedPacks ? await repo.mixedPacks(story).catch(() => null) : null;
-          await repo.saveEntities(story, entitiesFromChapter(story, dictionaryWords(mixed), fullSource(story)));
+          // #800: люди словаря семьи — глава дописывается им, даже если расшифровка записала имя со строчной
+          const family = repo.familyEntities ? await repo.familyEntities(story).catch(() => []) : [];
+          const people = family.filter((e) => e.kind === "person").map((e) => e.name_ru);
+          await repo.saveEntities(story, entitiesFromChapter(story, dictionaryWords(mixed), fullSource(story), people));
         } catch (e) {
           console.warn(`[pipeline] словарь семьи ${story.id.slice(0, 8)}:`, (e as Error).message);
         }
