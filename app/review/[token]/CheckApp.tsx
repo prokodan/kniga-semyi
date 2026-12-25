@@ -2,6 +2,7 @@
 // #353 (QUALITY_LOOP.md §4): /review 2.0 — экран входа «что от вас нужно», режимы «текст» и «слова», «Не знаю —
 // пропустить», автосохранение (каждое действие → POST /api/review/check; черновик правки — ещё и в браузере),
 // прогресс «N из M», итог. Токен — в заголовке x-review-token, не в адресе API.
+import { ProgressFill } from "@/components/ui/motion/ProgressFill";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BookLang, ReviewAxis, ReviewRatings } from "@/lib/types";
@@ -179,7 +180,7 @@ export function CheckApp({
   const bar = (
     <div className="sticky top-0 z-10 -mx-4 flex items-center gap-3 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur">
       <div className="h-2 flex-1 overflow-hidden rounded-button bg-paper-deep" aria-hidden>
-        <div className="h-full bg-jade transition-all" style={{ width: `${items.length ? Math.round((prog.done / items.length) * 100) : 0}%` }} />
+        <ProgressFill value={items.length ? prog.done / items.length : 0} className="bg-jade" />
       </div>
       <span className="text-sm whitespace-nowrap text-ink-soft" data-testid="review2-progress">
         {fill(s.progress, { n: prog.done, total: prog.total }).native}

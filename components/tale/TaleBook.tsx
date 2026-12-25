@@ -7,6 +7,8 @@
 // (после порога; пока книга не записана целиком — совет подождать) и только потом сказка; одна перегенерация со счётчиком.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ProgressFill } from "@/components/ui/motion/ProgressFill";
+import { scrollMotion } from "@/components/ui/motion/scroll";
 import { useT } from "@/lib/i18n/client";
 import { formatKzt } from "@/lib/payments/plans";
 import { TALE_COVER_PAGE, TALE_MIN_STORIES, thresholdVars, type TaleKind, type TaleLang, type TalePageView, type TaleText, type TaleView } from "@/lib/tale/types";
@@ -249,7 +251,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false, re
   function go(i: number) {
     const el = scroller.current;
     if (!el) return;
-    el.scrollTo({ left: i * el.clientWidth, behavior: "smooth" });
+    el.scrollTo({ left: i * el.clientWidth, behavior: scrollMotion() });
   }
 
   const elapsed = startedAt ? Math.max(0, Math.round((now - startedAt) / 1000)) : 0;
@@ -389,7 +391,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false, re
             {working && elapsed ? tt("tale.sec", { n: elapsed }) : ""}
           </p>
           <div className="h-2 overflow-hidden rounded-button bg-line">
-            <div className="h-full rounded-button bg-jade transition-all" style={{ width: `${(drawn / Math.max(pictures, 1)) * 100}%` }} />
+            <ProgressFill value={drawn / Math.max(pictures, 1)} className="rounded-button bg-jade" />
           </div>
         </div>
       ) : null}
@@ -460,7 +462,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false, re
                   <img src={p.image} alt={tt("tale.pageImgAlt", { n: i + 1 })} className="absolute inset-0 h-full w-full object-cover" />
                 ) : (
                   <div className="absolute inset-x-0 top-0 flex h-1/2 flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                    {p.imageError ? <span className="text-danger">{p.imageError}</span> : readOnly ? <span>{tt("tale.reader.drawing")}</span> : <span className="animate-pulse">{tt("tale.drawingOne")}</span>}
+                    {p.imageError ? <span className="text-danger">{p.imageError}</span> : readOnly ? <span>{tt("tale.reader.drawing")}</span> : <span className="motion-safe:animate-pulse">{tt("tale.drawingOne")}</span>}
                   </div>
                 )}
                 <p className={`absolute inset-x-3 bottom-3 rounded-card bg-paper/90 px-4 py-3 leading-snug text-ink ${tale2 ? "text-base" : "text-lg"}`} lang={lang} style={fairy}>
@@ -483,7 +485,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false, re
                   <img src={p.image} alt={tt("tale.pageImgAlt", { n: i + 1 })} className="h-full w-full object-cover" />
                 ) : (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center text-muted">
-                    {p.imageError ? <span className="text-danger">{p.imageError}</span> : readOnly ? <span>{tt("tale.reader.drawing")}</span> : <span className="animate-pulse">{tt("tale.drawingOne")}</span>}
+                    {p.imageError ? <span className="text-danger">{p.imageError}</span> : readOnly ? <span>{tt("tale.reader.drawing")}</span> : <span className="motion-safe:animate-pulse">{tt("tale.drawingOne")}</span>}
                   </div>
                 )}
               </div>
