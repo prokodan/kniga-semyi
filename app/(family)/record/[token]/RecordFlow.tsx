@@ -56,7 +56,7 @@ import type { Locale } from "@/lib/i18n/locales";
 import type { EditionCard } from "@/components/edition/edition-view";
 
 /** З1 (#2): плашка после записи — поверх экрана сверху (под вырезом iPhone), не сдвигает вёрстку. */
-const SAVED_TOAST_POS = "pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto w-[calc(100%-2.5rem)] max-w-xl";
+const SAVED_TOAST_POS = "pointer-events-none fixed inset-x-0 top-[calc(4rem+env(safe-area-inset-top))] z-50 mx-auto w-[calc(100%-2.5rem)] max-w-xl";
 /** З1 (#2): низ экрана с записью — закреплён над нижней панелью Safari (safe-area), фон экрана под ним. */
 const RECORD_DOCK = "sticky bottom-0 z-10 -mx-5 flex flex-col gap-5 bg-paper px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]";
 
@@ -243,6 +243,7 @@ export function RecordFlow(props: {
     const id = setTimeout(() => setSaved(null), SAVED_TOAST_MS);
     return () => clearTimeout(id);
   }, [saved]);
+  const [back, setBack] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [take, setTake] = useState(0); // ключ Recorder — новый вопрос = чистая запись
   const recording = useSpeechBlocked(); // #100: идёт запись — «Прослушать вопрос» недоступна
@@ -279,6 +280,7 @@ export function RecordFlow(props: {
   const show = useCallback(
     (c: Current | null, msg?: string | null, end?: InterviewProgressView | null) => {
       setMessage(msg ?? null);
+      setBack(false);
       setPending(null);
       setConfirmSkip(null);
       setChapter(null);
@@ -438,7 +440,9 @@ export function RecordFlow(props: {
           const back = res.bridge ? stripServiceNotes(res.bridge) || undefined : undefined;
           return show({ question: res.question, prompt: stripServiceNotes(res.followup.text) || res.followup.text, kind: "followup", mainStoryId: res.followup.storyId, ...(back ? { bridge: back } : {}), progress: res.progress });
         }
-        return show(asQuestion(res.question, { bridge: res.bridge, progress: res.progress }));
+        show(asQuestion(res.question, { bridge: res.bridge, progress: res.progress }));
+        setBack(!target && !res.bridge); // #1998: вопрос тот же, что и был, — говорим, что это продолжение
+        return;
       }
       let c = asQuestion(res.question, { progress: res.progress });
       // Новая сессия начинает с первого вопроса — пролистываем те, на которые уже есть рассказы.
@@ -707,6 +711,11 @@ export function RecordFlow(props: {
             </p>
           )}
           {message && <p className={REC_V3.info}>{message}</p>}
+          {back && phase === "ask" && (
+            <p className={REC_V3.soft} data-testid="record-back">
+              {tr("record.welcomeBack")}
+            </p>
+          )}
           {error && <FailNote text={error} className={REC_V3.error} />}
 
           {phase === "loading" && <p className={REC_V3.soft}>{tr("record.loading")}</p>}
@@ -819,7 +828,7 @@ export function RecordFlow(props: {
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-[auto_auto] gap-3">
                     {/* «Пропустить» и «Вернуться позже» — тихие кнопки (текстом), второй план после записи; во время записи недоступны */}
                     <button data-testid="record-skip" type="button" onClick={() => void skip("skip")} disabled={recording || autoBusy} className={REC_V3.quiet}>
                       {tr("record.skip")}
@@ -857,6 +866,11 @@ export function RecordFlow(props: {
         </p>
       )}
       {message && <p className={cardCls("deep", "md", "text-ink")}>{message}</p>}
+      {back && phase === "ask" && (
+        <p className="text-elder text-muted" data-testid="record-back">
+          {tr("record.welcomeBack")}
+        </p>
+      )}
       {error && <FailNote text={error} className={cardCls("paper", "md", "text-danger", "border-danger/40")} />}
 
       {phase === "loading" && <p className="text-elder text-muted">{tr("record.loading")}</p>}
@@ -981,7 +995,7 @@ export function RecordFlow(props: {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-[auto_auto] gap-3">
               {/* D2: «Пропустить» и «Вернуться позже» — тихие кнопки (текстом), второй план после записи */}
               {/* #65: во время записи пропустить нельзя — иначе запись сбрасывалась */}
               <button data-testid="record-skip"

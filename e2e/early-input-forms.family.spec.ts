@@ -152,11 +152,13 @@ test("аудиокнига: пункты, отмеченные до гидрац
   expect(buy.status(), await buy.text()).toBe(201);
   const { audiobooks } = (await (await page.request.get(`/api/families/${token}/audiobook`)).json()) as { audiobooks: { id: string; track: string }[] };
   const a = audiobooks.find((x) => x.track === "A")!;
-  const boxes = ["chapters", "people", "places", "dates"].map((k) => page.getByTestId(`ab-check-${k}`).locator("input"));
+  // пункты, по которым в книге ничего нет, отмечать не просим (#1981) — отмечаем все, что с галочкой
+  const boxes = page.getByTestId("ab-checklist").locator("input");
   await typedEarly(page, `/f/${token}/audiobook/confirm/${a.id}`, page.getByTestId("ab-confirm-go"), async () => {
-    for (const b of boxes) await checkEarly(b);
+    await checkEarly(boxes.first());
+    for (const b of await boxes.all()) await checkEarly(b);
   });
-  for (const b of boxes) await expect(b).toBeChecked();
+  for (const b of await boxes.all()) await expect(b).toBeChecked();
 });
 
 test("#2092 голос родного: имя, «кем приходитесь» и согласие, заполненные до гидрации, открывают запись", async ({ page }) => {

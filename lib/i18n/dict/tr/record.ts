@@ -38,6 +38,7 @@ export const record: Partial<Record<keyof typeof RU, string>> = {
   "record.thanks": "Teşekkürler, {name}!",
   "record.offer.aria": "Kitaba devam edin",
   "record.pause": "Biraz dinlenebilirsiniz. Konu ağır geliyorsa “Sonra dönün” düğmesine dokunun.",
+  "record.welcomeBack": "Tekrar hoş geldiniz! Kaldığımız yerden devam ediyoruz.",
   "record.speakBlocked": "Kayıt sırasında soru sesli okunmaz",
   "record.listenBlocked": "▶ Soruyu dinleyin",
   "record.listenIdle": "🔊 Soruyu dinleyin",

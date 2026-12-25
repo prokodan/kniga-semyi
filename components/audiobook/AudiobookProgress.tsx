@@ -43,7 +43,7 @@ export function statusLine(r: ProgressRow, l: ProgressLabels): string {
   if (r.status === "queued" && r.error === "wait_book") return l.waitBook;
   if (r.status === "failed" && r.error === "refunded") return l.refunded;
   if (r.status === "failed" && r.error?.startsWith("synth:")) return l.failedSynth;
-  if (r.status === "building") return r.chaptersTotal > 0 ? l.building.replace("{done}", String(r.chaptersDone)).replace("{total}", String(r.chaptersTotal)) : l.buildingStart;
+  if (r.status === "building") return r.chaptersTotal > 0 && r.chaptersDone > 0 ? l.building.replace("{done}", String(r.chaptersDone)).replace("{total}", String(r.chaptersTotal)) : l.buildingStart;
   return l[r.status];
 }
 

@@ -218,8 +218,8 @@ osmotr("6-18 6-20 Аудиокнига: нет, оформил, проверил
   await osm.step("Обе дорожки на экране", async () => { await abPage(page, f); await expect(page.getByTestId("ab-status-A-ru")).toHaveAttribute("data-status", "awaiting_confirm"); expect((await books(page, f)).map((x) => x.track).sort()).toEqual(["A", "B"]); });
   await osm.step("«Проверьте перед озвучкой»: кнопка просит отметить", async () => { await page.getByTestId("ab-confirm-link").click(); await expect(page.getByTestId("ab-confirm-go")).toBeVisible(); await expect(page.locator("body")).toContainText("Отметьте все пункты выше"); });
   await osm.check("«Прослушать имена» отвечает", async () => { await page.getByTestId("ab-names-listen").click(); await expect(page.getByTestId("ab-names-note")).not.toBeEmpty({ timeout: 60_000 }); osm.note(await page.getByTestId("ab-names-note").innerText()); });
-  await osm.step("Отметил четыре пункта и начал озвучку", async () => {
-    for (const k of ["chapters", "people", "places", "dates"]) await page.getByTestId(`ab-check-${k}`).locator("input").check();
+  await osm.step("Отметил пункты и начал озвучку", async () => {
+    for (const b of await page.getByTestId("ab-checklist").locator("input").all()) await b.check(); // пустые пункты без галочки (#1981)
     await osm.check("Все пункты отмечены", async () => { await expect(page.getByTestId("ab-confirm-go")).toBeEnabled(); });
     await page.getByTestId("ab-confirm-go").click();
     await page.waitForURL(/\/audiobook$/);

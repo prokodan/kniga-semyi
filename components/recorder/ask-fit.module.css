@@ -105,6 +105,18 @@
   padding: 0.75rem;
 }
 
+/* #1998: «Отправить рассказ» — в одну строку, место уступает «Записать заново» */
+.root[data-ask-tight] [data-rec-main="take"] > button {
+  flex-basis: 5.5rem;
+  padding-inline: 0.5rem;
+}
+
+.root[data-ask-tight] [data-rec-main="take"] > button[data-testid="record-send"] {
+  flex: 1 0 auto;
+  font-size: 1.125rem;
+  white-space: nowrap;
+}
+
 /* ── вопрос меньшим кеглем */
 .root[data-ask-small] [data-ask="question"] h1 {
   font-size: var(--ask-h1);

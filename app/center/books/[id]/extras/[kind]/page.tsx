@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { buildChecklist, head } from "@/app/(family)/f/[token]/audiobook/checklist";
+import { buildChecklist, head, mustTick } from "@/app/(family)/f/[token]/audiobook/checklist";
 import { AudiobookPlayer } from "@/components/audiobook/AudiobookPlayer";
 import { playerLabels, progressLabels } from "@/components/audiobook/labels";
 import { audiobookRows, loadTracks } from "@/components/audiobook/server";
@@ -16,6 +16,7 @@ import { TaleBook } from "@/components/tale/TaleBook";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { isEdition } from "@/content/editions";
 import { retryable, type AudiobookView } from "@/lib/audiobook";
+import { loadTrackAText } from "@/lib/audiobook/text-source";
 import { extraLeft, extrasOpen, langConsent, loadExtras, type BookExtras, type ExtraState } from "@/lib/centers/extras";
 import { centerPage, type CenterEntry } from "@/lib/centers/gate";
 import { loadBook } from "@/lib/centers/list";
@@ -208,7 +209,7 @@ function Lang({ familyId, x, picked, entry, t, locale }: { familyId: string; x: 
 function statusText(r: AudiobookView, t: T): string {
   const l = progressLabels(t, false);
   if (r.error === "wait_book") return l.waitBook;
-  if (r.status === "building") return r.chaptersTotal > 0 ? t("abu.status.building", { done: r.chaptersDone, total: r.chaptersTotal }) : l.buildingStart;
+  if (r.status === "building") return r.chaptersTotal > 0 && r.chaptersDone > 0 ? t("abu.status.building", { done: r.chaptersDone, total: r.chaptersTotal }) : l.buildingStart;
   return l[r.status];
 }
 
@@ -253,8 +254,9 @@ async function Audio({ familyId, x, manager, t, locale }: { familyId: string; x:
 /** Проверка перед озвучкой — те же четыре пункта, что у семьи. Без неё диктор не читает. */
 async function Check({ familyId, row, x, manager, t, locale }: { familyId: string; row: AudiobookView; x: BookExtras; manager: boolean; t: T; locale: Locale }) {
   const svc = entityService();
-  const [entities, chapters] = await Promise.all([svc.list(familyId).catch(() => []), svc.chapters(familyId).catch(() => [])]);
-  const list = buildChecklist({ edition: isEdition(row.edition) ? row.edition : null, lang: row.lang, entities, facts: chapters.flatMap((c) => c.facts ?? []), storyteller: x.view.storyteller });
+  // #1981: главы — из плана диктора, пустых разделов в списке нет
+  const [entities, chapters, text] = await Promise.all([svc.list(familyId).catch(() => []), svc.chapters(familyId).catch(() => []), loadTrackAText({ family_id: familyId, lang: row.lang, edition: isEdition(row.edition) ? row.edition : null }).catch(() => null)]);
+  const list = buildChecklist({ edition: isEdition(row.edition) ? row.edition : null, lang: row.lang, chapters: text?.plan.chapters.map((c) => c.label), entities, facts: chapters.flatMap((c) => c.facts ?? []), storyteller: x.view.storyteller });
   return (
     <section className={CV3.card} aria-labelledby="extra-check" data-testid="extra-check">
       <h2 id="extra-check" className={CV3.h2}>
@@ -268,6 +270,16 @@ async function Check({ familyId, row, x, manager, t, locale }: { familyId: strin
           <p className={SOFT}>{t("abu.c.list")}</p>
           {(["chapters", "people", "places", "dates"] as const).map((k) => {
             const h = head(list[k]);
+            // #1981: «в книге нет» отмечать нечего — ответ уходит сам
+            if (!mustTick(k, h.shown))
+              return (
+                <p key={k} className={TEXT}>
+                  <input type="hidden" name={`ok_${k}`} value="on" />
+                  <b className="font-semibold">{t(`abu.c.${k}`)}</b>
+                  <br />
+                  <span className="text-ink-soft">{t("abu.c.empty")}</span>
+                </p>
+              );
             return (
               <label key={k} className={CHECK}>
                 <input type="checkbox" name={`ok_${k}`} required className={BOX} />

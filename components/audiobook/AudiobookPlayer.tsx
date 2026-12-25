@@ -3,7 +3,7 @@
 // продолжение с места (localStorage телефона), скорость 1× / 1,25×, следующая глава сама. Ссылки на главы — на час: истекла —
 // обновляем страницу (сервер подпишет новые) и пробуем ещё раз. Подписи приходят готовыми строками (страница семьи — язык
 // интерфейса, страница родных — язык книги). Кнопки ≥ 48 px, только токены v3.
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { buttonCls } from "@/components/ui/v3/Button";
 import { clock, lastListened, nextRate, nextReady, packPosition, parsePosition, parseRate, posKey, prevReady, RATE_KEY, startAt, type Position, type Rate } from "./player-state";
@@ -220,7 +220,10 @@ export function AudiobookPlayer({ tracks, labels }: { tracks: PlayerTrack[]; lab
             max={Math.max(1, Math.round(dur))}
             value={Math.min(Math.round(time), Math.round(dur) || 0)}
             aria-label={labels.seek}
-            className="min-h-12 flex-1 accent-copper-light"
+            data-testid="ab-seek"
+            // #1981: системная полоса на тёмном не видна — дорожка своя: сыгранное медью, остальное светлой линией
+            style={{ "--p": `${dur ? Math.min(100, (time / dur) * 100) : 0}%` } as CSSProperties}
+            className="h-12 min-w-0 flex-1 cursor-pointer appearance-none bg-[linear-gradient(to_right,var(--v3-copper-light)_var(--p),var(--v3-on-dark-muted)_var(--p))] bg-[length:100%_6px] bg-center bg-no-repeat disabled:cursor-default [&::-moz-range-thumb]:size-6 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-copper-light [&::-webkit-slider-thumb]:size-6 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-copper-light"
             disabled={!dur}
             onChange={(e) => {
               if (audio.current) audio.current.currentTime = Number(e.target.value);

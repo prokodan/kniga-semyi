@@ -37,6 +37,7 @@ export const record: Partial<Record<keyof typeof RU, string>> = {
   "record.thanks": "고맙습니다, {name}!",
   "record.offer.aria": "책 이어 가기",
   "record.pause": "잠시 쉬어도 돼요. 이야기가 힘드시면 「나중에 하기」를 누르세요.",
+  "record.welcomeBack": "다시 오셨네요! 멈춘 곳부터 이어서 할게요.",
   "record.speakBlocked": "녹음 중에는 질문을 읽어 주지 않아요",
   "record.listenBlocked": "▶ 질문 듣기",
   "record.listenIdle": "🔊 질문 듣기",

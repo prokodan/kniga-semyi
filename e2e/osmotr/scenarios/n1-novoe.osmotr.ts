@@ -239,15 +239,16 @@ osmotr("Рано: пункты перед озвучкой отмечены, п�
   expect(buy.status()).toBe(201);
   await page.goto(`/f/${f.token}/audiobook`);
   const href = await page.getByTestId("ab-confirm-link").first().getAttribute("href", { timeout: 30_000 });
-  const boxes = ["chapters", "people", "places", "dates"].map((k) => page.getByTestId(`ab-check-${k}`).locator("input"));
+  const boxes = page.getByTestId("ab-checklist").locator("input"); // пустые пункты без галочки (#1981)
   const release = await holdScripts(page);
-  await osm.step("Медленная сеть: четыре пункта отмечены до загрузки скриптов", async () => {
+  await osm.step("Медленная сеть: пункты отмечены до загрузки скриптов", async () => {
     await page.goto(href!, { waitUntil: "commit" });
-    for (const b of boxes) await b.check({ force: true });
+    await boxes.first().waitFor({ state: "attached" });
+    for (const b of await boxes.all()) await b.check({ force: true });
     release();
   });
   await osm.check("Отметки на месте, озвучку можно начать", async () => {
     await expect(page.getByTestId("ab-confirm-go")).toBeEnabled({ timeout: 20_000 });
-    for (const b of boxes) await expect(b).toBeChecked();
+    for (const b of await boxes.all()) await expect(b).toBeChecked();
   });
 });
