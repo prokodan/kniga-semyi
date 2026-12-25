@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { can, type Actor } from "@/lib/authz";
 import { ADMIN_MOVED, activeItem, adminNav, labOnSite, labVisible, type NavRights } from "./nav";
 
-const ALL: NavRights = { manage: true, lab: true, ai: true, staff: true, access: true, platform: true, centers: true, rod: true, messages: true, review: true, quality: true, tools: true };
+const ALL: NavRights = { manage: true, lab: true, ai: true, staff: true, access: true, platform: true, centers: true, rod: true, messages: true, review: true, quality: true, emailChange: true, tools: true };
 const rights = (o: Partial<NavRights>): NavRights => ({ ...ALL, ...o });
 /** Права роли — из lib/authz, как в nav-server */
 const roleRights = (actor: Actor): NavRights => {
@@ -38,11 +38,12 @@ describe("меню админки", () => {
     const nav = adminNav(roleRights(LAB));
     expect(nav.map((s) => s.key)).toEqual(["today", "books", "languages", "settings"]);
     expect(hrefs(roleRights(LAB))).not.toContain("/admin/feedback");
+    expect(hrefs(roleRights(LAB))).not.toContain("/admin/email-change");
   });
 
   it("пункт за выключенным флагом не показываем", () => {
-    const all = hrefs(rights({ centers: false, rod: false, messages: false, review: false, quality: false, tools: false }));
-    for (const h of ["/admin/centers", "/admin/rod-requests", "/admin/feedback", "/admin/languages", "/admin/languages/decisions", "/admin/quality/bank", "/admin/quality/changes", "/admin?view=tools"]) {
+    const all = hrefs(rights({ centers: false, rod: false, messages: false, review: false, quality: false, emailChange: false, tools: false }));
+    for (const h of ["/admin/centers", "/admin/rod-requests", "/admin/email-change", "/admin/feedback", "/admin/languages", "/admin/languages/decisions", "/admin/quality/bank", "/admin/quality/changes", "/admin?view=tools"]) {
       expect(all, h).not.toContain(h);
     }
     expect(all).toContain("/admin/reviews");

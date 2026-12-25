@@ -73,4 +73,15 @@ describe("реестр заданий", () => {
     expect(mail?.schedule).toBeUndefined();
     expect(mail!.maxAttempts).toBeGreaterThan(1);
   });
+
+  it("Ф9: смена почты через поддержку идёт по расписанию и только за флагом", () => {
+    const d = jobRegistry(() => memoryJobStore()).get("auth.support_email")!;
+    expect(d.schedule).toBe("*/10 * * * *");
+    expect(d.timeoutMs).toBeLessThanOrEqual(budget - 10_000);
+    vi.stubEnv("FLAGS_ON", "accounts_v1,staff_v1");
+    expect(d.enabled!()).toBe(false);
+    vi.stubEnv("FLAGS_ON", "accounts_v1,staff_v1,support_email_change");
+    expect(d.enabled!()).toBe(true);
+    vi.unstubAllEnvs();
+  });
 });

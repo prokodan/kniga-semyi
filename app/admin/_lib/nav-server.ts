@@ -7,6 +7,7 @@ import { communityOn } from "@/lib/community/server";
 import { getVercelEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { rodBuilt } from "@/lib/rod/shown";
+import { supportEmailOn } from "@/lib/staff/email-change-server";
 import { staffOn } from "@/lib/staff/server";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { adminNav, labOnSite, labVisible, type NavRights, type NavSection } from "./nav";
@@ -33,6 +34,7 @@ export async function navRights(): Promise<NavRights> {
     messages: communityOn(),
     review: flag("review_v2"),
     quality: flag("quality_loop"),
+    emailChange: supportEmailOn(),
     tools: getVercelEnv() !== "production",
   };
 }

@@ -5,6 +5,7 @@ import { appEnv } from "@/lib/hosting";
 import { isSqlConfigured, sqlFor } from "@/lib/db/sql";
 import { MemoryPlatformStore, MemoryStaffStore } from "@/lib/staff/memory";
 import type { PlatformStore, StaffStore } from "@/lib/staff/types";
+import { SqlEmailChangeStore } from "./email-change";
 import { SqlPlatformStore, SqlStaffStore } from "./sql";
 
 const g = globalThis as { __staffMemory?: MemoryStaffStore; __platformMemory?: MemoryPlatformStore };
@@ -19,6 +20,12 @@ export function platformStore(): PlatformStore | null {
   const db = isSqlConfigured() ? sqlFor("staff") : null;
   if (db) return new SqlPlatformStore(db);
   return appEnv() === "development" ? (g.__platformMemory ??= new MemoryPlatformStore()) : null;
+}
+
+/** Ф9 (#2042): заявки на смену почты через поддержку. Памяти процесса здесь нет: правила держит база. */
+export function emailChangeStore(): SqlEmailChangeStore | null {
+  const db = isSqlConfigured() ? sqlFor("staff") : null;
+  return db ? new SqlEmailChangeStore(db) : null;
 }
 
 export { SqlPlatformStore, SqlStaffStore };

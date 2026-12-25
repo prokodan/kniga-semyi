@@ -124,6 +124,10 @@ export const TRANSLATED = [
   "components/chapter/VoicePlayer.tsx",
   "components/chapter/ChapterVoices.tsx",
   "app/(family)/checkout/[token]/pay/page.tsx",
+  // Ф9 (#2042): страницы из писем о смене почты через поддержку
+  "app/email-change/_ui/Shell.tsx",
+  "app/email-change/confirm/[secret]/page.tsx",
+  "app/email-change/stop/[secret]/page.tsx",
   "app/account/links/page.tsx",
   "app/account/links/actions.ts",
   "app/account/rod/page.tsx",
