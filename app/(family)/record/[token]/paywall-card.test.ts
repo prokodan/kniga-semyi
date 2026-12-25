@@ -93,6 +93,29 @@ describe("#1897: у книги есть владелец — рассказчи�
     });
   }
 
+  it("П1 (флаг narrator_link): «на сегодня всё» и кнопка сразу к главе; без флага — ни строки, ни прямой ссылки", () => {
+    for (const v3 of [true, false]) {
+      for (const story of LOCALES) {
+        const t = makeT(story);
+        const on = ownerWall("ru", story, v3, { masked: null, shareTitle: null, finish: true });
+        expect(plain(on), story).toContain(plain(t("record.paywall.today")));
+        expect(on).toContain('href="/f/tok/chapter/roots"');
+        expect(on).not.toContain('href="/f/tok"');
+        expect(on, story).not.toMatch(/₸|edition-wall|plan=/);
+        const off = ownerWall("ru", story, v3, { masked: null, shareTitle: null });
+        expect(off).not.toContain("paywall-today");
+        expect(off).not.toContain("/chapter/roots");
+      }
+    }
+  });
+
+  it("П1: рассказчику книги с владельцем — без промежуточного экрана главы и без «Выбрать книгу» над вопросом (обе ветки вида)", () => {
+    const src = readFileSync("app/(family)/record/[token]/RecordFlow.tsx", "utf8");
+    expect(src).toMatch(/unit && finishHere && r\.type === "blockDone" && r\.paywall\) return applyNow/);
+    expect([...src.matchAll(/current\.offer && !finishHere && /g)]).toHaveLength(2);
+    expect([...src.matchAll(/current\.offer && /g)]).toHaveLength(2);
+  });
+
   it("владельцу уже пишет письмо «Корни готовы» — «Отправить семье» нет; почта неизвестна — без тире", () => {
     const html = ownerWall("ru", null, true, { masked: null, shareTitle: null });
     expect(html).not.toContain("paywall-share");

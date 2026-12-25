@@ -41,7 +41,7 @@ ADR 0001 §2.3 (Scheduler / Queue), ARCH_PLAN §1 (фон ≈ 45 % времен�
 | Задание | Когда (UTC) | Было | Время / попытки |
 | --- | --- | --- | --- |
 | `stories.stuck` | `*/5` | `kick` → `runKick` (перезапуск `/process`) | 50 с / 1 (следующая пятиминутка) |
-| `chapters.due` | `*/5` | `kick` → `dueChapters` → `fireDue` (отметка «timer» + самовызов) | 25 с / 1 |
+| `chapters.due` | `*/5`; до 12 новых разделов за заход (144 в час), минус главы в работе, но не меньше 4 (П3 № 10) | `kick` → `dueChapters` → `fireDue` (отметка «timer» + самовызов) | 25 с / 1 |
 | `chapter.due` | событие, `keepKey` | — (ключ-отпечаток изменения раздела, см. §6) | 10 с / 3 |
 | `chapters.queue` | `*/5` | `kick` → `runRefreshQueue` (брошенные и созревшие отметки) | 15 с / 1 |
 | `chapter.refresh` | событие | `fireRefresh` → `/api/cron/assemble {refresh: true}` | 50 с / 3, backoff 30 с…5 мин |

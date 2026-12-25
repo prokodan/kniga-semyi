@@ -6,6 +6,7 @@ import { E2E_ENV } from "../../env";
 import { wav } from "../../support";
 import { db, labs, member, must, newBook, orders, pay, promoCode, readyStories, refund, seen, signedIn, wholeBook, mic, type Family } from "../b31";
 import { expect, osmotr, type Osm } from "../stand";
+import { voiceNext } from "../../voice-next";
 
 const hdr = (f: Family) => ({ "x-family-token": f.token });
 const okDialogs = (p: Page) => p.on("dialog", (d) => void d.accept().catch(() => undefined));
@@ -384,7 +385,7 @@ osmotr("6-36 6-37 6-38 6-40 Мест нет, удалить своё, убрат
   await mic(g, 8);
   await osm.step("Свободно 1 из 3", async () => { await g.goto(`/voices/${link}`); await expect(g.getByTestId("voice-left")).toContainText("1"); }, { page: g });
   await osm.step("С этого телефона записала Дана", async () => {
-    await g.getByTestId("voice-name").fill("Дана"); await g.getByTestId("voice-relation").selectOption("daughter"); await g.getByTestId("voice-agree").check(); await g.getByTestId("voice-next").click();
+    await g.getByTestId("voice-name").fill("Дана"); await g.getByTestId("voice-relation").selectOption("daughter"); await g.getByTestId("voice-agree").check(); await voiceNext(g);
     const box = g.getByTestId("voice-record");
     await box.getByRole("button", { name: /Начать|Записать/ }).first().click(); await g.waitForTimeout(8_500);
     await box.getByRole("button", { name: /Готово|Закончить|Стоп/ }).first().click();

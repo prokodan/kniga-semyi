@@ -7,7 +7,7 @@ import { createClient } from "@supabase/supabase-js";
 import { fakeMicrophone, recordWithMic } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
-const RESTORED = /Нашли запись, которую вы не успели отправить/;
+const RESTORED = /Нашли запись, которую вы не успели отправить.*Прослушайте и отправьте/;
 const LEAVE = "Уйти без сохранения? Правки пропадут.";
 const TEXT = "Мы жили в доме у реки. Мама пекла хлеб в глиняной печи, а отец чинил лодки соседям.";
 const PARAS = ["Мы жили в доме у реки.", "Мама пекла хлеб в глиняной печи."];
@@ -218,8 +218,12 @@ test.describe("1Б: запись не теряется", () => {
     await page.goto(path);
     await page.getByTestId("voice-name").fill("Анна");
     await page.getByTestId("voice-relation").selectOption("granddaughter");
+    // П1 (флаг kin_one_screen): согласие и запись — на одном экране; без галочки кнопка записи закрыта
+    await expect(page.getByTestId("voice-next")).toHaveCount(0);
+    await expect(page.getByTestId("record-locked")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Начать запись" })).toBeDisabled();
     await page.getByTestId("voice-agree").check();
-    await page.getByTestId("voice-next").click();
+    await expect(page.getByTestId("record-locked")).toHaveCount(0);
     await recordWithMic(page, "Начать запись", 6000); // короче 5 секунд сервер не принимает
     await expect(page.getByTestId("record-send")).toBeVisible();
 
@@ -228,13 +232,24 @@ test.describe("1Б: запись не теряется", () => {
     await expect(page.getByTestId("voice-name")).toHaveValue("Анна");
     await expect(page.getByTestId("voice-relation")).toHaveValue("granddaughter");
     await expect(page.getByTestId("voice-agree")).not.toBeChecked();
-    await page.getByTestId("voice-next").click();
-    await expect(page.getByTestId("voice-record")).toHaveCount(0); // без согласия — ни прослушать, ни отправить
+    await expect(page.getByTestId("record-locked")).toBeVisible();
+    await expect(page.getByText(RESTORED)).toHaveCount(0); // без согласия — ни прослушать, ни отправить
+    await expect(page.getByTestId("record-send")).toHaveCount(0);
     await page.getByTestId("voice-agree").check();
-    await page.getByTestId("voice-next").click();
     await expect(page.getByText(RESTORED)).toBeVisible();
     await page.getByTestId("record-send").click();
     await expect(page.getByTestId("voice-done")).toBeVisible({ timeout: 30_000 });
+
+    // П1: «Записать заново» — имя остаётся, согласие заново; новая запись заменяет прежнюю
+    await page.getByTestId("voice-redo").click();
+    await expect(page.getByTestId("voice-name")).toHaveValue("Анна");
+    await expect(page.getByTestId("voice-agree")).not.toBeChecked();
+    await page.getByTestId("voice-agree").check();
+    await recordWithMic(page, "Начать запись", 6000);
+    await page.getByTestId("record-send").click();
+    await expect(page.getByTestId("voice-done")).toBeVisible({ timeout: 30_000 });
+    const all = await page.request.get("/api/voices", { headers: { "x-family-token": token } });
+    expect(((await all.json()) as { voices: unknown[] }).voices).toHaveLength(1);
 
     await page.reload();
     await expect(page.getByTestId("voice-consent")).toBeVisible();

@@ -185,7 +185,7 @@ export default async function RecordPage({
   // #1897: у книги есть владелец, а открыл её рассказчик по ссылке — стена без цен и версий, на языке рассказчика (payIn не нужен).
   // «Отправить семье» — пока нет письма владельцу «Корни готовы» (mail_lifecycle).
   const gate = await payGate(token, view.family.id);
-  const ownerPays = gate.ok ? null : { masked: gate.masked, shareTitle: flag("mail_lifecycle") ? null : view.family.name };
+  const ownerPays = gate.ok ? null : { masked: gate.masked, shareTitle: flag("mail_lifecycle") ? null : view.family.name, ...(flagFor("narrator_link", langCtx) ? { finish: true } : {}) };
 
   // В1d (флаг book_editions): версии ещё нет — стена оплаты после «Корней» показывает три версии книги
   const editionState = ownerPays ? null : await familyEditionState(view.family);

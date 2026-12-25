@@ -22,12 +22,25 @@ const FOREIGN = new Set(["TypeError", "SyntaxError", "ReferenceError", "RangeErr
 
 /**
  * #1909: что написать человеку, когда отправка своим fetch не удалась. Обрыв связи — net; ответ нашего сервера (throw new Error(data.message)) —
- * как есть, он уже на языке сайта; всё остальное — fallback.
+ * как есть, он уже на языке сайта; всё остальное — fallback. late — слова на случай, когда ответа не дождались (answerIn).
  */
-export function errorText(error: unknown, net: string, fallback: string): string {
+export function errorText(error: unknown, net: string, fallback: string, late = fallback): string {
   if (isNetError(error)) return net;
+  if (isLate(error)) return late;
   const e = error as { name?: unknown; message?: unknown } | null | undefined;
   return typeof e?.message === "string" && e.message && !FOREIGN.has(String(e.name)) ? e.message : fallback;
+}
+
+/** #2007: дольше этого ответа не ждём — человеку нужен выход, а не вечное «Отправляем…». */
+const ANSWER_MS = 45_000;
+
+/** signal для fetch: сервер молчит — запрос прерывается сам. В старых браузерах предела нет, как раньше. */
+export const answerIn = (ms = ANSWER_MS): AbortSignal | undefined => AbortSignal.timeout?.(ms);
+
+/** Не дождались ответа (answerIn). Дошёл ли запрос, неизвестно: он мог и сработать. Safari раньше называл это AbortError. */
+export function isLate(error: unknown): boolean {
+  const name = (error as { name?: unknown } | null | undefined)?.name;
+  return name === "TimeoutError" || name === "AbortError";
 }
 
 /** router.refresh() без связи уводит со страницы на пустой экран браузера: перечитываем, только когда сеть есть. */

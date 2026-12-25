@@ -1,7 +1,7 @@
 // 2А: что написать на экране оплаты — чистые функции без сервера (их проверяют тесты): цена на карточке тарифа тем же quote(), что
 // итог (#1904), уже купленная версия (#1943), код общины, который ничего не дал (#1961), слова при обрыве связи (#1909).
 import type { Key, T } from "@/lib/i18n/translate";
-import { isNetError } from "@/lib/net-error";
+import { isLate, isNetError } from "@/lib/net-error";
 import { editionItemFor, type OwnedBook } from "./books";
 import { skuOfPlan, type PriceBook } from "./catalog";
 import { DEFAULT_PLAN_ID, type Plan } from "./plans";
@@ -77,6 +77,11 @@ export function communityKept(line: QuoteLine, pct: number): boolean {
   if (credit <= 0) return line.discountKzt > 0;
   const rest = line.unitKzt - credit;
   return rest > 0 && ((line.rodCreditKzt ?? 0) > 0 || line.centerPrint === true || line.discountKzt - credit !== Math.round((rest * pct) / 100));
+}
+
+/** #2007: оплата, на которую ответа не дождались, могла пройти: сначала проверить, потом платить ещё раз. */
+export function payFailText(e: unknown, t: T, fallback: Key, net: Key = "pay.err.net"): string {
+  return isLate(e) && !isNetError(e) ? t("act.err.latePay") : payErrorText(e, t, fallback, net);
 }
 
 /** #1909: обрыв связи — «Нет связи…» на языке сайта; слова сервера — как есть; ошибку браузера или кода человеку не показываем. */

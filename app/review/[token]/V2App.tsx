@@ -4,6 +4,8 @@
 // Ответ: 👍 «Звучит нормально» · ✏️ «Поправить» (текст, отметки голоса, можно надиктовать) · ❓ «Не понял»;
 // «Не уверен — пропустить». Каждый ответ сохраняется сразу (вернуться можно «← Назад»). Итог — «Что изменится благодаря вам».
 import { useEffect, useRef, useState, useTransition } from "react";
+import { ProgressFill } from "@/components/ui/motion/ProgressFill";
+import { scrollMotion } from "@/components/ui/motion/scroll";
 import { REVIEW_VOICE_MARKS, type ReviewTaskLang, type ReviewTaskType, type ReviewVoiceMark } from "@/lib/types";
 import { sessionSummary, type CardAnswer } from "../_lib/v2/core";
 import { fmt, type V2Strings } from "../_lib/v2/strings";
@@ -64,7 +66,7 @@ export function V2App(props: {
     setMsg(null);
     if (idx + 1 >= total) setPhase("finish");
     else setIdx(idx + 1);
-    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: scrollMotion() });
   };
 
   const save = (body: Record<string, unknown>, apply: Pick<V2Card, "answer" | "skipped">) => {
@@ -219,7 +221,7 @@ function Progress({ done, total, at, s }: { done: number; total: number; at: num
         <span>{pct}%</span>
       </div>
       <div className="h-2 overflow-hidden rounded-button bg-linen" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-        <div className="h-full rounded-button bg-copper transition-all" style={{ width: `${pct}%` }} />
+        <ProgressFill value={pct / 100} className="rounded-button bg-copper" />
       </div>
     </div>
   );
