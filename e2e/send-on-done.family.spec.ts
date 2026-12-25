@@ -171,19 +171,20 @@ test("голос родного: «Готово» отправляет само;
   });
 
   await test.step("сервер принял голос, ответ не дошёл → отказ, повтор не создаёт второй", async () => {
-    let reached = false;
-    await page.route(
-      (u) => u.pathname.startsWith("/api/voices/r/"),
-      async (route) => {
-        await route.fetch();
-        reached = true;
-        await route.abort("connectionreset");
-      },
-      { times: 1 },
-    );
+    // не page.route: WebKit не отдаёт перехвату содержимое файла в multipart, и сервер получил бы пустую запись
+    await page.evaluate(() => {
+      const real = window.fetch;
+      window.fetch = async (...a) => {
+        const res = await real(...a);
+        if (!String(a[0]).includes("/api/voices/r/")) return res;
+        window.fetch = real;
+        Object.assign(window, { __lostAnswer: res.status });
+        throw new TypeError("Load failed");
+      };
+    });
     await page.getByTestId("voice-agree").check();
     await expect(auto(page)).toBeVisible();
-    await expect.poll(() => reached, { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __lostAnswer?: number }).__lostAnswer), { timeout: 30_000 }).toBe(201);
     await expect(page.getByTestId("record-send")).toBeEnabled({ timeout: 30_000 });
     expect(await voices()).toBe(1);
     await page.getByTestId("record-send").click();
