@@ -1,0 +1,56 @@
+{
+ "scenario": "Страница книги: только что сохранённое видно сразу",
+ "file": "n1-novoe",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга до правки",
+   "status": "прошёл",
+   "ms": 297,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-kniga-do-pravki.jpg",
+    "01-kniga-do-pravki-ves.jpg"
+   ],
+   "remarks": [
+    "/f/ открылась за 295 мс"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Три правки подряд: книга каждый раз показывает последнюю",
+   "status": "упал",
+   "ms": 20172,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "02-tri-pravki-podryad-kniga-kazhdyy-raz-pok-upal.jpg",
+    "02-tri-pravki-podryad-kniga-kazhdyy-raz-pok-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: locator('body')\nExpected substring: \"Это первая правка\"\nReceived string:    \"ВКнига: Вымышленная Мария▾Сохранить книгуЧтобы не потерять книгу, если потеряется ссылка: книга будет в вашем аккаунте, а вход — по коду на почту.Сохранить по почте← ПР0 свежее iphone 51776562420Книга семьиВымышленная МарияКнига семьи: ПР0 свежее iphone 51776562420Книга готова: 4 стр. формата A5, собрана 25 декабря в 16:37.Готово для книги: 1 глава (1 рассказ). Книга будет полнее с 5 рассказами, но собрать можно уже сейчас.Открыть книгу (PDF)Скачать PDFПересобрать с новыми главами\"\nTimeout: 20000ms\n\nCall log:"
+  },
+  {
+   "n": 3,
+   "title": "Новый рассказ виден на странице книги без ожидания",
+   "status": "упал",
+   "ms": 20321,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "03-novyy-rasskaz-viden-na-stranice-knigi-be-upal.jpg",
+    "03-novyy-rasskaz-viden-na-stranice-knigi-be-upal-ves.jpg"
+   ],
+   "remarks": [
+    "/f/ открылась за 187 мс"
+   ],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: locator('body')\nExpected substring: \"Второй рассказ о реке\"\nReceived string:    \"ВКнига: Вымышленная Мария▾Сохранить книгуЧтобы не потерять книгу, если потеряется ссылка: книга будет в вашем аккаунте, а вход — по коду на почту.Сохранить по почте← ПР0 свежее iphone 51776562420Книга семьиВымышленная МарияКнига семьи: ПР0 свежее iphone 51776562420Книга готова: 4 стр. формата A5, собрана 25 декабря в 16:37.Готово для книги: 1 глава (2 рассказа). Книга будет полнее с 5 рассказами, но собрать можно уже сейчас.Открыть книгу (PDF)Скачать PDFПересобрать с новыми главами\"\nTimeout: 20000ms\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}
