@@ -1,0 +1,62 @@
+{
+ "scenario": "Сеть пропала при прослушивании",
+ "file": "b32-zapis",
+ "role": "ссылка",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга",
+   "status": "прошёл",
+   "ms": 503,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-15 Глава играет",
+   "status": "прошёл",
+   "ms": 3358,
+   "page": "/listen/audiobook/b6efe8b3…",
+   "shots": [
+    "02-11-15-glava-igraet.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-15 Минута без сети: экран не пустой",
+   "status": "прошёл",
+   "ms": 30016,
+   "page": "/listen/audiobook/b6efe8b3…",
+   "shots": [
+    "03-11-15-minuta-bez-seti-ekran-ne-pustoy.jpg"
+   ],
+   "remarks": [
+    "без сети: {\"t\":33.098997,\"p\":false,\"err\":0}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-15 Сеть вернулась: играет дальше с того же места",
+   "status": "прошёл",
+   "ms": 5024,
+   "page": "/listen/audiobook/b6efe8b3…",
+   "shots": [
+    "04-11-15-set-vernulas-igraet-dal-she-s-togo.jpg"
+   ],
+   "remarks": [
+    "после: {\"t\":38.442347,\"p\":false,\"err\":0}"
+   ]
+  }
+ ],
+ "books": [
+  "b6efe8b3"
+ ],
+ "site": []
+}

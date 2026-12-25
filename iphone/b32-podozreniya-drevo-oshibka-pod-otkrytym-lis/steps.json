@@ -1,0 +1,70 @@
+{
+ "scenario": "Древо: ошибка под открытым листом",
+ "file": "b32-podozreniya",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга с людьми",
+   "status": "прошёл",
+   "ms": 1071,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-kniga-s-lyud-mi.jpg",
+    "01-kniga-s-lyud-mi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Карточка рассказчика, «Исправить»",
+   "status": "прошёл",
+   "ms": 1455,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "02-kartochka-rasskazchika-ispravit.jpg",
+    "02-kartochka-rasskazchika-ispravit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-21 П-07 Год 1700: отказ виден в окне",
+   "status": "прошёл",
+   "ms": 2650,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-3-21-p-07-god-1700-otkaz-viden-v-okne.jpg",
+    "03-3-21-p-07-god-1700-otkaz-viden-v-okne-ves.jpg"
+   ],
+   "remarks": [
+    "видно в окне: Год рождения: год от 1800 до 2026"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-10 П-07 Без сети «Сохранить»: видно в открытой карточке",
+   "status": "прошёл",
+   "ms": 2636,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-11-10-p-07-bez-seti-sohranit-vidno-v-otk.jpg",
+    "04-11-10-p-07-bez-seti-sohranit-vidno-v-otk-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи. Проверьте интернет и попробуйте ещё раз."
+   ]
+  }
+ ],
+ "books": [
+  "6747a4f0"
+ ],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}

@@ -1,0 +1,78 @@
+{
+ "scenario": "Правка главы: пустое, длинное, эмодзи",
+ "file": "b32-zapis",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 528,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-45 Пустой абзац возвращает текст книги",
+   "status": "прошёл",
+   "ms": 457,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-11-45-pustoy-abzac-vozvraschaet-tekst-kn.jpg",
+    "02-11-45-pustoy-abzac-vozvraschaet-tekst-kn-ves.jpg"
+   ],
+   "remarks": [
+    "Ваша правка сохранена — проверьте"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "11-45 Больше 4000 знаков: понятный отказ, а не тихая обрезка",
+   "status": "прошёл",
+   "ms": 458,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-11-45-bol-she-4000-znakov-ponyatnyy-otka.jpg",
+    "03-11-45-bol-she-4000-znakov-ponyatnyy-otka-ves.jpg"
+   ],
+   "remarks": [
+    "вставили 4830, в поле 4830",
+    "сказано: Не помещается: до 4000 знаков, сейчас 4829. Сократите или разделите на два абзаца."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-45 Эмодзи и переносы сохраняются как введено",
+   "status": "прошёл",
+   "ms": 606,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-11-45-emodzi-i-perenosy-sohranyayutsya-k.jpg",
+    "04-11-45-emodzi-i-perenosy-sohranyayutsya-k-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-45 Глава на странице после правок",
+   "status": "прошёл",
+   "ms": 81,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "05-11-45-glava-na-stranice-posle-pravok.jpg",
+    "05-11-45-glava-na-stranice-posle-pravok-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "332610df"
+ ],
+ "site": []
+}

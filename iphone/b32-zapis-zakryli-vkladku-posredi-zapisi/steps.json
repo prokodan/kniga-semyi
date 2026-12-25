@@ -1,0 +1,82 @@
+{
+ "scenario": "Закрыли вкладку посреди записи",
+ "file": "b32-zapis",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга",
+   "status": "прошёл",
+   "ms": 3324,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-17 Говорим и закрываем вкладку",
+   "status": "прошёл",
+   "ms": 8287,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-11-17-govorim-i-zakryvaem-vkladku.jpg",
+    "02-11-17-govorim-i-zakryvaem-vkladku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-17 Открыли книгу снова: запись предлагают восстановить",
+   "status": "прошёл",
+   "ms": 782,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-17 Экран с восстановленной записью",
+   "status": "прошёл",
+   "ms": 11,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-11-17-ekran-s-vosstanovlennoy-zapis-yu.jpg",
+    "04-11-17-ekran-s-vosstanovlennoy-zapis-yu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-17 Восстановленная ушла к тому же вопросу",
+   "status": "прошёл",
+   "ms": 958,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-11-17-vosstanovlennaya-ushla-k-tomu-zhe.jpg",
+    "05-11-17-vosstanovlennaya-ushla-k-tomu-zhe-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "11-38 «Назад» после отправки: рассказ не уходит снова",
+   "status": "прошёл",
+   "ms": 3447,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "06-11-38-nazad-posle-otpravki-rasskaz-ne-uh.jpg",
+    "06-11-38-nazad-posle-otpravki-rasskaz-ne-uh-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "7f2b0c84"
+ ],
+ "site": []
+}
