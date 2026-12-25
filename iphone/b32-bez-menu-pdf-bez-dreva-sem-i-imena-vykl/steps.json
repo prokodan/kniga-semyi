@@ -1,0 +1,56 @@
+{
+ "scenario": "PDF без древа семьи: имена выключены",
+ "file": "b32-bez-menu",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Две связанные книги",
+   "status": "прошёл",
+   "ms": 1128,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-53 Страница PDF: галочки «Добавить древо семьи» нет",
+   "status": "прошёл",
+   "ms": 491,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "02-3-53-stranica-pdf-galochki-dobavit-drevo.jpg",
+    "02-3-53-stranica-pdf-galochki-dobavit-drevo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-53 Адрес файла с древом отказывает, обычная книга собирается",
+   "status": "прошёл",
+   "ms": 223,
+   "page": "",
+   "shots": [
+    "03-pdf-str-01.jpg",
+    "03-pdf-str-02.jpg",
+    "03-pdf-str-03.jpg",
+    "03-pdf-str-04.jpg",
+    "03-pdf-str-05.jpg"
+   ],
+   "remarks": [
+    "ответ на адрес файла с древом: 404",
+    "PDF: страниц 5"
+   ]
+  }
+ ],
+ "books": [
+  "cf5ab397",
+  "9e5e195c"
+ ],
+ "site": []
+}

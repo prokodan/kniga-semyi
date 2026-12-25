@@ -1,0 +1,86 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.103:3000
+[32m[1m✓[22m[39m Ready in 101ms
+[32m[1m✓[22m[39m Running next.config.ts took 43ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 941 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 823 мс
+[sql] область staff: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[mail] console login_code h:196754c3
+[mail] console login_code h:c914b802
+[mail] console owner_claimed h:196754c3
+[sql] область family: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[mail] console owner_claimed h:c914b802
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[sql] область rod: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[mail] console owner_claimed h:c914b802
+[sql] область move: Kysely (unknown)
+[mail] console login_code h:178171a6
+[sql] область links: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[mail] console owner_claimed h:178171a6
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[promo] бронь: код c1705cd6, кампания 87120802, скидка 14900 ₸
+[promo] активирован: код c1705cd6, кампания 87120802, скидка 14900 ₸
+[mail] console receipt h:c914b802
+[mail] console login_code h:aacff6fc
+[mail] console owner_claimed h:aacff6fc
+[mail] console owner_claimed h:aacff6fc
+[book] cf5ab397…: 1 глав (рассказов 1), 5 стр., 52 КБ, 192 мс
+[book] cf5ab397…: 1 глав (рассказов 1), 5 стр., 52 КБ, 115 мс
+[mail] console export_ready h:c914b802
+[cabinet] экспорт 73f75c39: файлов 3, 1 КБ
+[book] 73f75c39…: 1 глав (рассказов 1), 4 стр., 40 КБ, 114 мс
+[book] 73f75c39…: 1 глав (рассказов 1), 4 стр., 40 КБ, 96 мс
