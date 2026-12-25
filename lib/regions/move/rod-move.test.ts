@@ -79,6 +79,7 @@ function deps(): StartDeps {
     index: { family: (id) => index.family(id), putFamily: (id, r) => index.putFamily(id, r), move: (m) => (indexMove ? indexMove(() => index.move(m)) : index.move(m)) },
     region: (id) => R[id as "eu"].side,
     now: clock,
+    crossBorder: async (_db, ids) => new Map(ids.map((id) => [id, "given" as const])),
     payers: { hmac: (id) => payerHmac(PEPPER, id), put: (rows) => new SqlPayerIndex(eu).put(rows) },
     rodBack: async (family, region) => (rodOn ? service(region as "eu").resume(family) : undefined),
     beforeStep: (step) => hook?.(step),

@@ -10,7 +10,7 @@ import type { MoveRow } from "@/lib/db/move/store";
 import { MOVE_TABLES } from "@/lib/db/move/tables";
 import type { EnqueueSpec, JobDef } from "@/lib/jobs/types";
 import { familyManifest } from "./files";
-import { advanceMove, beforeSwitch, failMove, pointerMoved, RegionUnavailable, type MoveDeps, type Next } from "./engine";
+import { advanceMove, beforeSwitch, failMove, pointerMoved, RegionUnavailable, withoutConsent, type MoveDeps, type Next } from "./engine";
 import {
   MOVE_COOLDOWN_MS,
   POST_SWITCH_RETRY_MS,
@@ -120,6 +120,9 @@ export async function requestFamilyMove(d: StartDeps, familyId: string, toRegion
   const from = await currentRegion(d, F);
   if (from === toRegion) return refuse("preflight:same_region");
   if (await centerHolds(d, F, from)) return refuse("preflight:center");
+  // #1715: регион книги сейчас недоступен — ответит preflight, как и с центром
+  const here = dbOf(d, from);
+  if (here && (await withoutConsent(d, here, toRegion, [F])).length) return refuse("preflight:consent");
   const last = await d.moves.lastSwitchedAt(F);
   if (!o.center && last && d.now() - Date.parse(last) < MOVE_COOLDOWN_MS) return refuse("preflight:cooldown");
   const row = await d.moves.create({ familyId: F, from, to: toRegion, actorKind: actor.kind, requestCode });
@@ -200,6 +203,7 @@ export async function planFamilyMove(d: StartDeps, familyId: string, toRegion: s
   }
   if (!(await familyExists(src.db, F))) return { ...base, verdict: "preflight:no_family" };
   if (await centerKeeps(d, src.db, F)) return { ...base, verdict: "preflight:center" };
+  if ((await withoutConsent(d, src.db, toRegion, [F])).length) return { ...base, verdict: "preflight:consent" };
   const active = await d.moves.active(F);
   return {
     ...base,

@@ -95,6 +95,7 @@ function deps(): StartDeps {
     index: { family: (id) => index.family(id), putFamily: (id, r) => index.putFamily(id, r), move: (m) => index.move(m) },
     region: (id) => sides[id]!,
     now: () => T,
+    crossBorder: async (_db, ids) => new Map(ids.map((id) => [id, "given" as const])),
     beforeStep: (step) => hook?.(step),
     enqueue: (spec) => enqueueWith(queue, registry, spec, T),
     routing: () => true,

@@ -1,5 +1,5 @@
 // Ф5 (#1717, флаг regions_v1): «Кому пора переезжать» — книги страны, которые остались в прежнем регионе. Имён нет: обезличенная подпись,
-// версия согласия, письмо и состояние прошлого переезда. Кнопки — move-actions.ts (нужен свежий код из почты).
+// второе согласие, письмо и состояние прошлого переезда. Кнопки — move-actions.ts (нужен свежий код из почты).
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { Badge, Notice, Section, btnCls, btnGhostCls, fmtTime, inputCls } from "@/components/admin/ui";
 import { anonLabel } from "@/lib/privacy/label";
@@ -7,6 +7,9 @@ import { pseudoSalt } from "@/lib/privacy/pseudo";
 import { MOVE_STATE_RU, type MoveState } from "@/lib/regions/move-bridge";
 import type { MoveQueue as Queue } from "@/lib/regions/move/server";
 import { moveQueueAction } from "../move-actions";
+
+/** #1715: без «есть» переезд ответит отказом. */
+const CONSENT_RU = { given: "есть", none: "нет", withdrawn: "отозвано" } as const;
 
 export function MoveQueue({ to, name, queue }: { to: string; name: string; queue: Queue | null }) {
   return (
@@ -30,7 +33,7 @@ export function MoveQueue({ to, name, queue }: { to: string; name: string; queue
                   <span className="flex flex-col gap-1">
                     <span className="font-medium">{anonLabel(r.id, pseudoSalt())}</span>
                     <span className="text-sm text-muted">
-                      согласие: {r.consent ?? "нет галочки"} · письмо: {r.noticeAt ? fmtTime(r.noticeAt) : "не отправляли"}
+                      второе согласие: {CONSENT_RU[r.crossBorder]} · письмо: {r.noticeAt ? fmtTime(r.noticeAt) : "не отправляли"}
                       {r.state ? ` · переезд: ${MOVE_STATE_RU[r.state as MoveState] ?? r.state}${r.reason ? ` (${r.reason})` : ""}` : ""}
                     </span>
                     {r.heldByCenter ? <Badge tone="off">книга у центра — едет вместе с ним</Badge> : null}
