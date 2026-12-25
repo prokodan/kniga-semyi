@@ -16,7 +16,7 @@ import { SUPPORT_EMAIL } from "@/lib/mail/layout";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("acc.sec.meta"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: t("acc.sec.meta"), robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // S1в (#978, флаг accounts_v1): безопасность аккаунта — «Мои сессии» (устройства, выйти на одном или везде), смена почты (код на

@@ -16,7 +16,7 @@ import { dropKinAction, kinAction, sameAction, unlinkAction } from "../tree-acti
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("rod.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("rod.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // Р5г (флаг rod_v1, docs/v3/ROD.md §6, §8.1, случай 10): «Кто из ваших — Иван?» — первый экран после «Да, это наши», и «Кем вам

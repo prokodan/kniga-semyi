@@ -407,7 +407,7 @@ export function listedLanguages<L extends Layer>(layer: L): readonly [ListedLang
 
 /**
  * Языки слоя по статусу, в порядке реестра. Без `status` — всё, что не off (есть или скоро).
- * Для таблицы на сайте: `languagesFor("book", "on")` — «есть», `"beta"` — «скоро», `"off"` — «готовим».
+ * Для таблицы на сайте: `languagesFor("book", "on")` — «есть», `"beta"` — «есть» с включённым флагом слоя, иначе «скоро», `"off"` — «готовим».
  */
 export function languagesFor(layer: Layer, status?: LayerStatus | readonly LayerStatus[]): LangCode[] {
   const want: readonly LayerStatus[] = status === undefined ? ["beta", "on"] : typeof status === "string" ? [status] : status;

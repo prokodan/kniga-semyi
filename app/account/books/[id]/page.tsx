@@ -21,6 +21,7 @@ import { TEMPLATE_OF } from "@/lib/mail/lifecycle/rules";
 import { formatKzt } from "@/lib/payments/plans";
 import { receiptOf } from "@/lib/payments/receipt";
 import { DeliveryFieldsForm } from "@/components/pay/DeliveryFields";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { hasDelivery } from "@/lib/payments/delivery-server";
 import { printStatusOf } from "@/lib/payments/print";
 import { getT } from "@/lib/i18n/server";
@@ -55,7 +56,7 @@ import { narratorTree } from "@/lib/tree/family-layer";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("acc.book.meta"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: t("acc.book.meta"), robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 type Search = Promise<{ ok?: string; err?: string; reauth?: string; m?: string }>;
@@ -275,13 +276,13 @@ async function NarratorTreeSection({ id }: { id: string }) {
       <p className={c.inset} data-testid="narrator-tree-state">
         {t(on ? "acc.book.ntree.on" : "acc.book.ntree.off")}
       </p>
-      <form action={narratorTreeAction}>
+      <ActionForm action={narratorTreeAction}>
         <input type="hidden" name="family" value={id} />
         <input type="hidden" name="on" value={on ? "no" : "yes"} />
-        <button type="submit" className={c.secondary} data-testid="narrator-tree-toggle">
+        <SubmitButton busy="save" className={c.secondary} data-testid="narrator-tree-toggle">
           {t(on ? "acc.book.ntree.turnOff" : "acc.book.ntree.turnOn")}
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
     </section>
   );
 }
@@ -312,23 +313,23 @@ async function Members({ id, people, membersOk, fresh, owner }: { id: string; pe
               <span className={c.muted}>{t(ROLE_KEY[m.role])}</span>
             </p>
             {m.role !== "owner" && !m.me && membersOk && owner ? (
-              <form action={setMemberRoleAction} className="flex flex-wrap items-center gap-2" data-testid="member-role-form">
+              <ActionForm action={setMemberRoleAction} className="flex flex-wrap items-center gap-2" data-testid="member-role-form">
                 <input type="hidden" name="family" value={id} />
                 <input type="hidden" name="member" value={m.accountId} />
                 <input type="hidden" name="role" value={m.role === "viewer" ? "editor" : "viewer"} />
-                <button type="submit" className={c.secondary} data-testid="member-role">
+                <SubmitButton busy="save" className={c.secondary} data-testid="member-role">
                   {m.role === "viewer" ? t("acc.book.makeEditor") : t("acc.book.makeViewer")}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             ) : null}
             {m.role !== "owner" && (m.me || (membersOk && owner)) ? (
-              <form action={removeMemberAction}>
+              <ActionForm action={removeMemberAction}>
                 <input type="hidden" name="family" value={id} />
                 <input type="hidden" name="member" value={m.accountId} />
-                <button type="submit" className={c.secondary} data-testid="member-remove">
+                <SubmitButton busy={m.me ? "wait" : "delete"} className={c.secondary} data-testid="member-remove">
                   {m.me ? t("acc.book.leave") : t("acc.book.remove")}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             ) : null}
           </li>
         ))}
@@ -351,13 +352,13 @@ async function Members({ id, people, membersOk, fresh, owner }: { id: string; pe
                 </span>
               </p>
               {membersOk ? (
-                <form action={revokeInviteAction}>
+                <ActionForm action={revokeInviteAction}>
                   <input type="hidden" name="family" value={id} />
                   <input type="hidden" name="invite" value={v.id} />
-                  <button type="submit" className={c.secondary} data-testid="invite-revoke">
+                  <SubmitButton busy="wait" className={c.secondary} data-testid="invite-revoke">
                     {t("acc.book.invite.revoke")}
-                  </button>
-                </form>
+                  </SubmitButton>
+                </ActionForm>
               ) : null}
             </li>
           ))}
@@ -440,12 +441,12 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
             </p>
           ) : null}
           {reauthHint}
-          <form action={requestExportAction}>
+          <ActionForm action={requestExportAction}>
             <input type="hidden" name="family" value={id} />
-            <button type="submit" className={link ? c.secondary : c.primary} data-testid="export-request">
+            <SubmitButton busy="wait" className={link ? c.secondary : c.primary} data-testid="export-request">
               {link || exp.kind === "failed" ? (link ? t("acc.book.export.again") : t("acc.book.export.retry")) : t("acc.book.export.build")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </section>
       )}
 
@@ -490,12 +491,12 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
               {rich(t, deletion.by === "operator" ? "acc.book.del.scheduledOp" : "acc.book.del.scheduled", {}, { date: <b>{dayText(deleteOnFor(deletion.scheduledAt), locale)}</b> })}
             </p>
             {owner ? (
-              <form action={cancelDeletionAction}>
+              <ActionForm action={cancelDeletionAction}>
                 <input type="hidden" name="family" value={id} />
-                <button type="submit" className={c.primary} data-testid="deletion-cancel">
+                <SubmitButton busy="wait" className={c.primary} data-testid="deletion-cancel">
                   {t("acc.book.del.cancel")}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             ) : (
               <p className={c.soft}>{t("acc.book.del.cancelOwner")}</p>
             )}
@@ -512,16 +513,16 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
               <p className={c.soft}>{t("acc.book.del.text", { days: DELETION_GRACE_DAYS })}</p>
               <TaleGoesToo id={id} />
               {reauthHint}
-              <form action={scheduleDeletionAction} className="flex flex-col gap-3">
+              <ActionForm action={scheduleDeletionAction} className="flex flex-col gap-3">
                 <input type="hidden" name="family" value={id} />
                 <label className={c.check}>
                   <input type="checkbox" name="confirm" value="yes" required className={c.checkbox} data-testid="deletion-confirm" />
                   {t("acc.book.del.confirm", { days: DELETION_GRACE_DAYS })}
                 </label>
-                <button type="submit" className={c.danger} data-testid="deletion-request">
+                <SubmitButton busy="wait" className={c.danger} data-testid="deletion-request">
                   {t("acc.book.del.submit")}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             </>
           )
         ) : (
@@ -581,12 +582,12 @@ async function TransferSection({ id, fresh }: { id: string; fresh: boolean }) {
           <p className={c.inset} data-testid="transfer-pending">
             {t("at.tr.pending", { email: open.toMasked ?? "—", date: dayText(open.expiresAt, locale) })}
           </p>
-          <form action={cancelTransferAction}>
+          <ActionForm action={cancelTransferAction}>
             <input type="hidden" name="family" value={id} />
-            <button type="submit" className={c.secondary} data-testid="transfer-cancel">
+            <SubmitButton busy="wait" className={c.secondary} data-testid="transfer-cancel">
               {t("at.tr.cancel")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </>
       ) : candidates.length === 0 ? (
         <p className={c.inset} data-testid="transfer-none">
@@ -632,14 +633,14 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
           {hasAddress && print !== "paid" ? null : (
             <details className={c.details} open={!hasAddress}>
               <summary className={c.summary}>{hasAddress ? t("acc.delivery.change") : t("pay.delivery.title")}</summary>
-              <form action={saveDeliveryAction} className="flex flex-col gap-3">
+              <ActionForm action={saveDeliveryAction} className="flex flex-col gap-3">
                 <input type="hidden" name="family" value={id} />
                 <input type="hidden" name="order" value={o.id} />
                 <DeliveryFieldsForm v3={v3} id={`delivery-${o.number}`} />
-                <button type="submit" className={hasAddress ? c.secondary : c.primary} data-testid="delivery-save">
+                <SubmitButton busy="save" className={hasAddress ? c.secondary : c.primary} data-testid="delivery-save">
                   {t("acc.delivery.save")}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             </details>
           )}
         </div>
@@ -682,7 +683,7 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
           <summary className={c.summary} data-testid="refund-open">
             {t("acc.book.refund.open")}
           </summary>
-          <form action={requestRefundAction} className={c.refundForm}>
+          <ActionForm action={requestRefundAction} className={c.refundForm}>
             <input type="hidden" name="family" value={id} />
             <input type="hidden" name="order" value={o.id} />
             <label className={c.label}>
@@ -703,11 +704,11 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
                 {t("acc.book.refund.second", { amount: formatKzt(plan.returnKzt), held: formatKzt(plan.withheldKzt) })}
               </p>
             ) : null}
-            <button type="submit" className={c.secondary} data-testid="refund-send">
+            <SubmitButton busy="send" className={c.secondary} data-testid="refund-send">
               {t("acc.book.refund.send")}
-            </button>
+            </SubmitButton>
             <p className={c.mutedPlain}>{t("acc.book.refund.note")}</p>
-          </form>
+          </ActionForm>
         </details>
       ) : null}
     </li>

@@ -4,6 +4,7 @@
 // ничего не движется. Снимки — e2e-screens/site/home-v3-<проект>-<ширина>.jpg (артефакт CI).
 import { expect, test, type Page } from "@playwright/test";
 import { langRows } from "../components/site/v3/home-v3";
+import { E2E_FLAGS_ON } from "./env";
 import { openSiteMenu } from "./support";
 
 const WIDTHS = [390, 768, 1440] as const;
@@ -61,7 +62,7 @@ test("главная v3: разделы, «Языки и культуры» — 
   for (const id of ["how", "langs"]) await expect(page.locator(`section#${id}`)).toBeVisible();
 
   // языки: строки и чипы — как в реестре (langRows читает lib/i18n/languages.ts)
-  const rows = langRows();
+  const rows = langRows((f) => E2E_FLAGS_ON.split(",").includes(f));
   const list = page.locator("section#langs [data-lang]");
   await expect(list).toHaveCount(rows.length);
   for (const row of rows) {
