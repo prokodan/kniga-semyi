@@ -53,6 +53,7 @@ import spoken_mixed from "./spoken_mixed";
 import spoken_tr from "./spoken_tr";
 import spoken_uk from "./spoken_uk";
 import staff_v1 from "./staff_v1";
+import start_short from "./start_short";
 import start_v3 from "./start_v3";
 import steps_forward from "./steps_forward";
 import tale_names from "./tale_names";
@@ -115,6 +116,7 @@ export const DEFS = {
   spoken_tr,
   spoken_uk,
   staff_v1,
+  start_short,
   start_v3,
   steps_forward,
   tale_names,

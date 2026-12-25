@@ -4,6 +4,7 @@ import { chapterListenPath, legacyListenSecret, listenPath } from "@/lib/book/qr
 import { ownBook } from "@/lib/tree/fixtures/two-books";
 import { FEDOR } from "../b32-rod";
 import { addMember, newCenter } from "../../centers-support";
+import { openStartMore } from "../../support";
 import { fastMicrophone } from "../../long-record.mic";
 import { ANGL, akk, db, eshche, glava, type Kniga, list, must, rows, setEst, setiNet, uchastnik, ushlo, vidno, vladelec } from "../b32-support";
 import { expect, osmotr, type Osm } from "../stand";
@@ -50,6 +51,7 @@ osmotr("Старт: пусто, вернулись, двойное нажати�
     await page.getByLabel(IMYA).fill("Вымышленная Мария");
     await page.getByLabel(NAZV).fill("Б3-2 год");
     await soglasie(page);
+    await openStartMore(page);
     for (const y of ["1800", "2099"]) {
       await page.locator('input[name="birthYear"]').fill(y);
       await sozdat(page).click();
@@ -61,6 +63,7 @@ osmotr("Старт: пусто, вернулись, двойное нажати�
   await osm.check("11-20 Обновили страницу: введённое на месте", async () => {
     await forma(page);
     await page.getByLabel(IMYA).fill("Вымышленный Пётр");
+    await openStartMore(page);
     await page.locator('input[name="birthYear"]').fill("1941");
     await page.getByLabel(NAZV).fill("Б3-2 черновик");
     await page.waitForTimeout(700);
