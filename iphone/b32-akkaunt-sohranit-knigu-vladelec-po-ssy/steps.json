@@ -1,0 +1,130 @@
+{
+ "scenario": "Сохранить книгу: владелец по ссылке",
+ "file": "b32-akkaunt",
+ "role": "ссылка",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "9-11 Полоска «Сделать меня владельцем»",
+   "status": "прошёл",
+   "ms": 277,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-9-11-poloska-sdelat-menya-vladel-cem.jpg",
+    "01-9-11-poloska-sdelat-menya-vladel-cem-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-11 «Сохранить книгу» в шапке: зачем это",
+   "status": "прошёл",
+   "ms": 585,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-9-11-sohranit-knigu-v-shapke-zachem-eto.jpg",
+    "02-9-11-sohranit-knigu-v-shapke-zachem-eto-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-11 Почта для книги",
+   "status": "прошёл",
+   "ms": 325,
+   "page": "/account/claim/<скрыто>",
+   "shots": [
+    "03-9-11-pochta-dlya-knigi.jpg",
+    "03-9-11-pochta-dlya-knigi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-11 Код принят: книга в «Мои книги», роль «владелец»",
+   "status": "прошёл",
+   "ms": 152,
+   "page": "/account",
+   "shots": [
+    "04-9-11-kod-prinyat-kniga-v-moi-knigi-rol-v.jpg",
+    "04-9-11-kod-prinyat-kniga-v-moi-knigi-rol-v-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-12 Своя книга ещё раз: «Эта книга уже в вашем аккаунте.»",
+   "status": "прошёл",
+   "ms": 132,
+   "page": "/account/claim/<скрыто>",
+   "shots": [
+    "05-9-12-svoya-kniga-esche-raz-eta-kniga-uzh.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-13 С другого телефона: «У книги появился владелец»",
+   "status": "прошёл",
+   "ms": 402,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "06-9-13-s-drugogo-telefona-u-knigi-poyavils.jpg",
+    "06-9-13-s-drugogo-telefona-u-knigi-poyavils-ves.jpg"
+   ],
+   "remarks": [
+    "ссылок в полоске: 1"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "9-13 «Напишите нам» — есть куда нажать",
+   "status": "прошёл",
+   "ms": 7,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "07-9-13-napishite-nam-est-kuda-nazhat.jpg",
+    "07-9-13-napishite-nam-est-kuda-nazhat-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "9-11 Ссылка семьи работает как раньше",
+   "status": "прошёл",
+   "ms": 13,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "9-13 Через 14 дней полоски нет",
+   "status": "прошёл",
+   "ms": 227,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "9-12 Книга с владельцем: «У этой книги уже есть владелец»",
+   "status": "прошёл",
+   "ms": 232,
+   "page": "/account/claim/<скрыто>",
+   "shots": [
+    "10-9-12-kniga-s-vladel-cem-u-etoy-knigi-uzh.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "6807c2a8"
+ ],
+ "site": []
+}

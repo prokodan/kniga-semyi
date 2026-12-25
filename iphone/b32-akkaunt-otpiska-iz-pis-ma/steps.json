@@ -1,0 +1,71 @@
+{
+ "scenario": "Отписка из письма",
+ "file": "b32-akkaunt",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 1118,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-18 Живая ссылка: «Напоминания отключены» без входа",
+   "status": "прошёл",
+   "ms": 218,
+   "page": "/mail/unsubscribed",
+   "shots": [
+    "02-9-18-zhivaya-ssylka-napominaniya-otklyuc.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-18 В кабинете они и правда отключены",
+   "status": "прошёл",
+   "ms": 263,
+   "page": "/account/settings",
+   "shots": [
+    "03-9-18-v-kabinete-oni-i-pravda-otklyucheny.jpg",
+    "03-9-18-v-kabinete-oni-i-pravda-otklyucheny-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-18 Ссылка старше 90 дней: «Ссылка устарела»",
+   "status": "прошёл",
+   "ms": 108,
+   "page": "/mail/unsubscribed",
+   "shots": [
+    "04-9-18-ssylka-starshe-90-dney-ssylka-ustar.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-18 «Открыть кабинет»",
+   "status": "упал",
+   "ms": 20002,
+   "page": "/mail/unsubscribed",
+   "shots": [
+    "05-9-18-otkryt-kabinet-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByRole('link', { name: /кабинет/i }).first()\n"
+  }
+ ],
+ "books": [
+  "ae13e1ff"
+ ],
+ "site": []
+}

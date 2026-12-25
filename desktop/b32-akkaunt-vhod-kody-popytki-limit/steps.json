@@ -1,0 +1,189 @@
+{
+ "scenario": "Вход: коды, попытки, лимит",
+ "file": "b32-akkaunt",
+ "role": "гость",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "9-01 Кабинет без входа ведёт на «Вход»",
+   "status": "прошёл",
+   "ms": 776,
+   "page": "/login",
+   "shots": [
+    "01-9-01-kabinet-bez-vhoda-vedet-na-vhod.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-01 Почта, «Получить код»: шесть цифр",
+   "status": "прошёл",
+   "ms": 328,
+   "page": "/login",
+   "shots": [
+    "02-9-01-pochta-poluchit-kod-shest-cifr.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-01 Неверный код: «Осталось попыток: 4»",
+   "status": "прошёл",
+   "ms": 58,
+   "page": "/login",
+   "shots": [
+    "03-9-01-nevernyy-kod-ostalos-popytok-4.jpg",
+    "03-9-01-nevernyy-kod-ostalos-popytok-4-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-03 Пять неверных: «Попытки закончились»",
+   "status": "прошёл",
+   "ms": 343,
+   "page": "/login",
+   "shots": [
+    "04-9-03-pyat-nevernyh-popytki-zakonchilis.jpg",
+    "04-9-03-pyat-nevernyh-popytki-zakonchilis-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-03 «Отправить код ещё раз»: пришёл новый",
+   "status": "прошёл",
+   "ms": 58769,
+   "page": "/login",
+   "shots": [
+    "05-9-03-otpravit-kod-esche-raz-prishel-novy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-03 Прежний код погас",
+   "status": "прошёл",
+   "ms": 28,
+   "page": "/login",
+   "shots": [
+    "06-9-03-prezhniy-kod-pogas.jpg",
+    "06-9-03-prezhniy-kod-pogas-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-03 11-53 Код старше 10 минут: «Код устарел»",
+   "status": "прошёл",
+   "ms": 78,
+   "page": "/login",
+   "shots": [
+    "07-9-03-11-53-kod-starshe-10-minut-kod-usta.jpg",
+    "07-9-03-11-53-kod-starshe-10-minut-kod-usta-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "9-03 «Другая почта» возвращает к почте",
+   "status": "прошёл",
+   "ms": 45,
+   "page": "/login",
+   "shots": [
+    "08-9-03-drugaya-pochta-vozvraschaet-k-pocht.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "9-01 Верный код: вошли в кабинет",
+   "status": "прошёл",
+   "ms": 1124,
+   "page": "/account",
+   "shots": [
+    "09-9-01-vernyy-kod-voshli-v-kabinet.jpg",
+    "09-9-01-vernyy-kod-voshli-v-kabinet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "9-10 Без центра и без книг: «Мои книги»",
+   "status": "прошёл",
+   "ms": 212,
+   "page": "/account",
+   "shots": [
+    "10-9-10-bez-centra-i-bez-knig-moi-knigi.jpg",
+    "10-9-10-bez-centra-i-bez-knig-moi-knigi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "9-04 Знакомая и незнакомая почта: ответ одинаковый",
+   "status": "прошёл",
+   "ms": 691,
+   "page": "/account",
+   "shots": [
+    "11-9-04-znakomaya-i-neznakomaya-pochta-otve.jpg",
+    "11-9-04-znakomaya-i-neznakomaya-pochta-otve-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "9-03 Больше пяти писем за час: понятный отказ",
+   "status": "прошёл",
+   "ms": 2497,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "строка лимита: id,scope,key_hash,created_at",
+    "Слишком часто. Попробуйте через 60 мин."
+   ]
+  },
+  {
+   "n": 13,
+   "title": "9-03 Как выглядит отказ по лимиту",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/login",
+   "shots": [
+    "13-9-03-kak-vyglyadit-otkaz-po-limitu.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "9-08 Google не настроен: кнопки «Войти через Google» нет",
+   "status": "прошёл",
+   "ms": 208,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "11-35 Двойное нажатие «Получить код»: код один",
+   "status": "прошёл",
+   "ms": 1560,
+   "page": "/account",
+   "shots": [
+    "15-11-35-dvoynoe-nazhatie-poluchit-kod-kod.jpg",
+    "15-11-35-dvoynoe-nazhatie-poluchit-kod-kod-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+  "консоль: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+ ]
+}
