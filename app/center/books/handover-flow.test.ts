@@ -386,7 +386,8 @@ describe("согласие на показ, связанные книги, от�
 
   it("#1952: забрали две книги разом — и текст о них во множественном числе", async () => {
     const [b, c] = [await book(), await book()];
-    const [id, tokenHmac] = [randomUUID(), randomUUID().replaceAll("-", "").repeat(2)];
+    const id = randomUUID();
+    const tokenHmac = hashToken(tokenOf(id), PEPPER);
     expect((await hand.open(A, { id, tokenHmac, kind: "tablet", familyIds: [b.id, c.id], expiresAt: new Date(Date.now() + 600_000).toISOString(), by: null, actor: { kind: "manager", ref: null } })).r).toBe("ok");
     const me = await login();
     expect((await hand.claim(tokenHmac, { accountId: me.id, nameEnc: null }, new Date().toISOString())).r).toBe("done");
