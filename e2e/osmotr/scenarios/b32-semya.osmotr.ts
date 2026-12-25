@@ -151,7 +151,7 @@ osmotr("Древо «Семья»: бабушка и дедушка", { role: "�
     await page.getByRole("dialog").getByTestId("family-split-yes").click();
     await expect(page.getByText("Разъединили. Теперь это разные люди.")).toBeVisible();
     // страница обновляется сама: уйти раньше значит оборвать её загрузку, и она откроет прежний адрес поверх нашего
-    await expect(karta(page, "Игорь")).toHaveCount(2);
+    await expect(page.getByTestId("tree-list").getByRole("button", { name: /Игорь/ })).toHaveCount(2);
     await osm.quiet(page);
     await semya(page, g);
     await expect(karta(page, "Игорь")).toHaveCount(2);

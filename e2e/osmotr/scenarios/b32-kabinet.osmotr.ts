@@ -344,8 +344,8 @@ osmotr("Свежий код, новая ссылка, возврат", { role: "
     await g.goto(`/f/${b.token}`);
     await expect(g.getByText("Эта ссылка устарела").first()).toBeVisible();
   }, { page: g });
-  await osm.check("9-N09 11-49 Старая ссылка: «Войти почтой» и адрес поддержки, на который можно нажать", async () => {
-    await expect(g.getByRole("link", { name: "Войти почтой" })).toHaveAttribute("href", /^\/login/);
+  await osm.check("9-N09 11-49 Старая ссылка: «Войти» и адрес поддержки, на который можно нажать", async () => {
+    await expect(g.getByRole("link", { name: "Войти", exact: true }).and(g.locator('[href^="/login"]')).last()).toBeVisible();
     await expect(g.locator('a[href^="mailto:"]').first()).toBeVisible();
   }, { page: g });
   await osm.check("9-33 Новая открывает книгу", async () => {

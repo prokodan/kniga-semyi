@@ -251,8 +251,8 @@ osmotr("Древо: из рассказов — главы, «Ещё в расс
   const b = await osm.step("Книга с людьми", () => vladelec(osm, { what: "родство", page, src: ownBook("father-side") }), { shot: false });
   const kto = (value: string, relation: string | null) => ({ type: "person", value, relation });
   await glava(b.id, { title: "Брат Семён", text: "Дочь брата Айша приезжала летом. Внук брата Рустам служил на море. Брат жены Эдуард чинил лодки.", facts: [kto("Семён", "брат"), kto("Айша", "дочь брата"), kto("Рустам", "внук брата"), kto("Эдуард", "брат жены"), kto("Архип", "крёстный соседа"), kto("Василиса", null)] });
-  await glava(b.id, { title: "Вечера во дворе", text: "Муж соседки Зинаиды, Серафим, играл на баяне. Пришла соседка Полина с мужем, его звали Аркадий.", facts: [kto("Зинаида", "соседка"), kto("Серафим", "муж"), kto("Полина", "соседка"), kto("Аркадий", "муж")] });
-  await glava(b.id, { title: "Сосед Матвей", text: "Жена соседа Матвея, Клавдия, пекла хлеб на всю улицу.", facts: [kto("Матвей", "сосед"), kto("Клавдия", "жена")] });
+  await glava(b.id, { block: "childhood", question: "childhood-01", title: "Вечера во дворе", text: "Муж соседки Зинаиды, Серафим, играл на баяне. Пришла соседка Полина с мужем, его звали Аркадий.", facts: [kto("Зинаида", "соседка"), kto("Серафим", "муж"), kto("Полина", "соседка"), kto("Аркадий", "муж")] });
+  await glava(b.id, { block: "love", question: "love-01", title: "Сосед Матвей", text: "Жена соседа Матвея, Клавдия, пекла хлеб на всю улицу.", facts: [kto("Матвей", "сосед"), kto("Клавдия", "жена")] });
   await osm.check("3-N01 Чужие муж и жена: не на древе, ждут в «Ещё в рассказах»", async () => {
     await page.goto(`/f/${b.token}/tree`);
     await expect(page.getByTestId("tree-person").first()).toBeVisible();
