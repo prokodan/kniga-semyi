@@ -1,0 +1,42 @@
+{
+ "scenario": "Оплата: ответ не пришёл — второй раз платить не зовём",
+ "file": "n1-novoe",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Сервер принял оплату, ответ потерялся",
+   "status": "прошёл",
+   "ms": 45613,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "01-server-prinyal-oplatu-otvet-poteryalsya.jpg",
+    "01-server-prinyal-oplatu-otvet-poteryalsya-ves.jpg"
+   ],
+   "remarks": [
+    "уже куплено: 1; слова «второй раз не нужно»: 0"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Заказ один, и страница книги его показывает",
+   "status": "прошёл",
+   "ms": 180,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-zakaz-odin-i-stranica-knigi-ego-pokazyva.jpg",
+    "02-zakaz-odin-i-stranica-knigi-ego-pokazyva-ves.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ Сохранить книгу КНИГА СЕМЬИ ПР-Семья ответ не пришёл iphone 51790746750 В 📷 Вымышленная Мария Глава 1 из 5 · Версия книги — «Короткая» Хотите полнее? +2 000 ₸ — ещё 3 главы Записано рассказов: 0 Записать первый рассказ Тестовый запуск: оплата демо, деньги не списываются"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
