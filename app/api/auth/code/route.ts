@@ -16,10 +16,14 @@ import { newSecret, RESEND_AFTER_MS } from "@/lib/auth/core";
 import { globalHostLimitOn, loginRegion } from "@/lib/regions/redirect";
 import { body, gate, json, mailFailed, serverError, str } from "../_lib/http";
 import { apiT, waitText } from "@/app/api/_lib/t";
+import { flag } from "@/lib/flags";
 
 export const dynamic = "force-dynamic";
 
 const PURPOSES = ["login", "claim", "reauth"] as const;
+
+/** П1 (флаг steps_forward): форма проверит код сама после шестой цифры. Поле одинаково для любой почты; выключен — поля нет. */
+const autoField = () => (flag("steps_forward") ? { auto: true } : {});
 
 export async function POST(req: Request) {
   const g = gate(req);
@@ -49,7 +53,7 @@ export async function POST(req: Request) {
         // регион отсюда недоступен: ответ тот же (не выдаём, что аккаунт там есть), письма нет — в лог только id региона
         console.warn(`[auth] код: регион аккаунта ${other.region} недоступен с этой выкладки`);
         await setLoginChallenge(newSecret());
-        return json({ resendAfterSec: RESEND_AFTER_MS / 1000 }, 202);
+        return json({ resendAfterSec: RESEND_AFTER_MS / 1000, ...autoField() }, 202);
       }
       if (purpose === "claim" && familyId) {
         // книга — здесь (её ссылка не увела на хост региона): правило владельца Р8 проверяет её база, до письма
@@ -71,7 +75,7 @@ export async function POST(req: Request) {
       }
     }
     await setLoginChallenge(r.challenge);
-    return json({ resendAfterSec: r.resendAfterSec, ...(r.shown && devCodeAllowed() ? { devCode: r.shown } : {}) }, 202);
+    return json({ resendAfterSec: r.resendAfterSec, ...autoField(), ...(r.shown && devCodeAllowed() ? { devCode: r.shown } : {}) }, 202);
   } catch (e) {
     return serverError(e);
   }

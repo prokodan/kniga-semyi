@@ -3,6 +3,7 @@
 // текстом с пометкой «Из рассказа «…» (глава «…»)», а не одной ссылкой. Внизу «← Оглавление» и «Следующая глава →».
 // Получает модель и capabilities, в базу не ходит: та же страница для семьи, центра и киоска.
 import Link from "next/link";
+import { Forward } from "./Forward";
 import { chapterVoiceIn } from "@/lib/i18n/tails"; // Ф2 (#1450): подпись голоса главы — на языке интерфейса
 import { sectionEyebrow } from "@/lib/book/view/build";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
@@ -48,6 +49,7 @@ export function SectionPage({
   fast,
   any,
   extra,
+  choose = null,
   tx = RU_TX,
 }: {
   view: BookView;
@@ -57,6 +59,8 @@ export function SectionPage({
   fast?: SectionFast | null;
   any?: SectionAnyText | null;
   extra?: React.ReactNode;
+  /** П1 (steps_forward): «Выбрать книгу» — адрес экрана версий; нет — кнопки нет */
+  choose?: string | null;
   /** Л9c: подписи на языке интерфейса (семья); центр и киоск — без него, по-русски */
   tx?: TX;
 }) {
@@ -103,6 +107,8 @@ export function SectionPage({
           {tx.t("record.continue")}
         </Link>
       ) : null}
+
+      {s.status === "none" ? null : <Forward choose={choose} v3={false} t={tx.t} />}
 
       <nav aria-label={tx.t("ch.chaptersAria")} className="mt-2 grid grid-cols-2 gap-3 border-t border-line pt-6">
         {hub ? (

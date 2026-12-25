@@ -17,12 +17,14 @@ import { Spread } from "@/components/chapter/Spread";
 import { StoryWaiting } from "@/components/chapter/StoryWaiting";
 import { BackLink } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
+import { chooseBookHref } from "../../_ui/choose-book";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { familySpeller, spellStory, spellStoryText } from "@/lib/spelling";
 import { NamesNote } from "./NamesNote";
 import { namesNoteFromQuery } from "./names-note";
 import { ExtraLang } from "./ExtraLang";
 import { getT } from "@/lib/i18n/server";
+import type { Locale } from "@/lib/i18n/locales";
 import { loadKkChapter } from "./kk";
 import { SpreadKk } from "./SpreadKk";
 import { shortFamilyId } from "@/lib/observability/scrub";
@@ -35,6 +37,11 @@ import { SpreadV3 } from "@/components/book/v3/SpreadV3";
 import { designV3For } from "@/lib/flags/preview";
 import { storyNeedsCheck, storyTextFor } from "@/lib/book/texts";
 import { MANUAL_CHECK_NOTE } from "@/lib/book/assemble/manual";
+import { Forward } from "@/components/book/Forward";
+import { loadBookView } from "@/lib/book/view/load";
+import { storyForward } from "@/lib/book/view/next-story";
+import { getFamilyByToken } from "@/lib/db/access";
+import { flagFor } from "@/lib/source-flag";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -102,6 +109,9 @@ export default async function ChapterPage({
   // #442: правка имени в /draft попала и в словарь — плашка «В словаре имён тоже поправили…»
   const namesNote = namesNoteFromQuery(sp.names);
   const sectionBack = { href: `/f/${encodeURIComponent(token)}/chapter/${block?.id ?? "other"}`, label: block ? t("ch.back.block", { title: block[locale] ?? block.ru }) : t("ch.back.other") };
+
+  // П1 (флаг steps_forward): внизу готового рассказа — следующий рассказ (или глава) и «Выбрать книгу»; правка имён — на прежнем месте
+  const forward = ready && flag("steps_forward", { familyId: family.id, labs: family.labs }) ? await forwardFrom(token, story, canWrite, locale) : null;
 
   // Д3b (флаг design_v3): рассказ в виде v3 — шапка семьи, разворот на льне, Cormorant; те же действия, адреса и data-testid
   // («← Глава», QR и страница голоса, «Отправить семье», «✎ Исправить имена и даты», «Словарь имён»). Без флага — как было.
@@ -185,6 +195,7 @@ export default async function ChapterPage({
               <Link href={`/f/${token}/names`} className={canWrite ? `-mt-4 ${BOOK_V3.link}` : BOOK_V3.link}>
                 {t("ch.namesAll")}
               </Link>
+              {forward ? <Forward {...forward} v3 t={t} /> : null}
             </>
           ) : (
             <StoryWaiting
@@ -286,6 +297,7 @@ export default async function ChapterPage({
           >
             {t("ch.namesAll")}
           </Link>
+          {forward ? <Forward {...forward} v3={false} t={t} /> : null}
         </>
       ) : (
         <StoryWaiting
@@ -298,4 +310,17 @@ export default async function ChapterPage({
       )}
     </main>
   );
+}
+
+/** П1 (steps_forward): куда дальше от рассказа. Сбой — без кнопок: сам рассказ важнее. */
+async function forwardFrom(token: string, story: { id: string; block: string | null }, canWrite: boolean, locale: Locale) {
+  try {
+    const fv = await getFamilyByToken(token);
+    if (!fv || !flagFor("steps_forward", { familyId: fv.family.id, labs: fv.family.labs ?? null, source: fv.family.source })) return null;
+    const [view, choose] = await Promise.all([loadBookView(fv.family.id, { audience: "family", family: fv, locale }), chooseBookHref(token, fv.family, canWrite)]);
+    return { next: view ? storyForward(view, story) : null, choose };
+  } catch (e) {
+    console.warn(`[chapter] следующий рассказ: ${e instanceof Error ? e.message : e}`);
+    return null;
+  }
 }

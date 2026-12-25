@@ -3,6 +3,7 @@
 // Почты — выдуманные, своя на каждый прогон и проект: лимиты (5 кодов на почту в час) не мешают повторам.
 import { expect, test, type Page } from "@playwright/test";
 import { agreeConsent, skipOwnerEmail } from "./support";
+import { enterCode } from "./auth-code";
 
 const email = (tag: string) => `${tag}-${test.info().project.name}-${Date.now().toString(36)}@e2e.test`;
 
@@ -12,8 +13,7 @@ async function enterDevCode(page: Page) {
   await expect(hint).toBeVisible();
   const code = ((await hint.locator("strong").textContent()) ?? "").trim();
   expect(code).toMatch(/^\d{6}$/);
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
 }
 
 async function createBook(page: Page, title: string, ownerEmail: string | null) {
@@ -35,10 +35,9 @@ test("вход по коду: /login → код → кабинет → выхо�
   await page.getByTestId("auth-email").fill(me);
   await page.getByTestId("auth-send").click();
   // неверный код — «осталось попыток», верный — вход
-  await page.getByTestId("auth-code").fill("000000");
   const hint = ((await page.getByTestId("dev-code").locator("strong").textContent()) ?? "").trim();
   if (hint !== "000000") {
-    await page.getByTestId("auth-verify").click();
+    await enterCode(page, "000000");
     await expect(page.getByText("Код не подошёл. Осталось попыток: 4.")).toBeVisible();
   }
   await enterDevCode(page);

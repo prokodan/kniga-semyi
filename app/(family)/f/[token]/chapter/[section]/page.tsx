@@ -23,6 +23,7 @@ import { loadBookView } from "@/lib/book/view/load";
 import { getDbOrNullFor } from "@/lib/db";
 import { familyRegion } from "@/lib/db/region-scope";
 import { getFamilyByToken } from "@/lib/db/access";
+import { chooseBookHref } from "../../../../_ui/choose-book";
 import { LinkNotFound } from "../../../../_ui/LinkNotFound";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { shortFamilyId } from "@/lib/observability/scrub";
@@ -72,20 +73,21 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
       pollBackoff: flag("poll_backoff", { familyId: fv.family.id, labs: fv.family.labs ?? null }),
     };
   }
+  const choose = await chooseBookHref(token, fv.family, canWrite); // П1 (steps_forward)
   // Д3b (флаг design_v3): глава в виде v3 — шапка семьи, языки сверху, Cormorant, «Слова нашей семьи», плеер голоса внизу
   if (await designV3For(fv.family)) {
     const words = section.chapter ? await sectionWords(fv.family, section.chapter.texts) : [];
     return (
       <BookShellV3 nav={<AccountNav family={fv.family} token={token} />}>
         <ClientFamily id={shortFamilyId(fv.family.id)} />
-        <SectionPageV3 view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} words={words} any={any} extra={extra} tx={tx} />
+        <SectionPageV3 view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} words={words} any={any} extra={extra} choose={choose} tx={tx} />
       </BookShellV3>
     );
   }
   return (
     <>
       <ClientFamily id={shortFamilyId(fv.family.id)} />
-      <SectionPage view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} any={any} extra={extra} tx={tx} />
+      <SectionPage view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} any={any} extra={extra} choose={choose} tx={tx} />
     </>
   );
 }

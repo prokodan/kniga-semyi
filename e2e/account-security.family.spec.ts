@@ -3,6 +3,7 @@
 // Почты — выдуманные, своя на прогон и проект; у проекта свой адрес x-forwarded-for — лимит «20 кодов на IP в час» общий у
 // всех спеков (сайт за localhost видит один IP «unknown»).
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { enterCode } from "./auth-code";
 
 const stamp = () => `${test.info().project.name}-${Date.now().toString(36)}`;
 const IP = () => `198.51.100.${test.info().project.name === "pixel" ? 42 : 41}`;
@@ -18,8 +19,7 @@ async function login(page: Page, email: string) {
   await expect(hint).toBeVisible();
   const code = ((await hint.locator("strong").textContent()) ?? "").trim();
   expect(code).toMatch(/^\d{6}$/);
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
 }
 
 /** Кнопки и поля на телефоне — не ниже 48 px. */

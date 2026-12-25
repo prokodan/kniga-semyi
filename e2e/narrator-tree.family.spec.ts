@@ -3,6 +3,7 @@
 // lib/tree/family-layer.test.ts. Почта и книга — выдуманные.
 import { expect, test } from "@playwright/test";
 import { familyIdByToken } from "./support";
+import { enterCode } from "./auth-code";
 
 const SIZE = { width: 390, height: 844 } as const;
 test.use({ viewport: SIZE });
@@ -19,8 +20,7 @@ test("владелец включает и выключает древо сем�
   await page.getByRole("button", { name: "Создать книгу" }).click();
   const hint = page.getByTestId("dev-code");
   await expect(hint).toBeVisible();
-  await page.getByTestId("auth-code").fill(((await hint.locator("strong").textContent()) ?? "").trim());
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, ((await hint.locator("strong").textContent()) ?? "").trim());
   await expect(page).toHaveURL(/\/f\/[0-9a-f]+/);
   const id = await familyIdByToken(new URL(page.url()).pathname.split("/").pop()!);
 

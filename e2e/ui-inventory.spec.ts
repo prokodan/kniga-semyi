@@ -19,6 +19,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { adminLogin, audioFile, centerLogin, E2E_ENV, firstStoryLink, reloadUntil, SAVED_ANY, SAVED_WAIT, skipWelcome } from "./support";
 import { AUDIT, auditScreen, writeAuditReport } from "./ui-audit";
+import { enterCode } from "./auth-code";
 
 const BASELINE = "e2e/ui-inventory.baseline.json";
 const UPDATE = process.env.UI_INVENTORY_UPDATE === "1";
@@ -182,8 +183,7 @@ const context = (browser: Browser, ip: number): Promise<BrowserContext> =>
 async function enterDevCode(page: Page) {
   const hint = page.getByTestId("dev-code");
   await expect(hint).toBeVisible();
-  await page.getByTestId("auth-code").fill(((await hint.locator("strong").textContent()) ?? "").trim());
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, ((await hint.locator("strong").textContent()) ?? "").trim());
 }
 
 test("опись действий: ни одна кнопка и ссылка не пропала", async ({ browser }) => {

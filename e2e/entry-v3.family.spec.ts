@@ -5,6 +5,7 @@
 // опись e2e/ui-inventory. Снимки — e2e-screens/entry-v3/ (артефакт CI kiosk-screens). Почта — выдуманная, своя на прогон.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { agreeConsent, startFormReady } from "./support";
+import { enterCode } from "./auth-code";
 
 const WIDTHS = [
   { width: 390, height: 844 },
@@ -100,8 +101,7 @@ test("вход v3: /account, кабинет книги и «Безопаснос
   await page.getByTestId("auth-email").fill(`v3acc-${stamp()}@e2e.test`);
   await page.getByTestId("auth-send").click();
   const code = ((await page.getByTestId("dev-code").locator("strong").textContent()) ?? "").trim();
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
   await expect(page).toHaveURL(/\/account$/);
   await looksV3(page, page.locator('main a[href="/start"]').first());
   await shot(page, "account-empty");

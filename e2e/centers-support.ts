@@ -4,6 +4,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 import { emailHmac } from "../lib/auth/core";
 import { E2E_ENV } from "./support";
+import { enterCode } from "./auth-code";
 
 export const CENTERS_ON = E2E_ENV.FLAGS_ON.split(",").includes("centers_v1");
 
@@ -39,8 +40,7 @@ export async function enterByEmail(page: Page, email: string) {
   await page.getByTestId("auth-send").click();
   const hint = page.getByTestId("dev-code");
   await expect(hint).toBeVisible();
-  await page.getByTestId("auth-code").fill(((await hint.locator("strong").textContent()) ?? "").trim());
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, ((await hint.locator("strong").textContent()) ?? "").trim());
 }
 
 /** Телефон и планшет: ничего не вылезает вбок, кнопки не ниже 48 px; снимки — в e2e-screens/centers/. */

@@ -5,6 +5,7 @@ export const chapter: Record<keyof typeof RU, string> = {
   "ch.meta": "Розділ · Книга родини",
   "ch.toc": "← Зміст",
   "ch.next": "Наступний розділ →",
+  "ch.nextStory": "Наступна розповідь →",
   "ch.chaptersAria": "Розділи",
   "ch.langAria": "Мова розділу",
   "ch.storiesAria": "Розповіді частини",

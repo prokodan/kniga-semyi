@@ -9,6 +9,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { adminLogin, adminMenu, familyIdByToken } from "./support";
+import { enterCode } from "./auth-code";
 
 const IP = "198.51.100.33";
 test.use({ extraHTTPHeaders: { "x-forwarded-for": IP } });
@@ -40,8 +41,7 @@ async function enterDevCode(page: Page) {
   await expect(hint).toBeVisible();
   const code = ((await hint.locator("strong").textContent()) ?? "").trim();
   expect(code).toMatch(/^\d{6}$/);
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
 }
 
 /** Вход сотрудника кодом на почту, как в /admin → «Войти кодом на почту». */
