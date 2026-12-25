@@ -22,7 +22,7 @@ export class SupabaseFamilyStore implements FamilyStore {
 
   async createFamily(input: NewFamily) {
     // А1б: режим хэша — в families открытый токен не пишем (null), хэш — в family_tokens; токен вернётся вызывающему один раз
-    const token = newToken();
+    const token = input.repeat?.token ?? newToken();
     const hashed = Boolean(tokenConfig().pepper);
     // А2г: регион данных новой семьи — region_defaults по стране рассказчика (нет таблицы / страны — eu). Пишем только
     // не-eu: eu — default колонки, а до миграции колонки нет (запись упала бы). Без флага: маршрутизация — regions_v1.
@@ -32,6 +32,7 @@ export class SupabaseFamilyStore implements FamilyStore {
     const { data: family, error } = await this.db
       .from("families")
       .insert({
+        ...(input.repeat ? { id: input.repeat.id } : {}),
         access_token: hashed ? null : token,
         name: input.name,
         gift_date: input.gift_date,

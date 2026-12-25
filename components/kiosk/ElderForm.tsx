@@ -1,7 +1,7 @@
 "use client";
 // Карточка старейшины: имя, годы, место, фото с камеры планшета, кто из волонтёров ведёт запись.
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { FailNote, SlowNote } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { kField, kGhost, kLabel, kPrimary } from "./ui";
@@ -9,6 +9,7 @@ import { KV3 } from "./v3";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { errorText } from "@/lib/net-error";
+import { repeatHeaders, repeatKeyFor, type RepeatKey } from "@/lib/start-once";
 
 const MAX_SIDE = 1280;
 
@@ -92,6 +93,8 @@ export function ElderForm({
   const [photoNote, setPhotoNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // #2076: ключ этой карточки — повтор после потерянного ответа вернёт ту же карточку, а не вторую
+  const sent = useRef<RepeatKey | null>(null);
 
   async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -126,10 +129,13 @@ export function ElderForm({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/kiosk/families", { method: "POST", body: form });
-      const data = (await res.json().catch(() => ({}))) as { url?: string; message?: string };
+      sent.current = repeatKeyFor(sent.current, String(form.get("name") ?? ""));
+      const res = await fetch("/api/kiosk/families", { method: "POST", headers: repeatHeaders(sent.current), body: form });
+      const data = (await res.json().catch(() => ({}))) as { url?: string; message?: string; error?: string };
       if (res.status === 401) return router.replace("/kiosk");
+      if (data.error === "key_used") sent.current = null;
       if (!res.ok || !data.url) throw new Error(data.message ?? "Не получилось сохранить карточку. Попробуйте ещё раз.");
+      sent.current = null;
       router.push(data.url);
     } catch (err) {
       setError(errorText(err, t("ki.err.net"), "Не получилось сохранить карточку. Попробуйте ещё раз."));

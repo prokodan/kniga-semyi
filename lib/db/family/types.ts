@@ -27,6 +27,8 @@ export interface NewFamily {
   /** #415: gender — поле «Укажите пол рассказчика» на /start (флаг storyteller_gender); нет — колонку не пишем */
   storyteller: { name: string; name_ko: string | null; birth_year: number | null; birth_place: string | null; gender?: "f" | "m" | null };
   photo: { bytes: Uint8Array; contentType: string } | null;
+  /** #2076: id и ссылка книги из ключа повтора (lib/db/family/repeat.ts). Нет — случайные, как раньше. Книга с таким id есть — ошибка families_pkey. */
+  repeat?: { id: string; token: string } | null;
   /**
    * #233 (флаг culture_packs): выбор на /start — культурные пакеты, язык рассказа, языки книги.
    * Нет — языки по умолчанию базы (ru + корё мар; ru,ko), а традиции — `packs`.

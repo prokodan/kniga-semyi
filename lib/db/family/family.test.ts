@@ -11,6 +11,7 @@ import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
 import { hashToken, newToken } from "@/lib/db/token-core";
 import { MemoryTokenRows, TokenService, TokenTableMissing, type TokenRows } from "@/lib/db/token-service";
 import { SqlFamilyStore, sqlAccessRowsSince, sqlAppendAccessLog, sqlFamilyDemoFlag, sqlFamilyRef, sqlRecentRead } from "./sql";
+import { repeatOf } from "./repeat";
 import { SqlTokenRows } from "./tokens-sql";
 import type { FamilyStore, NewFamily } from "./types";
 
@@ -73,6 +74,21 @@ function familyContract(name: string, make: () => Promise<Made>) {
       const byId = await store.getFamilyById(family.id);
       expect(byId?.family.id).toBe(family.id);
       expect(byId?.storytellers.map((s) => s.id)).toEqual([storyteller.id]);
+    });
+
+    it("#2076: ключ повтора — id и ссылка из него; с тем же ключом вторая книга не создаётся", async () => {
+      const { store } = m;
+      const key = randomUUID();
+      const repeat = repeatOf(key)!;
+      const { family } = await store.createFamily(input({ repeat }));
+      expect([family.id, family.access_token]).toEqual([repeat.id, repeat.token]);
+      expect(repeatOf(key.toUpperCase())).toEqual(repeat);
+      await expect(store.createFamily(input({ repeat: repeatOf(key) }))).rejects.toThrow(/families_pkey/);
+      const view = await store.getFamilyByToken(repeat.token);
+      expect(view?.family.id).toBe(repeat.id);
+      expect(view?.storytellers).toHaveLength(1);
+      expect(repeatOf(randomUUID())!.token).not.toBe(repeat.token);
+      expect([null, "", "key-12345678", "0".repeat(36)].map(repeatOf)).toEqual([null, null, null, null]);
     });
 
     it("чужая ссылка, неверная форма, неизвестный и «не uuid» id — null", async () => {

@@ -149,6 +149,7 @@ export async function insertFamily(
     tx
       .insertInto("families")
       .values({
+        ...(input.repeat ? { id: input.repeat.id } : {}),
         access_token: hashed ? null : o.token,
         name: input.name,
         gift_date: input.gift_date,
@@ -218,7 +219,7 @@ export class SqlFamilyStore implements FamilyStore {
 
   async createFamily(input: NewFamily) {
     const dataRegion = await familyDataRegion(this.db, input);
-    const token = newToken();
+    const token = input.repeat?.token ?? newToken();
     const hashed = Boolean(tokenConfig().pepper);
     // Семья и рассказчик — одной транзакцией: сбой рассказчика откатывает и семью (раньше — удаление «руками»).
     const created = await withTx(this.db, (tx) => insertFamily(tx, input, { token, dataRegion }));

@@ -31,6 +31,7 @@ export const acc: Record<keyof typeof RU, string> = {
   "acc.log.member_leave": "left the book",
   "acc.log.member_role": "changed a book member's role",
   "acc.log.person_request": "handled a request to remove a person from the relatives' tree",
+  "acc.log.family_flag": "turned a book feature on or off",
   "acc.log.unknown": "performed a service action",
   "acc.delReason.family_request": "the family's request",
   "acc.delReason.consent_withdrawn": "consent withdrawn",

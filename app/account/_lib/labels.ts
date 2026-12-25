@@ -58,6 +58,8 @@ const LOG_ACTION_KEY: Record<string, Key> = {
   owner_transfer_cancel: "acc.log.owner_transfer_cancel",
   // Р5е (rod_v1): «уберите меня» — ответили просившему или закрыли просьбу (/admin/rod-requests)
   person_request: "acc.log.person_request",
+  // 3А (#2065): суперадмин включил или выключил функцию одной книге (/admin/families)
+  family_flag: "acc.log.family_flag",
 };
 /** Что сделал сотрудник; код, которого здесь нет, — нейтральное «выполнил действие сервиса». */
 export const logActionText = (t: T, action: string): string => t(LOG_ACTION_KEY[action] ?? "acc.log.unknown");
