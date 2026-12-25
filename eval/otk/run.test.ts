@@ -125,13 +125,15 @@ describe("ОТК: прогон одной книги (mock)", () => {
 describe("ОТК с флагом multi_topic (#689, #677 E)", () => {
   // «модель» размечает первый длинный ответ: его последнее предложение — о пункте из другого раздела (первый открытый в spineAll)
   // echoEdit: «редактор» возвращает слова рассказчика как есть (заглушка edit отдаёт один и тот же готовый текст — в нём куска нет)
-  const marking = (o: { echoEdit?: boolean } = {}) => {
+  // #2012: dated — «редактор» ещё и называет время последнего предложения: без него кусок без соседей не понять, он остаётся
+  const dated = (t: string) => t.replace(/(^|[.!?…]\s+)([^.!?…]+[.!?…]*\s*)$/u, (_m, before: string, last: string) => `${before}В семидесятом году у нас было так: ${last}`);
+  const marking = (o: { echoEdit?: boolean; dated?: boolean } = {}) => {
     const router = ai();
     const seen: { spineAll: boolean }[] = [];
     let marked: { item: string; block: string } | null = null;
     const run = (async (step: string, input: never, opts?: never) => {
       const res = await router.run(step as never, input, opts);
-      if (step === "edit" && o.echoEdit) return { ...(res as object), text_ru: (input as unknown as { transcript: string }).transcript } as never;
+      if (step === "edit" && o.echoEdit) return { ...(res as object), text_ru: o.dated ? dated((input as unknown as { transcript: string }).transcript) : (input as unknown as { transcript: string }).transcript } as never;
       if (step !== "completeness") return res;
       const inp = input as unknown as { answer: string; block: string; spineAll?: { id: string; questionId: string; block: string }[] };
       seen.push({ spineAll: Boolean(inp.spineAll) });
@@ -162,8 +164,17 @@ describe("ОТК с флагом multi_topic (#689, #677 E)", () => {
     for (const x of p.moved) expect(x).toContain(`→ ${m.marked()!.block}: ${m.marked()!.item}`);
   }, 60_000);
 
-  it("с флагом, кусок найден в тексте после редактора: уходит в раздел своего пункта, в исходной главе его нет", async () => {
+  it("#2012: кусок найден, но без соседей не видно, когда это было, — остаётся в своём рассказе с причиной, глава-получатель его не берёт", async () => {
     const m = marking({ echoEdit: true });
+    const pieces: MultiTopicPieces[] = [];
+    const r = await runOtkPersona({ persona: loadPersona("pak"), member: memberOf("pak"), ai: m.ai, aiMode: "mock", rubric: false, bookJudge: false, multiTopic: true, q1: false, onPieces: (x) => void pieces.push(x) });
+    expect(pieces[0]!.moved).toEqual([]);
+    expect(pieces[0]!.kept).toEqual([expect.stringMatching(/#2012/)]);
+    expect(r.chapters.find((c) => c.block === m.marked()!.block)!.stories).toBe(3);
+  }, 60_000);
+
+  it("с флагом, кусок найден в тексте после редактора: уходит в раздел своего пункта, в исходной главе его нет", async () => {
+    const m = marking({ echoEdit: true, dated: true });
     const pieces: MultiTopicPieces[] = [];
     const r = await runOtkPersona({ persona: loadPersona("pak"), member: memberOf("pak"), ai: m.ai, aiMode: "mock", rubric: false, bookJudge: false, multiTopic: true, q1: false, onPieces: (x) => void pieces.push(x) });
     expect(() => parseOtkResult(JSON.parse(JSON.stringify(r)))).not.toThrow();

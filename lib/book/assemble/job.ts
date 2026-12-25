@@ -60,7 +60,8 @@ import { bookRepoFor, type BookRepo } from "@/lib/db/book";
 import { getBytes, getObjectStore } from "@/lib/db/storage";
 import { audioMimeOf, partSeconds, pieceSeconds, spanParts, type PieceSeconds, type TimedWord } from "./align";
 import { readTouched } from "./fragments";
-import { chapterPieces, type ChapterPieces, type MovedPiece, type TellerStory } from "./multi-topic";
+import { placedStories, storedFragments, type StoredFragments } from "./layout";
+import { chapterPieces, type MovedPiece, type TellerStory } from "./multi-topic";
 import { chapterGaps, chapterTitle, familyVocabulary, orderStories, sourceHash, thinChapter, type SourceStory } from "./source";
 import { POLISH_ATTEMPTS, checkPolish, cleanModel, factIssues, judgePolishFacts, parseBody, polishDraft, polishInput, polishReasons, polishRetryNote, readPolish, restoredReport, storyTexts, type PolishIssue, type StoredPolish } from "./polish";
 import { translateChapter } from "./translate";
@@ -175,7 +176,7 @@ interface Loaded {
   /** Последнее изменение готовых историй раздела */
   newest: string;
   /** #677: куски, пришедшие в главу, унесённые из неё и оставшиеся на месте (с причиной) — в scores.fragments */
-  fragments?: { in: MovedPiece[]; out: MovedPiece[]; kept: ChapterPieces["kept"] };
+  fragments?: StoredFragments;
   /** #894: вопросы, пропущенные рассказчиком во всех сессиях, — не пробелы главы */
   skipped: string[];
   /**
@@ -201,7 +202,11 @@ export async function loadChapterSource(db: SupabaseClient, key: ChapterKey): Pr
   return loadSource(bookRepoFor(db), key);
 }
 
-async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | null> {
+/**
+ * placed (#2012) — рассказы, чья раскладка остаётся прежней; не передано — как записано в строках глав рассказчика
+ * (layout.ts). Передаёт только пересборка по списку (relayout.ts), чтобы показать «было — стало».
+ */
+export async function loadSource(repo: BookRepo, key: ChapterKey, o: { placed?: ReadonlySet<string> | "all" } = {}): Promise<Loaded | null> {
   const family = await repo.assembleFamily(key.familyId);
   if (!family) return null;
   const fam = family as { id: string; source: FamilySource; labs?: string[]; book_langs?: BookLang[]; culture_packs?: string[] };
@@ -296,9 +301,12 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   const q1 = flag("assembler_q1", { familyId: fam.id, labs: fam.labs });
   // В1b: у версии с главами из нескольких разделов куски и переносы — между главами версии (раздел → «голова»)
   const fold = hasMerged(profile) ? { fold: (b: LifeBlock) => headOf(profile, b) } : {};
-  const pieces = chapterPieces(head, tellerStories, { question: (q) => bank.get(q) ?? "", originOf, ...(q1 ? { q1 } : {}), ...fold });
+  // #2012: рассказы, уже разложенные по собранным главам, стоят как стояли; остальные — по новому правилу
+  const marked = tellerStories.filter((s) => s.touched.length || s.followups.some((f) => f.excursion_item)).map((s) => s.id);
+  const placed = o.placed === "all" ? new Set(marked) : (o.placed ?? (marked.length ? placedStories((await repo.chapterRows(key.familyId)).filter((r) => r.storyteller_id === key.storytellerId)) : new Set<string>()));
+  const pieces = chapterPieces(head, tellerStories, { question: (q) => bank.get(q) ?? "", originOf, ...(q1 ? { q1 } : {}), ...fold, birthYear: teller.birth_year ?? null, placed });
   const stories: SourceStory[] = pieces.stories;
-  const fragments: Loaded["fragments"] = pieces.in.length || pieces.out.length || pieces.kept.length ? { in: pieces.in, out: pieces.out, kept: pieces.kept.slice(0, 20) } : undefined;
+  const fragments = storedFragments(pieces, placed);
   const self = teller.entity_id ? entities.find((e) => e.id === teller.entity_id) : undefined;
   const gender = narratorGender({ storyteller: teller.gender ?? null, entity: self?.gender ?? null, answers: stories.map((s) => s.text), name: teller.name });
   return {
@@ -415,9 +423,10 @@ export const EMPTIED_NOTE = "в разделе не осталось расск�
  */
 async function hideEmptied(repo: BookRepo, key: ChapterKey, loaded: Loaded): Promise<UnitResult | null> {
   const { src } = loaded;
-  if (!src.q1) return null;
   const rows = await rowsOf(repo, key);
   const mains = rows.filter((r) => isMainRow(r));
+  // #2012: глава была из одних чужих кусков, и они вернулись в свои рассказы — она тоже больше не показывается
+  if (!src.q1 && !mains.some((r) => ((r.scores as { fragments?: StoredFragments } | null)?.fragments?.in ?? []).length)) return null;
   if (!mains.length) return null;
   const hash = sourceHash(src);
   if (mains.every((r) => r.status === "rejected" && r.source_hash === hash && !r.text?.trim())) return null;
