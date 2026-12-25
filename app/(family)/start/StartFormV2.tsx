@@ -40,7 +40,7 @@ import type { VoiceSamples } from "./voice-samples";
 import type { BookLang } from "@/lib/types";
 
 /** Языки, у которых есть правила заголовка по умолчанию (lib/interview/start-title.ts). */
-const TITLE_LANGS = ["ru", "kk", "ko", "en", "uk"] as const satisfies readonly BookLang[];
+const TITLE_LANGS = ["ru", "kk", "ko", "en", "uk", "tr"] as const satisfies readonly BookLang[];
 
 const box = "flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink";
 const mark = "size-5 shrink-0 accent-seal";
