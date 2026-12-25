@@ -1,0 +1,46 @@
+{
+ "scenario": "Письмо с промокодом",
+ "file": "b32-oplata",
+ "role": "команда",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "9-53 Личный промокод на почту из админки",
+   "status": "прошёл",
+   "ms": 1725,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-53 Письмо promo_code ушло один раз",
+   "status": "прошёл",
+   "ms": 1504,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-53 Код применяется к покупке: минус 50 %",
+   "status": "прошёл",
+   "ms": 1906,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "03-9-53-kod-primenyaetsya-k-pokupke-minus-5.jpg",
+    "03-9-53-kod-primenyaetsya-k-pokupke-minus-5-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "b2c86dab"
+ ],
+ "site": []
+}

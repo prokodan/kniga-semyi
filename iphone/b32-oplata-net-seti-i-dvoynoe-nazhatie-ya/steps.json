@@ -1,0 +1,276 @@
+{
+ "scenario": "Нет сети и двойное нажатие: язык, аудиокнига, сказка, подарок",
+ "file": "b32-oplata",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 1907,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-08 Книга: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "прошёл",
+   "ms": 4615,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "02-11-08-kniga-bez-seti-oplatit-net-svyazi.jpg",
+    "02-11-08-kniga-bez-seti-oplatit-net-svyazi-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи. Проверьте интернет и попробуйте ещё раз."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "11-27 Книга: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 416,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-11-27-kniga-dvoynoe-nazhatie-gotovo.jpg",
+    "03-11-27-kniga-dvoynoe-nazhatie-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-27 Книга: заказ один",
+   "status": "прошёл",
+   "ms": 1525,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 14900"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "11-08 Сказка: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "прошёл",
+   "ms": 4334,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "05-11-08-skazka-bez-seti-oplatit-net-svyazi.jpg",
+    "05-11-08-skazka-bez-seti-oplatit-net-svyazi-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи с сервером — проверьте интернет и попробуйте ещё раз."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "11-28 Сказка: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 535,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "06-11-28-skazka-dvoynoe-nazhatie-gotovo.jpg",
+    "06-11-28-skazka-dvoynoe-nazhatie-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "11-28 Сказка: заказ один",
+   "status": "прошёл",
+   "ms": 1508,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 6900"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "11-28 Сказка написана",
+   "status": "прошёл",
+   "ms": 1205,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "08-11-28-skazka-napisana.jpg",
+    "08-11-28-skazka-napisana-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "11-28 «Написать заново» дважды: лимит потрачен один раз",
+   "status": "прошёл",
+   "ms": 3160,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "09-11-28-napisat-zanovo-dvazhdy-limit-potra.jpg",
+    "09-11-28-napisat-zanovo-dvazhdy-limit-potra-ves.jpg"
+   ],
+   "remarks": [
+    "запросов: 14"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "11-08 Язык: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "прошёл",
+   "ms": 4503,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "10-11-08-yazyk-bez-seti-oplatit-net-svyazi.jpg",
+    "10-11-08-yazyk-bez-seti-oplatit-net-svyazi-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи. Проверьте интернет и попробуйте ещё раз."
+   ]
+  },
+  {
+   "n": 11,
+   "title": "11-27 Язык: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 498,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "11-11-27-yazyk-dvoynoe-nazhatie-gotovo.jpg",
+    "11-11-27-yazyk-dvoynoe-nazhatie-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "11-27 Язык: заказ один",
+   "status": "прошёл",
+   "ms": 1508,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 4900"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "11-08 Аудиокнига: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "прошёл",
+   "ms": 4367,
+   "page": "/checkout/<скрыто>/audiobook",
+   "shots": [
+    "13-11-08-audiokniga-bez-seti-oplatit-net-sv.jpg",
+    "13-11-08-audiokniga-bez-seti-oplatit-net-sv-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи. Проверьте интернет и попробуйте ещё раз."
+   ]
+  },
+  {
+   "n": 14,
+   "title": "11-27 Аудиокнига: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 355,
+   "page": "/checkout/<скрыто>/audiobook",
+   "shots": [
+    "14-11-27-audiokniga-dvoynoe-nazhatie-gotovo.jpg",
+    "14-11-27-audiokniga-dvoynoe-nazhatie-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "11-27 Аудиокнига: заказ один",
+   "status": "прошёл",
+   "ms": 1508,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 6900"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "11-08 Подарок: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "прошёл",
+   "ms": 4369,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "16-11-08-podarok-bez-seti-oplatit-net-svyaz.jpg",
+    "16-11-08-podarok-bez-seti-oplatit-net-svyaz-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи — попробуйте ещё раз"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "11-29 Подарок: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 546,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "17-11-29-podarok-dvoynoe-nazhatie-gotovo.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "11-29 Подарок: заказ один",
+   "status": "прошёл",
+   "ms": 1522,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 0"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "11-29 Подарок: заказ на 0 ₸",
+   "status": "прошёл",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "11-29 Чужой код второй раз: понятный отказ",
+   "status": "прошёл",
+   "ms": 374,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "20-11-29-chuzhoy-kod-vtoroy-raz-ponyatnyy-o.jpg",
+    "20-11-29-chuzhoy-kod-vtoroy-raz-ponyatnyy-o-ves.jpg"
+   ],
+   "remarks": [
+    "Код не подошёл"
+   ]
+  },
+  {
+   "n": 21,
+   "title": "11-08 «Мои заказы»: по одной строке на покупку",
+   "status": "прошёл",
+   "ms": 90,
+   "page": "/account/orders",
+   "shots": [
+    "21-11-08-moi-zakazy-po-odnoy-stroke-na-poku.jpg",
+    "21-11-08-moi-zakazy-po-odnoy-stroke-na-poku-ves.jpg"
+   ],
+   "remarks": [
+    "оплачено заказов: 4"
+   ]
+  }
+ ],
+ "books": [
+  "5fdfb508",
+  "aa47a75c"
+ ],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error",
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}
