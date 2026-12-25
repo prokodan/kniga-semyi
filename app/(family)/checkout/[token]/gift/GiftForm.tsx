@@ -6,6 +6,7 @@ import { answerIn } from "@/lib/net-error";
 import { SlowNote } from "@/components/ui/form";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { DeliveryFields, EMPTY_DELIVERY, focusDelivery } from "@/components/pay/DeliveryFields";
 import { checkDelivery, type DeliveryField } from "@/lib/payments/delivery";
@@ -29,6 +30,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
   const [done, setDone] = useState<{ title: string } | null>(null);
   const [delivery, setDelivery] = useState(EMPTY_DELIVERY);
   const [badDelivery, setBadDelivery] = useState<DeliveryField[]>([]);
+  const earlyCode = useEarlyFields<HTMLInputElement>((_, value) => setCode(value)); // код, набранный до загрузки скриптов
   const enc = encodeURIComponent(token);
 
   async function call(body: Record<string, unknown>) {
@@ -145,6 +147,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
       </label>
       <div className="flex gap-2">
         <input
+          ref={earlyCode}
           id="gift-code"
           type="text"
           autoComplete="off"
