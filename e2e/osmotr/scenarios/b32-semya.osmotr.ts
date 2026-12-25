@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { brothersFamily } from "@/lib/tree/fixtures/brothers";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
-import { db, eshche, glava, karta, type Kniga, list, must, peredat, rows, uchastnik, vladelec } from "../b32-support";
+import { db, eshche, glava, karta, type Kniga, list, must, otkryt, peredat, rows, uchastnik, vladelec } from "../b32-support";
 import { expect, osmotr, type Osm } from "../stand";
 
 const HERE = "Лоскутов Игорь Фёдорович";
@@ -21,7 +21,7 @@ const babushka = (osm: Osm, page: Page) => vladelec(osm, { what: "бабушки
 const dedushka = (osm: Osm, page: Page, email: string) => eshche(osm, { what: "дедушкина", narrator: "Фёдор", page, email, src: ownBook("grandfather") });
 /** Пока древо семьи перечитывается, прежний лист закрывается сам */
 const semya = async (page: Page, b: Kniga, q = "") => {
-  await page.goto(`/f/${b.token}/tree?layer=family${q}`);
+  await otkryt(page, `/f/${b.token}/tree?layer=family${q}`);
   await expect(page.getByTestId("tree-person").first()).toBeVisible();
 };
 

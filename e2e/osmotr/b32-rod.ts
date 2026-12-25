@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import type { TreeSource } from "@/lib/tree/build";
 import { coupleBook, inlawBook, uncleBook } from "@/lib/tree/fixtures/rod-books";
 import { skipWelcome } from "../support";
-import { fill, type Kniga, vladelec, zadanie } from "./b32-support";
+import { fill, type Kniga, otkryt, vladelec, zadanie } from "./b32-support";
 import { expect, type Osm } from "./stand";
 
 export { coupleBook, inlawBook, uncleBook };
@@ -13,7 +13,7 @@ export const FEDOR = "Лоскутов Фёдор Кузьмич";
 export const itog = (page: Page, r: string) => expect(page.getByTestId("rod-notice")).toHaveAttribute("data-result", r);
 export const chislo = async (page: Page, id: string) => Number(await page.getByTestId(id).first().getAttribute("data-count"));
 export const drevo = async (page: Page, b: Kniga, q = "") => {
-  await page.goto(`/f/${b.token}/tree${q}`);
+  await otkryt(page, `/f/${b.token}/tree${q}`);
   await expect(page.getByTestId("tree")).toBeVisible();
 };
 const spisok = (page: Page) =>

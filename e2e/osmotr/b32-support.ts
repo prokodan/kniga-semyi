@@ -50,6 +50,20 @@ export const uchastnik = async (email: string, familyId: string, role: "editor" 
 export const davno = async (email: string) => must("старый вход", db().from("auth_sessions").update({ reauth_at: new Date(Date.now() - 11 * 60_000).toISOString() }).eq("account_id", await akk(email)));
 export { akk };
 
+/**
+ * Открыть адрес сразу после действия. Страница после ответа обновляется сама; оборвём её загрузку — Next откроет прежний адрес
+ * поверх нашего (так на iPhone и iPad), и переход «перебит». Это только переход: один повтор, проверки остаются прежними.
+ */
+export async function otkryt(page: Page, url: string) {
+  try {
+    return await page.goto(url);
+  } catch (e) {
+    if (!/interrupted by another navigation/.test(String(e))) throw e;
+    await page.waitForLoadState("load").catch(() => undefined);
+    return page.goto(url);
+  }
+}
+
 /** Флаги одной семьи, как в /admin/families: "!имя" — выключить. */
 export const flagi = (id: string, labs: string[]) => must("флаги семьи", db().from("families").update({ labs }).eq("id", id));
 
