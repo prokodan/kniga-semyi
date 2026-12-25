@@ -43,7 +43,7 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { memoryCenterStore } from "@/lib/db/centers";
 import { memoryDeskStore } from "@/lib/db/centers/desk";
 import { EXAMPLE_A as A } from "@/lib/db/centers/example";
-import { centerRules } from "./aknc";
+import { centerRules } from "./old-cabinet";
 
 const ENV = { FLAGS_ON: "centers_v1", ADMIN_PIN: "admin-pin-1", CENTER_PIN: "center-pin-2", KIOSK_PIN: "kiosk-pin-3", TOKEN_PEPPER: "aknc-as-was-token-pepper-0123456789abcdef", AUTH_PEPPER: "aknc-as-was-auth-pepper-0123456789abcdef", ACCOUNT_KEY: "ab".repeat(32), DATABASE_URL: "", SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_URL: "", CRON_SECRET: "" };
 /** Три состояния, в которых АКНЦ ещё не переведён: пустой список, список с аккаунтом, центры открыты всем. */

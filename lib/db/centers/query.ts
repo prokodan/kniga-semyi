@@ -3,10 +3,10 @@ import "server-only";
 // Чистый двойник — lib/centers/books.ts (centerOf + inCenter), совпадение проверяет lib/db/centers/isolation.db.test.ts.
 //
 // on = false — флаг centers_v1 выключен: таблицы org_* не упоминаются вовсе, книги киоска видит только АКНЦ, остальные центры — ничего.
-// on = "old" (Ф3, lib/centers/aknc.ts) — флаг включён, но АКНЦ не переведён: то же, но книга со строкой другого центра — не его.
+// on = "old" (Ф3, lib/centers/old-cabinet.ts) — флаг включён, но АКНЦ не переведён: то же, но книга со строкой другого центра — не его.
 import type { Expression, ExpressionBuilder, SqlBool } from "kysely";
 import { AKNC } from "@/lib/centers/ids";
-import type { CenterRules } from "@/lib/centers/aknc";
+import type { CenterRules } from "@/lib/centers/old-cabinet";
 import type { CenterRow } from "@/lib/centers/books";
 import type { DB } from "../sql/schema";
 import type { DbOrTx } from "../sql/core";

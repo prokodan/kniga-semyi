@@ -83,7 +83,7 @@ describe("centersOn() не заменяет проверку", () => {
 
   it("список показа читают только lib/show, проверки и его страница", () => {
     const users = SOURCES.filter((f) => /from "(@\/lib\/show|\.\.?(\/\.\.)*\/show)\/(server|state)"/.test(code(f)));
-    expect(users.filter((f) => !/^(app\/admin\/show\/|lib\/show\/|lib\/centers\/(shown|aknc)\.ts$|lib\/rod\/shown\.ts$)/.test(f))).toEqual([]);
+    expect(users.filter((f) => !/^(app\/admin\/show\/|lib\/show\/|lib\/centers\/(shown|old-cabinet)\.ts$|lib\/rod\/shown\.ts$)/.test(f))).toEqual([]);
   });
 });
 

@@ -4,7 +4,7 @@ import "server-only";
 import type { CenterFamily, CenterVolunteer } from "@/app/api/center/_lib/stats";
 import { actorFor } from "@/lib/authz/server";
 import { centerStore } from "@/lib/db/centers";
-import { newRules } from "./aknc";
+import { newRules } from "./old-cabinet";
 import { centersOn } from "./on";
 
 /** Открыт ли кабинет в админском режиме. Сбой — исключение: лучше ошибка, чем имена. */

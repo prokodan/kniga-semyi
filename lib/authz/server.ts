@@ -8,7 +8,7 @@ import { ADMIN_COOKIE } from "@/app/admin/ai/_lib/pin";
 import { CENTER_COOKIE, centerPin } from "@/app/api/center/_lib/pin";
 import { KIOSK_COOKIE, KIOSK_VOLUNTEER_COOKIE } from "@/app/api/kiosk/_lib/pin";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
-import { akncMoved, newRules } from "@/lib/centers/aknc";
+import { akncMoved, newRules } from "@/lib/centers/old-cabinet";
 import { ORG_COOKIE } from "@/lib/centers/cookies";
 import { AKNC } from "@/lib/centers/ids";
 import { kioskByCenters } from "@/lib/centers/kiosk/tablet";

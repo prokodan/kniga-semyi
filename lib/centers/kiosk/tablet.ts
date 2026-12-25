@@ -14,7 +14,7 @@ import { tokenConfig } from "@/lib/db/tokens";
 import { env } from "@/lib/env";
 import type { TabletMode } from "@/lib/types";
 import { TABLET_COOKIE } from "../cookies";
-import { newRules } from "../aknc";
+import { newRules } from "../old-cabinet";
 import { AKNC } from "../ids";
 import { centersOn } from "../on";
 import { centerOpen } from "../shown";

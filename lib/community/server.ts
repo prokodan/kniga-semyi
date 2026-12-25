@@ -15,7 +15,7 @@ import { feedbackBotText, familyShort, type FeedbackInput } from "./feedback";
 import { centerStore } from "@/lib/db/centers";
 import { moneyStore } from "@/lib/db/centers/money";
 import { AKNC, AKNC_LEGACY_REF, orgIdOf } from "@/lib/centers/ids";
-import { newRules } from "@/lib/centers/aknc";
+import { newRules } from "@/lib/centers/old-cabinet";
 import { centersOn } from "@/lib/centers/on";
 import { centerForMe, centerOpen } from "@/lib/centers/shown";
 import { COMMUNITY_PCT } from "@/lib/payments/catalog";

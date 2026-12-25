@@ -51,7 +51,7 @@ vi.mock("@/lib/auth/server", () => ({
 const { mail } = vi.hoisted(() => ({ mail: vi.fn<(who: unknown, p: { kind: string }) => Promise<number>>(async () => 1) }));
 const { bill } = vi.hoisted(() => ({ bill: vi.fn(async (..._: unknown[]) => 1) }));
 vi.mock("@/lib/centers/money-mail", () => ({ mailManagers: bill }));
-vi.mock("@/lib/centers/mail-account", () => ({ mailManagers: mail, mailTo: mail }));
+vi.mock("@/lib/centers/mail-account", () => ({ mailManagers: mail, mailTo: (_org: unknown, who: unknown, p: { kind: string }) => mail(who, p) }));
 const staff: { current: { row: Record<string, unknown>; fresh: boolean } | null } = { current: null };
 vi.mock("@/lib/staff/server", async (real) => ({ ...(await real<object>()), currentStaff: async () => staff.current, staffOn: () => true, staffGrants: async () => [], staffHasSuperadmin: async () => true, pinFallbackOn: () => true }));
 

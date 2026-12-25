@@ -6,7 +6,7 @@
 // Где прежний код считал сбой пустым ответом — здесь тоже (описано в types.ts). Логики книги и сборщика здесь нет.
 import type { CompletionStory } from "@/lib/book/complete";
 import type { SessionPick } from "@/lib/book/complete-input";
-import { centerRules } from "@/lib/centers/aknc";
+import { centerRules } from "@/lib/centers/old-cabinet";
 import { centersOn } from "@/lib/centers/on";
 import type { Book, BookChapter, BookLang, FamilyEntity, LifeBlock, Story, Storyteller } from "@/lib/types";
 import { centerRows, ofCenter } from "../centers/query";
