@@ -1,0 +1,126 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.102:3000
+[32m[1m✓[22m[39m Ready in 120ms
+[32m[1m✓[22m[39m Running next.config.ts took 46ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 1078 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 928 мс
+[sql] область staff: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[interview] touch: 24 мс, полнота 24 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 33 мс, полнота 33 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава cfcf870f/roots assemble → checking (next)
+[jobs] глава cfcf870f/roots judge → checking (next)
+[jobs] глава cfcf870f/roots polish → checking (next)
+[jobs] глава cfcf870f/roots polish → ready (next)
+[jobs] глава cfcf870f/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава cfcf870f/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[sql] область promo: Kysely (unknown)
+[promo] кампания 14ed73b1: campaign, pct 5
+[interview] touch: 15 мс, полнота 12 мс, ожидание 1 мс из 700 — успел: записей 0
+[jobs] глава 7d297d0c/roots assemble → checking (next)
+[jobs] глава 7d297d0c/roots judge → checking (next)
+[jobs] глава 7d297d0c/roots polish → checking (next)
+[jobs] глава 7d297d0c/roots polish → ready (next)
+[jobs] глава 7d297d0c/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 7d297d0c/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[interview] touch: 6 мс, полнота 5 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 94cc5e09/roots assemble → checking (next)
+[jobs] глава 94cc5e09/roots judge → checking (next)
+[jobs] глава 94cc5e09/roots polish → checking (next)
+[jobs] глава 94cc5e09/roots polish → ready (next)
+[jobs] глава 94cc5e09/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 94cc5e09/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[promo] кампания 944c921a: campaign, pct 5
+[sql] область audiobook: Kysely (unknown)
+[mail] console login_code h:9fd89545
+[book.pdf] d6e169b6: вёрстка, 21 стр., 196 КБ
+[mail] console owner_claimed h:9fd89545
+[mail] console lc_welcome h:9fd89545
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 4/4 (book.pdf×3, mail.lifecycle×1); повтор 0, dead 0
+[mail] console owner_claimed h:9fd89545
+[sql] область tree: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[mail] console login_code h:df18f588
+[sql] область api: Kysely (unknown)
+[mail] console login_code h:a212ffbe
+[show2] книг: 5 (демо 2), глав: 55
+[show2] книг: 5 (демо 2), глав: 55
+[2m[sql] область analytics: Kysely (unknown)[22m[2m[22m
+[show2] книг: 5 (демо 2), глав: 55
+[show2] книг: 5 (демо 2), глав: 55
+[show2] книг: 5 (демо 2), глав: 55
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[interview] touch: 9 мс, полнота 9 мс, ожидание 0 мс из 700 — успел: записей 0
+[mail] console lc_welcome h:9fd89545
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] глава 2faa2087/roots assemble → checking (next)
+[jobs] глава 2faa2087/roots judge → checking (next)
+[jobs] глава 2faa2087/roots polish → checking (next)
+[jobs] глава 2faa2087/roots polish → ready (next)
+[jobs] глава 2faa2087/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 2faa2087/roots — → готово (done)
+[tick] расписание: —; выполнено 7/7 (mail.lifecycle×1, chapter.refresh×6); повтор 0, dead 0
+[book.pdf] 2faa2087: вёрстка, 5 стр., 54 КБ
+[tick] расписание: —; выполнено 3/3 (book.pdf×3); повтор 0, dead 0

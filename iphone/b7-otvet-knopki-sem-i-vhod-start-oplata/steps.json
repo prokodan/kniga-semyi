@@ -1,0 +1,349 @@
+{
+ "scenario": "Кнопки семьи: вход, старт, оплата",
+ "file": "b7-otvet",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Вход: получить код: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 5292,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Вход: получить код: нажали, ответа нет",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/login",
+   "shots": [
+    "02-vhod-poluchit-kod-nazhali-otveta-net.jpg"
+   ],
+   "remarks": [
+    "КНОПКА {\"n\":\"Вход: получить код\",\"raz\":1,\"bylo\":{\"text\":\"Получить код\",\"disabled\":false,\"opacity\":\"0.903989\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Отправляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Вход: получить код: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4724,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Вход: получить код\",\"raz\":2,\"bylo\":{\"text\":\"Получить код\",\"disabled\":false,\"opacity\":\"0.837824\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Отправляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Создать книгу: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 4945,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Создать книгу: нажали, ответа нет",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "05-sozdat-knigu-nazhali-otveta-net.jpg",
+    "05-sozdat-knigu-nazhali-otveta-net-ves.jpg"
+   ],
+   "remarks": [
+    "КНОПКА {\"n\":\"Создать книгу\",\"raz\":1,\"bylo\":{\"text\":\"Создать книгу\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Создаём книгу…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Создаём книгу…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Создаём книгу…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Создать книгу: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4454,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Создать книгу\",\"raz\":2,\"bylo\":{\"text\":\"Создать книгу\",\"disabled\":false,\"opacity\":\"0.995093\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Создаём книгу…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Создаём книгу…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Создаём книгу…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Оплатить: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 5243,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Оплатить: нажали, ответа нет",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "08-oplatit-nazhali-otveta-net.jpg",
+    "08-oplatit-nazhali-otveta-net-ves.jpg"
+   ],
+   "remarks": [
+    "КНОПКА {\"n\":\"Оплатить\",\"raz\":1,\"bylo\":{\"text\":\"Оплатить (демо)\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Оформляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Оформляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"true\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Оформляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Оплатить: пока сервер думает, раз 2",
+   "status": "упал",
+   "ms": 15735,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('main button:has-text(\"демо\"), main button:has-text(\"Оформляем\")').first() to be visible\n"
+  },
+  {
+   "n": 10,
+   "title": "Вход: получить код: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4816,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Вход: получить код\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":17,\"vidno\":true,\"otKnopki\":-104}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Вход: получить код: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/login",
+   "shots": [
+    "11-vhod-poluchit-kod-net-seti-chto-vidno.jpg",
+    "11-vhod-poluchit-kod-net-seti-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Вход: получить код: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4397,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Вход: получить код\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":17,\"vidno\":true,\"otKnopki\":-104}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "Вход: получить код: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4634,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Вход: получить код\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось отправить код. Попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":17,\"vidno\":true,\"otKnopki\":-104}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Вход: получить код: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/login",
+   "shots": [
+    "14-vhod-poluchit-kod-oshibka-500-chto-vidno.jpg",
+    "14-vhod-poluchit-kod-oshibka-500-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Вход: получить код: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4317,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Вход: получить код\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось отправить код. Попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":17,\"vidno\":true,\"otKnopki\":-104}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "Вход: получить код: сервер молчит 25 с, раз 1",
+   "status": "прошёл",
+   "ms": 26101,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Вход: получить код\",\"kak\":\"молчит\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Дольше обычного. Не закрывайте страницу.\",\"rol\":\"status\",\"cvet\":\"rgb(74, 64, 58)\",\"px\":17,\"vidno\":true,\"otKnopki\":-70},{\"t\":\"Отправляем…\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":18,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"погашена «Отправляем…»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":1}"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "Вход: получить код: сервер молчит — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/login",
+   "shots": [
+    "17-vhod-poluchit-kod-server-molchit-chto-vi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Создать книгу: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4654,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Создать книгу\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":17,\"vidno\":true,\"otKnopki\":-113}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "Создать книгу: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "19-sozdat-knigu-net-seti-chto-vidno.jpg",
+    "19-sozdat-knigu-net-seti-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "Создать книгу: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4074,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Создать книгу\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":17,\"vidno\":true,\"otKnopki\":-113}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  },
+  {
+   "n": 21,
+   "title": "Создать книгу: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4543,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Создать книгу\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось создать книгу. Попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":17,\"vidno\":true,\"otKnopki\":-113}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  },
+  {
+   "n": 22,
+   "title": "Создать книгу: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "22-sozdat-knigu-oshibka-500-chto-vidno.jpg",
+    "22-sozdat-knigu-oshibka-500-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 23,
+   "title": "Создать книгу: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4172,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Создать книгу\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось создать книгу. Попробуйте ещё раз.\",\"rol\":\"alert\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":17,\"vidno\":true,\"otKnopki\":-113}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  },
+  {
+   "n": 24,
+   "title": "Создать книгу: сервер молчит 25 с, раз 1",
+   "status": "прошёл",
+   "ms": 25910,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Создать книгу\",\"kak\":\"молчит\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Дольше обычного. Не закрывайте страницу.\",\"rol\":\"status\",\"cvet\":\"rgb(74, 64, 58)\",\"px\":17,\"vidno\":true,\"otKnopki\":-79},{\"t\":\"Создаём книгу…\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":18,\"vidno\":true,\"otKnopki\":0}],\"knopka\":\"погашена «Создаём книгу…»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":5}"
+   ]
+  },
+  {
+   "n": 25,
+   "title": "Создать книгу: сервер молчит — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "25-sozdat-knigu-server-molchit-chto-vidno.jpg",
+    "25-sozdat-knigu-server-molchit-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 26,
+   "title": "Оплатить: нет сети, раз 1",
+   "status": "упал",
+   "ms": 15759,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('main button:has-text(\"демо\"), main button:has-text(\"Оформляем\")').first() to be visible\n"
+  },
+  {
+   "n": 27,
+   "title": "Оплатить: нет сети, раз 2",
+   "status": "упал",
+   "ms": 15702,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('main button:has-text(\"демо\"), main button:has-text(\"Оформляем\")').first() to be visible\n"
+  },
+  {
+   "n": 28,
+   "title": "Оплатить: сервер ответил 500, раз 1",
+   "status": "упал",
+   "ms": 15709,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('main button:has-text(\"демо\"), main button:has-text(\"Оформляем\")').first() to be visible\n"
+  },
+  {
+   "n": 29,
+   "title": "Оплатить: сервер ответил 500, раз 2",
+   "status": "упал",
+   "ms": 15842,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('main button:has-text(\"демо\"), main button:has-text(\"Оформляем\")').first() to be visible\n"
+  },
+  {
+   "n": 30,
+   "title": "Оплатить: сервер молчит 25 с, раз 1",
+   "status": "упал",
+   "ms": 15748,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for locator('main button:has-text(\"демо\"), main button:has-text(\"Оформляем\")').first() to be visible\n"
+  }
+ ],
+ "books": [],
+ "site": [
+  "ответ 500: POST /api/auth/code",
+  "консоль: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "ответ 500: POST /api/families"
+ ]
+}
