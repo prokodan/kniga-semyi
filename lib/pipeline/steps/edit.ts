@@ -78,7 +78,7 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
     // русского текста у такой истории нет: колонки text_ru / title / quote остаются пустыми (русский — переводом, если он в книге)
     return { ...keep, facts: cleanFacts(raw.facts, transcript, reference) };
   }
-  const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question), people, ancestors });
+  const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question), people, ancestors, allowed: [...(hints ?? []), ...family.map((e) => e.name_ru)] });
   const t = tidy({ text_ru: done.text_ru, facts: done.facts });
   return { ...keep, text_ru: t.text_ru, title: done.title, quote: done.quote, facts: t.facts };
 };
