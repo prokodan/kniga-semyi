@@ -72,10 +72,11 @@ export const lockedToShow = (k: KioskNow): boolean => (k.kind === "tablet" ? k.d
 /**
  * Чьё название и оформление на экране. Планшет — своего центра, общий PIN — АКНЦ; ещё никто не вошёл — экран общего PIN, а он бывает только у
  * АКНЦ, пока вход по PIN открыт. Отключённый планшет названия центра не показывает.
+ * inside — на киоск уже вошли. До входа экран видит любой прохожий: название, логотип и приветствие центра не показываем (Ф0).
  */
-export const kioskOrg = cache(async (): Promise<{ kind: KioskNow["kind"]; orgId: string | null }> => {
+export const kioskOrg = cache(async (): Promise<{ kind: KioskNow["kind"]; orgId: string | null; inside: boolean }> => {
   const k = await kioskNow();
-  if (k.kind === "off") return { kind: k.kind, orgId: AKNC };
-  if (k.kind === "tablet" || k.kind === "pin") return { kind: k.kind, orgId: k.orgId };
-  return { kind: k.kind, orgId: k.kind === "none" && env.kioskPin() && (await pinLoginOpen()) ? AKNC : null };
+  if (k.kind === "off") return { kind: k.kind, orgId: AKNC, inside: verifyKioskToken(env.kioskPin(), (await cookies()).get(KIOSK_COOKIE)?.value) };
+  if (k.kind === "tablet" || k.kind === "pin") return { kind: k.kind, orgId: k.orgId, inside: true };
+  return { kind: k.kind, orgId: k.kind === "none" && env.kioskPin() && (await pinLoginOpen()) ? AKNC : null, inside: false };
 });

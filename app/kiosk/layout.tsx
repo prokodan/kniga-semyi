@@ -12,13 +12,15 @@ import { kioskBrand } from "@/lib/centers/kiosk/brand";
 import { kioskOrg } from "@/lib/centers/kiosk/tablet";
 import { NO_TITLE } from "@/lib/centers/name";
 import { centersOn } from "@/lib/centers/on";
-import { centerMeta, orgTitle } from "@/lib/centers/title";
+import { orgTitle } from "@/lib/centers/title";
 
 // Киоск центра (Z5): планшет в центре, ландшафт, крупно. Не индексируется.
-const akncMeta = centerMeta("kiosk", (c) => `Киоск ${c.of} · Книга семьи`);
 export async function generateMetadata(): Promise<Metadata> {
-  if (centersOn() && !(await kioskOrg()).orgId) return { title: "memoroots", robots: { index: false, follow: false } }; // чужое название не показываем
-  return akncMeta();
+  const { orgId, inside } = await kioskOrg();
+  const robots = { index: false, follow: false };
+  if (centersOn() && !orgId) return { title: "memoroots", robots }; // чужое название не показываем
+  const org = orgId && inside ? await orgTitle(orgId) : NO_TITLE; // Ф0: до входа — без названия центра
+  return { title: `Киоск ${org.of} · Книга семьи`, robots };
 }
 export const viewport: Viewport = { width: "device-width", initialScale: 1, maximumScale: 1, userScalable: false };
 
@@ -30,15 +32,15 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, maxi
 // у АКНЦ первый по-прежнему русский.
 export default async function KioskLayout({ children }: { children: React.ReactNode }) {
   const on = centersOn();
-  const { kind, orgId } = await kioskOrg();
-  const org = orgId ? await orgTitle(orgId) : NO_TITLE;
+  const { kind, orgId, inside } = await kioskOrg();
+  const org = orgId && inside ? await orgTitle(orgId) : NO_TITLE;
   const brand = on ? await kioskBrand(orgId) : null;
   const view: KioskView | null = brand && {
     kind,
     orgId,
-    name: orgId ? org.name : "memoroots",
-    logo: brand.hasLogo,
-    greeting: brand.greeting,
+    name: orgId && inside ? org.name : "memoroots",
+    logo: inside && brand.hasLogo,
+    greeting: inside ? brand.greeting : null,
     idle: brand.idle,
     langs: kind === "tablet" ? brand.langs : brand.langs.slice(0, 1), // по общему PIN экраны записи только русские, выбирать не из чего
   };
