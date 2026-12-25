@@ -30,6 +30,7 @@ export const record: Partial<Record<keyof typeof RU, string>> = {
   "record.nextQuestion": "다음 질문",
   "record.paywall.title": "「뿌리」 장을 녹음했어요",
   "record.chooseBook": "책 고르기",
+  "record.paywall.thanks": "고맙습니다! 이야기는 모두 저장됐어요.",
   "record.paywall.see": "「뿌리」 장 보기",
   "record.paywall.note": "책을 고른 뒤 「녹음 이어 하기」를 누르세요 — 같은 곳부터 이어 가요.",
   "record.thanks": "고맙습니다, {name}!",

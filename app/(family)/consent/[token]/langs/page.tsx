@@ -4,8 +4,9 @@ import { redirect } from "next/navigation";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { LANG_LOCK_WARNING, langsLocked } from "@/lib/payments/langs";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
-import { BOOK_LANG_CHOICES } from "@/lib/pipeline/langs";
+import { familyBookLangs, familyLangFlags } from "@/lib/pipeline/book-langs";
+import { BOOK_LANG_CHOICES, parseBookLangChoice } from "@/lib/pipeline/langs";
+import { pairOwnNames } from "@/lib/book/lang-rows";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { consentText } from "../text";
 import { LangConsentForm } from "./LangConsentForm";
@@ -29,7 +30,10 @@ export default async function LangConsentPage({ params, searchParams }: { params
   if (!view) return <LinkNotFound token={token} />;
   const { family, storyteller } = view;
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
-  const choice = BOOK_LANG_CHOICES.find((c) => c.id === to);
+  // #1932: с book_any_lang — и пара самой семьи («Қазақша | English»), иначе к ней было не вернуться; PATCH langs её уже принимает
+  const usual = BOOK_LANG_CHOICES.find((c) => c.id === to);
+  const any = !usual && to && flagFor("book_any_lang", ctx) ? parseBookLangChoice(to, familyLangFlags(family)) : null;
+  const choice = usual ?? (any ? { id: any.join(","), langs: any, label: null } : null);
   if (!flagFor("lang_kk", ctx) || !flagFor("lang_change", ctx) || !choice) redirect(`/f/${token}`);
   const current = familyBookLangs(family); // Л8a (A-02): lang_kk здесь уже включён (проверка выше) + book_any_lang
   if (current.join(",") === choice.langs.join(",")) redirect(`/f/${token}`);
@@ -41,7 +45,7 @@ export default async function LangConsentPage({ params, searchParams }: { params
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
       <p className="text-sm tracking-widest text-muted uppercase">{t("pay.consentLangs.eyebrow")}</p>
-      <h1 className="font-serif text-3xl leading-tight">{phrase(locale, choice.label)}</h1>
+      <h1 className="font-serif text-3xl leading-tight">{choice.label ? phrase(locale, choice.label) : pairOwnNames(choice.langs)}</h1>
       {locked ? (
         <>
           <p className="rounded-card border border-line bg-paper-deep p-4 text-ink-soft">
