@@ -5,6 +5,7 @@ import { SetupNext } from "@/components/center/setup/SetupNext";
 import { CenterShell } from "@/components/center/Shell";
 import { StatusChip } from "@/components/center/StatusChip";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { requestOrigin } from "@/lib/auth/server";
 import { centerPage } from "@/lib/centers/gate";
 import { CENTER } from "@/lib/centers/settings";
@@ -62,13 +63,13 @@ export default async function CenterTabletsPage({ searchParams }: { searchParams
               {x.pausedUntil && new Date(x.pausedUntil) > now && <p className={SMALL}>{t("ki.tab.paused", { when: when(x.pausedUntil) })}</p>}
               <details>
                 <summary className="flex min-h-12 w-fit cursor-pointer items-center px-2 text-danger underline underline-offset-4">{t("ki.tab.off")}</summary>
-                <form action={revokeTabletAction} className="flex max-w-md flex-col gap-3 pt-2">
+                <ActionForm action={revokeTabletAction} className="flex max-w-md flex-col gap-3 pt-2">
                   <input type="hidden" name="id" value={x.id} />
                   <p className="text-walnut">{t("ki.tab.off.text")}</p>
-                  <button type="submit" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
+                  <SubmitButton busy="wait" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
                     {t("ki.tab.off.yes")}
-                  </button>
-                </form>
+                  </SubmitButton>
+                </ActionForm>
               </details>
             </li>
           ))}

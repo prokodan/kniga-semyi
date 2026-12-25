@@ -4,6 +4,7 @@
 import { startTransition, useActionState } from "react";
 import { applyAction } from "@/app/(centers)/centers/start/actions";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { SubmitButton } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { ORG_KINDS } from "@/lib/types";
 
@@ -56,9 +57,9 @@ export function ApplyForm({ country }: { country: string }) {
           {t(e === "closed" ? "cs.start.closed" : `cs.start.e.${e}`)}
         </p>
       )}
-      <button type="submit" disabled={busy} className={ENTRY_V3.primary}>
+      <SubmitButton busy="send" className={ENTRY_V3.primary}>
         {t("cs.start.send")}
-      </button>
+      </SubmitButton>
       <p className={ENTRY_V3.hint}>{t("cs.start.send.hint")}</p>
     </form>
   );

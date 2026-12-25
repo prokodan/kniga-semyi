@@ -190,7 +190,6 @@ export const acc: Partial<Record<keyof typeof RU, string>> = {
   "acc.form.link.copied": "복사했어요",
   "acc.form.link.copy": "링크 복사",
   "acc.form.link.confirm": "이전 링크와 그 링크의 QR 코드로는 책이 열리지 않게 된다는 점을 이해했어요",
-  "acc.form.link.issuing": "발급하는 중…",
   "acc.form.link.issue": "새 링크 발급하기",
   "acc.book.meta": "책 계정 · 가족의 책",
   "acc.book.eyebrow": "책 계정",

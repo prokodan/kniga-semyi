@@ -6,6 +6,7 @@ import Link from "next/link";
 import { DeskNote } from "@/components/center/help/Note";
 import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { centerPage } from "@/lib/centers/gate";
 import { printOffer } from "@/lib/centers/invoices";
 import { COPIES_MAX, printableBook } from "@/lib/centers/print";
@@ -48,17 +49,17 @@ export default async function PrintNewPage({ searchParams }: { searchParams: Pro
         <section className={CV3.card} data-testid="print-none">
           <h2 className={CV3.h2}>{t("cd.p.book", { n: book.number })}</h2>
           {offer?.kind === "add" ? (
-            <form action={printAddAction} className="flex flex-col gap-3" data-testid="print-add">
+            <ActionForm action={printAddAction} className="flex flex-col gap-3" data-testid="print-add">
               <p className="text-lg text-walnut">{t("cd.p.add", { add: formatKzt(offer.add.addKzt) })}</p>
               <p className="text-walnut">{t("cd.p.add.why", { print: formatKzt(offer.add.printKzt), paid: formatKzt(offer.add.paidKzt) })}</p>
               <input type="hidden" name="key" value={randomUUID()} />
               <input type="hidden" name="book" value={book.id} />
               <input type="hidden" name="seen" value={offer.add.addKzt} />
-              <button type="submit" className={`${CV3.btn} self-start`}>
+              <SubmitButton busy="add" className={`${CV3.btn} self-start`}>
                 {t("cd.p.add.go")}
-              </button>
+              </SubmitButton>
               <p className={SMALL}>{t("cd.p.add.what")}</p>
-            </form>
+            </ActionForm>
           ) : offer?.kind === "wait" ? (
             <>
               <p className="text-lg text-walnut" data-testid="print-add-wait">
@@ -79,7 +80,7 @@ export default async function PrintNewPage({ searchParams }: { searchParams: Pro
           )}
         </section>
       ) : (
-        <form action={orderPrintAction} className={CV3.card} data-testid="print-form">
+        <ActionForm action={orderPrintAction} className={CV3.card} data-testid="print-form">
           <h2 className={CV3.h2}>{t("cd.p.book", { n: book.number })}</h2>
           {free ? null : <p className="text-walnut">{tp("cd.p.left", left)}</p>}
           <input type="hidden" name="id" value={randomUUID()} />
@@ -100,12 +101,12 @@ export default async function PrintNewPage({ searchParams }: { searchParams: Pro
             {t("cd.p.f.address")}
             <textarea name="address" required maxLength={400} rows={3} autoComplete="off" className={`${CV3.input} py-3`} />
           </label>
-          <button type="submit" className={`${CV3.btn} self-start`}>
+          <SubmitButton busy="send" className={`${CV3.btn} self-start`}>
             {t("cd.p.go")}
-          </button>
+          </SubmitButton>
           {free ? null : <p className={SMALL}>{t("cd.p.what")}</p>}
           <p className={SMALL}>{t(free ? "cd.p.free" : "cd.p.pays")}</p>
-        </form>
+        </ActionForm>
       )}
     </CenterShell>
   );

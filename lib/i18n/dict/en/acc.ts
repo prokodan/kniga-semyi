@@ -190,7 +190,6 @@ export const acc: Record<keyof typeof RU, string> = {
   "acc.form.link.copied": "Copied",
   "acc.form.link.copy": "Copy the link",
   "acc.form.link.confirm": "I understand: the old link and its QR codes will stop opening the book",
-  "acc.form.link.issuing": "Issuing…",
   "acc.form.link.issue": "Issue a new link",
   "acc.book.meta": "Book account · Family Book",
   "acc.book.eyebrow": "Book account",

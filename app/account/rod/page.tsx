@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { requireAccount } from "@/lib/auth/server";
 import type { MyFamily } from "@/lib/auth/store";
 import { designV3 } from "@/lib/flags/preview";
@@ -104,21 +105,21 @@ export default async function RodPage({ searchParams }: { searchParams: Search }
                 {a.masked}
               </p>
               <p className={c.soft}>{t("rod.ask.note")}</p>
-              <form action={confirmAction} className="flex flex-col gap-3">
+              <ActionForm action={confirmAction} className="flex flex-col gap-3">
                 <input type="hidden" name="family" value={book.family_id} />
                 <input type="hidden" name="guest" value={a.familyId} />
                 {!warned && <RodWarning who="host" t={t} c={c} />}
-                <button type="submit" className={c.primary} data-testid="rod-yes">
+                <SubmitButton busy="wait" className={c.primary} data-testid="rod-yes">
                   {t("rod.ask.yes")}
-                </button>
-              </form>
-              <form action={declineAction}>
+                </SubmitButton>
+              </ActionForm>
+              <ActionForm action={declineAction}>
                 <input type="hidden" name="family" value={book.family_id} />
                 <input type="hidden" name="guest" value={a.familyId} />
-                <button type="submit" className={c.secondary} data-testid="rod-no">
+                <SubmitButton busy="wait" className={c.secondary} data-testid="rod-no">
                   {t("rod.ask.no")}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             </div>
           ))}
           <BookRod family={book.family_id} desk={desk} locale={locale} t={t} tp={tp} c={c} />
@@ -127,14 +128,14 @@ export default async function RodPage({ searchParams }: { searchParams: Search }
               <h3 className={c.h3}>{t("rod.wait.title")}</h3>
               <p>{t("rod.wait.text")}</p>
               {!warned && (
-                <form action={acceptWarningAction} className="flex flex-col gap-3" data-testid="rod-renew">
+                <ActionForm action={acceptWarningAction} className="flex flex-col gap-3" data-testid="rod-renew">
                   <p>{t("rod.wait.renew")}</p>
                   <input type="hidden" name="family" value={book.family_id} />
                   <RodWarning who="guest" t={t} c={c} />
-                  <button type="submit" className={c.primary}>
+                  <SubmitButton busy="wait" className={c.primary}>
                     {t("rod.wait.accept")}
-                  </button>
-                </form>
+                  </SubmitButton>
+                </ActionForm>
               )}
             </div>
           )}

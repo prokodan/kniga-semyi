@@ -4,6 +4,7 @@
 import { useState, type FormEvent } from "react";
 import { saveBrandAction } from "@/app/center/settings/brand/actions";
 import { CV3 } from "@/components/center/v3";
+import { SubmitButton } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { LOCALE_NAMES, type Locale } from "@/lib/i18n/locales";
 import { ORG_COLORS, ORG_IDLES, type OrgColor, type OrgIdle } from "@/lib/types";
@@ -139,9 +140,9 @@ export function BrandEditor({ initial, locales, logo, setup, limits }: { initial
           </p>
         )}
         <div className="flex flex-col gap-2">
-          <button type="submit" disabled={busy} className={`${CV3.btn} self-start disabled:opacity-50`} data-testid="center-brand-save">
+          <SubmitButton busy="save" pending={busy} className={`${CV3.btn} self-start`} data-testid="center-brand-save">
             {t(setup ? "cs.setup.next" : "cs.brand.save")}
-          </button>
+          </SubmitButton>
           <p className={HINT}>{t("cs.brand.save.hint")}</p>
         </div>
       </form>

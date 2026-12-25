@@ -1,6 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import { CV3 } from "@/components/center/v3";
+import { SubmitButton } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { addVolunteerAction, newCodeAction, switchOffAction, type VolunteerCodeState } from "./actions";
 
@@ -39,8 +40,8 @@ function Problem({ state }: { state: VolunteerCodeState }) {
 
 function Row({ v }: { v: VolunteerRow }) {
   const { t } = useT();
-  const [made, make, making] = useActionState(newCodeAction, NONE);
-  const [off, turnOff, turning] = useActionState(switchOffAction, NONE);
+  const [made, make] = useActionState(newCodeAction, NONE);
+  const [off, turnOff] = useActionState(switchOffAction, NONE);
   return (
     <li className={CV3.card} data-volunteer={v.id} data-active={v.active}>
       <p className="font-display text-2xl font-bold break-words text-walnut">{v.name}</p>
@@ -50,9 +51,9 @@ function Row({ v }: { v: VolunteerRow }) {
       <div className="flex flex-wrap items-start gap-3">
         <form action={make}>
           <input type="hidden" name="id" value={v.id} />
-          <button type="submit" disabled={making} className={CV3.ghost}>
+          <SubmitButton busy="create" className={CV3.ghost}>
             {t(!v.active ? "ki.vol.on" : v.codeSet ? "ki.vol.code.new" : "ki.vol.code.give")}
-          </button>
+          </SubmitButton>
         </form>
         {v.active && (
           <details>
@@ -60,9 +61,9 @@ function Row({ v }: { v: VolunteerRow }) {
             <form action={turnOff} className="flex max-w-md flex-col gap-3 pt-2">
               <input type="hidden" name="id" value={v.id} />
               <p className="text-walnut">{t("ki.vol.off.text")}</p>
-              <button type="submit" disabled={turning} className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
+              <SubmitButton busy="wait" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
                 {t("ki.vol.off.yes")}
-              </button>
+              </SubmitButton>
             </form>
           </details>
         )}
@@ -73,7 +74,7 @@ function Row({ v }: { v: VolunteerRow }) {
 
 export function CodesPanel({ volunteers }: { volunteers: VolunteerRow[] }) {
   const { t } = useT();
-  const [added, add, adding] = useActionState(addVolunteerAction, NONE);
+  const [added, add] = useActionState(addVolunteerAction, NONE);
   return (
     <>
       <section className={CV3.card} aria-labelledby="volunteer-add">
@@ -85,9 +86,9 @@ export function CodesPanel({ volunteers }: { volunteers: VolunteerRow[] }) {
             {t("ki.vol.name")}
             <input name="name" required minLength={2} maxLength={80} autoComplete="off" className={CV3.input} />
           </label>
-          <button type="submit" disabled={adding} className={`${CV3.btn} self-start`}>
+          <SubmitButton busy="add" className={`${CV3.btn} self-start`}>
             {t("ki.vol.add")}
-          </button>
+          </SubmitButton>
           <p className={SMALL}>{t("ki.vol.add.text")}</p>
         </form>
         {added.code && <Code code={added.code} />}

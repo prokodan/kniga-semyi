@@ -190,7 +190,6 @@ export const acc: Partial<Record<keyof typeof RU, string>> = {
   "acc.form.link.copied": "Kopyalandı",
   "acc.form.link.copy": "Bağlantıyı kopyala",
   "acc.form.link.confirm": "Anlıyorum: eski bağlantı ve onu taşıyan QR kodları artık kitabı açmayacak",
-  "acc.form.link.issuing": "Oluşturuluyor…",
   "acc.form.link.issue": "Yeni bağlantı oluştur",
   "acc.book.meta": "Kitap paneli · Aile Kitabı",
   "acc.book.eyebrow": "Kitap paneli",

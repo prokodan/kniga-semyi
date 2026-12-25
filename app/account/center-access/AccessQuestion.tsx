@@ -1,6 +1,7 @@
 // Ц5 (флаг centers_v1, docs/v3/CENTERS.md §4.5): просьба центра о доступе к старой книге без аккаунта. Письма нет — вопрос видит тот, кто
 // открыл книгу по ссылке семьи. У книги с владельцем отвечает он, в своём кабинете (CenterShow), и здесь ничего нет.
 import { buttonCls } from "@/components/ui/v3/Button";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { accountsOn, authService } from "@/lib/auth/server";
 import { centersOn } from "@/lib/centers/on";
 import { centerBooksStore, type OpenRequest } from "@/lib/db/centers/books";
@@ -54,20 +55,20 @@ export async function AccessQuestion({ familyId, token, note }: { familyId: stri
         </p>
       ) : null}
       {ask && wants ? (
-        <form action={answerByLinkAction} className={c.card} data-testid="access-question">
+        <ActionForm action={answerByLinkAction} className={c.card} data-testid="access-question">
           <input type="hidden" name="token" value={token} />
           <input type="hidden" name="request" value={ask.id} />
           <p className={`${c.text} font-semibold`}>{t("cb.family.ask", { center: ask.center, what: t(`cb.family.ask.${wants}`) })}</p>
           <p className={c.soft}>{t("cb.family.ask.text")}</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            <button type="submit" name="yes" value="yes" className={c.yes} data-testid="access-yes">
+            <SubmitButton busy="save" name="yes" value="yes" className={c.yes} data-testid="access-yes">
               {t("cb.family.ask.yes")}
-            </button>
-            <button type="submit" name="yes" value="no" className={c.no} data-testid="access-no">
+            </SubmitButton>
+            <SubmitButton busy="save" name="yes" value="no" className={c.no} data-testid="access-no">
               {t("cb.family.ask.no")}
-            </button>
+            </SubmitButton>
           </div>
-        </form>
+        </ActionForm>
       ) : null}
     </div>
   );

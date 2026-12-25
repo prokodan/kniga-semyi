@@ -5,6 +5,7 @@
 import { useActionState } from "react";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { SubmitButton } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 
 export type TransferState = { ok: boolean; message: string; shown?: string } | null;
@@ -44,7 +45,7 @@ export function TransferForm({
   fresh: boolean;
   action: TransferAction;
 }) {
-  const [state, run, pending] = useActionState(action, null);
+  const [state, run] = useActionState(action, null);
   const c = useEntryV3() ? V3 : LEGACY;
   const { t } = useT();
   const one = candidates.length === 1;
@@ -81,9 +82,9 @@ export function TransferForm({
           {state.shown}
         </a>
       ) : null}
-      <button type="submit" disabled={pending || Boolean(state?.ok)} className={c.primary} data-testid="transfer-submit">
-        {pending ? t("acc.mail.sending") : t("at.tr.submit")}
-      </button>
+      <SubmitButton busy="send" disabled={Boolean(state?.ok)} className={c.primary} data-testid="transfer-submit">
+        {t("at.tr.submit")}
+      </SubmitButton>
     </form>
   );
 }

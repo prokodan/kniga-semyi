@@ -8,6 +8,7 @@ import { EntryV3Provider } from "@/app/_ui/EntryV3";
 import { bookNumber } from "@/components/center/books/BookCard";
 import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { eraseOn } from "@/lib/centers/erase";
 import { centerPage } from "@/lib/centers/gate";
 import { loadBook } from "@/lib/centers/list";
@@ -64,23 +65,23 @@ export default async function ErasePage({ params, searchParams }: { params: Prom
             </EntryV3Provider>
           </>
         ) : on ? (
-          <form action={keepAction}>
+          <ActionForm action={keepAction}>
             <input type="hidden" name="book" value={b.familyId} />
-            <button type="submit" className={CV3.btn} data-testid="erase-keep">
+            <SubmitButton busy="save" className={CV3.btn} data-testid="erase-keep">
               {t("ch.erase.keep")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         ) : (
-          <form action={eraseAction} className="flex flex-col gap-4">
+          <ActionForm action={eraseAction} className="flex flex-col gap-4">
             <input type="hidden" name="book" value={b.familyId} />
             <label className="flex min-h-12 cursor-pointer items-center gap-3 text-walnut">
               <input type="checkbox" name="asked" required className="size-6 shrink-0 accent-copper" />
               {t("ch.erase.asked")}
             </label>
-            <button type="submit" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger" data-testid="erase-yes">
+            <SubmitButton busy="delete" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger" data-testid="erase-yes">
               {t("ch.erase.yes")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         )}
       </section>
     </CenterShell>

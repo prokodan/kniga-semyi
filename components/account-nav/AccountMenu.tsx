@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { buttonCls } from "@/components/ui/v3/Button";
 import { openCenterAction } from "@/app/center/actions";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import type { CenterChoice } from "@/lib/centers/members";
 import { useT } from "@/lib/i18n/client";
 
@@ -28,12 +29,12 @@ function closeOnNavigate(e: MouseEvent<HTMLDivElement>) {
 export function CenterLinks({ centers, current = null, className }: { centers: readonly CenterChoice[]; current?: string | null; className: string }) {
   const { t } = useT();
   return centers.map((c) => (
-    <form key={c.id} action={openCenterAction}>
+    <ActionForm key={c.id} action={openCenterAction}>
       <input type="hidden" name="org" value={c.id} />
-      <button type="submit" aria-current={c.id === current ? "true" : undefined} className={className} data-testid="account-nav-center">
+      <SubmitButton busy="open" aria-current={c.id === current ? "true" : undefined} className={className} data-testid="account-nav-center">
         <span className="min-w-0 break-words">{t("ce.where", { name: c.name })}</span>
-      </button>
-    </form>
+      </SubmitButton>
+    </ActionForm>
   ));
 }
 

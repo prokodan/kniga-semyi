@@ -7,6 +7,7 @@ import { DeskNote } from "@/components/center/help/Note";
 import { CenterShell } from "@/components/center/Shell";
 import { StatusChip } from "@/components/center/StatusChip";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { centerPage } from "@/lib/centers/gate";
 import { STATUS } from "@/lib/centers/status";
 import { answerBy, TEXT_MAX, topicsFor } from "@/lib/centers/tickets";
@@ -34,7 +35,7 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
   return (
     <CenterShell title={t("ce.nav.help")} tab="help" demoToggle={false}>
       {isHelpNote(r) ? <DeskNote note={r} good={isGood(r)} text={t(`cd.h.r.${r}`)} /> : null}
-      <form action={sendTicketAction} className={CV3.card} data-testid="help-form">
+      <ActionForm action={sendTicketAction} className={CV3.card} data-testid="help-form">
         <h2 className={CV3.h2}>{t("cd.h.title")}</h2>
         <p className="text-walnut">{t("cd.h.lead")}</p>
         <input type="hidden" name="id" value={randomUUID()} />
@@ -62,10 +63,10 @@ export default async function HelpPage({ searchParams }: { searchParams: Promise
         <p id="help-hint" className={SMALL}>
           {t("cd.h.hint")}
         </p>
-        <button type="submit" className={`${CV3.btn} self-start`}>
+        <SubmitButton busy="send" className={`${CV3.btn} self-start`}>
           {t("cd.h.send")}
-        </button>
-      </form>
+        </SubmitButton>
+      </ActionForm>
 
       <section className="flex flex-col gap-3" aria-labelledby="help-list">
         <h2 id="help-list" className={CV3.h2}>

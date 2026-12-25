@@ -5,6 +5,7 @@
 import { useActionState } from "react";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { SubmitButton } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { rich } from "../../../_lib/rich";
 
@@ -41,7 +42,7 @@ const V3: typeof LEGACY = {
 };
 
 export function InviteForm({ familyId, action }: { familyId: string; action: InviteAction }) {
-  const [state, run, pending] = useActionState(action, null);
+  const [state, run] = useActionState(action, null);
   const c = useEntryV3() ? V3 : LEGACY;
   const { t } = useT();
   return (
@@ -90,9 +91,9 @@ export function InviteForm({ familyId, action }: { familyId: string; action: Inv
           {rich(t, "acc.form.invite.dev", {}, { code: <strong>{state.shown}</strong> })}
         </p>
       ) : null}
-      <button type="submit" disabled={pending} className={c.primary} data-testid="invite-send">
-        {pending ? t("acc.mail.sending") : t("acc.form.invite.send")}
-      </button>
+      <SubmitButton busy="send" className={c.primary} data-testid="invite-send">
+        {t("acc.form.invite.send")}
+      </SubmitButton>
     </form>
   );
 }

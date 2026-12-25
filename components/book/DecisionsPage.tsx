@@ -16,6 +16,7 @@ import { RU_TX, type TX } from "@/lib/i18n/ru-t";
 import { BackLink } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { RecipeCard } from "./RecipeCard";
 
 type Action = (fd: FormData) => void | Promise<void>;
@@ -38,17 +39,17 @@ const paras = (pieces: readonly ChapterPiece[]) => pieces.flatMap((p) => (p.kind
 
 function Choice({ action, hidden, item, choice, label, cls }: { action: Action; hidden: Record<string, string>; item: DecisionItem; choice: string; label: string; cls: string }) {
   return (
-    <form action={action}>
+    <ActionForm action={action}>
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
       <input type="hidden" name="type" value={item.ref.type} />
       <input type="hidden" name="id" value={item.ref.id} />
       <input type="hidden" name="choice" value={choice} />
-      <button type="submit" className={cls}>
+      <SubmitButton busy="save" className={cls}>
         {label}
-      </button>
-    </form>
+      </SubmitButton>
+    </ActionForm>
   );
 }
 
@@ -120,29 +121,29 @@ function WordCard({ w, action, hidden, canDecide, tx }: { w: WordCheck; action: 
       {canDecide ? (
         <div className="flex flex-col gap-2">
           {w.suggestion ? (
-            <form action={action}>
+            <ActionForm action={action}>
               {fields("suggestion")}
-              <button type="submit" data-testid="word-suggestion" className={primary}>
+              <SubmitButton busy="save" data-testid="word-suggestion" className={primary}>
                 {w.suggestion}
-              </button>
-            </form>
+              </SubmitButton>
+            </ActionForm>
           ) : null}
-          <form action={action}>
+          <ActionForm action={action}>
             {fields("heard")}
-            <button type="submit" data-testid="word-keep" className={w.suggestion ? secondary : primary}>
+            <SubmitButton busy="save" data-testid="word-keep" className={w.suggestion ? secondary : primary}>
               {tx.t("dec.heard", { word: w.heard })}
-            </button>
-          </form>
-          <form action={action} className="flex flex-col gap-2">
+            </SubmitButton>
+          </ActionForm>
+          <ActionForm action={action} className="flex flex-col gap-2">
             {fields("own")}
             <label className="flex flex-col gap-1">
               <span className="text-sm text-ink-soft">{tx.t("dec.own")}</span>
               <input name="word" required maxLength={60} autoComplete="off" placeholder={tx.t("dec.ownPh")} data-testid="word-own" className={field} />
             </label>
-            <button type="submit" data-testid="word-own-save" className={secondary}>
+            <SubmitButton busy="save" data-testid="word-own-save" className={secondary}>
               {tx.t("dec.ownOk")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </div>
       ) : null}
     </li>

@@ -2,6 +2,7 @@
 import { stopShowAction } from "@/app/center/books/actions";
 import { StatusChip } from "@/components/center/StatusChip";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import type { BookItem } from "@/lib/centers/list";
 import { STATUS } from "@/lib/centers/status";
 import type { T } from "@/lib/i18n/translate";
@@ -33,14 +34,14 @@ export function ShowBlock({ book: b, t }: { book: BookItem; t: T }) {
             {on[w] ? (
               <details>
                 <summary className="flex min-h-12 cursor-pointer items-center text-body-v3 text-danger underline underline-offset-4">{t("cb.show.stop")}</summary>
-                <form action={stopShowAction} className="flex max-w-xl flex-col gap-3 pt-2" data-testid={`show-stop-${w}`}>
+                <ActionForm action={stopShowAction} className="flex max-w-xl flex-col gap-3 pt-2" data-testid={`show-stop-${w}`}>
                   <input type="hidden" name="book" value={b.familyId} />
                   <input type="hidden" name="what" value={w} />
                   <p className="text-body-v3 text-walnut">{t(`cb.show.stop.${w}`)}</p>
-                  <button type="submit" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
+                  <SubmitButton busy="wait" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
                     {t("cb.show.stop.yes")}
-                  </button>
-                </form>
+                  </SubmitButton>
+                </ActionForm>
               </details>
             ) : null}
           </li>

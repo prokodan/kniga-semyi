@@ -9,6 +9,7 @@ import { CopyLink } from "@/components/center/handover/CopyLink";
 import { RevokeForm } from "@/components/center/handover/RevokeForm";
 import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { requestOrigin } from "@/lib/auth/server";
 import { qrSvg } from "@/lib/book/qr";
 import { centerPage } from "@/lib/centers/gate";
@@ -70,7 +71,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
       {!atCenter || live?.status === "waiting" ? null : live ? (
         <Live familyId={b.familyId} row={live} tz={entry.org.tz} />
       ) : (
-        <form action={createAction} className="flex flex-col gap-5" data-testid="hand-ways">
+        <ActionForm action={createAction} className="flex flex-col gap-5" data-testid="hand-ways">
           <input type="hidden" name="book" value={b.familyId} />
           <p className={SOFT}>{t("ch.hand.lead")}</p>
           {linked.length ? (
@@ -99,13 +100,13 @@ export default async function HandoverPage({ params, searchParams }: { params: P
                   {t(`ch.hand.way.${w}`)}
                 </h2>
                 <p className={`${SOFT} flex-1`}>{t(`ch.hand.way.${w}.text`, { n })}</p>
-                <button type="submit" name="kind" value={kind} className={kind === "tablet" ? CV3.btn : CV3.ghost} data-testid={`hand-make-${kind}`}>
+                <SubmitButton busy="create" name="kind" value={kind} className={kind === "tablet" ? CV3.btn : CV3.ghost} data-testid={`hand-make-${kind}`}>
                   {t(`ch.hand.way.${w}.btn`)}
-                </button>
+                </SubmitButton>
               </section>
             ))}
           </div>
-        </form>
+        </ActionForm>
       )}
     </CenterShell>
   );
@@ -144,18 +145,18 @@ async function Live({ familyId, row, tz }: { familyId: string; row: OrgHandoverR
             </a>
             <CopyLink url={url} />
           </div>
-          <form action={mailAction} className="flex flex-col gap-3 sm:max-w-xl" data-testid="hand-mail">
+          <ActionForm action={mailAction} className="flex flex-col gap-3 sm:max-w-xl" data-testid="hand-mail">
             <input type="hidden" name="book" value={familyId} />
             <input type="hidden" name="handover" value={row.id} />
             <label className="flex flex-col gap-2 text-walnut">
               {t("ch.hand.mail")}
               <input name="email" type="email" required maxLength={254} autoComplete="off" className={CV3.input} />
             </label>
-            <button type="submit" className={CV3.ghost}>
+            <SubmitButton busy="send" className={CV3.ghost}>
               {t("ch.hand.mail.btn")}
-            </button>
+            </SubmitButton>
             <p className={SOFT}>{t("ch.hand.mail.text", { n: MAX_MAILS })}</p>
-          </form>
+          </ActionForm>
         </>
       ) : null}
       <RevokeForm familyId={familyId} handoverId={row.id} t={t} />

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { can } from "@/lib/authz/can";
 import { centerPage } from "@/lib/centers/gate";
 import { bookLeft } from "@/lib/centers/second";
@@ -87,12 +88,12 @@ export default async function CenterSetupPage({ searchParams }: { searchParams: 
                         {t(s.empty ? "ce.nav.balance" : "cs.setup.open")}
                       </Link>
                       {s.skip && can(actor, { action: "org_brand", org }) === "ok" && (
-                        <form action={skipStepAction}>
+                        <ActionForm action={skipStepAction}>
                           <input type="hidden" name="step" value={s.skip} />
-                          <button type="submit" className={CV3.ghost}>
+                          <SubmitButton busy="wait" className={CV3.ghost}>
                             {t("cs.setup.skip")}
-                          </button>
-                        </form>
+                          </SubmitButton>
+                        </ActionForm>
                       )}
                     </div>
                     <p className={SMALL}>{t(s.empty ? "cm.b.lead" : "cs.setup.free")}</p>

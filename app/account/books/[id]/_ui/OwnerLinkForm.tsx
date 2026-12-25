@@ -4,6 +4,7 @@
 import { useActionState, useState } from "react";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { SubmitButton } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 
 export type OwnerLinkState = { ok: boolean; message: string; link?: string } | null;
@@ -38,7 +39,7 @@ const V3: typeof LEGACY = {
 };
 
 export function OwnerLinkForm({ familyId, action }: { familyId: string; action: OwnerLinkAction }) {
-  const [state, run, pending] = useActionState(action, null);
+  const [state, run] = useActionState(action, null);
   const [copied, setCopied] = useState(false);
   const c = useEntryV3() ? V3 : LEGACY;
   const { t } = useT();
@@ -75,9 +76,9 @@ export function OwnerLinkForm({ familyId, action }: { familyId: string; action: 
           {state.message}
         </p>
       ) : null}
-      <button type="submit" disabled={pending} className={c.danger} data-testid="owner-link-reissue">
-        {pending ? t("acc.form.link.issuing") : t("acc.form.link.issue")}
-      </button>
+      <SubmitButton busy="create" className={c.danger} data-testid="owner-link-reissue">
+        {t("acc.form.link.issue")}
+      </SubmitButton>
     </form>
   );
 }

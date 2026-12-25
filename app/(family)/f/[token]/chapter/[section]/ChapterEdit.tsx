@@ -10,6 +10,7 @@ import type { SectionEditLang } from "@/lib/book/view/types";
 import type { BookLang } from "@/lib/types";
 import { useLeaveGuard } from "@/components/draft/leave";
 import { cardCls } from "@/components/ui/Card";
+import { SubmitButton } from "@/components/ui/form";
 import { editParagraph, editParagraphForm, type ParagraphEditResult } from "./actions";
 import { PARAGRAPH_MAX, sameText } from "./paragraph";
 
@@ -144,9 +145,9 @@ export function ChapterEdit({ token, block, langs }: { token: string; block: str
                   <button type="button" onClick={() => mayClose() && setOpen(null)} className="min-h-12 rounded-button border border-line px-3 text-base">
                     {t("bookAny.edit.cancel")}
                   </button>
-                  <button type="submit" disabled={pending || tooLong} className="min-h-12 rounded-button bg-ink px-3 text-base text-paper disabled:opacity-60" data-testid="chapter-edit-save">
+                  <SubmitButton busy="save" pending={pending} disabled={tooLong} className="min-h-12 rounded-button bg-ink px-3 text-base text-paper disabled:opacity-60" data-testid="chapter-edit-save">
                     {t("bookAny.edit.save")}
-                  </button>
+                  </SubmitButton>
                 </div>
               </form>
             ) : (

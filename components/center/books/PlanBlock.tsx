@@ -1,6 +1,7 @@
 // Ц5 (§4.3): «кому книга» — пометка рассказчика, прав не даёт. Сотрудник поправит, если рассказчик передумал.
 import { planAction } from "@/app/center/books/actions";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import type { BookItem } from "@/lib/centers/list";
 import type { T } from "@/lib/i18n/translate";
 import { BOOK_PLANS } from "@/lib/types";
@@ -13,7 +14,7 @@ export function PlanBlock({ book: b, t }: { book: BookItem; t: T }) {
       </p>
       <details>
         <summary className="flex min-h-12 cursor-pointer items-center text-body-v3 text-ink-soft underline underline-offset-4">{t("cb.book.plan.change")}</summary>
-        <form action={planAction} className="flex flex-col gap-3 pt-2" data-testid="book-plan-form">
+        <ActionForm action={planAction} className="flex flex-col gap-3 pt-2" data-testid="book-plan-form">
           <input type="hidden" name="book" value={b.familyId} />
           <p className="text-body-v3 text-ink-soft">{t("cb.book.plan.text")}</p>
           {BOOK_PLANS.map((p) => (
@@ -22,10 +23,10 @@ export function PlanBlock({ book: b, t }: { book: BookItem; t: T }) {
               {t(`cb.plan.${p}`)}
             </label>
           ))}
-          <button type="submit" className={`${CV3.ghost} self-start`}>
+          <SubmitButton busy="save" className={`${CV3.ghost} self-start`}>
             {t("cb.book.plan.save")}
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       </details>
     </>
   );

@@ -188,7 +188,6 @@ export const acc = {
   "acc.form.link.copied": "Скопировано",
   "acc.form.link.copy": "Скопировать ссылку",
   "acc.form.link.confirm": "Я понимаю: прежняя ссылка и QR-коды с ней перестанут открывать книгу",
-  "acc.form.link.issuing": "Выпускаем…",
   "acc.form.link.issue": "Выпустить новую ссылку",
   "acc.book.meta": "Кабинет книги · Книга семьи",
   "acc.book.eyebrow": "Кабинет книги",

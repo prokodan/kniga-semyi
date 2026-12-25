@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { CV3 } from "@/components/center/v3";
 import type { BookSlotProps } from "@/components/center/slots";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { answerAction } from "@/app/center/books/[id]/handover/actions";
 import { authService } from "@/lib/auth/server";
 import { eraseOn } from "@/lib/centers/erase";
@@ -60,16 +61,16 @@ export async function HandoverPanel({ entry, book, progress }: BookSlotProps) {
             })}
           </p>
           <p className={SOFT}>{t("ch.hand.wants.text", { date: day(Date.parse(row.claimed_at ?? row.created_at) + CENTER.handover.endDays * 86_400_000) })}</p>
-          <form action={answerAction} className="flex flex-wrap gap-3">
+          <ActionForm action={answerAction} className="flex flex-wrap gap-3">
             <input type="hidden" name="book" value={familyId} />
             <input type="hidden" name="handover" value={row.id} />
-            <button type="submit" name="yes" value="yes" className={CV3.btn} data-testid="hand-yes">
+            <SubmitButton busy="save" name="yes" value="yes" className={CV3.btn} data-testid="hand-yes">
               {t("ch.hand.yes")}
-            </button>
-            <button type="submit" name="yes" value="no" className={CV3.ghost} data-testid="hand-no">
+            </SubmitButton>
+            <SubmitButton busy="save" name="yes" value="no" className={CV3.ghost} data-testid="hand-no">
               {t("ch.hand.no")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         </>
       ) : row && state === "open" ? (
         <>

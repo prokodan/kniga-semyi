@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { bookHrefs } from "@/lib/account/family-tree";
 import { peopleOf } from "@/lib/account/rod-books";
 import { excludable, familyCaptions } from "@/lib/account/rod-view";
@@ -144,7 +145,7 @@ export default async function ManagePage({ searchParams }: { searchParams: Searc
             {t("rt.m.mode.two")}
           </p>
         ) : (
-          <form action={modeAction} className="flex flex-col gap-3">
+          <ActionForm action={modeAction} className="flex flex-col gap-3">
             <Hidden of={at} />
             {(["all", "anchor_line"] as const).map((m) => (
               <label key={m} className={c.option}>
@@ -153,10 +154,10 @@ export default async function ManagePage({ searchParams }: { searchParams: Searc
               </label>
             ))}
             {noAnchor && <p className={c.soft}>{t("rt.m.mode.empty")}</p>}
-            <button type="submit" className={c.secondary} data-testid="rod-mode-save">
+            <SubmitButton busy="save" className={c.secondary} data-testid="rod-mode-save">
               {t("rt.m.save")}
-            </button>
-          </form>
+            </SubmitButton>
+          </ActionForm>
         )}
         {!me.fresh && sp.reauth && <Reauth next={home} t={t} c={c} />}
       </section>

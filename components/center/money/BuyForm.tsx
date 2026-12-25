@@ -3,6 +3,7 @@
 // Считает тем же orderLines, что и сервер: сумма на экране и в счёте одна. Без JavaScript поля остаются обычными числами.
 import { useState } from "react";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { MAX_QTY, orderLines, tierFor, totalOf, type ItemKey, type Order, type PriceItem } from "@/lib/centers/prices";
 import { useT } from "@/lib/i18n/client";
 import { formatKzt } from "@/lib/payments/plans";
@@ -13,12 +14,11 @@ const HINT: Partial<Record<ItemKey, "cm.item.print.hint" | "cm.item.set.hint">> 
 export function BuyForm({ items, formKey, action }: { items: PriceItem[]; formKey: string; action: (fd: FormData) => Promise<void> }) {
   const { t } = useT();
   const [order, setOrder] = useState<Order>({});
-  const [busy, setBusy] = useState(false);
   const set = (key: ItemKey, n: number) => setOrder((o) => ({ ...o, [key]: Math.max(0, Math.min(MAX_QTY, Math.trunc(n) || 0)) }));
   const lines = orderLines(items, order, (k) => k);
   const total = lines ? totalOf(lines) : 0;
   return (
-    <form action={action} onSubmit={() => setBusy(true)} className="flex flex-col gap-5" data-testid="buy-form">
+    <ActionForm action={action} className="flex flex-col gap-5" data-testid="buy-form">
       <input type="hidden" name="key" value={formKey} />
       <input type="hidden" name="seen" value={total} />
       <ul className="flex flex-col gap-3">
@@ -68,11 +68,11 @@ export function BuyForm({ items, formKey, action }: { items: PriceItem[]; formKe
             {formatKzt(total)}
           </span>
         </p>
-        <button type="submit" disabled={!lines || busy} className={`${CV3.btn} w-full sm:w-auto sm:self-start`} data-testid="buy-go">
+        <SubmitButton busy="create" disabled={!lines} className={`${CV3.btn} w-full sm:w-auto sm:self-start`} data-testid="buy-go">
           {t("cm.buy.go")}
-        </button>
+        </SubmitButton>
         <p className="text-body-v3 text-ink-soft">{t(lines ? "cm.buy.go.hint" : "cm.buy.zero")}</p>
       </section>
-    </form>
+    </ActionForm>
   );
 }

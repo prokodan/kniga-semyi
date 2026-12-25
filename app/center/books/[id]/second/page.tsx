@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { bookNumber } from "@/components/center/books/BookCard";
 import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { addDays, centerDay, eldersReady } from "@/lib/centers/elders";
 import { centerPage } from "@/lib/centers/gate";
 import { loadBook } from "@/lib/centers/list";
@@ -116,7 +117,7 @@ function OneForm({ familyId, p, left, today, manager, t }: { familyId: string; p
           ) : null}
         </>
       ) : (
-        <form action={startSecondAction} className="flex flex-col gap-4 sm:max-w-md">
+        <ActionForm action={startSecondAction} className="flex flex-col gap-4 sm:max-w-md">
           <input type="hidden" name="book" value={familyId} />
           <input type="hidden" name="person" value={p.id} />
           {p.realName ? null : (
@@ -141,11 +142,11 @@ function OneForm({ familyId, p, left, today, manager, t }: { familyId: string; p
           <p className={TEXT} data-testid="second-cost">
             {left === null ? t("cx.s.cost.free") : t("cx.s.cost", { n: left })}
           </p>
-          <button type="submit" className={`${CV3.btn} self-start`} data-testid="second-go">
+          <SubmitButton busy="create" className={`${CV3.btn} self-start`} data-testid="second-go">
             {t("cx.s.go")}
-          </button>
+          </SubmitButton>
           <p className={SOFT}>{t("cx.s.next")}</p>
-        </form>
+        </ActionForm>
       )}
     </section>
   );

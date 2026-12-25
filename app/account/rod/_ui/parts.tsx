@@ -1,5 +1,6 @@
 // Р5г (флаг rod_v1): общие кусочки экранов Рода — форма одной кнопки, выбор своего человека, «что исчезнет», второй Род.
 import type { ReactNode } from "react";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import type { Locale } from "@/lib/i18n/locales";
 import type { T, TP } from "@/lib/i18n/translate";
 import { personLine } from "@/lib/tree/family-view";
@@ -15,12 +16,12 @@ export function Hidden({ of }: { of: Record<string, string> }) {
 /** Одна кнопка — одна форма: работает без JavaScript */
 export function Press({ act, of, look, testId, children }: { act: (fd: FormData) => Promise<void>; of: Record<string, string>; look: string; testId: string; children: ReactNode }) {
   return (
-    <form action={act}>
+    <ActionForm action={act}>
       <Hidden of={of} />
-      <button type="submit" className={look} data-testid={testId}>
+      <SubmitButton busy="wait" className={look} data-testid={testId}>
         {children}
-      </button>
-    </form>
+      </SubmitButton>
+    </ActionForm>
   );
 }
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { peopleOf } from "@/lib/account/rod-books";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -40,7 +41,7 @@ export default async function AddPage({ searchParams }: { searchParams: Search }
     <RodShell v3={v3} brand={t("rt.add")} title={t("rod.book", { name: more.name })} lead={t("rt.add.lead")} back={{ href: manage, label: `← ${t("rt.manage")}` }} account="/account/rod" testId="rod-add">
       <RodNotice r={sp.r} t={t} c={c} />
       {me.fresh ? (
-        <form action={addBookAction} className={c.card}>
+        <ActionForm action={addBookAction} className={c.card}>
           <Hidden of={{ family: by.familyId, rod: rodId, add: more.family_id }} />
           {second.rods.length > 0 && (
             <>
@@ -56,10 +57,10 @@ export default async function AddPage({ searchParams }: { searchParams: Search }
             </>
           )}
           <RodWarning who="host" t={t} c={c} />
-          <button type="submit" className={c.primary} data-testid="rod-add-do">
+          <SubmitButton busy="add" className={c.primary} data-testid="rod-add-do">
             {t("rt.add")}
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       ) : (
         <Reauth next={here} t={t} c={c} />
       )}
