@@ -38,7 +38,7 @@ import {
   answerWords,
   type SessionState,
 } from "./policy";
-import { applyName, confirmKey, confirmText, findUncertain, isCommonWord, resolveName, soundUncertain } from "./names";
+import { applyName, confirmKey, confirmText, findUncertain, isCommonWord, resolveName, soundUncertain, surnameOnly } from "./names";
 import {
   FREE_BLOCK,
   PAYWALL,
@@ -57,6 +57,7 @@ import {
   isPlaceWord,
   followupNote,
   freeMustDone,
+  followupTopic,
   heardBefore,
   isNameNeed,
   isRecipe,
@@ -81,7 +82,8 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
-import { applyTouched, countExcursion, followupTopic, foreignTouch, guardNames, keepUnnamed, kinClaims, kinNames, mergeTouched, nameKnown, reconcileSlots, slotsTold, namesFromWords, ownSlots, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { applyTouched, countExcursion, foreignTouch, guardNames, keepUnnamed, kinClaims, kinNames, mergeTouched, nameKnown, reconcileSlots, slotsTold, namesFromWords, ownSlots, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { asksCook, refreshCues, saysCook } from "./cues";
 import { claimedByOther } from "./own-kin";
 import { recheckSpine, reopen, reopenChildren, reopenForeign, settleReopened, type ToldStory } from "./kin-check";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
@@ -1217,6 +1219,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   }
 
   /** Переход к следующему вопросу (или blockDone / finished). Сбрасывает счётчики текущего вопроса. */
+  /** #2020: цитаты ждущих углублений — по чистой расшифровке; ещё не готова — вопрос прозвучит без цитаты. */
+  const checkCues = (sp: SpineCtx) => refreshCues(sp, (id) => repo.getStory(id), byItemQuestion);
+
   async function advance(
     sessionId: string,
     state: SessionState,
@@ -1279,6 +1284,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     // #892: имя бабушек и дедушек (мамы, папы, супруга), прозвучавшее в словах рассказчика, —
     // в слот до выбора вопроса: разметка могла опоздать, а «уже отвечено» без имени в слоте keepUnnamed не пропустит
     namesFromWords(sp.spine, [...(state.recent_answers ?? []), ...(opts.texts ?? [])]);
+    await checkCues(sp);
     let asks: Ask[] = spinePool(state, sp, prev.id, home);
     let candidates = asks.map((a) => a.question);
     // Остался только отложенный «позже» текущий вопрос — предлагаем его снова (кроме трудной темы).
@@ -1363,6 +1369,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           next = asks[0]?.question ?? null;
           continue;
         }
+        if (bySlots === "deepen") await checkCues(sp);
         // углубление собрано только что — формулировка модели писалась без него: вопрос о недостающем без ИИ
         if (bySlots === "deepen" && !asks.find((a) => a.question.id === next!.id)?.recall) modelText = null;
         const ask: Ask = bySlots === "deepen" ? askOf(next, state, sp) : (asks.find((a) => a.question.id === next!.id) ?? askOf(next, state, sp));
@@ -1581,7 +1588,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       const places = nameAnswer ? familyPlaces(sp.spine, sp.packs) : [];
       const ko = nameAnswer ? koAnswerName(latest) : null;
       const found = nameAnswer ? (detectName(latest, true, places) ?? (ko && !isPlaceWord(ko, "", places) ? ko : null)) : ownKinName(answer, item.id, sp.spine);
-      if (found && !(nameAnswer && sp.spine.own_kin && claimedByOther(found, item.id, kinClaims(latest)))) slots[nameSlot] = { value: found, sure: true };
+      // #2020: одна фамилия («мама, Пак») — ещё не имя
+      if (found && !surnameOnly(found) && !(nameAnswer && sp.spine.own_kin && claimedByOther(found, item.id, kinClaims(latest)))) slots[nameSlot] = { value: found, sure: true };
     }
     sp.spine.slots = slots;
     if (nameAnswer) sp.spine.asking = null;
@@ -1683,6 +1691,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         later_question_ids: removeValue(state.later_question_ids, question.id),
       };
       const covered = coveredBlocks(bank, accepted);
+      await checkCues(sp);
       const nextAsks = spineCandidates(bank, { ...accepted, covered_blocks: covered }, sp, question.id, question.block).asks;
       const candidates = nextAsks.map((a) => a.question);
       if (candidates.length > 0) {
@@ -1787,7 +1796,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
         if (decision.kind === "followup") {
           // «Детей нет» — без уточнений. Имя спрашивает правило имён, а место, которое уже названо, не переспрашиваем (#419).
-          const allowed = (t: string) => !(isPersonItem(ask?.item?.id) && asksName(t)) && !(asksPlace(t) && placeKnown(sp.packs, question.block, sp.spine, answer));
+          const allowed = (t: string) => !(isPersonItem(ask?.item?.id) && asksName(t)) && !(asksPlace(t) && placeKnown(sp.packs, question.block, sp.spine, answer)) && !(asksCook(t) && saysCook(answer));
           if (noFollowups(question.id, sp.spine)) decision = { kind: "accept" };
           else if (!allowed(decision.text)) {
             const already = state.asked_followups ?? [];
@@ -1856,6 +1865,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       // #677 B2: ответ принят — не больше одного уточнения по самой важной «чужой» истории, пока рассказчик «в ней».
       // Ответ на саму экскурсию сюда не приходит (excursionAnswer): вложенных экскурсий нет.
       if (!answeringExcursion(state)) {
+        await checkCues(sp);
         let ex = pickExcursion(state, sp, question, storyTouched, byItemQuestion);
         // #446: экскурсия — вопрос мимо стены в advance(). Пока книга не оплачена (только семья; киоск и центр — без
         // ограничений), уводим только в бесплатную главу: оплату проверяем один раз, тем же bookPaid, что и стена.
@@ -2074,6 +2084,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
    */
   async function acceptedNext(state: SessionState, sp: SpineCtx, question: Question, name: string, storytellerId: string): Promise<{ next?: AiInput<"completeness">["next"]; prePick?: PrePick }> {
     const covered = coveredBlocks(bank, state);
+    await checkCues(sp);
     const asks = spineCandidates(bank, { ...state, covered_blocks: covered }, sp, question.id, question.block).asks;
     if (asks.length === 0) return {};
     const next = {
@@ -2363,6 +2374,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       // #446: по костяку — первый пустой must первой незаконченной главы (без вызова ИИ: текст банка).
       // #894: пункт костяка, о котором всё известно по слотам (R2: кто жил, братья и сёстры, кто
       // старше), заново не спрашиваем — засчитан рассказанным; выбранная семьёй глава или вопрос — первыми.
+      await checkCues(sp);
       const pick = (): Ask | null => {
         for (let guard = 0; guard < 40; guard++) {
           const ask = spinePool(state, sp, undefined, target?.block)[0] ?? null;
@@ -2550,7 +2562,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       // #446: что прозвучало — исторические темы (окна «память семьи»), армия, дети, год рождения из R1
       const nameAnswer = Boolean(sp.spine.asking && answeringFollowup);
       const hadNone = sp.spine.own_kin && sp.spine.children === "none";
-      absorbAnswer(sp.spine, text, question);
+      absorbAnswer(sp.spine, text, question, state.current_story_id ?? undefined);
       // [И1] #1697: заговорил о своих детях — «детей нет» было не о нём, вопросы о них снова открыты
       if (hadNone && sp.spine.children !== "none") reopen(state, sp.spine, reopenChildren(bank.all().map((q) => q.id), bank, sp));
       // #492: ответ на вопрос о годе по пробелу — год в слот пункта (и год рождения, если спрашивали о нём)

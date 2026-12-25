@@ -15,6 +15,7 @@ import { ListenAlt, ListenFooter, ListenHeading, ListenPerson, ListenQuote, List
 import { LISTEN_THEME_COLOR, ListenPageStyle } from "../../../_v3/ListenPageStyle";
 import { designV3 } from "@/lib/flags/preview";
 import { blockTitle } from "@/lib/book/display";
+import { familySpeller, spellChapterVoices } from "@/lib/spelling";
 import type { BookLang } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,11 @@ type Props = { params: Promise<{ storytellerId: string; block: string }>; search
 
 const load = cache(async (storytellerId: string, block: string, sig: string | undefined) => {
   if (!isLifeBlock(block) || !verifyChapterListen(storytellerId, block, sig)) return null;
-  return loadChapterVoices(storytellerId, block);
+  const data = await loadChapterVoices(storytellerId, block);
+  if (!data) return null;
+  // #883: правки имён семьи — и здесь, как на странице голоса рассказа
+  const spell = await familySpeller({ familyId: data.family.id, labs: data.family.labs });
+  return spellChapterVoices(data, spell);
 });
 
 const blockOf = (id: string) => BLOCKS.find((b) => b.id === id);

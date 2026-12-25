@@ -1,6 +1,7 @@
 // Флаг name_spelling: что из правки становится заменой и как замены доходят до рассказа, главы, story_texts и сказки.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { grandchildrenChanged, spellChapterRow, spellingEditOf, spellStory, spellStoryText, spellTaleView } from "./apply";
+import { grandchildrenChanged, spellChapterRow, spellChapterVoices, spellingEditOf, spellStory, spellStoryText, spellTaleView } from "./apply";
 import { createSpeller, NO_SPELLING, spellingRules } from "./match";
 
 const sp = createSpeller(spellingRules([{ from_ru: "Күлшат", to_ru: "Күләш", from_ko: "퀼샤트", to_ko: "퀼라시" }, { from_ru: "Галя Тэнг", to_ru: "Галя Тен" }]));
@@ -18,6 +19,20 @@ describe("spellingEditOf: правка → замена", () => {
 });
 
 describe("показ: рассказ, глава сборщика, story_texts, сказка", () => {
+  it("#883: страница голосов главы — названия рассказов, подзаголовок и эпиграф", () => {
+    const v = {
+      voices: [{ title: "Күлшат апа", source: "Из рассказа «Галя Тэнг»" }, { title: "퀼샤트 이야기" }, { title: null }],
+      chapter: { texts: { ru: { title: "Дом Гали Тэнг", epigraph: "Күлшат пела" }, ko: { title: "퀼샤트", epigraph: null } } },
+    };
+    const r = spellChapterVoices(v, sp);
+    expect(r.voices).toEqual([{ title: "Күләш апа", source: "Из рассказа «Галя Тен»" }, { title: "퀼라시 이야기" }, { title: null }]);
+    expect(r.chapter!.texts).toEqual({ ru: { title: "Дом Гали Тен", epigraph: "Күләш пела" }, ko: { title: "퀼라시", epigraph: null } });
+    expect(spellChapterVoices(v, NO_SPELLING)).toBe(v);
+  });
+  it("#883: страница применяет замены до показа", () => {
+    const page = readFileSync("app/listen/chapter/[storytellerId]/[block]/page.tsx", "utf8");
+    expect(page).toContain("spellChapterVoices(data, spell)");
+  });
   it("рассказ: русские поля — русскими заменами, *_ko — корейскими", () => {
     const s = spellStory({ title: "Күлшат апа", quote: "Галю Тэнг помню", text_ru: "Күлшатты звали к столу.", title_ko: "퀼샤트 아파", quote_ko: null, text_ko: "퀼샤트가 왔다." }, sp);
     expect(s).toEqual({ title: "Күләш апа", quote: "Галю Тен помню", text_ru: "Күләшты звали к столу.", title_ko: "퀼라시 아파", quote_ko: null, text_ko: "퀼라시가 왔다." });

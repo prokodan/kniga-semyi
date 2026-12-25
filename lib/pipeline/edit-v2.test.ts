@@ -6,7 +6,7 @@ import { EDIT_V2_CASES, checkEditCase, echoFragments, inputOff, inputOn, renderE
 import { promptPath, promptVariant } from "@/lib/ai/prompts";
 import { inputSchemas, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
 import type { FollowUp, Story } from "@/lib/types";
-import { dropQuestionEcho, editPairs, finishEditV2, keepKinship, splitNameLists, spokenTimes, timeInWords, yearsInText } from "./edit-v2";
+import { dropForeignKin, dropQuestionEcho, editPairs, finishEditV2, keepKinship, keepKoryoWord, splitNameLists, spokenTimes, timeInWords, yearsInText } from "./edit-v2";
 import { MemoryPipelineRepo } from "./repo";
 import { edit } from "./steps/edit";
 
@@ -117,6 +117,42 @@ describe("edit v2 (#426)", () => {
     expect(keepKinship("Папа пришёл.", "Көке пришёл. Аппади говорил.").text).toBe("Папа пришёл.");
     expect(keepKinship("Дедушка Жақсыбек погиб.", "Ата Жақсыбек на войне погиб.").text).toBe("Ата Жақсыбек погиб.");
     expect(keepKinship("Бабушка пела.", "Бабуся пела.").text).toBe("Бабуся пела.");
+  });
+
+  it("#846 слово чужой традиции, которого рассказчик не говорил, — к его слову или к русскому", () => {
+    const say = "Отец работал на рисе. Мы его любили.";
+    expect(dropForeignKin("Көке работал на рисе. Мы любили көке, ездили с көке и к көке.", say)).toEqual({ text: "Отец работал на рисе. Мы любили отца, ездили с отцом и к отцу.", dropped: 4 });
+    expect(dropForeignKin("Көке работал.", "Аппади в поле работал.").text).toBe("Аппади работал.");
+    expect(dropForeignKin("Апа пела. Я помогала апе. Помню об апе.", "Пела она мне.").text).toBe("Мама пела. Я помогала маме. Помню о маме.");
+    // рассказ на корейском: корейское слово законно, казахское — нет
+    expect(dropForeignKin("Хальмони пела, а әже плясала.", "할머니가 노래했어요").text).toBe("Хальмони пела, а бабушка плясала.");
+    // не трогаем: сказано рассказчиком, есть в словаре или подсказках, город, казахский рассказ, русские «батя» и «бабуся»
+    for (const [t, src, ok] of [
+      ["Көке работал.", "Көкем работал.", []],
+      ["Апа пела.", "Пела она мне.", ["апа"]],
+      ["Мы жили в Алма-Ате. Город Алма-Ата большой.", "Жили в городе.", []],
+      ["Әке жұмыс істеді.", "Әкесі жұмыс істеді", []],
+      ["Батя пришёл.", "Папа пришёл.", []],
+    ] as [string, string, string[]][]) expect(dropForeignKin(t, src, ok).text, t).toBe(t);
+    const fin = finishEditV2({ text_ru: "Көке возил зерно.", title: "Көке", quote: null, facts: [] } as never, { source: "Папа зерно возил.", questions: [] });
+    expect([fin.text_ru, fin.title, fin.notes.foreignKin]).toEqual(["Папа возил зерно.", "Папа", 1]);
+  });
+
+  it("#2017 «аммай» (бабушка) не становится «омани» (мать)", () => {
+    expect(keepKoryoWord("Омани делала её летом. Кукол мне омани шила.", "Аммай делала её летом. Кукол мне аммай шила.")).toEqual({ text: "Аммай делала её летом. Кукол мне аммай шила.", restored: 2 });
+    expect(keepKoryoWord("Омани пела.", "Хальмони пела.").text).toBe("Хальмони пела.");
+    for (const [t, src] of [
+      ["Омани пела.", "Оммани пела."], // вариант того же слова — к подсказке, как и было
+      ["Хальмони пела.", "Хальмэ пела."],
+      ["Омани пела.", "Мама пела."], // своего слова рассказчик не говорил — возвращать нечего
+      ["Омани пела, аммай плясала.", "Омани пела, аммай плясала."],
+      ["Омани пела.", "Омани пела, а аммай молчала."],
+    ] as const) expect(keepKoryoWord(t, src).text, src).toBe(t);
+    const fin = finishEditV2(
+      { text_ru: "Омани делала её летом.", title: "Лапша омани", quote: "Омани делала", facts: [{ type: "person", value: "Омани", relation: "мать" }, { type: "place", value: "Каратал" }] } as never,
+      { source: "Аммай делала её летом в Каратале", questions: [] },
+    );
+    expect([fin.text_ru, fin.title, fin.quote, fin.facts, fin.notes.koryoWord]).toEqual(["Аммай делала её летом.", "Лапша аммай", "Аммай делала", [{ type: "person", value: "Аммай" }, { type: "place", value: "Каратал" }], 1]);
   });
 
   it("#462 родство со своим склонением: «тато», «батя», «батько» — в падеже русского слова на этом месте", () => {

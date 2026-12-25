@@ -24,13 +24,13 @@ import {
 import { PACK_SUFFIX, recordedPacks } from "@/content/packs";
 import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Question } from "@/lib/types";
 import type { QuestionBank } from "./bank";
-import { CONFIRM_TAIL, GLOSSARY_PLACES } from "./names";
+import { CONFIRM_TAIL, GLOSSARY_PLACES, surnameOnly } from "./names";
 import { placePrepOther } from "./lang-kin";
 import { noChildrenOther } from "./lang-children";
 import { ownChildren, type OwnChildren } from "./own-children";
 import { personOf } from "./own-kin";
 import { parseYearOther } from "./lang-years";
-import { BLOCK_ORDER, detectSignal, griefPause, isClosed, saysDeath, type SessionState } from "./policy";
+import { BLOCK_ORDER, detectSignal, griefPause, isClosed, saysAbsence, saysDeath, type SessionState } from "./policy";
 import { hasPermission, RECALL_FOREIGN } from "./phrases/recall";
 
 // ---------------- Состояние ----------------
@@ -86,6 +86,8 @@ export interface SpineState {
    * заново, а уточняем: «Вы рассказывали: «…». Расскажите об этом подробнее». Нет — тема известна из facts / без цитаты.
    */
   heard_cue?: Partial<Record<HeardTopic, string>>;
+  /** #2020: из какого рассказа цитата темы и проверена ли она по чистой расшифровке (cues.ts). Нет — старая сессия: как была. */
+  heard_from?: Partial<Record<HeardTopic, { storyId: string; quote?: "ok" | "wait" | "none" }>>;
   /** #432: какие неуверенные имена / места уже переспросили в этой сессии («тамбов») — второй раз не спрашиваем */
   unsure_asked?: string[];
   /** Формулировка текущего вопроса (её написал next_question) — чтобы продолженная сессия показала тот же текст */
@@ -125,7 +127,7 @@ export interface SpineState {
    * #677 B1: пункты, которые рассказчик уже задел частично в другом ответе, — ключ: id вопроса пункта (без суффикса пакета).
    * Когда вопрос приходит в своей главе — не задаём заново, а углубляем: «Вы рассказывали: «cue». <вопрос о missing[0]>».
    */
-  deepen?: Record<string, { cue: string; missing: string[]; storyId: string }>;
+  deepen?: Record<string, { cue: string; missing: string[]; storyId: string; /** #2020: цитата по чистой расшифровке — cues.ts; wait / none — вопрос без цитаты */ quote?: "ok" | "wait" | "none" }>;
   /**
    * Решение Данила 04.12 (ночь): рядом с рассказом об этом пункте в чужом ответе прозвучало горе или пауза («слёзы сами
    * текут, как маму вспомню»). Тема не снята: вопрос пункта звучит из банка, без цитаты, с припиской «Если не хочется —
@@ -213,14 +215,18 @@ export interface Ask {
    * — только у исторической темы.
    */
   recall?:
-    | { topic: HeardTopic; cue: string | null; missing?: string | null }
+    | { topic: HeardTopic; cue: string | null; missing?: string | null; noQuote?: true }
     | {
         topic?: undefined;
         cue: string;
         missing: string | null;
         /** #851: углубление спрашивает имя — вопрос без ИИ («А как звали вашу маму?») */
         nameAsk?: string;
+        /** #2020: чистой расшифровки ещё нет — слова рассказчика вслух не повторяем */
+        noQuote?: true;
       };
+  /** #2020: год рождения рассказчика — чтобы годы родителей не приписать ему */
+  birthYear?: number | null;
   /** Вопрос пункта по askable (решение Данила 04.12): формулировку модели со словами горя, паузы или смерти близкого не берём. */
   multi?: true;
   /** Рядом с этой темой прозвучало горе (spine.tender): вопрос — только из банка, без цитаты, с припиской «можно пропустить». */
@@ -237,6 +243,12 @@ function windowsFor(questionId: string, packs: readonly string[]) {
 }
 
 const heard = (s: SpineState, t: HeardTopic) => (s.heard ?? []).includes(t);
+/** #2020: цитата темы — только проверенная по чистой расшифровке; иначе тема без цитаты («Вы уже вспоминали о войне»). */
+const heardCue = (s: SpineState, t: HeardTopic): string | null => {
+  return unheard(s, t) ? null : (s.heard_cue?.[t] ?? null);
+};
+/** Цитата темы есть, но по чистой расшифровке не проверена. */
+const unheard = (s: SpineState, t: HeardTopic): boolean => Boolean(s.heard_from?.[t] && s.heard_from[t]!.quote !== "ok");
 
 /**
  * Задаём ли вопрос этой семье сейчас и как. null — не задаём (не тот пол, детей нет, тема не по окну года рождения).
@@ -258,7 +270,7 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     if (spine.gender !== item.when.gender && !spoke) return null;
     if (answeredInBlock >= CHAPTER_ROOM) return null;
     if (spoke) {
-      const cue = spine.heard_cue?.army ?? null;
+      const cue = heardCue(spine, "army");
       notes.push(`рассказчик уже упоминал службу${cue ? ` («${cue}»)` : ""} — не задавайте вопрос заново: спросите про случай или армейского друга`);
       recall = { topic: "army", cue };
     }
@@ -286,9 +298,9 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     if (mode === "family") notes.push(`память семьи: сам рассказчик этого не застал — спросите только, что рассказывали старшие («${familyAskFor(w, packs)}»); отказ — без уточнений`);
     // #486: тема уже прозвучала — вопрос заново не задаём, а уточняем сказанное
     if (heard(spine, w.topic)) {
-      const cue = spine.heard_cue?.[w.topic] ?? null;
+      const cue = heardCue(spine, w.topic);
       notes.push(`тема уже звучала в рассказе${cue ? `: «${cue}»` : ""} — не задавайте вопрос заново, попросите рассказать подробнее о том, что уже сказано`);
-      recall = { topic: w.topic, cue };
+      recall = { topic: w.topic, cue, ...(unheard(spine, w.topic) ? { noQuote: true as const } : {}) };
     }
   }
 
@@ -298,19 +310,22 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
   // рубеж (такую запись не пропускает и разметка, lib/interview/multi.ts)
   const tender = Boolean(spine.tender?.includes(base));
   const kept = !tender ? spine.deepen?.[base] : undefined;
-  const deep = kept && !(griefPause(kept.cue) || detectSignal(kept.cue) === "refuses" || saysDeath(kept.cue)) ? kept : undefined;
+  const deep = kept && !(griefPause(kept.cue) || detectSignal(kept.cue) === "refuses" || saysDeath(kept.cue) || saysAbsence(kept.cue)) ? kept : undefined;
   // #851: имени в разметке нет — углубление спрашивает его, вопрос собирает код
   const nameAsk = deep && item && deep.missing.some(isNameNeed) ? nameDeepenAsk(item.id, spine) : null;
+  // #2020: цитата не проверена по чистой расшифровке — вопрос без цитаты
+  const noQuote = deep && (deep.quote === "wait" || deep.quote === "none") ? { noQuote: true as const } : {};
+  const head = noQuote.noQuote ? "его слова не цитируйте, задайте один короткий вопрос" : `начните с «Вы рассказывали: «${deep?.cue}».»`;
   if (deep && nameAsk) {
-    notes.push(`углубление: об этом рассказчик уже говорил: «${deep.cue}» — вопрос банка заново не задавайте: начните с «Вы рассказывали: «${deep.cue}».» и спросите имя: «${nameAsk}»`);
-    recall = { cue: deep.cue, missing: NAME_NEED, nameAsk };
+    notes.push(`углубление: об этом рассказчик уже говорил${noQuote.noQuote ? "" : `: «${deep.cue}»`} — вопрос банка заново не задавайте: ${head} и спросите имя: «${nameAsk}»`);
+    recall = { cue: deep.cue, missing: NAME_NEED, nameAsk, ...noQuote };
   } else if (deep) {
     const missing = deepMissing(item, deep.missing);
     notes.push(
-      `углубление: об этом рассказчик уже говорил: «${deep.cue}» — вопрос банка заново не задавайте: начните с «Вы рассказывали: «${deep.cue}».» ` +
-        `и задайте один короткий вопрос${missing ? ` о том, чего не хватает: ${missing}` : " — попросите рассказать подробнее"}`,
+      `углубление: об этом рассказчик уже говорил${noQuote.noQuote ? "" : `: «${deep.cue}»`} — вопрос банка заново не задавайте: ${noQuote.noQuote ? head : `${head} и задайте один короткий вопрос`}` +
+        `${missing ? ` о том, чего не хватает: ${missing}` : " — попросите рассказать подробнее"}`,
     );
-    recall = recall?.topic ? { topic: recall.topic, cue: deep.cue, missing } : { cue: deep.cue, missing };
+    recall = recall?.topic ? { topic: recall.topic, cue: deep.cue, missing, ...noQuote } : { cue: deep.cue, missing, ...noQuote };
   }
 
   if (item?.gentle) notes.push(`бережно: в конце добавьте «${gentlePhrase(item.gentle)}»`);
@@ -321,6 +336,7 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     ...(notes.length ? { note: notes.join("; ") } : {}),
     ...(item?.gentle || tender ? { gentle: gentlePhrase(item?.gentle ?? TENDER_PHRASE) } : {}),
     gender: spine.gender ?? null,
+    ...(spine.birth_year ? { birthYear: spine.birth_year } : {}),
     ...(reword ? { reword } : {}),
     ...(window ? { window } : {}),
     ...(recall ? { recall } : {}),
@@ -523,10 +539,13 @@ export function topicCues(text: string, block?: LifeBlock | null): { topic: Hear
 }
 
 /** Отметить прозвучавшие темы (первая цитата темы остаётся). */
-export function markHeard(spine: SpineState, found: { topic: HeardTopic; cue: string | null }[]): void {
+export function markHeard(spine: SpineState, found: { topic: HeardTopic; cue: string | null }[], storyId?: string): void {
   for (const f of found) {
     if (!heard(spine, f.topic)) spine.heard = [...(spine.heard ?? []), f.topic];
-    if (f.cue && !spine.heard_cue?.[f.topic]) spine.heard_cue = { ...(spine.heard_cue ?? {}), [f.topic]: f.cue };
+    if (f.cue && !spine.heard_cue?.[f.topic]) {
+      spine.heard_cue = { ...(spine.heard_cue ?? {}), [f.topic]: f.cue };
+      if (storyId) spine.heard_from = { ...(spine.heard_from ?? {}), [f.topic]: { storyId } };
+    }
   }
 }
 
@@ -610,10 +629,10 @@ export function absorbChildren(spine: SpineState, kids: OwnChildren): void {
 }
 
 /** Учесть ответ: исторические темы, армия, дети, год рождения (из ответа на R1, если на /start не указан). */
-export function absorbAnswer(spine: SpineState, text: string, question: Pick<Question, "id" | "block">): void {
+export function absorbAnswer(spine: SpineState, text: string, question: Pick<Question, "id" | "block">, /** #2020: рассказ, откуда цитаты тем */ storyId?: string): void {
   // #486: темы по словарю смысла (а не по трём ключевым словам), с цитатой — чтобы уточнять, а не спрашивать заново.
   // Ответ на вопрос самой темы — не «звучала раньше»: его вопрос уже закрыт.
-  markHeard(spine, topicCues(text, question.block));
+  markHeard(spine, topicCues(text, question.block), storyId);
   const base = baseQuestionId(question.id);
   if (spine.own_kin) absorbChildren(spine, ownChildrenFrom(text, asksOwnChildren(base)));
   const kids = spine.own_kin ? null : childrenFrom(text, CHILDREN_QUESTIONS.includes(base));
@@ -700,6 +719,8 @@ export function applySlots(
     const value = s.value?.replace(/\s+/g, " ").trim().slice(0, 200);
     if (!d || !value) continue;
     if (d.slot.kind === "year" ? !YEARISH.test(value) : answer !== undefined && !saidIn(value, answer)) continue;
+    // #2020: одна фамилия — не имя («мама, Пак»): «А чем занималась ваша мама, Пак?» звучать не должно
+    if (d.slot.kind === "name" && surnameOnly(value)) continue;
     let id = s.id;
     if (d.slot.kind === "name" && isHomeWordOnly(value)) {
       const home = slotId(d.item.id, "home_name");
@@ -956,6 +977,24 @@ const TOPIC_ABOUT: Record<HeardTopic, string> = {
   army: "о службе в армии",
 };
 
+/** #851 п. 3 (чат V): тема уточнения по пункту костяка — «о папе», «о маме»; нет — null. */
+const TOPIC_OF: Record<string, string | ((g: SpineState["gender"]) => string)> = {
+  R2: "о братьях и сёстрах",
+  R3: "о маме",
+  R4: "о папе",
+  R5: "о бабушках и дедушках",
+  C1: "о доме вашего детства",
+  C3: "о самом близком человеке",
+  Y1: "о школе",
+  Y3: "об учителе",
+  Y4: "о друзьях юности",
+  L1: (g) => (g === "m" ? "о жене" : g === "f" ? "о муже" : "о вашей второй половине"),
+};
+export function followupTopic(itemId: string | null | undefined, spine: SpineState): string | null {
+  const t = itemId ? TOPIC_OF[itemId] : undefined;
+  return t === undefined ? null : typeof t === "function" ? t(spine.gender) : t;
+}
+
 /**
  * #486: тема уже прозвучала — уточнение вместо вопроса заново, без ИИ: «Вы рассказывали: «Отец с войны с осколком в ноге
  * пришёл». Что ещё об этом рассказывали в семье?». Хвост — по окну: застал сам / память семьи / детство после войны.
@@ -968,9 +1007,12 @@ export function recallText(ask: Ask): string | null {
       ask.window === "family"
         ? "Что ещё об этом рассказывали в семье?"
         : ask.window === "postwar_childhood"
-          ? "Расскажите об этом подробнее — каким было ваше детство в те годы?"
+          ? postwarTail(ask, ask.recall.cue)
           : ("nameAsk" in ask.recall && ask.recall.nameAsk) || missingQuestion(ask.recall.missing);
-    return `${deepenPrefix(ask.recall.cue)} ${tail}`;
+    // #2020: без цитаты и без названия темы «А когда это было?» непонятно, о чём, — вопрос банка целиком
+    const about = ask.recall.noQuote ? askAbout(ask) : null;
+    if (ask.recall.noQuote && !about && !("nameAsk" in ask.recall && ask.recall.nameAsk)) return `${NO_QUOTE} ${genderText(ask)}`;
+    return `${recallHead(ask)} ${tail}`;
   }
   const { topic, cue } = ask.recall;
   if (!topic) return null;
@@ -981,9 +1023,31 @@ export function recallText(ask: Ask): string | null {
       : ask.window === "family"
         ? "Что ещё об этом рассказывали в семье?"
         : ask.window === "postwar_childhood"
-          ? "Расскажите об этом подробнее — каким было ваше детство в те годы?"
+          ? postwarTail(ask, cue)
           : "Расскажите об этом подробнее — что вы сами помните о тех годах?";
   return `${head} ${tail}`;
+}
+
+/**
+ * #2020: «детство после войны» — о годах самого рассказчика, а не о годах из цитаты («познакомились в сорок третьем» — это о
+ * родителях, рассказчица родилась позже). Год цитаты раньше его рождения — спрашиваем, что рассказывали в семье.
+ */
+function postwarTail(ask: Ask, cue: string | null): string {
+  const year = cue ? parseYear(cue) : null;
+  if (year && ask.birthYear && year < ask.birthYear) return "Что ещё об этом рассказывали в семье?";
+  return "А каким было ваше детство после войны?";
+}
+
+/** #2020: пункт, о котором уже говорили, а процитировать нечего — без темы. */
+const NO_QUOTE = "Вы уже немного рассказывали об этом.";
+/** «о маме», «о войне» — о чём вопрос без цитаты; нет — null. */
+const askAbout = (ask: Ask): string | null =>
+  followupTopic(ask.item?.id, { gender: ask.gender ?? null }) ?? (ask.recall?.topic ? TOPIC_ABOUT[ask.recall.topic] : null);
+/** Начало углубления: цитата, а без проверенной расшифровки — только тема. */
+function recallHead(ask: Ask): string {
+  if (!ask.recall!.noQuote) return deepenPrefix(ask.recall!.cue!);
+  const about = askAbout(ask);
+  return about ? `Вы уже вспоминали ${about}.` : NO_QUOTE;
 }
 
 /**
@@ -1097,7 +1161,9 @@ export function questionText(ask: Ask, modelText: string | null | undefined): st
     // — для рассказчика это повтор: спрашиваем только о недостающем, без ИИ
     if (tail && !nameAsk && ask.noRepeat && repeatsQuestion(tail, genderText(ask))) tail = missingQuestion(ask.recall!.missing);
     if (!tail) return bankText(ask);
-    const text = `${deepenPrefix(ask.recall!.cue!)} ${tail}`;
+    // #2020: ни цитаты, ни названия темы — вопрос модели мог опереться на цитату, берём вопрос банка
+    if (ask.recall!.noQuote && !nameAsk && !askAbout(ask)) return bankText(ask);
+    const text = `${recallHead(ask)} ${tail}`;
     return ask.gentle && !HAS_PERMISSION.test(text) ? `${text} ${ask.gentle}` : text;
   }
   // Решение Данила 04.12 (ночь): рядом с темой прозвучало горе — вопрос только из банка: без формулировки модели и
@@ -1114,6 +1180,8 @@ export function questionText(ask: Ask, modelText: string | null | undefined): st
   if (ask.multi && !ask.reword && (griefPause(t) || saysDeath(t))) return bankText(ask);
   // #486: тема уже прозвучала, а модель спросила о ней заново, без отсылки к сказанному — уточнение без ИИ
   if (ask.recall && !RECALLS.test(t)) return bankText(ask);
+  // #2020: чистой расшифровки ещё нет, а модель процитировала черновую
+  if (ask.recall?.noQuote && /[«"„“]/.test(t)) return bankText(ask);
   return ask.gentle && !HAS_PERMISSION.test(t) ? `${t} ${ask.gentle}` : t;
 }
 
