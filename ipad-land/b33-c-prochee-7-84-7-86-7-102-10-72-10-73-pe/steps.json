@@ -1,0 +1,263 @@
+{
+ "scenario": "7-84…7-86, 7-102, 10-72, 10-73 Печать для центра",
+ "file": "b33-c-prochee",
+ "role": "руководитель, оператор",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Заявок ещё нет",
+   "status": "прошёл",
+   "ms": 111,
+   "page": "/center/print",
+   "shots": [
+    "01-zayavok-esche-net.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Готовых книг нет",
+   "status": "прошёл",
+   "ms": 126,
+   "page": "/center/print/new",
+   "shots": [
+    "02-gotovyh-knig-net.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Печати на балансе нет",
+   "status": "прошёл",
+   "ms": 161,
+   "page": "/center/print/new",
+   "shots": [
+    "03-pechati-na-balanse-net.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "7-84 0 экземпляров: не принимают",
+   "status": "прошёл",
+   "ms": 615,
+   "page": "/center/print/new",
+   "shots": [
+    "04-7-84-0-ekzemplyarov-ne-prinimayut.jpg",
+    "04-7-84-0-ekzemplyarov-ne-prinimayut-ves.jpg"
+   ],
+   "remarks": [
+    "ответ bad_copies"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "7-84 21 экземпляр: не принимают",
+   "status": "прошёл",
+   "ms": 546,
+   "page": "/center/print/new",
+   "shots": [
+    "05-7-84-21-ekzemplyar-ne-prinimayut.jpg",
+    "05-7-84-21-ekzemplyar-ne-prinimayut-ves.jpg"
+   ],
+   "remarks": [
+    "ответ bad_copies"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "7-84 без адреса: не принимают",
+   "status": "прошёл",
+   "ms": 459,
+   "page": "/center/print/new",
+   "shots": [
+    "06-7-84-bez-adresa-ne-prinimayut.jpg",
+    "06-7-84-bez-adresa-ne-prinimayut-ves.jpg"
+   ],
+   "remarks": [
+    "ответ need_address"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "7-84 Заявка на 2 экземпляра",
+   "status": "прошёл",
+   "ms": 445,
+   "page": "/center/print",
+   "shots": [
+    "07-7-84-zayavka-na-2-ekzemplyara.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "7-86 «Отменить заявку», пока «Новая»",
+   "status": "прошёл",
+   "ms": 649,
+   "page": "/center/print",
+   "shots": [
+    "08-7-86-otmenit-zayavku-poka-novaya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Вопрос перед отменой",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/print",
+   "shots": [
+    "09-vopros-pered-otmenoy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "10-72 «Отдать в печать»: старая вкладка центра отменить не может",
+   "status": "прошёл",
+   "ms": 2125,
+   "page": "/admin/centers/print",
+   "shots": [
+    "10-10-72-otdat-v-pechat-staraya-vkladka-cen.jpg",
+    "10-10-72-otdat-v-pechat-staraya-vkladka-cen-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Заявка у оператора",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/admin/centers/print",
+   "shots": [
+    "11-zayavka-u-operatora.jpg",
+    "11-zayavka-u-operatora-ves.jpg"
+   ],
+   "remarks": [
+    "поздняя отмена: ?r=late"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Центр видит «В печати»",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/print",
+   "shots": [
+    "12-centr-vidit-v-pechati.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "10-72 Отметить «Отправлена»",
+   "status": "прошёл",
+   "ms": 256,
+   "page": "/center/print",
+   "shots": [
+    "13-10-72-otmetit-otpravlena.jpg"
+   ],
+   "remarks": [
+    "письма руководителю: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "10-72 Отметить «Вручена»",
+   "status": "прошёл",
+   "ms": 297,
+   "page": "/center/print",
+   "shots": [
+    "14-10-72-otmetit-vruchena.jpg"
+   ],
+   "remarks": [
+    "письма руководителю: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "10-72 После «Вручена» адрес стёрт",
+   "status": "прошёл",
+   "ms": 7,
+   "page": "/admin/centers/print",
+   "shots": [
+    "15-10-72-posle-vruchena-adres-stert.jpg",
+    "15-10-72-posle-vruchena-adres-stert-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "10-73 «Отменить заявку» оператором",
+   "status": "прошёл",
+   "ms": 2943,
+   "page": "/admin/centers/print",
+   "shots": [
+    "16-10-73-otmenit-zayavku-operatorom.jpg",
+    "16-10-73-otmenit-zayavku-operatorom-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Вопрос оператору",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/centers/print",
+   "shots": [
+    "17-vopros-operatoru.jpg",
+    "17-vopros-operatoru-ves.jpg"
+   ],
+   "remarks": [
+    "баланс печати было 26/3, стало 29/0; письма: [mail] console login_code | [mail] console center_mail | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 18,
+   "title": "10-73 Заявка, у которой книгу забрали: только отмена",
+   "status": "прошёл",
+   "ms": 470,
+   "page": "/admin/centers/print",
+   "shots": [
+    "18-10-73-zayavka-u-kotoroy-knigu-zabrali-to.jpg",
+    "18-10-73-zayavka-u-kotoroy-knigu-zabrali-to-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "10-73, А-5 «Печать для семей (не центры)»",
+   "status": "прошёл",
+   "ms": 21,
+   "page": "/admin/centers/print",
+   "shots": [
+    "19-10-73-a-5-pechat-dlya-semey-ne-centry.jpg",
+    "19-10-73-a-5-pechat-dlya-semey-ne-centry-ves.jpg"
+   ],
+   "remarks": [
+    "ссылки: Семьи→/admin/families",
+    "КНИГА СЕМЬИ · АДМИНКА Печать Заказы семей (0) Отметьте, когда книга ушла в типографию: после этого семья не сможет вернуть деньги за печать (кроме брака) и удалить книгу, пока она печатается. Когда отправите — «Отправлено семье», когда книга дойдёт — «Вручена»: адрес доставки сотрётся. Не отметили — сотрётся сам через 30 дней после отправки. Вернули часть денег и не отправили книгу — через 60 дней. Оплаченной печати, которую нужно отметить, нет. Печать для центров: в работе Новая → в печати → отправлена → вручена. Назад вернуть нельзя. ФК2-Центр, киоск, админка Печать ipad-land 51866588282 · книга № 2 1 печатная книга · от 26 декабря Новая Пример Адресат Алматы, улица Примерная, 1 Книги у це"
+   ]
+  },
+  {
+   "n": 20,
+   "title": "7-85 Доплата за печать: книга без печати",
+   "status": "прошёл",
+   "ms": 153,
+   "page": "/center/print/new",
+   "shots": [
+    "20-7-85-doplata-za-pechat-kniga-bez-pechati.jpg"
+   ],
+   "remarks": [
+    "Книга № 1 На балансе нет печатных книг. Купите их, и эту книгу можно будет напечатать. Купить печатные книги Выберете количество и получите счёт. Платит центр."
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

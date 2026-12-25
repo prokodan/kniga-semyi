@@ -1,0 +1,148 @@
+{
+ "scenario": "7-82, 7-83 Старейшины: ошибки, перенос, удаление, статусы",
+ "file": "b33-c-prochee",
+ "role": "руководитель, сотрудник, система",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пустой список",
+   "status": "прошёл",
+   "ms": 93,
+   "page": "/center/elders",
+   "shots": [
+    "01-pustoy-spisok.jpg",
+    "01-pustoy-spisok-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-82 Без отметки о согласии",
+   "status": "прошёл",
+   "ms": 334,
+   "page": "/center/elders",
+   "shots": [
+    "02-7-82-bez-otmetki-o-soglasii.jpg",
+    "02-7-82-bez-otmetki-o-soglasii-ves.jpg"
+   ],
+   "remarks": [
+    "заметка need_yes: «Спросите человека и поставьте галочку: без неё имя и телефон не записываем.»; имя осталось в поле: true"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "7-82 Неверный телефон",
+   "status": "прошёл",
+   "ms": 449,
+   "page": "/center/elders",
+   "shots": [
+    "03-7-82-nevernyy-telefon.jpg",
+    "03-7-82-nevernyy-telefon-ves.jpg"
+   ],
+   "remarks": [
+    "заметка bad_phone: «Проверьте телефон: в нём должно быть от 5 до 15 цифр.»; имя осталось в поле: true"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "7-82 Прошедший день",
+   "status": "прошёл",
+   "ms": 388,
+   "page": "/center/elders",
+   "shots": [
+    "04-7-82-proshedshiy-den.jpg",
+    "04-7-82-proshedshiy-den-ves.jpg"
+   ],
+   "remarks": [
+    "заметка bad_day: «Выберите день: сегодня или позже, не дальше года.»; имя осталось в поле: true"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "7-82 Верная запись",
+   "status": "прошёл",
+   "ms": 393,
+   "page": "/center/elders",
+   "shots": [
+    "05-7-82-vernaya-zapis.jpg",
+    "05-7-82-vernaya-zapis-ves.jpg"
+   ],
+   "remarks": [
+    "заметка added: «Записали.»; имя осталось в поле: false",
+    "Пример Гостев Ждём 26 декабря +7 700 111 22 33 Удалим 26 марта Перенести Удалить"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "7-82 Планшет видит только имя",
+   "status": "прошёл",
+   "ms": 351,
+   "page": "/kiosk/queue",
+   "shots": [
+    "06-7-82-planshet-vidit-tol-ko-imya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "7-83 «Перенести» на другой день",
+   "status": "прошёл",
+   "ms": 741,
+   "page": "/center/elders",
+   "shots": [
+    "07-7-83-perenesti-na-drugoy-den.jpg",
+    "07-7-83-perenesti-na-drugoy-den-ves.jpg"
+   ],
+   "remarks": [
+    "на планшете сегодня: 0"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "7-83 «Не пришёл» и «Записан»",
+   "status": "прошёл",
+   "ms": 609,
+   "page": "/center/elders",
+   "shots": [
+    "08-7-83-ne-prishel-i-zapisan.jpg",
+    "08-7-83-ne-prishel-i-zapisan-ves.jpg"
+   ],
+   "remarks": [
+    "заметка added: «Записали.»; имя осталось в поле: false",
+    "книга ждавшего: 201",
+    "Старейшины Кого ждёте на запись. Волонтёр увидит на планшете только имена на сегодня, без телефонов. Добавить старейшину Имя Телефон Можно не указывать. Храним в зашифрованном виде День записи Волонтёр Любой Волонтёр 20766 Человек не против, что мы записали его имя и телефон Добавить старейшину Не придёт за 90 дней — удалим сами Пример Гостев Не пришёл 21 декабря +7 700 111 22 33 Удалим 29 марта Перенести Удалить Пример Записанный Записан 26 декабря Удалить"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "7-83 «Удалить» → «Да, удалить»",
+   "status": "прошёл",
+   "ms": 530,
+   "page": "/center/elders",
+   "shots": [
+    "09-7-83-udalit-da-udalit.jpg",
+    "09-7-83-udalit-da-udalit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Вопрос перед удалением",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/elders",
+   "shots": [
+    "10-vopros-pered-udaleniem.jpg",
+    "10-vopros-pered-udaleniem-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

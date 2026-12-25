@@ -1,0 +1,207 @@
+{
+ "scenario": "7-90, 10-64, 10-66, 7-15 АКНЦ: общий код, волонтёры, перевод на баланс",
+ "file": "b33-c-prochee",
+ "role": "PIN-центр, суперадмин",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "7-90 АКНЦ по PIN: «Волонтёры киоска»",
+   "status": "прошёл",
+   "ms": 704,
+   "page": "/center/volunteers",
+   "shots": [
+    "01-7-90-aknc-po-pin-volontery-kioska.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-90 Добавить имя сразу, не дожидаясь загрузки",
+   "status": "прошёл",
+   "ms": 430,
+   "page": "/center/volunteers",
+   "shots": [
+    "02-7-90-dobavit-imya-srazu-ne-dozhidayas-za.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "7-90 Имя на киоске, выключенного нет",
+   "status": "прошёл",
+   "ms": 9063,
+   "page": "/center/volunteers",
+   "shots": [
+    "03-7-90-imya-na-kioske-vyklyuchennogo-net.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Киоск АКНЦ: список волонтёров",
+   "status": "прошёл",
+   "ms": 17,
+   "page": "/kiosk/new",
+   "shots": [
+    "04-kiosk-aknc-spisok-volonterov.jpg"
+   ],
+   "remarks": [
+    "есть имя: false",
+    "после выключения имя на киоске: false"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-65 Карточка АКНЦ в админке",
+   "status": "прошёл",
+   "ms": 25,
+   "page": "/admin/centers/aknc",
+   "shots": [
+    "05-10-65-kartochka-aknc-v-adminke.jpg",
+    "05-10-65-kartochka-aknc-v-adminke-ves.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ · АДМИНКА АКНЦ Работает Книг 0 Передано семьям 0 Баланс Без баланса Руководителей 0 Сотрудников 0 Планшетов 0 Кабинет центра Откроется на час. Имена, рассказы и счета скрыты. Вход и каждое действие видны центру в его журнале. Зачем Выберите причину обращение центра сбой или инцидент запрос по закону настройка центра Номер обращения, если есть Открыть кабинет центра Руководителя ещё нет. Первого приглашает суперадмин со свежим кодом: в кабинете «Настройки» → «Сотрудники». Баланс Сейчас книги для АКНЦ бесплатны. Перевести на баланс может суперадмин со свежим кодом, один раз. Перевести АКНЦ на баланс Общий PIN Прежний вход АКНЦ по общему коду — в кабинет и на планшет. Ссылки, QR и книги от него не зависят. Сейчас включён. Выключить можно, когда есть чем войти: хотя бы один руководитель с почтой и один подключённый планшет. Закрытие центра Книги семей не пропадут: сначала их пере"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "10-66 Без руководителя и планшета общий PIN не выключить",
+   "status": "прошёл",
+   "ms": 8,
+   "page": "/admin/centers/aknc",
+   "shots": [
+    "06-10-66-bez-rukovoditelya-i-plansheta-obsc.jpg",
+    "06-10-66-bez-rukovoditelya-i-plansheta-obsc-ves.jpg"
+   ],
+   "remarks": [
+    "кнопка есть: 0",
+    "КНИГА СЕМЬИ · АДМИНКА АКНЦ Работает Книг 0 Передано семьям 0 Баланс Без баланса Руководителей 0 Сотрудников 0 Планшетов 0 Кабинет центра Откроется на час. Имена, рассказы и счета скрыты. Вход и каждое действие видны центру в его журнале. Зачем Выберите причину обращение центра сбой или инцидент запр"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "10-66 С руководителем и планшетом: выключить",
+   "status": "прошёл",
+   "ms": 3335,
+   "page": "/admin/centers/aknc",
+   "shots": [
+    "07-10-66-s-rukovoditelem-i-planshetom-vykly.jpg",
+    "07-10-66-s-rukovoditelem-i-planshetom-vykly-ves.jpg"
+   ],
+   "remarks": [
+    "ответ: ?ok=Общий+PIN+выключен.+Вход+—+почтой+и+подключённым+планшетом.; pin_login=false"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Личный вход руководителя АКНЦ работает",
+   "status": "прошёл",
+   "ms": 33,
+   "page": "/center",
+   "shots": [
+    "08-lichnyy-vhod-rukovoditelya-aknc-rabotaet.jpg",
+    "08-lichnyy-vhod-rukovoditelya-aknc-rabotaet-ves.jpg"
+   ],
+   "remarks": [
+    "Центр: АКНЦ · Руководитель O Разделы: Сводка ▾ Сводка Записать новую книгу Запись идёт на планшете. Платить не нужно. Книги центра Записано 0 Готово 0 Передано 0 На балансе Без баланса Что ждёт вас Се"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "7-15 Общий код отключён: адрес АКНЦ",
+   "status": "прошёл",
+   "ms": 1496,
+   "page": "/admin/centers/aknc",
+   "shots": [
+    "09-7-15-obschiy-kod-otklyuchen-adres-aknc.jpg",
+    "09-7-15-obschiy-kod-otklyuchen-adres-aknc-ves.jpg"
+   ],
+   "remarks": [
+    "адрес /center; форма PIN: 0"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Адрес АКНЦ без общего кода",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center",
+   "shots": [
+    "10-adres-aknc-bez-obschego-koda.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Старая вкладка по PIN после отключения",
+   "status": "прошёл",
+   "ms": 19,
+   "page": "/center",
+   "shots": [
+    "11-staraya-vkladka-po-pin-posle-otklyucheni.jpg"
+   ],
+   "remarks": [
+    "/center: Кабинет центра Войдите по почте, на которую пришло приглашение центра. Ваша почта Получить код",
+    "киоск: поле PIN волонтёра 0"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Киоск без общего кода",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "12-kiosk-bez-obschego-koda.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "10-66 «Включить общий PIN»",
+   "status": "прошёл",
+   "ms": 2379,
+   "page": "/admin/centers/aknc",
+   "shots": [
+    "13-10-66-vklyuchit-obschiy-pin.jpg",
+    "13-10-66-vklyuchit-obschiy-pin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "10-64 «Перевести АКНЦ на баланс»",
+   "status": "прошёл",
+   "ms": 4710,
+   "page": "/admin/centers/aknc",
+   "shots": [
+    "14-10-64-perevesti-aknc-na-balans.jpg",
+    "14-10-64-perevesti-aknc-na-balans-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Вопрос «Да, перевести и добавить 10 книг»",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/centers/aknc",
+   "shots": [
+    "15-vopros-da-perevesti-i-dobavit-10-knig.jpg",
+    "15-vopros-da-perevesti-i-dobavit-10-knig-ves.jpg"
+   ],
+   "remarks": [
+    "баланс: 10/0, billing=balance",
+    "повтор со старой вкладки: 10/0; ?ok=АКНЦ+уже+на+балансе.+Второй+раз+книги+не+прибавились."
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

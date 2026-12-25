@@ -1,0 +1,144 @@
+{
+ "scenario": "7-87, 7-102, 10-74 Помощь",
+ "file": "b33-c-prochee",
+ "role": "руководитель, сотрудник, оператор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Помощь: пустой список",
+   "status": "прошёл",
+   "ms": 187,
+   "page": "/center/help",
+   "shots": [
+    "01-pomosch-pustoy-spisok.jpg",
+    "01-pomosch-pustoy-spisok-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-87 Вопрос отправлен",
+   "status": "прошёл",
+   "ms": 394,
+   "page": "/center/help/39c85d67…",
+   "shots": [
+    "02-7-87-vopros-otpravlen.jpg",
+    "02-7-87-vopros-otpravlen-ves.jpg"
+   ],
+   "remarks": [
+    "письма: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-74 Список обращений",
+   "status": "прошёл",
+   "ms": 88,
+   "page": "/admin/centers/help",
+   "shots": [
+    "03-10-74-spisok-obrascheniy.jpg",
+    "03-10-74-spisok-obrascheniy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "10-74 «Отправить ответ»",
+   "status": "прошёл",
+   "ms": 400,
+   "page": "/admin/centers/help",
+   "shots": [
+    "04-10-74-otpravit-otvet.jpg",
+    "04-10-74-otpravit-otvet-ves.jpg"
+   ],
+   "remarks": [
+    "письма: [mail] console login_code | [mail] console center_mail | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "7-87 Ответ виден, «Дописать»",
+   "status": "прошёл",
+   "ms": 2549,
+   "page": "/center/help/39c85d67…",
+   "shots": [
+    "05-7-87-otvet-viden-dopisat.jpg",
+    "05-7-87-otvet-viden-dopisat-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Ответ команды",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/help/39c85d67…",
+   "shots": [
+    "06-otvet-komandy.jpg",
+    "06-otvet-komandy-ves.jpg"
+   ],
+   "remarks": [
+    "статус после «Дописать»: new"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "7-87 «Вопрос решён, закрыть»",
+   "status": "прошёл",
+   "ms": 2276,
+   "page": "/center/help",
+   "shots": [
+    "07-7-87-vopros-reshen-zakryt.jpg",
+    "07-7-87-vopros-reshen-zakryt-ves.jpg"
+   ],
+   "remarks": [
+    "статус: closed"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "10-74 Просрочено и «Закрыть без ответа»",
+   "status": "прошёл",
+   "ms": 3279,
+   "page": "/admin/centers/help",
+   "shots": [
+    "08-10-74-prosrocheno-i-zakryt-bez-otveta.jpg",
+    "08-10-74-prosrocheno-i-zakryt-bez-otveta-ves.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ · АДМИНКА Обращения центров Ждут ответа Центру обещан ответ за один рабочий день, пн–пт. № 2 · ФК2-Центр, киоск, админка Помощь iphone 51866588282 Киоск Ждёт ответа ответить до пн, 28 декабря Отвеченные и закрытые № 1 · ФК2-Центр, киоск, админка Помощь iphone 51866588282 Оплата Закрыто"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Просроченное обращение",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/centers/help",
+   "shots": [
+    "09-prosrochennoe-obraschenie.jpg",
+    "09-prosrochennoe-obraschenie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Обращение: «Закрыть без ответа»",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/centers/help",
+   "shots": [
+    "10-obraschenie-zakryt-bez-otveta.jpg",
+    "10-obraschenie-zakryt-bez-otveta-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
