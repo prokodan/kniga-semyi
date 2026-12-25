@@ -1,17 +1,17 @@
 import "server-only";
 // Л2e (#1306, флаг review_v2): «Решения» — одна карточка на экран (решение 16.12: решает Данил, админка не раздувается).
 // Карточки — находки разбора (quality_findings), ждущие решения: тексты фраз и интерфейса, голос (Л1e), правки книги.
-//   «Принять»            — decide accepted; правка ПРОМПТА → workflow quality-propose строит PR из этой находки и PR
-//                          сливается при зелёных ci, e2e, flag-line и eval без 🔴 (settlePrompts при открытии экрана; красное —
-//                          PR закрывается, карточка возвращается с причиной);
+//   «Принять»            — decide accepted; правка ПРОМПТА → workflow quality-propose строит PR из этой находки. Сам он НЕ сливается
+//                          (решение Данила 25.12): открыть экран — только посмотреть (promptQueue), слить — кнопка «Слить в прод»
+//                          на «Правки перед выпуском», проверки красные — кнопка «Вернуть карточку» (returnPrompt);
 //   «Отклонить»          — rejected (скрыта); «Спросить второго» — second; «Позже» — ничего не пишет (только этот экран);
 //   «Принять все безопасные» — текст и голос с ≥ 2 согласными носителями и зелёным eval языка;
 //   «Принять озвучку»    — кнопка на карточке: workflow voice-promote (staging → прод, apply) для ОДНОЙ фразы карточки;
 //                          язык целиком — «Перенести озвучку языка в прод» на слое «Голос · <язык>» (Л3b, #1341).
-import { loadProposals, mergePr, mergeToken, prInfo, releaseFindings, closePr, updateProposal } from "@/app/admin/quality/changes/_lib/store";
+import { closePr, getProposal, loadProposals, mergeToken, prInfo, releaseFindings, updateProposal } from "@/app/admin/quality/changes/_lib/store";
 import { canDispatch, digestRepo, dispatchPropose } from "@/app/admin/quality/findings/_lib/store";
 import { createGithub } from "@/lib/bot/github";
-import { BANK_COMPONENT, COMPONENT_RU, decide, needsDecision, type DecisionVerdict, type QualityFinding } from "@/lib/quality/findings";
+import { BANK_COMPONENT, COMPONENT_RU, decide, needsDecision, type DecisionVerdict, type QualityFinding, type QualityProposal } from "@/lib/quality/findings";
 import { approvalGate, asPairEval } from "@/lib/quality/proposal-eval";
 import { kvGet, kvSet } from "./kv";
 import {
@@ -112,7 +112,7 @@ async function forgetReturned(ids: readonly string[]): Promise<void> {
   await kvSet(RETURN_KEY, r);
 }
 
-/** Записать решение. Правка промпта при «Принять» — ещё и запуск quality-propose (PR) с авто-слиянием по зелёному. */
+/** Записать решение. Правка промпта при «Принять» — ещё и запуск quality-propose (PR); в прод — только кнопкой. */
 export async function decideCard(id: string, verdict: DecisionVerdict): Promise<string> {
   const { repo } = digestRepo();
   const [f] = await repo.findings({ ids: [id] });
@@ -126,7 +126,7 @@ export async function decideCard(id: string, verdict: DecisionVerdict): Promise<
   await dispatchPropose(f.pair, "prompt", "button", [id]);
   const auto = (await kvGet<string[]>(AUTO_KEY)) ?? [];
   await kvSet(AUTO_KEY, [...new Set([id, ...auto])].slice(0, 100));
-  return "Принято. PR с правкой промпта строится (2–4 мин) и сольётся сам при зелёных проверках и eval без 🔴.";
+  return "Принято. Правка готовится (2–4 мин) и проверяется. В прод она уйдёт только по вашей кнопке: «Правки перед выпуском».";
 }
 
 /** «Принять все безопасные (N)». Возвращает, сколько принято. */
@@ -136,63 +136,83 @@ export async function acceptSafe(report: LangReport | null): Promise<number> {
   return safe.length;
 }
 
-export interface SettleLine {
+export interface PromptLine {
+  /** id предложения — для ссылки на кнопку и «Вернуть карточку» */
+  id: string;
   pr: number;
-  result: "merged" | "returned" | "wait";
+  /** ready — можно слить кнопкой; failed — проверки красные, карточку надо вернуть; wait — проверки идут */
+  state: "ready" | "failed" | "wait";
   reason?: string;
 }
 
+async function promptState(p: QualityProposal): Promise<{ state: PromptLine["state"]; reason?: string; open: boolean }> {
+  const { pr, checks } = await prInfo(p.pr_number).catch(() => ({ pr: null, checks: null }));
+  const s = settleOf(
+    approvalGate({
+      status: p.status,
+      prNumber: p.pr_number,
+      hasToken: Boolean(mergeToken()),
+      pr,
+      checks,
+      before: asPairEval(p.eval_before),
+      after: asPairEval(p.eval_after),
+    }),
+  );
+  const open = pr?.state === "open";
+  if (s.kind === "merge") return { state: "ready", open };
+  return { state: s.kind === "return" ? "failed" : "wait", reason: s.reason, open };
+}
+
+const autoIds = async () => (await kvGet<string[]>(AUTO_KEY).catch(() => null)) ?? [];
+
 /**
- * PR правок промпта, принятых в «Решениях»: зелёное — слить, красное — закрыть с причиной и вернуть карточку, идёт — ждать.
- * Вызывается при открытии «Решений» и «Языков» (без своего cron).
+ * Правки промпта, принятые в «Решить»: готова, проверки красные или ещё идут. ТОЛЬКО читает: зовётся при открытии страниц,
+ * поэтому ничего не сливает, не закрывает и не пишет.
  */
-export async function settlePrompts(): Promise<SettleLine[]> {
-  const auto = (await kvGet<string[]>(AUTO_KEY).catch(() => null)) ?? [];
+export async function promptQueue(): Promise<PromptLine[]> {
+  const auto = await autoIds();
   if (!auto.length) return [];
   const { proposals } = await loadProposals({ statuses: ["draft", "eval", "ready"], limit: 50 }).catch(() => ({ proposals: [] }));
-  const out: SettleLine[] = [];
-  const done = new Set<string>();
-  for (const p of proposals) {
-    const mine = (p.findings ?? []).filter((id) => auto.includes(id));
-    if (!mine.length || !p.pr_number) continue;
-    const { pr, checks } = await prInfo(p.pr_number).catch(() => ({ pr: null, checks: null }));
-    const s = settleOf(
-      approvalGate({
-        status: p.status,
-        prNumber: p.pr_number,
-        hasToken: Boolean(mergeToken()),
-        pr,
-        checks,
-        before: asPairEval(p.eval_before),
-        after: asPairEval(p.eval_after),
-      }),
-    );
-    if (s.kind === "merge" && pr) {
-      try {
-        await mergePr(p.pr_number, pr.head_sha, `[Л2e] ${p.pair}: правка промпта по «Решениям»`);
-        await updateProposal(p.id, { status: "approved", error: null });
-        mine.forEach((id) => done.add(id));
-        out.push({ pr: p.pr_number, result: "merged" });
-      } catch (e) {
-        out.push({ pr: p.pr_number, result: "wait", reason: e instanceof Error ? e.message.slice(0, 120) : "слияние не удалось" });
-      }
-    } else if (s.kind === "return") {
-      const reason = `PR #${p.pr_number}: ${s.reason}`;
-      await updateProposal(p.id, { status: "rejected", reject_reason: reason.slice(0, 500) });
-      await releaseFindings(p, "reopen").catch(() => 0);
-      if (mergeToken() && pr?.state === "open") await closePr(p.pr_number, reason).catch(() => undefined);
-      // находки снова без решения → карточка вернётся в «Решения» с причиной
-      const { repo } = digestRepo();
-      for (const id of mine) await repo.updateFinding(id, { decision: null, status: "new" }).catch(() => undefined);
-      const r = (await kvGet<Record<string, string>>(RETURN_KEY)) ?? {};
-      for (const id of mine) r[id] = reason.slice(0, 300);
-      await kvSet(RETURN_KEY, r);
-      mine.forEach((id) => done.add(id));
-      out.push({ pr: p.pr_number, result: "returned", reason: s.reason });
-    } else out.push({ pr: p.pr_number, result: "wait", reason: s.kind === "wait" ? s.reason : "GitHub не ответил" });
-  }
-  if (done.size) await kvSet(AUTO_KEY, auto.filter((id) => !done.has(id)));
-  return out;
+  const mine = proposals.filter((p) => p.pr_number && (p.findings ?? []).some((id) => auto.includes(id)));
+  return Promise.all(
+    mine.map(async (p) => {
+      const { state, reason } = await promptState(p);
+      return { id: p.id, pr: p.pr_number!, state, ...(reason ? { reason } : {}) };
+    }),
+  );
+}
+
+/** Карточки отклонённой правки — снова без решения, с причиной. Только те, что приняты в «Решить» (остальными занята «Находки»). */
+export async function reopenCards(findings: readonly string[], reason: string): Promise<void> {
+  const auto = await autoIds();
+  const mine = findings.filter((id) => auto.includes(id));
+  if (!mine.length) return;
+  const { repo } = digestRepo();
+  for (const id of mine) await repo.updateFinding(id, { decision: null, status: "new" });
+  const r = (await kvGet<Record<string, string>>(RETURN_KEY)) ?? {};
+  for (const id of mine) r[id] = reason.slice(0, 300);
+  await kvSet(RETURN_KEY, r);
+  await kvSet(AUTO_KEY, auto.filter((id) => !mine.includes(id)));
+}
+
+/** «Вернуть карточку»: проверки правки красные — закрыть её и показать карточку в «Решить» снова, с причиной. */
+export async function returnPrompt(id: string): Promise<string> {
+  const p = await getProposal(id);
+  if (!p?.pr_number || !["draft", "eval", "ready"].includes(p.status)) throw new DecisionError("Этой правки уже нет среди открытых.");
+  const s = await promptState(p);
+  if (s.state === "ready") throw new DecisionError(`Правка №${p.pr_number} уже готова: проверки зелёные. Решите её на «Правки перед выпуском».`);
+  if (s.state === "wait") throw new DecisionError(`Правка №${p.pr_number} ещё проверяется: ${s.reason ?? "подождите"}`);
+  const reason = `Правка №${p.pr_number}: ${s.reason}`;
+  await updateProposal(p.id, { status: "rejected", reject_reason: reason.slice(0, 500) });
+  await releaseFindings(p, "reopen");
+  await reopenCards(p.findings ?? [], reason);
+  if (mergeToken() && s.open)
+    try {
+      await closePr(p.pr_number, reason);
+    } catch {
+      return `Карточка вернулась с причиной. GitHub не закрыл правку №${p.pr_number} — закройте её там руками.`;
+    }
+  return `Карточка вернулась с причиной. Правка №${p.pr_number} закрыта.`;
 }
 
 // ---------------- голос в прод (Л3b, #1341): по выбору, не всю библиотеку ----------------
