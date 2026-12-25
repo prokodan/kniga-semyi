@@ -111,7 +111,14 @@ test("планшет центра: подключение, код, запись,
       await expect(page.getByTestId("kiosk-code"), path).toBeVisible();
     }
     await page.goto("/kiosk");
-    await page.getByTestId("kiosk-home-record").click();
+    // #2004: обычная ссылка планшета и медленный ответ — полоска сверху, пока старая страница на экране
+    await page.route(/\/kiosk\/(queue|code)/, async (route) => {
+      await new Promise((ok) => setTimeout(ok, 2000));
+      await route.continue().catch(() => {});
+    });
+    await page.getByTestId("kiosk-home-record").click({ noWaitAfter: true });
+    await expect(page.getByTestId("nav-bar")).toBeVisible({ timeout: 1500 });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await typeCode(page, other(code, 1));
     await expect(page.getByText("Осталось попыток: 4")).toBeVisible();
     await big(page, "03-code");
