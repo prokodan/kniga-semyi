@@ -29,7 +29,7 @@ vi.mock("../quality/changes/_lib/store", () => ({ loadProposals: async () => ({ 
 vi.mock("../rod-requests/_lib/load", () => ({ loadRequests: async () => ({ rows: [{ state: "new" }, { state: "closed" }], broken: [] }) }));
 
 const { loadToday } = await import("./today");
-const NONE = { manage: false, lab: false, ai: false, staff: false, access: false, platform: false, centers: true, rod: true, messages: true, review: true, quality: true, tools: true };
+const NONE = { manage: false, lab: false, ai: false, staff: false, access: false, platform: false, centers: true, rod: true, messages: true, review: true, quality: true, emailChange: true, tools: true };
 const NOW = new Date("2026-12-25T06:00:00Z");
 
 beforeEach(() => {

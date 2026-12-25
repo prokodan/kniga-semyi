@@ -59,6 +59,7 @@ import staff_v1 from "./staff_v1";
 import start_short from "./start_short";
 import start_v3 from "./start_v3";
 import steps_forward from "./steps_forward";
+import support_email_change from "./support_email_change";
 import tale_names from "./tale_names";
 import tales_v2 from "./tales_v2";
 import test_banner from "./test_banner";
@@ -125,6 +126,7 @@ export const DEFS = {
   start_short,
   start_v3,
   steps_forward,
+  support_email_change,
   tale_names,
   tales_v2,
   test_banner,

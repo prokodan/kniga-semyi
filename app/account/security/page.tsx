@@ -12,6 +12,7 @@ import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
 import { SUPPORT_EMAIL } from "@/lib/mail/layout";
+import { supportEmailOn } from "@/lib/staff/email-change-server";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -103,7 +104,7 @@ export default async function SecurityPage() {
         <ChangeEmailForm />
         {/* #1057, решение Данила 11.12: прежний ящик не открывается — смена только через поддержку, с записью в журнале */}
         <div className={c.card} data-testid="email-lost">
-          <p className={c.text}>{t("acc.sec.email.lost")}</p>
+          <p className={c.text}>{t(supportEmailOn() ? "at.sem.lost" : "acc.sec.email.lost")}</p>
           <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex min-h-12 w-fit items-center text-ink underline underline-offset-4">
             {SUPPORT_EMAIL}
           </a>

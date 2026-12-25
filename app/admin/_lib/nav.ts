@@ -27,6 +27,8 @@ export interface NavRights {
   messages: boolean;
   review: boolean;
   quality: boolean;
+  /** Ф9: смена недоступной почты (support_email_change) */
+  emailChange: boolean;
   /** Тестовые инструменты: только не на проде */
   tools: boolean;
 }
@@ -44,6 +46,7 @@ export function adminNav(r: NavRights): NavSection[] {
         ...item(r.manage && r.messages, "/admin/feedback", "Сообщения о проблемах"),
         ...item(r.manage && r.rod, "/admin/rod-requests", "Просьбы «уберите меня»"),
         ...item(r.access, "/admin/access", "Открыть данные семьи"),
+        ...item(r.manage && r.emailChange, "/admin/email-change", "Сменить почту человеку"),
       ],
     },
     {

@@ -50,5 +50,6 @@ export const PREVIEW_SCHEDULE: readonly string[] = [
   "families.deletion_due",
   "ai_cache.purge",
   "auth.cleanup",
+  "auth.support_email",
   "jobs.cleanup",
 ];

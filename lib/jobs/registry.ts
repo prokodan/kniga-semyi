@@ -390,6 +390,24 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     {
+      name: "auth.support_email",
+      description:
+        "Ф9 (#2042, флаг support_email_change): сменить почту там, где человек ввёл код, другой сотрудник подтвердил и прошло 24 часа без «Это не я»; закрыть все входы, написать на оба адреса; заявки старше трёх суток гаснут. Повтор безопасен: всё проверяется заново в транзакции",
+      schedule: "*/10 * * * *",
+      catchUpMs: 30 * 60_000,
+      timeoutMs: 40_000,
+      maxAttempts: 2,
+      enabled: () => flag("support_email_change") && flag("accounts_v1") && flag("staff_v1"),
+      async run(_p, ctx) {
+        const { emailChange } = await import("@/lib/staff/email-change-server");
+        const ec = emailChange();
+        if (!ec) return { note: { skipped: "no_store" } };
+        const r = await ec.run({ deadline: ctx.deadline - 10_000 });
+        if (r.applied || r.expired || r.stopped) console.log(`[jobs] смена почты через поддержку: сменили ${r.applied}, погасло ${r.expired}, не вышло ${r.stopped}`);
+        return { note: { ...r } };
+      },
+    },
+    {
       name: MAIL_JOB,
       description:
         "S1в (#977): повтор письма, которое с первого раза не ушло (SMTP занят или нет связи) — только письма без кода; адрес и параметры в задании — шифртекст; каждая попытка — строка mail_log без адреса и текста",
