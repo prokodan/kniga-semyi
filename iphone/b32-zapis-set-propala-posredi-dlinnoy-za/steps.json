@@ -1,0 +1,76 @@
+{
+ "scenario": "Сеть пропала посреди длинной записи",
+ "file": "b32-zapis",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга",
+   "status": "прошёл",
+   "ms": 984,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-02 Шестая минута: сеть пропала, запись идёт",
+   "status": "прошёл",
+   "ms": 9789,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-11-02-shestaya-minuta-set-propala-zapis.jpg",
+    "02-11-02-shestaya-minuta-set-propala-zapis-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-02 «Готово» и отправка без сети",
+   "status": "прошёл",
+   "ms": 8909,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-11-02-gotovo-i-otpravka-bez-seti.jpg",
+    "03-11-02-gotovo-i-otpravka-bez-seti-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи. Проверьте интернет и попробуйте ещё раз."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-02 Сеть вернулась: ушёл весь рассказ",
+   "status": "прошёл",
+   "ms": 944,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-11-02-set-vernulas-ushel-ves-rasskaz.jpg",
+    "04-11-02-set-vernulas-ushel-ves-rasskaz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-02 Один рассказ, длина больше пяти минут",
+   "status": "прошёл",
+   "ms": 34,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "рассказов 1, длина 493 с"
+   ]
+  }
+ ],
+ "books": [
+  "1a80c5fb"
+ ],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}

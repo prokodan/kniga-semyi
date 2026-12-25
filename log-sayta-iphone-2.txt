@@ -1,0 +1,156 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.137:3000
+[32m[1m✓[22m[39m Ready in 91ms
+[32m[1m✓[22m[39m Running next.config.ts took 36ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 805 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 691 мс
+[sql] область auth: Kysely (unknown)
+[mail] console login_code h:eb2de5ec
+[mail] console login_code h:2ce22159
+[sql] область centers: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[mail] console login_code h:22577ec2
+[mail] console login_code h:abed287b
+[sql] область staff: Kysely (unknown)
+[mail] console center_mail h:eb2de5ec
+[sql] область voice: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[sql] область decisions: Kysely (unknown)
+[mail] console login_code h:0f40f5db
+[jobs] копия для iPhone 8ff2545d: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 12 мс, полнота 10 мс, ожидание 0 мс из 700 — успел: записей 0
+[sql] область tree: Kysely (unknown)
+[jobs] глава 8ff2545d/roots assemble → checking (next)
+[jobs] глава 8ff2545d/roots judge → checking (next)
+[jobs] глава 8ff2545d/roots polish → checking (next)
+[jobs] глава 8ff2545d/roots polish → ready (next)
+[jobs] глава 8ff2545d/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 8ff2545d/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[jobs] копия для iPhone e7d2b9ea: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 6 мс, полнота 5 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава e7d2b9ea/roots assemble → checking (next)
+[jobs] глава e7d2b9ea/roots judge → checking (next)
+[jobs] глава e7d2b9ea/roots polish → checking (next)
+[jobs] глава e7d2b9ea/roots polish → ready (next)
+[jobs] глава e7d2b9ea/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава e7d2b9ea/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[interview] touch: 6 мс, полнота 4 мс, ожидание 1 мс из 700 — успел: записей 0
+[jobs] копия для iPhone 1a80c5fb: записей 2, сделано 2, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 5 мс, полнота 4 мс, ожидание 0 мс из 1500 — успел: записей 0
+[jobs] глава 65e88baa/roots assemble → checking (next)
+[jobs] глава 65e88baa/roots judge → checking (next)
+[jobs] глава 65e88baa/roots polish → checking (next)
+[jobs] глава 65e88baa/roots polish → ready (next)
+[jobs] глава 65e88baa/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 65e88baa/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[jobs] глава 1a80c5fb/roots assemble → checking (next)
+[jobs] глава 1a80c5fb/roots judge → checking (next)
+[jobs] глава 1a80c5fb/roots polish → checking (next)
+[jobs] глава 1a80c5fb/roots polish → ready (next)
+[jobs] глава 1a80c5fb/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 1a80c5fb/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[jobs] глава 65e88baa/roots — → история раздела ещё в конвейере (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 65e88baa/roots assemble → assembling (next)
+[jobs] глава 65e88baa/roots retry → rejected (done)
+[tick] расписание: —; выполнено 2/2 (chapter.refresh×2); повтор 0, dead 0
+[jobs] копия для iPhone 88b7670a: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 4 мс, полнота 4 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] копия для iPhone 88b7670a: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 5 мс, полнота 4 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] копия для iPhone 88b7670a: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 4 мс, полнота 3 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 88b7670a/roots — → история раздела ещё в конвейере (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[mail] console login_code h:515971ab
+[mail] console owner_claimed h:515971ab
+[mail] console lc_first_chapter h:515971ab
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console login_code h:99eae36f
+[mail] console owner_claimed h:99eae36f
+[mail] console lc_first_chapter h:99eae36f
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console login_code h:6865226e
+[mail] console owner_claimed h:6865226e
+[mail] console lc_first_chapter h:6865226e
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/2 (mail.lifecycle×1); повтор 0, dead 0; осталось — дальше
+[tick] расписание: —; выполнено 1/2 (mail.lifecycle×1); повтор 0, dead 0; осталось — дальше
+[tick] расписание: —; выполнено 1/2 (mail.lifecycle×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[tick] звено 1 цепочки пришло
+[tick] звено 1 цепочки пришло
+[jobs] глава 6b82949f/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 2 цепочки пришло
+[tick] звено 2 цепочки пришло
+[tick] звено 2 цепочки пришло
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0; осталось — дальше
+[tick] звено 3 цепочки пришло
+[jobs] глава 49876aee/roots assemble → rejected (done)
+[tick] звено 3 цепочки пришло
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 4 цепочки пришло
+[tick] звено 3 цепочки пришло
+[jobs] глава 0a1e7d60/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/2 (chapter.refresh×1); повтор 0, dead 0

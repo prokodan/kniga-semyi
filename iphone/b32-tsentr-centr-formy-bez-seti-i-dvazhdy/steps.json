@@ -1,0 +1,120 @@
+{
+ "scenario": "Центр: формы без сети и дважды",
+ "file": "b32-tsentr",
+ "role": "руководитель центра",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Руководитель входит",
+   "status": "прошёл",
+   "ms": 1070,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-12 Подарок: без сети понятно, что не прошло",
+   "status": "прошёл",
+   "ms": 4337,
+   "page": "/center/links",
+   "shots": [
+    "02-11-12-podarok-bez-seti-ponyatno-chto-ne.jpg",
+    "02-11-12-podarok-bez-seti-ponyatno-chto-ne-ves.jpg"
+   ],
+   "remarks": [
+    "адрес: /center/links",
+    "Центр: Б3-2 Дом культуры iphone · Руководитель O Разделы: Ссылки ▾ Ссылки В подарок от центра Со скидкой общины Подарить книгу Подарите книгу тому, кто не может прийти в центр. Человек начнёт её дома, со своего телефона. Кому дарите Имя будет на странице подар"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "11-12 11-33 Подарок: сеть вернулась, двойное нажатие — запись одна",
+   "status": "прошёл",
+   "ms": 4374,
+   "page": "/center/links",
+   "shots": [
+    "03-11-12-11-33-podarok-set-vernulas-dvoynoe.jpg",
+    "03-11-12-11-33-podarok-set-vernulas-dvoynoe-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-12 Старейшина: без сети понятно, что не прошло",
+   "status": "прошёл",
+   "ms": 4327,
+   "page": "/center/elders",
+   "shots": [
+    "04-11-12-stareyshina-bez-seti-ponyatno-chto.jpg",
+    "04-11-12-stareyshina-bez-seti-ponyatno-chto-ves.jpg"
+   ],
+   "remarks": [
+    "адрес: /center/elders",
+    "Центр: Б3-2 Дом культуры iphone · Руководитель O Разделы: Старейшины ▾ Старейшины Кого ждёте на запись. Волонтёр увидит на планшете только имена на сегодня, без телефонов. Добавить старейшину Имя Телефон Можно не указывать. Храним в зашифрованном виде День зап"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "11-12 11-33 Старейшина: сеть вернулась, двойное нажатие — запись одна",
+   "status": "прошёл",
+   "ms": 4315,
+   "page": "/center/elders",
+   "shots": [
+    "05-11-12-11-33-stareyshina-set-vernulas-dvo.jpg",
+    "05-11-12-11-33-stareyshina-set-vernulas-dvo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "11-12 Счёт: без сети понятно, что не прошло",
+   "status": "прошёл",
+   "ms": 5996,
+   "page": "/center/balance/buy",
+   "shots": [
+    "06-11-12-schet-bez-seti-ponyatno-chto-ne-pr.jpg",
+    "06-11-12-schet-bez-seti-ponyatno-chto-ne-pr-ves.jpg"
+   ],
+   "remarks": [
+    "адрес: /center/balance/buy",
+    "Центр: Б3-2 Дом культуры iphone · Руководитель O Разделы: Баланс ▾ Купить книги ← Баланс Выберите, сколько нужно. Счёт оплачивает центр. Цифровая книга 11 920 ₸ за штуку От 30 в одном счёте: 10 430 ₸ за штуку − + Печатная книга 27 900 ₸ за штуку Цифровая книга"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "11-12 11-33 Счёт: сеть вернулась, двойное нажатие — запись одна",
+   "status": "прошёл",
+   "ms": 5945,
+   "page": "/center/balance",
+   "shots": [
+    "07-11-12-11-33-schet-set-vernulas-dvoynoe-n.jpg",
+    "07-11-12-11-33-schet-set-vernulas-dvoynoe-n-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "11-48 Подарок: пустое и очень длинное имя",
+   "status": "прошёл",
+   "ms": 4816,
+   "page": "/center/links",
+   "shots": [
+    "08-11-48-podarok-pustoe-i-ochen-dlinnoe-imy.jpg",
+    "08-11-48-podarok-pustoe-i-ochen-dlinnoe-imy-ves.jpg"
+   ],
+   "remarks": [
+    "в поле имени осталось 80 знаков"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}

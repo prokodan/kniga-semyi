@@ -1,0 +1,86 @@
+{
+ "scenario": "Две вкладки оплаты: скидка занята",
+ "file": "b32-oplata",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 1186,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Ещё две книги",
+   "status": "прошёл",
+   "ms": 203,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-56 У обеих скидка на вторую книгу",
+   "status": "прошёл",
+   "ms": 470,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "03-11-56-u-obeih-skidka-na-vtoruyu-knigu.jpg",
+    "03-11-56-u-obeih-skidka-na-vtoruyu-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-56 Первую вкладку оплатили",
+   "status": "прошёл",
+   "ms": 123,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-11-56-pervuyu-vkladku-oplatili.jpg",
+    "04-11-56-pervuyu-vkladku-oplatili-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-56 Вторая: «Цена изменилась», ничего не списано",
+   "status": "прошёл",
+   "ms": 149,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "05-11-56-vtoraya-cena-izmenilas-nichego-ne.jpg",
+    "05-11-56-vtoraya-cena-izmenilas-nichego-ne-ves.jpg"
+   ],
+   "remarks": [
+    "Цена изменилась Было 11 920 ₸, стало 14 900 ₸. Скидку на вторую книгу уже получила другая ваша книга: она действует один раз. Оплата пройдёт, только если вы согласитесь с новой ценой."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "11-56 Согласились: списано ровно 14 900 ₸ один раз",
+   "status": "прошёл",
+   "ms": 137,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "06-11-56-soglasilis-spisano-rovno-14-900-od.jpg",
+    "06-11-56-soglasilis-spisano-rovno-14-900-od-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "3e29d663",
+  "599f4149",
+  "bf1ea01a"
+ ],
+ "site": []
+}
