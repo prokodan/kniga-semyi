@@ -67,6 +67,35 @@ describe("#321: leave — семья закрыла страницу на уто
   });
 });
 
+describe("П3 № 7: leave на обычном вопросе — раздел записанного рассказа пора собирать", () => {
+  async function onQuestion(w: ReturnType<typeof world>) {
+    const { sessionId, id } = await onFollowup(w);
+    const r = await w.interview.skip(sessionId, "skip", { token: "tok-1" });
+    expect(r.type === "followup" || r.type === "finished").toBe(false);
+    return { sessionId, id };
+  }
+
+  it("телефон назвал рассказ — возвращаем его; состояние сессии не трогаем (ответ может обрабатываться рядом)", async () => {
+    const w = world();
+    const { sessionId, id } = await onQuestion(w);
+    const before = structuredClone(w.irepo.sessions.get(sessionId)!.state);
+    expect(await w.interview.leave(sessionId, { token: "tok-1", answered: id })).toEqual({ storyId: null, answered: id });
+    expect(await w.interview.leave(sessionId, { token: "tok-1" })).toEqual({ storyId: null }); // не назвал — как раньше
+    expect(w.irepo.sessions.get(sessionId)!.state).toEqual(before);
+  });
+
+  it("чужой, несуществующий и пропущенный рассказ — ничего", async () => {
+    const w = world();
+    const { sessionId, id } = await onQuestion(w);
+    w.irepo.addFamily("fam-2", "tok-2", ["st-2"]);
+    const alien = await w.irepo.createStory({ family_id: "fam-2", storyteller_id: "st-2", session_id: null, question_id: "roots-01", block: "roots", transcript: "Чужое." });
+    expect(await w.interview.leave(sessionId, { token: "tok-1", answered: alien.id })).toEqual({ storyId: null });
+    expect(await w.interview.leave(sessionId, { token: "tok-1", answered: "нет-такого" })).toEqual({ storyId: null });
+    await w.irepo.updateStory(id, { status: "skipped" });
+    expect(await w.interview.leave(sessionId, { token: "tok-1", answered: id })).toEqual({ storyId: null });
+  });
+});
+
 describe("#320: addition_pending — дополнение не в тексте главы", () => {
   it("ответ на уточнение к собранной главе → отметка; ещё не собранной — нет", async () => {
     const w = world();
