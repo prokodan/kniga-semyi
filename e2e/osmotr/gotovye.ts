@@ -68,6 +68,7 @@ const PREZHNIY_START = [
   "общая ссылка /start: ничего не отмечено",
   "RU + KR: первая глава → смена закрыта",
   "ссылка центра АКНЦ: книга в центре",
+  "книга RU + KZ: глава RU | KZ",
 ];
 const BEZ_START = (process.env.OSM_SCENARIOS ?? "").includes("n1-bez-start");
 

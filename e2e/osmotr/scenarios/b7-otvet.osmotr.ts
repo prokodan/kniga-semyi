@@ -31,8 +31,7 @@ osmotr("Переходы семьи", { role: "семья", timeoutMin: 14 }, as
 });
 
 osmotr("Кнопки семьи: вход, старт, оплата", { role: "семья", timeoutMin: 16 }, async ({ page, osm }) => {
-  const f = await newBook(osm, page, { what: "кнопки" });
-  await readyStories(f, 6);
+  let n = 0; // после первой оплаты версия куплена и «Оплатить» нет (#1943): каждому разу своя книга
   const start = async () => {
     await page.goto("/start?country=KZ");
     await page.locator("form[data-ready]").waitFor();
@@ -45,7 +44,7 @@ osmotr("Кнопки семьи: вход, старт, оплата", { role: "�
   await vse(osm, page, [
     { name: "Вход: получить код", open: async () => { await page.goto("/login"); await idle(page); await page.getByTestId("auth-email").fill(osm.email(`k${Math.random().toString(36).slice(2, 6)}`)); }, button: () => page.getByTestId("auth-send"), shot: true },
     { name: "Создать книгу", open: start, button: () => page.getByRole("button", { name: /Создать книгу|Создаём книгу/ }), shot: true },
-    { name: "Оплатить", open: async () => { await page.goto(`/checkout/${f.token}?plan=digital-1`); await idle(page); }, button: () => page.locator('main button:has-text("демо"), main button:has-text("Оформляем")'), shot: true },
+    { name: "Оплатить", open: async () => { const b = await newBook(osm, page, { what: `оплата ${++n}` }); await readyStories(b, 6); await page.goto(`/checkout/${b.token}?plan=digital-1`); await idle(page); }, button: () => page.locator('main button:has-text("демо"), main button:has-text("Оформляем")'), shot: true },
   ], ["Вход: получить код", "Создать книгу", "Оплатить"]);
 });
 
@@ -81,7 +80,7 @@ osmotr("Кабинет центра: переходы и кнопки", { role: 
   const c = await center(osm, page, "Ответ центра", { billing: "free" });
   const { page: k } = await tablet(osm, c.org);
   await ready(await bookFromTablet(k.request, "Б7 Вымышленная Вера", LATER));
-  await perehod(osm, page, "Кабинет → Книги", "/center", 'a[href="/center/books"]', { shot: true });
+  await perehod(osm, page, "Кабинет → Книги", "/center", 'a[href="/center/books"]', { shot: true, menu: "center-nav-phone" });
   await perehod(osm, page, "Книги → Карточка", "/center/books", '[data-testid="books-list"] a[href*="/center/books/"]');
   const form = (id: string) => page.getByTestId(id).locator('button[type="submit"], button:not([type])').last();
   await vse(osm, page, [

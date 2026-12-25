@@ -5,5 +5,6 @@ import "../../culture.family.spec";
 import "../../lang-change.family.spec";
 import "../../i18n-en.family.spec";
 import "../../aknc-invite.family.spec";
+import "../../chapter-kk.family.spec";
 
 gotovye("гость", { project: "iphone", max: 30 });
