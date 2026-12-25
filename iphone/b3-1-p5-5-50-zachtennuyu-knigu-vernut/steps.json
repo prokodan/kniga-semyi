@@ -1,0 +1,43 @@
+{
+ "scenario": "5-50 Зачтённую книгу вернуть нельзя",
+ "file": "b3-1-p5",
+ "role": "команда",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Какие формы возврата видит команда",
+   "status": "прошёл",
+   "ms": 20927,
+   "page": "/admin/families",
+   "shots": [
+    "01-kakie-formy-vozvrata-vidit-komanda.jpg",
+    "01-kakie-formy-vozvrata-vidit-komanda-ves.jpg"
+   ],
+   "remarks": [
+    "формы возврата Стандарта на карточке нет, пока оплачена печать"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Возврат Стандарта: отказ с номером печати",
+   "status": "упал",
+   "ms": 1089,
+   "page": "/admin/families",
+   "shots": [
+    "02-vozvrat-standarta-otkaz-s-nomerom-pechat-upal.jpg",
+    "02-vozvrat-standarta-otkaz-s-nomerom-pechat-upal-ves.jpg"
+   ],
+   "remarks": [
+    "отказ: Остаток заказа № 3 изменился, возврат не сделан. Проверьте сумму и нажмите ещё раз."
+   ],
+   "error": "expect(received).toMatch(expected)\n\nExpected pattern: /зачтена в заказе/\nReceived string:  \"отказ: Остаток заказа № 3 изменился, возврат не сделан. Проверьте сумму и нажмите ещё раз.\""
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,82 @@
+{
+ "scenario": "1-45 «Сообщить о проблеме»: спасибо и строка в админке",
+ "file": "b3-1-p8",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Плашка «Тестовый запуск» на странице книги",
+   "status": "прошёл",
+   "ms": 287,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-plashka-testovyy-zapusk-na-stranice-knig.jpg",
+    "01-plashka-testovyy-zapusk-na-stranice-knig-ves.jpg"
+   ],
+   "remarks": [
+    "плашка: Тестовый запуск: оплата демо, деньги не списываются."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Без выбора вида: понятная подсказка",
+   "status": "прошёл",
+   "ms": 98,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-bez-vybora-vida-ponyatnaya-podskazka.jpg",
+    "02-bez-vybora-vida-ponyatnaya-podskazka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Без сети: по-русски",
+   "status": "прошёл",
+   "ms": 3182,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-bez-seti-po-russki.jpg",
+    "03-bez-seti-po-russki-ves.jpg"
+   ],
+   "remarks": [
+    "на форме: ывается или зависает Оплата или тариф Другое Пара слов (если хотите) Тексты ваших рассказов нам не нужны — только что пошло не так. Нет связи. Проверьте интернет и попробуйте ещё раз. Отправить Отмена"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Отправил: экран благодарит",
+   "status": "прошёл",
+   "ms": 74,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-otpravil-ekran-blagodarit.jpg",
+    "04-otpravil-ekran-blagodarit-ves.jpg"
+   ],
+   "remarks": [
+    "Спасибо, что написали! Мы получили сообщение и посмотрим в ближайшее время."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "В админке сообщение видно",
+   "status": "прошёл",
+   "ms": 626,
+   "page": "/admin/feedback",
+   "shots": [
+    "05-v-adminke-soobschenie-vidno.jpg",
+    "05-v-adminke-soobschenie-vidno-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}

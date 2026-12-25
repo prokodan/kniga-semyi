@@ -1,0 +1,68 @@
+{
+ "scenario": "2-17 Третий язык куплен: что стало с готовой главой и PDF",
+ "file": "b3-1-p3",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "До покупки: в главе две вкладки",
+   "status": "прошёл",
+   "ms": 2417,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-do-pokupki-v-glave-dve-vkladki.jpg",
+    "01-do-pokupki-v-glave-dve-vkladki-ves.jpg"
+   ],
+   "remarks": [
+    "вкладки: Русский | 한국어"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Купил казахский (демо)",
+   "status": "прошёл",
+   "ms": 500,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "02-kupil-kazahskiy-demo.jpg",
+    "02-kupil-kazahskiy-demo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Сразу после покупки: русская и корейская глава на месте",
+   "status": "упал",
+   "ms": 7157,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-srazu-posle-pokupki-russkaya-i-koreyskay-upal.jpg"
+   ],
+   "remarks": [
+    "вкладки: ; на экране: В Книга: Вымышленная Мария ▾ Сохранить книгу ← Оглавление ГЛАВА 1 · РАССКАЗАМИ Корни 뿌리 Рассказы раздела — каждый можно открыть, послушать и поправить имена и даты: Откуда мы читать → Выбрать книгу ← Оглавление"
+   ],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: locator('main').first()\nExpected substring: \"Утром пахло хлебом.\"\nReceived string:    \"← ОглавлениеГлава 1 · рассказамиКорни뿌리Рассказы раздела — каждый можно открыть, послушать и поправить имена и даты:Откуда мычитать →Выбрать книгу← Оглавление\"\nTimeout: 5000ms\n\nCall log:"
+  },
+  {
+   "n": 4,
+   "title": "Через две минуты в главе есть казахский",
+   "status": "упал",
+   "ms": 122545,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-cherez-dve-minuty-v-glave-est-kazahskiy-upal.jpg"
+   ],
+   "remarks": [
+    "вкладки: нет; в базе: ru rejected; на экране: В Книга: Вымышленная Мария ▾ Сохранить книгу ← Оглавление ГЛАВА 1 · РАССКАЗАМИ Корни 뿌리 Рассказы раздела — каждый можно открыть, послушать и поправить имена и даты: Откуда мы читать → Выбрать книгу ← Оглавление"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: 3\nReceived: 0"
+  }
+ ],
+ "books": [],
+ "site": []
+}

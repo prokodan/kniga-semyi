@@ -1,0 +1,87 @@
+{
+ "scenario": "2-12 Язык сайта en: главная, старт, книга, запись без русских остатков",
+ "file": "b3-1-p8",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "главная: язык en, русских слов нет",
+   "status": "упал",
+   "ms": 558,
+   "page": "/",
+   "shots": [
+    "01-glavnaya-yazyk-en-russkih-slov-net-upal.jpg",
+    "01-glavnaya-yazyk-en-russkih-slov-net-upal-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: Корё, мар, РУССКИЙ, Мама, первым, делом, посадила, дворе, перец, сказала, где, растёт, наш, там, дом, АЗА, жем, зге, нем, айтатын, бауыры, ашан, мытпа, Каким, был, котором, росли, Осенью, приехали, Уштобе, ДЕТСТВО, Перец"
+   ],
+   "error": "русские слова на экране\n\nexpect(received).toBeLessThan(expected)\n\nExpected: < 3\nReceived:   32"
+  },
+  {
+   "n": 2,
+   "title": "цены: язык en, русских слов нет",
+   "status": "прошёл",
+   "ms": 262,
+   "page": "/pricing",
+   "shots": [
+    "02-ceny-yazyk-en-russkih-slov-net.jpg",
+    "02-ceny-yazyk-en-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "старт: язык en, русских слов нет",
+   "status": "упал",
+   "ms": 282,
+   "page": "/start",
+   "shots": [
+    "03-start-yazyk-en-russkih-slov-net-upal.jpg",
+    "03-start-yazyk-en-russkih-slov-net-upal-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: Рассказчик, рассказчица, знает, что, его, рассказ, записывается, для, семейной, книги, согласен, согласна, Создавая, книгу, соглашаетесь, Политикой, конфиденциальности, обработкой, данных"
+   ],
+   "error": "русские слова на экране\n\nexpect(received).toBeLessThan(expected)\n\nExpected: < 3\nReceived:   19"
+  },
+  {
+   "n": 4,
+   "title": "книга: язык en, русских слов нет",
+   "status": "прошёл",
+   "ms": 225,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-kniga-yazyk-en-russkih-slov-net.jpg",
+    "04-kniga-yazyk-en-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "запись: язык en, русских слов нет",
+   "status": "упал",
+   "ms": 399,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-zapis-yazyk-en-russkih-slov-net-upal.jpg",
+    "05-zapis-yazyk-en-russkih-slov-net-upal-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: книге, Вопросы, русский, Вопрос, разделе, Корни, КОРНИ, Где, родились, тогда, жила, ваша, семья, Прослушать, вопрос, Начать, запись, или, загрузить, диктофона, Пропустить, Вернуться, позже"
+   ],
+   "error": "русские слова на экране\n\nexpect(received).toBeLessThan(expected)\n\nExpected: < 3\nReceived:   23"
+  }
+ ],
+ "books": [],
+ "site": []
+}
