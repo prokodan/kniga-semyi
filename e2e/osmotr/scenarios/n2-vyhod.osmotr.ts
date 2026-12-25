@@ -1,5 +1,5 @@
 // ПР2, строки 9-N06 и 9-N08: «Выйти» без сети и ссылка передачи, открытая не той почтой (#1928, #1927). В чужом b3-1-g7 таких шагов нет.
-import { akk, setEst, setiNet, uchastnik, vladelec } from "../b32-support";
+import { akk, otkryt, setEst, setiNet, uchastnik, vladelec } from "../b32-support";
 import { expect, osmotr } from "../stand";
 
 osmotr("Выйти без сети и вошли не той почтой", { role: "владелец", timeoutMin: 8 }, async ({ page, osm }) => {
@@ -19,8 +19,10 @@ osmotr("Выйти без сети и вошли не той почтой", { ro
     await expect(page.getByTestId("account-email")).toBeVisible();
     await page.getByTestId("account-nav-avatar").click();
     await page.getByTestId("account-nav-logout").click();
-    await expect(page.getByTestId("account-email")).toHaveCount(0);
-    await page.goto("/account");
+    await expect(page).toHaveURL(/\/login/); // после выхода сайт сам уводит из кабинета
+    await expect(page.getByTestId("auth-email")).toBeVisible();
+    await page.waitForLoadState();
+    await otkryt(page, "/account");
     await expect(page).toHaveURL(/\/login/);
   });
   const novy = osm.email("novy");
