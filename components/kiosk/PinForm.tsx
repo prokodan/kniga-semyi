@@ -31,7 +31,7 @@ export function PinForm({ v3 = false, to = "/kiosk/queue" }: { v3?: boolean; to?
       router.replace("/kiosk/queue");
       router.refresh();
     } catch (err) {
-      setError(errorText(err, t("ki.err.net"), "PIN не подошёл"));
+      setError(errorText(err, t("ki.err.net"), "PIN не подошёл", t("act.err.late")));
       setPin("");
       setBusy(false);
     }

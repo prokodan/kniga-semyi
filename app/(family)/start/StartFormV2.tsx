@@ -33,6 +33,7 @@ import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { GoogleButton, GoogleLabel, googleButtonClass, startGoogle } from "@/app/(auth)/_ui/GoogleButton";
 import { useT } from "@/lib/i18n/client";
 import { errorText } from "@/lib/net-error";
+import { FailNote, SlowNote } from "@/components/ui/form";
 import { phrase } from "@/lib/i18n/phrases";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
@@ -741,16 +742,18 @@ export function StartFormV2({
         </>
       )}
 
-      {error && <p className={k.error}>{error}</p>}
-
       {/* #577: галочка согласия; без неё «Создать книгу» недоступна */}
       <ConsentCheck checked={agreed} onChange={setAgreed} from={from} gender={gender} />
       {/* I1: текст согласия — юридический, пока только по-русски; на другом языке — пометка об этом */}
       {locale !== "ru" && t("start.consent.ruOnly") && <p className={k.ruOnly}>{t("start.consent.ruOnly")}</p>}
 
+      {error && <FailNote text={error} className={k.error} />}
+      {/* запрос не прерываем: повтор завёл бы вторую книгу */}
+      <SlowNote busy={busy} className={k.small} />
       <button
         type="submit"
         disabled={busy || !agreed}
+        aria-busy={busy || undefined}
         aria-describedby={!agreed ? "consent-hint" : undefined}
         className={k.submit}
       >

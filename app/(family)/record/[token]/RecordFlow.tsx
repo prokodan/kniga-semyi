@@ -5,6 +5,7 @@
 // расшифровка — ждём её недолго и идём дальше (рассказ уже сохранён). Без API интервью — идём по банку сами.
 import { useT } from "@/lib/i18n/client";
 import { errorText } from "@/lib/net-error";
+import { FailNote } from "@/components/ui/form";
 import Link from "next/link";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls, MAIN } from "@/components/ui/Button";
@@ -731,7 +732,7 @@ export function RecordFlow(props: {
             </p>
           )}
           {message && <p className={REC_V3.info}>{message}</p>}
-          {error && <p className={REC_V3.error}>{error}</p>}
+          {error && <FailNote text={error} className={REC_V3.error} />}
 
           {phase === "loading" && <p className={REC_V3.soft}>{tr("record.loading")}</p>}
 
@@ -881,7 +882,7 @@ export function RecordFlow(props: {
         </p>
       )}
       {message && <p className={cardCls("deep", "md", "text-ink")}>{message}</p>}
-      {error && <p className={cardCls("paper", "md", "text-danger", "border-danger/40")}>{error}</p>}
+      {error && <FailNote text={error} className={cardCls("paper", "md", "text-danger", "border-danger/40")} />}
 
       {phase === "loading" && <p className="text-elder text-muted">{tr("record.loading")}</p>}
 

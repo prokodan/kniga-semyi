@@ -8,6 +8,7 @@ import { takeKey } from "@/components/recorder/uploaded";
 import { Button, buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { useT } from "@/lib/i18n/client";
+import { ANSWER_LONG_MS, answerIn } from "@/lib/net-error";
 import type { Key } from "@/lib/i18n/dict/ru";
 
 type Mine = { id: string; key: string; name: string };
@@ -113,6 +114,7 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
   };
 
   const onSend = async (tk: Take) => {
+    setError(null);
     const form = new FormData();
     form.set("agree", agree ? "1" : "");
     form.set("name", name.trim());
@@ -121,13 +123,10 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
     form.set("durationSec", String(Math.round(tk.durationSec)));
     form.set("key", await takeKey(tk, draftKey)); // #816: ответ потерялся — повтор не создаст второй голос
     form.set("audio", tk.blob, `voice.${tk.mime.includes("mp4") ? "m4a" : "webm"}`);
-    const res = await fetch(`/api/voices/r/${encodeURIComponent(token)}`, { method: "POST", body: form }).catch(() => null);
-    const data = (await res?.json().catch(() => null)) as { id?: string; ownerKey?: string; left?: number; message?: string } | null;
-    if (!res?.ok || !data?.id || !data.ownerKey) {
-      const msg = data?.message ?? t("fv.err.generic");
-      setError(msg);
-      throw new Error(msg);
-    }
+    const res = await fetch(`/api/voices/r/${encodeURIComponent(token)}`, { method: "POST", body: form, signal: answerIn(ANSWER_LONG_MS) });
+    const data = (await res.json().catch(() => null)) as { id?: string; ownerKey?: string; left?: number; message?: string } | null;
+    // причину показывает рекордер — над «Отправить», один раз; запись остаётся у человека
+    if (!res.ok || !data?.id || !data.ownerKey) throw new Error(data?.message ?? t("fv.err.generic"));
     await clearDraft(draftKey);
     setFound(false);
     setOpened(false);
