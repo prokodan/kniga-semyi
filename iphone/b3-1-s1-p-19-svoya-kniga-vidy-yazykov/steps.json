@@ -1,0 +1,29 @@
+{
+ "scenario": "П-19 Своя книга: виды языков в настройках",
+ "file": "b3-1-s1",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Страница книги: блок языка",
+   "status": "прошёл",
+   "ms": 298,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-stranica-knigi-blok-yazyka.jpg",
+    "01-stranica-knigi-blok-yazyka-ves.jpg"
+   ],
+   "remarks": [
+    "блок языка: не нашёлся",
+    "листы и кнопки языка: lang-add, lang-chips, lang-add-open, sheet-lang-add, lang-add-search, lang-add-recommended, lang-add-kk, lang-add-all, lang-add-en, lang-add-ko, lang-add-uk, lang-add-tr, sheet-lang-add-done"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,13 @@
+{
+ "scenario": "Без флага 5-53 Возврат первой книги, когда вторая куплена со скидкой",
+ "file": "b3-1-s2",
+ "role": "оператор",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [],
+ "books": [],
+ "site": []
+}

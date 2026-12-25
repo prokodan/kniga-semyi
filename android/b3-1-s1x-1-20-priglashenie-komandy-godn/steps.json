@@ -1,0 +1,76 @@
+{
+ "scenario": "1-20 Приглашение команды: годное и негодное",
+ "file": "b3-1-s1x",
+ "role": "гость",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Годное приглашение: видно «По приглашению команды»",
+   "status": "прошёл",
+   "ms": 145,
+   "page": "/start",
+   "shots": [
+    "01-godnoe-priglashenie-vidno-po-priglasheni.jpg",
+    "01-godnoe-priglashenie-vidno-po-priglasheni-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Создал книгу",
+   "status": "прошёл",
+   "ms": 231,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-sozdal-knigu.jpg",
+    "02-sozdal-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Книга по приглашению одна, своих флагов ей не пишем",
+   "status": "прошёл",
+   "ms": 5,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-kniga-po-priglasheniyu-odna-svoih-flagov.jpg",
+    "03-kniga-po-priglasheniyu-odna-svoih-flagov-ves.jpg"
+   ],
+   "remarks": [
+    "книг 1, флаги книги: нет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Негодное приглашение (неверное): обычный старт",
+   "status": "прошёл",
+   "ms": 101,
+   "page": "/start",
+   "shots": [
+    "04-negodnoe-priglashenie-nevernoe-obychnyy.jpg",
+    "04-negodnoe-priglashenie-nevernoe-obychnyy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Негодное приглашение (просроченный билет): обычный старт",
+   "status": "прошёл",
+   "ms": 107,
+   "page": "/start",
+   "shots": [
+    "05-negodnoe-priglashenie-prosrochennyy-bile.jpg",
+    "05-negodnoe-priglashenie-prosrochennyy-bile-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

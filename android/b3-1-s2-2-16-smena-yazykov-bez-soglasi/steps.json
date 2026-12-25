@@ -1,0 +1,40 @@
+{
+ "scenario": "2-16 Смена языков без согласия, когда lang_change выключен",
+ "file": "b3-1-s2",
+ "role": "ссылка",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Адрес согласия возвращает на книгу",
+   "status": "прошёл",
+   "ms": 200,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-adres-soglasiya-vozvraschaet-na-knigu.jpg",
+    "01-adres-soglasiya-vozvraschaet-na-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Языки меняются сразу",
+   "status": "прошёл",
+   "ms": 495,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-yazyki-menyayutsya-srazu.jpg",
+    "02-yazyki-menyayutsya-srazu-ves.jpg"
+   ],
+   "remarks": [
+    "«Языки книги»: Языки книги Глава всегда по-русски, рядом — перевод. Цена одна для любого варианта. Русский и корейский глава по-русски, рядом перевод на корейский ✓ Русский и казахский глава по-русски, рядом перевод на казахский Только русский без перевода Сохранено."
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

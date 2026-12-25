@@ -1,0 +1,107 @@
+{
+ "scenario": "2-17 2-19 Третий язык с промокодом: заплатил, рассказ и PDF",
+ "file": "b3-1-s2",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«+ Добавить язык» → казахский → экран оплаты",
+   "status": "прошёл",
+   "ms": 775,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "01-dobavit-yazyk-kazahskiy-ekran-oplaty.jpg",
+    "01-dobavit-yazyk-kazahskiy-ekran-oplaty-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Промокод −20 %: 3 920 ₸",
+   "status": "прошёл",
+   "ms": 158,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "02-promokod-20-3-920.jpg",
+    "02-promokod-20-3-920-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Согласен, оплатил (демо)",
+   "status": "прошёл",
+   "ms": 215,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "03-soglasen-oplatil-demo.jpg",
+    "03-soglasen-oplatil-demo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Заказ на 3 920 ₸, языков три",
+   "status": "прошёл",
+   "ms": 17,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "заказ: 3920 ₸, скидка 980 ₸; языки книги: ru, ko, kk"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Рассказ: казахский отдельной страницей",
+   "status": "прошёл",
+   "ms": 523,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "05-rasskaz-kazahskiy-otdel-noy-stranicey.jpg",
+    "05-rasskaz-kazahskiy-otdel-noy-stranicey-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "PDF на трёх языках",
+   "status": "прошёл",
+   "ms": 338,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "06-pdf-na-treh-yazykah.jpg",
+    "06-pdf-na-treh-yazykah-ves.jpg",
+    "06-pdf-str-01.jpg",
+    "06-pdf-str-02.jpg",
+    "06-pdf-str-03.jpg",
+    "06-pdf-str-04.jpg",
+    "06-pdf-str-05.jpg",
+    "06-pdf-str-06.jpg",
+    "06-pdf-str-07.jpg",
+    "06-pdf-str-08.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 8, глав 1",
+    "PDF: страниц 8"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "В PDF есть русский, корейский и казахский текст",
+   "status": "прошёл",
+   "ms": 80,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "русский: есть, корейский: есть, казахский: есть"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

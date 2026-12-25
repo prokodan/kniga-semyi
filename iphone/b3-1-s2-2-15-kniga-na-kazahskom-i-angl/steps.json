@@ -1,0 +1,54 @@
+{
+ "scenario": "2-15 Книга на казахском и английском: своя пара отмечена, к ней можно вернуться",
+ "file": "b3-1-s2",
+ "role": "ссылка",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "До главы: нынешняя пара отмечена в списке",
+   "status": "прошёл",
+   "ms": 797,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-do-glavy-nyneshnyaya-para-otmechena-v-sp.jpg",
+    "01-do-glavy-nyneshnyaya-para-otmechena-v-sp-ves.jpg"
+   ],
+   "remarks": [
+    "варианты: ✓ Қазақша | English | Русский и корейский глава по-русски, рядом перевод на корейский | Русский и казахский глава по-русски, рядом перевод на казахский | Только русский без перевода"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Выбрал другой вариант с согласием",
+   "status": "прошёл",
+   "ms": 817,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-vybral-drugoy-variant-s-soglasiem.jpg",
+    "02-vybral-drugoy-variant-s-soglasiem-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "К паре «казахский и английский» можно вернуться",
+   "status": "прошёл",
+   "ms": 8,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-k-pare-kazahskiy-i-angliyskiy-mozhno-ver.jpg",
+    "03-k-pare-kazahskiy-i-angliyskiy-mozhno-ver-ves.jpg"
+   ],
+   "remarks": [
+    "варианты после смены: Қазақша | English | Русский и корейский глава по-русски, рядом перевод на корейский | ✓ Русский и казахский глава по-русски, рядом перевод на казахский | Только русский без перевода"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

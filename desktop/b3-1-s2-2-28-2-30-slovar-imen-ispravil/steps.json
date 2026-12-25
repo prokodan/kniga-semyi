@@ -1,0 +1,142 @@
+{
+ "scenario": "2-28 2-30 Словарь имён: исправил человека, место и слово, подтвердил, добавил",
+ "file": "b3-1-s2",
+ "role": "соавтор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Исправил человека: «Анна Петровна» → «Анна Павловна»",
+   "status": "прошёл",
+   "ms": 523,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "01-ispravil-cheloveka-anna-petrovna-anna-pa.jpg",
+    "01-ispravil-cheloveka-anna-petrovna-anna-pa-ves.jpg"
+   ],
+   "remarks": [
+    "сообщение: «✓ Сохранили — имя обновится во всех главах, рассказах, книге и сказках»"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Исправил место: «Уштобе» → «Уш-Тобе»",
+   "status": "прошёл",
+   "ms": 475,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "02-ispravil-mesto-ushtobe-ush-tobe.jpg",
+    "02-ispravil-mesto-ushtobe-ush-tobe-ves.jpg"
+   ],
+   "remarks": [
+    "сообщение: «✓ Сохранили — имя обновится во всех главах, рассказах, книге и сказках»"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Исправил слово: «кукси» → «куксу»",
+   "status": "прошёл",
+   "ms": 563,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "03-ispravil-slovo-kuksi-kuksu.jpg",
+    "03-ispravil-slovo-kuksi-kuksu-ves.jpg"
+   ],
+   "remarks": [
+    "сообщение: «✓ Сохранили — имя обновится во всех главах, рассказах, книге и сказках»"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "«Имя верное»: появилось «✓ проверено семьёй»",
+   "status": "прошёл",
+   "ms": 426,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "04-imya-vernoe-poyavilos-provereno-sem-ey.jpg",
+    "04-imya-vernoe-poyavilos-provereno-sem-ey-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "В главе новые написания",
+   "status": "прошёл",
+   "ms": 162,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "05-v-glave-novye-napisaniya.jpg",
+    "05-v-glave-novye-napisaniya-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (1): «куксу» 26"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "PDF после правок имён",
+   "status": "прошёл",
+   "ms": 322,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "06-pdf-posle-pravok-imen.jpg",
+    "06-pdf-posle-pravok-imen-ves.jpg",
+    "06-pdf-str-01.jpg",
+    "06-pdf-str-02.jpg",
+    "06-pdf-str-03.jpg",
+    "06-pdf-str-04.jpg",
+    "06-pdf-str-05.jpg",
+    "06-pdf-str-06.jpg",
+    "06-pdf-str-07.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 7, глав 1",
+    "кнопки ниже 48 px (1): «куксу» 26",
+    "PDF: страниц 7"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "В PDF новые написания",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "не нашлось: всё на месте; старое «Анна Петровна»: нет"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "«Добавить в словарь»: новое слово в списке",
+   "status": "прошёл",
+   "ms": 591,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "08-dobavit-v-slovar-novoe-slovo-v-spiske.jpg",
+    "08-dobavit-v-slovar-novoe-slovo-v-spiske-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Новое имя без корейского: через полминуты есть перевод или поле для руки",
+   "status": "прошёл",
+   "ms": 30859,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "09-novoe-imya-bez-koreyskogo-cherez-polminu.jpg",
+    "09-novoe-imya-bez-koreyskogo-cherez-polminu-ves.jpg"
+   ],
+   "remarks": [
+    "второй язык за 30 с не появился (на стенде живого ИИ нет)"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

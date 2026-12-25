@@ -1,0 +1,83 @@
+{
+ "scenario": "2-37 Рецепты выключены: адреса, приглашения и карточки нет",
+ "file": "b3-1-s2",
+ "role": "ссылка",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Адрес записи рецепта — «страницы нет»",
+   "status": "прошёл",
+   "ms": 242,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "01-adres-zapisi-recepta-stranicy-net.jpg"
+   ],
+   "remarks": [
+    "ответ 404: КНИГА СЕМЬИ Такой страницы нет Возможно, ссылка неполная или страница уже переехала. Ничего не потерялось — рассказы вашей семьи на месте. Откройте книгу или ве"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Страница книги: рецептов нет",
+   "status": "прошёл",
+   "ms": 184,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-stranica-knigi-receptov-net.jpg",
+    "02-stranica-knigi-receptov-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Адрес рецептов и «Решения»: карточки нет",
+   "status": "прошёл",
+   "ms": 206,
+   "page": "/f/<скрыто>/decisions",
+   "shots": [
+    "03-adres-receptov-i-resheniya-kartochki-net.jpg"
+   ],
+   "remarks": [
+    "/recipes: ответ 404"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "PDF без рецептов",
+   "status": "прошёл",
+   "ms": 202,
+   "page": "/f/<скрыто>/decisions",
+   "shots": [
+    "04-pdf-bez-receptov.jpg",
+    "04-pdf-str-01.jpg",
+    "04-pdf-str-02.jpg",
+    "04-pdf-str-03.jpg",
+    "04-pdf-str-04.jpg",
+    "04-pdf-str-05.jpg",
+    "04-pdf-str-06.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 6, глав 2",
+    "PDF: страниц 6"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "В PDF нет карточки рецепта",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

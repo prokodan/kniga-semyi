@@ -1,0 +1,70 @@
+{
+ "scenario": "П-16 Турецкий — второй язык книги: глава собирается",
+ "file": "b3-1-s1b",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Язык книги «Türkçe» предлагают добавить",
+   "status": "прошёл",
+   "ms": 372,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-yazyk-knigi-t-rk-e-predlagayut-dobavit.jpg",
+    "01-yazyk-knigi-t-rk-e-predlagayut-dobavit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Глава «Корни» собрана по-русски и на uk",
+   "status": "прошёл",
+   "ms": 2281,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-glava-korni-sobrana-po-russki-i-na-uk.jpg",
+    "02-glava-korni-sobrana-po-russki-i-na-uk-ves.jpg"
+   ],
+   "remarks": [
+    "строки глав: [{\"lang\":\"uk\",\"status\":\"ready\",\"error\":null},{\"lang\":\"ru\",\"status\":\"ready\",\"error\":null}]; последний заход: 200 {\"ok\":true,\"chapter\":\"316df812/roots\",\"unit\":\"—\",\"status\":\"готово\",\"more\":false,\"ms\":11}",
+    "на экране: В Книга: Вымышленная Мария ▾ Сохранить книгу ← Оглавление Русский Українська ГЛАВА 1 Корни Коріння Откуда мы «Отец говорил: корень у нас там, а жить нам здесь.» Мои родители родились на Дальнем Востоке, под Владивостоком. В тридцать седьмом году их посадили в товарный вагон и повезли в Казахстан. Ех"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Глава «Корни» собрана по-русски и на tr",
+   "status": "прошёл",
+   "ms": 2187,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-glava-korni-sobrana-po-russki-i-na-tr.jpg",
+    "03-glava-korni-sobrana-po-russki-i-na-tr-ves.jpg"
+   ],
+   "remarks": [
+    "строки глав: [{\"lang\":\"tr\",\"status\":\"ready\",\"error\":null},{\"lang\":\"ru\",\"status\":\"ready\",\"error\":null}]; последний заход: 200 {\"ok\":true,\"chapter\":\"84209fd2/roots\",\"unit\":\"—\",\"status\":\"готово\",\"more\":false,\"ms\":10}",
+    "на экране: В Книга: Вымышленная Мария ▾ Сохранить книгу ← Оглавление Русский Türkçe ГЛАВА 1 Корни Kökler Откуда мы «Отец говорил: корень у нас там, а жить нам здесь.» Мои родители родились на Дальнем Востоке, под Владивостоком. В тридцать седьмом году их посадили в товарный вагон и повезли в Казахстан. Ехали б"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "База принимает главу на турецком",
+   "status": "прошёл",
+   "ms": 6,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-baza-prinimaet-glavu-na-tureckom.jpg",
+    "04-baza-prinimaet-glavu-na-tureckom-ves.jpg"
+   ],
+   "remarks": [
+    "ответ базы: принято"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
