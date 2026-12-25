@@ -56,7 +56,7 @@ describe("«Скрыть сейчас» (#1945)", () => {
       box.mine = mine;
       const r = await press();
       expect(r.ok).toBeNull();
-      expect(r.err).toContain("Доступ к семье");
+      expect(r.err).toContain("Открыть данные семьи");
     }
   });
 

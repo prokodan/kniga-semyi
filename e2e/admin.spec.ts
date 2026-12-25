@@ -1,15 +1,21 @@
-// Админка (I13): «Сбросить фикстуру» пересоздаёт фикстуру; /admin/ai показывает расход в mock.
+// Админка (I13; меню и адреса — 3А): «Тестовые инструменты» → «Собрать заново» пересоздаёт тестовую семью; /admin/ai показывает расход в mock.
 // Идёт последним проектом (admin): сброс меняет фикстуру, на которой работают остальные тесты.
 import { expect, test } from "@playwright/test";
 import { FIXTURE_FAMILY, FIXTURE_KIOSK_FAMILY, FIXTURE_STORY_SEEDS, FIXTURE_STORYTELLER } from "@/fixtures/sample/family";
 import { createClient } from "@supabase/supabase-js";
-import { adminLogin, E2E_ENV, holdScripts, reloadUntil } from "./support";
+import { adminLogin, adminMenu, E2E_ENV, holdScripts, reloadUntil } from "./support";
 
-test("пульт питча: «Сбросить фикстуру»", async ({ page }) => {
+test("«Сегодня» → «Тестовые инструменты»: «Собрать заново» спрашивает и пересобирает тестовую семью", async ({ page }) => {
   await adminLogin(page, "/admin");
-  await expect(page.getByRole("heading", { name: "Пульт питча" })).toBeVisible();
-  await page.getByRole("button", { name: "Сбросить фикстуру" }).click();
-  await expect(page.getByText(/Фикстура сброшена за [\d.]+ с: 7 глав, сказка, история киоска, книга \d+ стр\./)).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByRole("heading", { name: "Сегодня", exact: true })).toBeVisible();
+  await expect(page.getByTestId("admin-today")).toBeVisible();
+  await adminMenu(page, "Настройки", "Тестовые инструменты");
+  await expect(page.getByRole("heading", { name: "Тестовые инструменты" })).toBeVisible();
+  const reset = page.getByTestId("tools-reset");
+  await reset.locator("summary").click();
+  await expect(reset).toContainText("Всё, что вы в ней поменяли, пропадёт");
+  await reset.getByRole("button", { name: "Да, собрать заново" }).click();
+  await expect(page.getByText(/Тестовая семья собрана заново за [\d.]+ с: 7 глав, сказка, история киоска, книга \d+ стр\./)).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText(`Готовых глав: ${FIXTURE_STORY_SEEDS.length} из ${FIXTURE_STORY_SEEDS.length}`, { exact: false })).toBeVisible();
   await expect(page.getByText("История киоска: есть")).toBeVisible();
 });
@@ -19,23 +25,23 @@ test("/admin/ai: расход и провайдеры в mock", async ({ page })
   await expect(page).toHaveURL(/\/admin$/);
   await adminLogin(page, "/admin");
   await page.goto("/admin/ai");
-  await expect(page.getByRole("heading", { name: "ИИ: расход и провайдеры" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "ИИ: расход и модели" })).toBeVisible();
   await expect(page.getByText("Не удалось прочитать таблицы ai_*")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Расход" }).first()).toBeVisible();
 });
 
 test("/admin/families: все семьи, главы, книга, цена; демо — по имени и со ссылками (#201, А1е)", async ({ page }) => {
   await adminLogin(page, "/admin");
-  await page.getByRole("link", { name: "Семьи: главы, книги, цена →" }).click();
+  await adminMenu(page, "Семьи", "Все семьи");
   await page.waitForURL(/\/admin\/families/);
-  await expect(page.getByRole("heading", { name: "Семьи", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Все семьи", exact: true })).toBeVisible();
   const kim = page.locator(`[data-family="${FIXTURE_FAMILY.id}"]`);
   await expect(kim).toContainText(FIXTURE_FAMILY.name);
   await expect(kim).toContainText(`главы: ${FIXTURE_STORY_SEEDS.length} готово`);
   await expect(kim).toContainText("Цена книги:");
   await expect(kim.getByRole("link", { name: "Словарь имён" })).toHaveAttribute("href", /^\/f\/[^/]+\/names$/);
   await expect(page.locator(`[data-family="${FIXTURE_KIOSK_FAMILY.id}"]`)).toContainText("киоск АКНЦ");
-  await page.getByRole("link", { name: "Центры", exact: true }).click(); // centers_v1 (в e2e включён): было «Киоск АКНЦ», адрес тот же
+  await page.getByRole("navigation", { name: "Источник семьи" }).getByRole("link", { name: "Центры", exact: true }).click(); // centers_v1 (в e2e включён): было «Киоск АКНЦ», адрес тот же
   await expect(kim).toHaveCount(0);
 });
 
@@ -87,13 +93,13 @@ test("флаги #223: кнопка, нажатая до гидрации, вк�
 
 test("носители #232: ссылка в /admin/reviews → правка и оценка с телефона → отозвать", async ({ page }) => {
   await adminLogin(page, "/admin");
-  await page.getByRole("link", { name: "Носители: ссылки на проверку перевода →" }).click();
+  await adminMenu(page, "Языки", "Задания носителям");
   await page.waitForURL(/\/admin\/reviews/);
-  await expect(page.getByRole("heading", { name: "Носители языка" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Задания носителям", level: 1 })).toBeVisible();
   // с review_v2 форма «Новая ссылка» (v1) скрыта — запасной вход ?old=1; список прежних ссылок виден всегда
   await page.goto("/admin/reviews?old=1");
   await page.getByLabel("Проверяющий — только инициалы").fill("Тест Евал");
-  await page.getByRole("button", { name: "Создать ссылку" }).click();
+  await page.getByRole("button", { name: "Создать ссылку", exact: true }).click();
   const created = page.getByTestId("review-new-link");
   await expect(created).toContainText("Ссылка для Т. Е. (ru-ko");
   const href = await created.getByRole("link").getAttribute("href");
@@ -125,7 +131,8 @@ test("носители #232: ссылка в /admin/reviews → правка и 
   await expect(card).toContainText("Проверено 1 из");
   await expect(card).toContainText("правок абзацев 1");
   await expect(card).toContainText("смысл 4.0");
-  await card.getByRole("button", { name: "Отозвать" }).click();
+  await card.getByTestId("revoke").locator("summary").click();
+  await card.getByRole("button", { name: "Да, отозвать" }).click();
   await expect(card).toContainText("отозвана");
 
   await page.goto(reviewPath);
@@ -154,9 +161,9 @@ test("#447 сборщик глав: шаги /api/cron/assemble пишут book_
   expect(again.unit).not.toBe("assemble");
 
   await adminLogin(page, "/admin");
-  await page.getByRole("link", { name: "Главы сборщика: проверки и пробелы →" }).click();
+  await adminMenu(page, "Книги", "Проверка глав и сказок");
   await page.waitForURL(/\/admin\/chapters/);
-  await expect(page.getByRole("heading", { name: "Главы сборщика" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Проверка глав и сказок" })).toBeVisible();
   await expect(page.getByText(`${FIXTURE_FAMILY.name} · «Корни» · ru`)).toBeVisible();
   await expect(page.getByText("Не удалось прочитать главы")).toHaveCount(0);
 });
@@ -336,11 +343,11 @@ test("#464 / #497 «Собрать главы семьи сейчас»: кно�
   await reloadUntil(page, () => expect(page.getByText(`${FIXTURE_FAMILY.name} · «Детство» · ru`)).toBeVisible({ timeout: 2000 }), 60_000);
 });
 
-test("#614 /admin/tales: план «Сказки 2.0» и результат проверки кода — только команде", async ({ page }) => {
+test("#614 сказки в «Проверке глав и сказок»: план «Сказки 2.0» и результат проверки кода — только команде", async ({ page }) => {
   await adminLogin(page, "/admin");
-  await page.getByRole("link", { name: "Сказки 2.0: план и проверка →" }).click();
-  await page.waitForURL(/\/admin\/tales/);
-  await expect(page.getByRole("heading", { name: "Сказки 2.0: план и проверка" })).toBeVisible();
+  await page.goto("/admin/tales"); // 3А: старый адрес ведёт на общую страницу
+  await page.waitForURL(/\/admin\/chapters/);
+  await expect(page.getByRole("heading", { name: "Сказки: сюжет и проверка" })).toBeVisible();
   await expect(page.getByText("Не удалось прочитать сказки")).toHaveCount(0);
   // сказки написаны тестом tales.family.spec (проекты iphone / pixel идут раньше): план заглушки проходит проверку кода
   await expect(page.getByText(/Планов прошло проверку кода: \d+ из \d+/)).toBeVisible();

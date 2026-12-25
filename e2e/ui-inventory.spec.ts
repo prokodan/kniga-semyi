@@ -435,7 +435,7 @@ test("опись действий: ни одна кнопка и ссылка н
 
   // Д4d: админка — вход и главные страницы. PIN — запасной вход сотрудника: видит всё меню и не заводит строк в staff
   // (соседним спекам это не мешает). Разметка админки с design_v3 и без него одна — меняются только токены.
-  await test.step("админка: вход по PIN, пульт, семьи, сотрудники, письма", async () => {
+  await test.step("админка: вход по PIN, «Сегодня», семьи, сотрудники, письма", async () => {
     // свой браузер: у anon уже есть вход киоска и центра
     const adminContext = await context(browser, 54);
     const admin = await adminContext.newPage();
@@ -443,17 +443,21 @@ test("опись действий: ни одна кнопка и ссылка н
     await expect(admin.getByLabel("PIN администратора")).toBeVisible();
     await snapshot(actual, admin, "admin-login");
     await adminLogin(admin, "/admin");
-    await expect(admin.getByTestId("admin-ops")).toBeVisible();
+    await expect(admin.getByTestId("admin-today")).toBeVisible();
     // ссылки фикстуры (токены, названия глав) в опись не берём: только шапка, меню и кнопки форм
+    // 3А: ссылки главной ушли в меню из 8 разделов: на телефоне в описи все пункты, на широком экране — разделы
     await snapshot(actual, admin, "admin", "main > header, main form, [data-testid^=admin-]");
+    await admin.goto("/admin?view=tools");
+    await expect(admin.getByRole("heading", { name: "Тестовые инструменты" })).toBeVisible();
+    await snapshot(actual, admin, "admin-tools", "main form");
     await admin.goto("/admin/families");
     await expect(admin.getByRole("navigation", { name: "Источник семьи" })).toBeVisible();
     await snapshot(actual, admin, "admin-families", "main > header, main > nav[aria-label='Источник семьи']");
     await admin.goto("/admin/staff");
-    await expect(admin.getByRole("heading", { name: "Сотрудники и роли" })).toBeVisible();
+    await expect(admin.getByRole("heading", { name: "Сотрудники", level: 1 })).toBeVisible();
     await snapshot(actual, admin, "admin-staff", "main > header, main form:has(input[name=email])");
     await admin.goto("/admin/mail-preview");
-    await expect(admin.getByRole("heading", { name: "Письма", level: 1 })).toBeVisible();
+    await expect(admin.getByRole("heading", { name: "Как выглядят письма", level: 1 })).toBeVisible();
     await snapshot(actual, admin, "admin-mail-preview", "main > a, main > nav");
     await adminContext.close();
   });

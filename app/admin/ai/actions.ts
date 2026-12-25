@@ -19,6 +19,7 @@ import {
 } from "./_lib/routes";
 import { isLab } from "./_lib/session";
 import { ASK_FIRST, confirmed } from "../_lib/confirm";
+import { NO_RIGHT } from "../_lib/texts";
 
 const PATH = "/admin/ai";
 
@@ -45,7 +46,7 @@ function refOf(fd: FormData): EntryRef {
 
 /** Обёртка: проверка входа, выполнение, сообщение пользователю. */
 async function guarded(anchor: string, fn: () => Promise<string>): Promise<never> {
-  if (!(await isLab())) redirect("/admin?err=" + encodeURIComponent("Сессия истекла или нет прав — войдите ещё раз."));
+  if (!(await isLab())) redirect("/admin?err=" + encodeURIComponent(NO_RIGHT));
   let message: string;
   try {
     message = await fn();

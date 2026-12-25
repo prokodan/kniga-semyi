@@ -221,9 +221,6 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 px-4 py-6">
       <header className="flex flex-col gap-1">
-        <Link href="/admin" className="text-ink-soft underline-offset-4 hover:underline">
-          ← Пульт
-        </Link>
         <h1 className="font-serif text-3xl">Голос вопросов</h1>
         <p className="text-muted">
           Окружение: <b>{env}</b> · модель синтеза: <b>{lib?.spec.model ?? "—"}</b>

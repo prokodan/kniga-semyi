@@ -20,10 +20,14 @@ import { TWO_WAY_LANGS, TwoWaysError, parseSubject, runTwoWays } from "@/lib/rev
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 import { TaskError, createTask } from "@/app/review/_lib/v2/store";
 import { DecisionError, acceptSafe, decideCard, libraryCount, promoteVoice, returnPrompt } from "./_lib/decisions";
-import { STAGE_RU, isLang, isLayer, isStage } from "./_lib/model";
+import { STAGES, STAGE_RU, isLang, isLayer, isStage } from "./_lib/model";
+import { overview } from "./_lib/data";
 import { acceptSession } from "./_lib/rewards";
 import { loadLangReport } from "./_lib/sources";
 import { StageError, actorTag, setLangStage } from "./_lib/stages";
+import { COMPARE } from "../_lib/nav";
+import { ASK_FIRST, confirmed } from "../_lib/confirm";
+import { NO_RIGHT, ONLY_SUPER } from "../_lib/texts";
 
 const BASE = "/admin/languages";
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -44,14 +48,19 @@ function back(to: string, msg: string, tone: "ok" | "err" = "ok"): never {
 
 async function lab(to: string): Promise<void> {
   if (!(await isLab())) redirect("/admin");
-  if (!flag("review_v2")) back(to, "Языки выключены (флаг review_v2).", "err");
+  if (!flag("review_v2")) back(to, "Проверка носителями на этом сайте выключена.", "err");
+}
+
+/** Перед тем, что нельзя вернуть одной кнопкой, страница спрашивает (3А); старая вкладка без вопроса не сработает. */
+function asked(fd: FormData, to: string): void {
+  if (!confirmed(fd)) back(to, ASK_FIRST, "err");
 }
 
 /** Решения Данила: суперадмин. Возвращает метку для журнала. */
 async function danil(to: string): Promise<string> {
   await lab(to);
   const a = await requireActor("staff", { action: "platform_manage" }).catch(() => null);
-  if (!a) back(to, "Это решение принимает только суперадмин (Данил).", "err");
+  if (!a) back(to, ONLY_SUPER, "err");
   return actorTag(a);
 }
 
@@ -63,11 +72,18 @@ export async function stageAction(fd: FormData): Promise<void> {
   const layer = str(fd, "layer");
   const lang = str(fd, "lang");
   const stage = str(fd, "to");
-  if (!isLayer(layer) || !isLang(lang) || !isStage(stage)) back(to, "Не понял, какую ступень поставить.", "err");
+  if (!isLayer(layer) || !isLang(lang) || !isStage(stage)) back(to, "Не понял, какой этап поставить.", "err");
+  asked(fd, to);
+  const reason = str(fd, "reason");
+  // вперёд при красных проверках — только с причиной; назад — всегда можно
+  if (!reason && STAGES.indexOf(stage) > 0) {
+    const gate = (await overview()).gates.find((g) => g.lang === lang);
+    if (gate && STAGES.indexOf(stage) > STAGES.indexOf(gate.stage) && !gate.ready) back(to, "Проверки языка не зелёные: напишите, почему всё равно включаете дальше.", "err");
+  }
   let msg: string;
   try {
-    const e = await setLangStage({ layer, lang, to: stage, reason: str(fd, "reason") });
-    msg = `Ступень ${lang}: ${STAGE_RU[e.from]} → ${STAGE_RU[e.to]}. Записано в журнал.`;
+    const e = await setLangStage({ layer, lang, to: stage, reason });
+    msg = `Этап языка: ${STAGE_RU[e.from]} → ${STAGE_RU[e.to]}. Записано в журнал.`;
   } catch (e) {
     if (e instanceof StageError) back(to, e.message, "err");
     throw e;
@@ -123,6 +139,7 @@ export async function returnPromptAction(fd: FormData): Promise<void> {
 export async function acceptSafeAction(fd: FormData): Promise<void> {
   const to = str(fd, "back") || `${BASE}/decisions`;
   await danil(to);
+  asked(fd, to);
   const n = await acceptSafe(await loadLangReport());
   back(to, n ? `Принято безопасных правок: ${n}.` : "Безопасных правок нет.");
 }
@@ -131,15 +148,16 @@ export async function acceptSafeAction(fd: FormData): Promise<void> {
 export async function promoteVoiceAction(fd: FormData): Promise<void> {
   const to = str(fd, "back") || `${BASE}/decisions`;
   const by = await danil(to);
+  asked(fd, to);
   const key = str(fd, "key");
-  if (!/^[0-9a-f]{32}$/.test(key)) back(to, "Нет фразы библиотеки у этой карточки.", "err");
+  if (!/^[0-9a-f]{32}$/.test(key)) back(to, "У этой карточки нет готовой записи.", "err");
   const { libraryTexts } = await import("@/lib/voice/library-texts");
   const { libraryLang } = await import("@/lib/voice/promote-select");
   const t = libraryTexts().find((x) => x.key === key);
-  if (!t) back(to, "Этой фразы нет в студийной библиотеке — её озвучивает живой синтез.", "err");
+  if (!t) back(to, "Готовой записи этой фразы нет: её озвучивает живой голос.", "err");
   const err = await dispatchPromote({ ids: [key] }, { by, phrases: 1, lang: libraryLang(t) });
   if (err) back(to, err, "err");
-  back(to, `Озвучка фразы «${t.ref}» переносится в прод (voice-promote, apply). Отчёт — комментарием в #1341.`);
+  back(to, `Озвучка фразы «${t.ref}» переносится на сайт у семей. Отчёт придёт комментарием в задачу №1341.`);
 }
 
 /** Л3b (#1341): «Перенести озвучку языка в прод» на слое «Голос · <язык>» — подтверждение числом фраз. */
@@ -149,11 +167,11 @@ export async function promoteLangVoiceAction(fd: FormData): Promise<void> {
   const lang = str(fd, "lang");
   if (!isLang(lang)) back(to, "Не понял язык.", "err");
   const n = await libraryCount(lang);
-  if (!n) back(to, "Фраз этого языка в студийной библиотеке нет — переносить нечего.", "err");
-  if (str(fd, "confirm") !== String(n)) back(to, `Напишите число фраз (${n}), чтобы перенести озвучку языка в прод.`, "err");
+  if (!n) back(to, "Готовых записей этого языка нет: переносить нечего.", "err");
+  if (str(fd, "confirm") !== String(n)) back(to, `Напишите число фраз (${n}), чтобы перенести озвучку языка на сайт у семей.`, "err");
   const err = await dispatchPromote({ langs: [lang] }, { by, phrases: n, lang });
   if (err) back(to, err, "err");
-  back(to, `Озвучка языка (${n} фраз) переносится в прод (voice-promote, apply). Отчёт — комментарием в #1341.`);
+  back(to, `Озвучка языка переносится на сайт у семей, фраз: ${n}. Отчёт придёт комментарием в задачу №1341.`);
 }
 
 async function dispatchPromote(sel: { langs?: string[]; ids?: string[] }, log: { by: string; phrases: number; lang: string | null }): Promise<string | null> {
@@ -163,32 +181,33 @@ async function dispatchPromote(sel: { langs?: string[]; ids?: string[] }, log: {
   } catch (e) {
     if (e instanceof DecisionError) return e.message;
     console.error("[languages] voice-promote:", e instanceof Error ? e.message : e);
-    return "GitHub не принял запуск — Actions → voice-promote вручную (apply, с выбором языка или фраз).";
+    return "Перенос не запустился. Попробуйте ещё раз; не выйдет — запустите вручную: GitHub → Actions → voice-promote.";
   }
 }
 
 // ---------------- награда носителю ----------------
 
 const REWARD_DONE: Record<string, string> = {
-  sent: "Сессия принята — код отправлен носителю письмом.",
-  no_contact: "Сессия принята. Носитель не оставил почту — награда выдастся, когда оставит (нажмите ещё раз).",
-  cooldown: "Сессия принята и засчитана. Код не выдан: не чаще одного в месяц — следующая награда её учтёт.",
-  not_configured: "Сессия принята. Промокоды или ключи почты на этом окружении не настроены — код не выдан.",
-  error: "Сессия принята, но код выдать не удалось — попробуйте ещё раз.",
+  sent: "Работа принята, код отправлен носителю письмом.",
+  no_contact: "Работа принята. Носитель не оставил почту — награда выдастся, когда оставит (нажмите ещё раз).",
+  cooldown: "Работа принята и засчитана. Код не выдан: не чаще одного в месяц — следующая награда её учтёт.",
+  not_configured: "Работа принята. Промокоды или ключи почты не настроены — код не выдан.",
+  error: "Работа принята, но код выдать не удалось — попробуйте ещё раз.",
 };
 
 export async function acceptSessionAction(fd: FormData): Promise<void> {
   const to = str(fd, "back") || BASE;
   const by = await danil(to);
+  asked(fd, to);
   const id = str(fd, "link");
-  if (!UUID.test(id)) back(to, "Нет такой сессии.", "err");
+  if (!UUID.test(id)) back(to, "Нет такого задания.", "err");
   let r: Awaited<ReturnType<typeof acceptSession>>;
   try {
     r = await acceptSession(id, by, undefined, str(fd, "lang") || null);
   } catch (e) {
-    back(to, e instanceof Error ? e.message.slice(0, 200) : "Не удалось принять сессию.", "err");
+    back(to, e instanceof Error ? e.message.slice(0, 200) : "Не удалось принять работу.", "err");
   }
-  back(to, REWARD_DONE[r.status] ?? "Сессия принята.", r.status === "error" ? "err" : "ok");
+  back(to, REWARD_DONE[r.status] ?? "Работа принята.", r.status === "error" ? "err" : "ok");
 }
 
 // ---------------- песочница: сборка двумя путями моделью ----------------
@@ -197,7 +216,7 @@ const isBlock = (b: string): b is LifeBlock => (LIFE_BLOCKS as readonly string[]
 
 /** Л4d (#1342): «Собрать моделью · ≈ $…» — настоящий роутер ИИ (режим окружения), результат — в kv «two.*». Право lab. */
 export async function buildTwoWaysAction(fd: FormData): Promise<void> {
-  const to = str(fd, "back") || `${BASE}/sandbox`;
+  const to = str(fd, "back") || COMPARE;
   await lab(to);
   const lang = str(fd, "lang");
   const subject = str(fd, "subject");
@@ -225,8 +244,8 @@ export async function buildTwoWaysAction(fd: FormData): Promise<void> {
 export type NewTaskState = { kind: "idle" } | { kind: "ok"; url: string; cards: number; what: string; note?: string } | { kind: "err"; message: string };
 
 export async function newTaskAction(_prev: NewTaskState, fd: FormData): Promise<NewTaskState> {
-  if (!flag("review_v2")) return { kind: "err", message: "Языки выключены (флаг review_v2)." };
-  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите в /admin." };
+  if (!flag("review_v2")) return { kind: "err", message: "Проверка носителями на этом сайте выключена." };
+  if (!(await isLab())) return { kind: "err", message: NO_RIGHT };
   const lang = str(fd, "lang");
   const type = str(fd, "type");
   const persona = str(fd, "persona");

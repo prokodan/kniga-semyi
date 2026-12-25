@@ -1,17 +1,13 @@
-// #355 (docs/v2/QUALITY_LOOP.md §3.5): вкладка «История» — что меняли (файлы PR), по каким отзывам (находки и число
-// отзывов) и как изменились метрики eval пары (было → стало), с решением: одобрено и слито / отклонено с причиной.
-// Сверху — итог по парам: сколько одобрено / отклонено и смысл после последнего одобренного.
+import "server-only";
+// «Прошлые» на странице «Правки перед выпуском» (?view=past; была вкладка «История» #355, 3А): что меняли, по каким отзывам и как изменились
+// проверки пары (было → стало), с решением: слито / отклонено с причиной. Сверху — итог по парам.
 import Link from "next/link";
 import { Badge, Card, Notice, Section, fmtTime } from "@/components/admin/ui";
 import { COMPONENT_RU, PROPOSAL_RU, type QualityProposal } from "@/lib/quality/findings";
 import { asPairEval } from "@/lib/quality/proposal-eval";
 import { PAIR_RU, QUALITY_PAIRS, isQualityPair, type QualityPair } from "@/lib/quality/types";
-import { EvalTable, evalBrief } from "../changes/_lib/EvalTable";
-import { loadProposals, reviewsOf, type FindingBrief } from "../changes/_lib/store";
-
-export const dynamic = "force-dynamic";
-
-type Search = Promise<{ pair?: string; id?: string }>;
+import { EvalTable, evalBrief } from "./_lib/EvalTable";
+import { loadProposals, reviewsOf, type FindingBrief } from "./_lib/store";
 
 const DONE = ["approved", "rejected"];
 
@@ -27,7 +23,7 @@ function Row({ p, findings, open }: { p: QualityProposal; findings: Map<string, 
         <b>{isQualityPair(p.pair) ? PAIR_RU[p.pair] : p.pair}</b>
         {p.pr_url ? (
           <a href={p.pr_url} className="text-sm underline">
-            PR #{p.pr_number}
+            Правка №{p.pr_number}
           </a>
         ) : null}
         <span className="text-xs text-muted">решено {fmtTime(p.updated_at)}</span>
@@ -39,17 +35,17 @@ function Row({ p, findings, open }: { p: QualityProposal; findings: Map<string, 
       </p>
       <p className="text-sm">
         <span className="text-muted">По отзывам: </span>
-        {reviews || "—"} · находки: {fs.length ? fs.map((f) => `${f.summary} (×${f.count})`).join(" · ") : `${p.findings.length}`}
+        {reviews || "—"} · замечания: {fs.length ? fs.map((f) => `${f.summary} (×${f.count})`).join(" · ") : `${p.findings.length}`}
       </p>
       <p className="text-sm" data-testid="history-metrics">
-        <span className="text-muted">Метрики: </span>
+        <span className="text-muted">Проверки: </span>
         {evalBrief(before, after)}
       </p>
       {p.status === "rejected" && p.reject_reason ? <p className="text-sm text-ink-soft">Причина: {p.reject_reason}</p> : null}
       {open ? (
         <EvalTable before={before} after={after} />
       ) : after ? (
-        <Link href={`/admin/quality/history?${new URLSearchParams({ ...(isQualityPair(p.pair) ? { pair: p.pair } : {}), id: p.id })}#p-${p.id.slice(0, 8)}`} className="text-sm underline">
+        <Link href={`/admin/quality/changes?${new URLSearchParams({ view: "past", ...(isQualityPair(p.pair) ? { pair: p.pair } : {}), id: p.id })}#p-${p.id.slice(0, 8)}`} className="text-sm underline">
           Было / стало подробно
         </Link>
       ) : null}
@@ -57,8 +53,7 @@ function Row({ p, findings, open }: { p: QualityProposal; findings: Map<string, 
   );
 }
 
-export default async function QualityHistoryPage({ searchParams }: { searchParams: Search }) {
-  const sp = await searchParams;
+export async function Past({ sp }: { sp: { pair?: string; id?: string } }) {
   const pair: QualityPair | undefined = isQualityPair(sp.pair) ? sp.pair : undefined;
   let proposals: QualityProposal[] = [];
   let findings = new Map<string, FindingBrief>();
@@ -67,10 +62,10 @@ export default async function QualityHistoryPage({ searchParams }: { searchParam
     ({ proposals, findings } = await loadProposals({ pair, statuses: DONE, limit: 50 }));
   } catch (e) {
     failed = true;
-    console.error("[admin/quality/history]", e instanceof Error ? e.message : e);
+    console.error("[admin/quality/changes] прошлые:", e instanceof Error ? e.message : e);
   }
   proposals.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-  const href = (p?: QualityPair) => (p ? `/admin/quality/history?pair=${p}` : "/admin/quality/history");
+  const href = (p?: QualityPair) => `/admin/quality/changes?view=past${p ? `&pair=${p}` : ""}`;
   const byPair = QUALITY_PAIRS.map((q) => {
     const mine = proposals.filter((p) => p.pair === q);
     const lastOk = mine.find((p) => p.status === "approved");
@@ -79,7 +74,7 @@ export default async function QualityHistoryPage({ searchParams }: { searchParam
 
   return (
     <div className="flex flex-col gap-4" data-testid="quality-history">
-      {failed ? <Notice tone="err">Не удалось прочитать историю. Прошла ли миграция #354 (workflow migrate)?</Notice> : null}
+      {failed ? <Notice tone="err">Не удалось прочитать прошлые правки. Обновите страницу.</Notice> : null}
       <nav className="flex flex-wrap gap-2 text-sm" aria-label="Языковая пара">
         {[undefined, ...QUALITY_PAIRS].map((p) => (
           <Link
@@ -92,18 +87,18 @@ export default async function QualityHistoryPage({ searchParams }: { searchParam
           </Link>
         ))}
       </nav>
-      <Section title="История" hint="Решённые предложения правок: что меняли, по каким отзывам, как изменились метрики eval пары. Открытые — во вкладке «Изменения».">
+      <Section title="Прошлые правки" hint="Что меняли, по каким отзывам и как изменились проверки пары.">
         {byPair.length ? (
           <ul className="flex flex-col gap-1 text-sm" data-testid="history-pairs">
             {byPair.map((x) => (
               <li key={x.pair}>
-                <b>{PAIR_RU[x.pair]}</b>: одобрено {x.approved}, отклонено {x.rejected}
-                {x.meaning !== null ? ` · смысл после последнего одобренного ${x.meaning.toFixed(1)}` : ""}
+                <b>{PAIR_RU[x.pair]}</b>: выпущено {x.approved}, отклонено {x.rejected}
+                {x.meaning !== null ? ` · смысл после последней выпущенной ${x.meaning.toFixed(1)}` : ""}
               </li>
             ))}
           </ul>
         ) : !failed ? (
-          <p className="text-sm text-muted">Пока ничего не решали — первые записи появятся после «Одобрить» или «Отклонить».</p>
+          <p className="text-sm text-muted">Пока ничего не решали. Первые записи появятся, когда правку сольют или отклонят.</p>
         ) : null}
       </Section>
       {proposals.length ? (

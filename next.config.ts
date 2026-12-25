@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { ADMIN_MOVED } from "./app/admin/_lib/nav";
 import { canonicalHostRedirects } from "./lib/hosting";
 import { securityHeaders } from "./lib/security-headers";
 
@@ -14,7 +15,8 @@ const nextConfig: NextConfig = {
   headers: securityHeaders,
   // Л1: страницы с *.vercel.app → домен (APP_ORIGIN), только Production и только если APP_ORIGIN задан; /api/* не трогаем.
   // Читается при сборке — смена APP_ORIGIN вступает в силу после Redeploy (docs/LAUNCH.md).
-  redirects: async () => canonicalHostRedirects(process.env),
+  // 3А: старые адреса админки — на новые; временный редирект, чтобы откат не держали кэши браузеров.
+  redirects: async () => [...canonicalHostRedirects(process.env), ...ADMIN_MOVED.map((m) => ({ ...m, has: m.has && [...m.has], permanent: false }))],
   // Промпты читаются с диска в серверных функциях — включаем их в бандл Vercel.
   outputFileTracingIncludes: {
     // #577: документы content/legal/*.md (политика и согласие) читаются с диска — страницы /legal/* и запись согласия.

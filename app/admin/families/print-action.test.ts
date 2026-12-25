@@ -16,7 +16,7 @@ vi.mock("@/lib/db/access-log", () => ({ appendAccessLog: log }));
 vi.mock("../_lib/privacy", () => ({ adminActorId: async () => "adm", ipHash: () => null }));
 import { hasDelivery, saveDelivery } from "@/lib/payments/delivery-server";
 import { serverPayments } from "@/lib/payments/server";
-import { printAddressAction, printDeliveredAction } from "./print-action";
+import { printAddressAction, printDeliveredAction, printStageAction } from "./print-action";
 
 const DELIVERY = { name: "Тестовый Получатель", phone: "+7 700 000 00 00", address: "Алматы, улица Примерная, 1" };
 const URLS = { returnUrl: "/r", failUrl: "/f", resultUrl: "/w" };
@@ -29,8 +29,9 @@ async function paidPrint() {
   if (start.confirmation) await p.handleWebhook("demo", start.confirmation.rawBody, start.confirmation.signature);
   return (await p.getStatus(order.id))!;
 }
-async function delivered(order: string) {
+async function delivered(order: string, confirm = "yes") {
   const fd = new FormData();
+  fd.set("confirm", confirm);
   fd.set("order", order);
   const to = await printDeliveredAction(fd).then(
     () => "",
@@ -71,9 +72,35 @@ describe("«Вручена»", () => {
     await serverPayments().setPrintStage(o.id, "sent_to_print");
     await serverPayments().setPrintStage(o.id, "shipped");
     actor.mockRejectedValueOnce(new Error("no"));
-    expect((await delivered(o.id)).err).toContain("Сессия истекла");
+    expect((await delivered(o.id)).err).toContain("нет прав");
+    expect(await hasDelivery(o)).toBe(true);
+    expect((await delivered(o.id, "")).err).toContain("ответьте на вопрос"); // 3А: старая вкладка без вопроса
     expect(await hasDelivery(o)).toBe(true);
     expect((await delivered(o.id)).ok).toContain("адрес доставки стёрт");
     expect(await hasDelivery(o)).toBe(false);
+  });
+});
+
+describe("«Передано в типографию» (3А)", () => {
+  const mark = async (order: string, extra: Record<string, string>) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ order, stage: "sent_to_print", return: "/admin/centers/print", ...extra })) fd.set(k, v);
+    return printStageAction(fd).then(
+      () => "",
+      (e: Error) => decodeURIComponent(e.message),
+    );
+  };
+  it("без ответа на вопрос — ничего не отмечено; с ответом — отметка и назад в «Печать»", async () => {
+    const o = await paidPrint();
+    expect(await mark(o.id, {})).toContain("ответьте+на+вопрос");
+    expect((await serverPayments().getStatus(o.id))?.print_stage ?? null).toBeNull();
+    const to = await mark(o.id, { confirm: "yes" });
+    expect(to).toMatch(/^to:\/admin\/centers\/print\?ok=/);
+    expect((await serverPayments().getStatus(o.id))?.print_stage).toBe("sent_to_print");
+  });
+  it("вход кодом на почту работает и без запасного PIN", async () => {
+    vi.stubEnv("ADMIN_PIN", "");
+    const o = await paidPrint();
+    expect(await mark(o.id, { confirm: "yes" })).toContain("?ok=");
   });
 });

@@ -85,7 +85,7 @@ describe("действия", () => {
     expect(await act(r, "closed", "mars")).toContain("err=Просьба не найдена.");
     expect(await act(r, "delete")).toContain("err=Просьба не найдена.");
     box.allow = false;
-    expect(await act(r, "closed")).toContain("err=Сессия истекла");
+    expect(await act(r, "closed")).toContain("err=Не получилось: нет прав");
     box.allow = true;
     vi.stubEnv("FLAGS_ON", "none");
     expect(await act(r, "closed")).toContain("err=Род выключен");
@@ -118,7 +118,7 @@ describe("список", () => {
 
 describe("как связаться с владельцем (#2001)", () => {
   const late = row({ decided_at: null });
-  it("суперадмину — ссылка в «Доступ к семье» этой книги", () => {
+  it("суперадмину — ссылка на странице «Открыть данные семьи» этой книги", () => {
     const v = requestView(late, NOW, { canOpen: true });
     expect(v.access).toBe(`/admin/access?family=${late.family_id}`);
     expect(v.hint).not.toContain("Журнале доступа");

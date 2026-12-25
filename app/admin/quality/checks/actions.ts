@@ -1,7 +1,8 @@
 "use server";
-// #353: действия вкладки «Проверки». Каждое проверяет cookie админа (ADMIN_PIN) и флаг quality_loop на сервере.
+// #353: действия «Проверки перевода» на странице «Задания носителям». Каждое проверяет cookie админа (ADMIN_PIN) и флаг quality_loop на сервере.
 // Токен новой ссылки возвращается только в ответе действия (показываем один раз вместе с QR) — не в логах.
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requestOrigin } from "@/lib/book/chapter";
 import { qrSvg } from "@/lib/book/qr";
 import { env } from "@/lib/env";
@@ -10,6 +11,8 @@ import { isLab } from "@/app/admin/ai/_lib/session";
 import { isReviewPair } from "@/app/admin/reviews/_lib/core";
 import { isCheckKind, isUiLang } from "./_lib/core";
 import { CheckLinkError, checkStore, createCheckLink } from "./_lib/store";
+import { ASK_FIRST, confirmed } from "../../_lib/confirm";
+import { NO_RIGHT, QUALITY_OFF as OFF } from "../../_lib/texts";
 
 export type CreateCheckState =
   | { kind: "idle" }
@@ -21,11 +24,11 @@ const str = (fd: FormData, k: string) => {
   return typeof v === "string" ? v.trim() : "";
 };
 
-const PATH = "/admin/quality/checks";
+const PATH = "/admin/reviews";
 
 export async function createCheckAction(_prev: CreateCheckState, fd: FormData): Promise<CreateCheckState> {
-  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
-  if (!flag("quality_loop")) return { kind: "err", message: "Вкладка включается флагом quality_loop (превью / staging)." };
+  if (!(await isLab())) return { kind: "err", message: NO_RIGHT };
+  if (!flag("quality_loop")) return { kind: "err", message: OFF };
   const pair = str(fd, "pair");
   const kind = str(fd, "kind");
   const ui = str(fd, "ui_lang");
@@ -45,12 +48,13 @@ export async function createCheckAction(_prev: CreateCheckState, fd: FormData): 
   } catch (e) {
     if (e instanceof CheckLinkError) return { kind: "err", message: e.message };
     console.error("[admin/quality/checks] создание ссылки:", e instanceof Error ? e.message : e);
-    return { kind: "err", message: "Не удалось создать ссылку. Проверьте, прошла ли миграция #353 (workflow migrate), и попробуйте ещё раз." };
+    return { kind: "err", message: "Не удалось создать ссылку. Попробуйте ещё раз." };
   }
 }
 
 export async function revokeCheckAction(fd: FormData): Promise<void> {
-  if (!(await isLab())) return;
+  if (!(await isLab())) redirect("/admin");
+  if (!confirmed(fd)) redirect(`${PATH}?tone=err&msg=${encodeURIComponent(ASK_FIRST)}`);
   const id = str(fd, "id");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return;
   await checkStore().store.revoke(id);
