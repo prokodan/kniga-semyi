@@ -624,7 +624,7 @@ export function refusalZones(answer: string, test: (text: string) => boolean = t
     if (!test(sentence)) return;
     zones.push(flat(sentence));
     // «Давайте дальше.» — не отказ от темы, а просьба идти дальше: предыдущее предложение не трогаем
-    if (shortRefusal(sentence) && i > 0 && ((test !== saysNo && griefPause(sentence)) || /не\s+(хочу|буду|стану|надо)|не\s+спрашивайте/i.test(sentence) || kkTopicRefusal(sentence))) zones.push(flat(sentences[i - 1]!));
+    if (shortRefusal(sentence) && i > 0 && ((test !== saysNo && griefPause(sentence)) || /не\s+(хочу|буду|стану|хотим|хочется|надо)|не\s+спрашивайте/i.test(sentence) || kkTopicRefusal(sentence))) zones.push(flat(sentences[i - 1]!));
   });
   return zones.filter(Boolean);
 }
