@@ -62,6 +62,7 @@ function patch(page: Page, browser: Browser) {
  *  #572 там же: он ждёт файл вопроса прямо из хранилища, а при files_enc файлы отдаёт само приложение. */
 const PREZHNIY_START = [
   "/start на en проходит до книги",
+  "/start v2: имя, название и год",
   "казахская семья: выбор на старте",
   "новый /start: три блока",
   "новый /start по ссылке АКНЦ",
@@ -84,6 +85,10 @@ const PREZHNIY_START = [
 /** Эти спеки в n1-bez-start берём только ради тестов из списка: остальное в них от /start не зависит и идёт в b3-1-g*. */
 const TOLKO_START = /[\\/](family|(recorder|langs-ui|version|interview-walk|question-voice)\.family)\.spec\.ts$/;
 const BEZ_START = (process.env.OSM_SCENARIOS ?? "").includes("n1-bez-start");
+
+/** Свой предел времени спек считает без съёмки: на длинных страницах админки снимки съедают минуты. Меньше обычного предела стенда не даём. */
+const ownTimeout = test.setTimeout.bind(test);
+test.setTimeout = (ms) => ownTimeout(ms && Math.max(ms, 8 * 60_000));
 
 /** Подключить съёмку к файлу. project — имя проекта, под которое написан спек (часть тестов идёт «только на iphone»). */
 /** Другому файлу рядом — своё имя проекта: byFile: { "tales.family": "iphone" }. */

@@ -11,6 +11,7 @@ import "../../recorder.family.spec";
 import "../../langs-ui.family.spec";
 import "../../version.family.spec";
 import "../../start-draft.family.spec";
+import "../../start-early-input.family.spec";
 import "../../interview-walk.family.spec";
 import "../../question-voice.family.spec";
 
