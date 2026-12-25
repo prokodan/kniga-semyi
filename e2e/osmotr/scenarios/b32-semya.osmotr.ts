@@ -150,6 +150,8 @@ osmotr("Древо «Семья»: бабушка и дедушка", { role: "�
   await osm.check("3-39 Снова два человека", async () => {
     await page.getByRole("dialog").getByTestId("family-split-yes").click();
     await expect(page.getByText("Разъединили. Теперь это разные люди.")).toBeVisible();
+    // страница обновляется сама: уйти раньше значит оборвать её загрузку, и она откроет прежний адрес поверх нашего
+    await expect(karta(page, "Игорь")).toHaveCount(2);
     await osm.quiet(page);
     await semya(page, g);
     await expect(karta(page, "Игорь")).toHaveCount(2);
@@ -312,6 +314,7 @@ osmotr("Братья: вопросы, права, показ рассказчи�
   await osm.check("3-37 Разъединили: «Эти книги пока не связаны»", async () => {
     await page.getByTestId("links-split").first().locator("summary").click();
     await page.getByTestId("links-split-yes").first().click();
+    await notice(page, "split");
     await page.goto("/account/links");
     await expect(page.getByRole("heading", { name: "Эти книги пока не связаны" })).toBeVisible();
   });

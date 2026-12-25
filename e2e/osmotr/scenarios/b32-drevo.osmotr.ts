@@ -178,7 +178,7 @@ osmotr("Древо: правки людей", { role: "владелец", timeou
     await dobavit("Мельник Остап");
     await expect(page.getByRole("status")).toContainText("Добавили на древо");
     await expect(page.getByPlaceholder("Имя, например: Ли Мария")).toHaveValue("");
-    await expect(karta(page, "Остап")).toHaveCount(1);
+    await expect(karta(page, "Мельник Остап")).toHaveCount(1); // не «Остап»: так зовут и по отчеству
   });
   await osm.check("3-24 Такой уже есть: отказ", async () => {
     await dobavit("Мельник Остап");
