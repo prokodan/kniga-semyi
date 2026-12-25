@@ -909,15 +909,23 @@ export class AuthService {
     const me = await this.d.store.accountById(i.session.accountId);
     if (!me) return { ok: false, error: "none" };
     const open = await this.d.store.openInvitesFor(me.email_hmac, at);
-    if (open.length === 0) return { ok: false, error: "none" };
     const want = inviteCodeHmac(this.pepper, me.email_hmac, code);
+    // #1973: код уже принят, и человек в книге — второе нажатие или повтор после обрыва. Сняли доступ — прежний код ничего не открывает
+    const before = async (): Promise<AcceptInviteResult | null> => {
+      const used = await this.d.store.acceptedInvite(me.email_hmac, want);
+      const role = used && (await this.d.store.role(used.family_id, me.id));
+      return role ? { ok: true, familyId: used.family_id, already: true, role: role === "viewer" ? "viewer" : "editor" } : null;
+    };
+    if (open.length === 0) return (await before()) ?? { ok: false, error: "none" };
     const hit = open.find((o) => sameSecret(o.code_hmac, want));
     if (!hit) {
+      const done = await before();
+      if (done) return done;
       const attempts = await this.d.store.bumpInvites(me.email_hmac, at);
       return attempts >= INVITE_MAX_ATTEMPTS ? { ok: false, error: "locked" } : { ok: false, error: "wrong", left: INVITE_MAX_ATTEMPTS - attempts };
     }
     const done = await this.d.store.acceptInvite(hit.id, me.id, at);
-    if (done === "gone") return { ok: false, error: "none" };
+    if (done === "gone") return (await before()) ?? { ok: false, error: "none" };
     return { ok: true, familyId: hit.family_id, already: done === "already", role: hit.role };
   }
 

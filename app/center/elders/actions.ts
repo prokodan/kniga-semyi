@@ -25,7 +25,7 @@ export async function addElderAction(fd: FormData): Promise<void> {
   await act(async (e) =>
     addElder(
       e.org.id,
-      { name: str(fd, "name"), phone: str(fd, "phone"), visitOn: str(fd, "day"), volunteerId: str(fd, "volunteer"), agreed: fd.has("agreed") },
+      { name: str(fd, "name"), phone: str(fd, "phone"), visitOn: str(fd, "day"), volunteerId: str(fd, "volunteer"), agreed: fd.has("agreed"), key: str(fd, "key") },
       e.actor.accountId ?? null,
       await orgAudit(e, "elder_added", { stored: true }),
     ),

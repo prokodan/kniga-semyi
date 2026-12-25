@@ -45,6 +45,8 @@ export const centersDesk: Record<keyof typeof RU, string> = {
   "cd.p.f.address": "Address: city, street, building",
   "cd.p.what": "We will set aside one printed book from your balance for each copy. While the order is new you can cancel it, and the books return to your balance.",
   "cd.p.pays": "The center pays: these printed books are already bought. The family pays nothing.",
+  "cd.p.pays.add": "The center pays: printing this book costs {add} more. The family pays nothing.",
+  "cd.p.pays.any": "The center pays. The family pays nothing.",
   "cd.p.free": "Nothing to pay now. We will contact you before printing starts and agree on the cost.",
   "cd.p.left.one": "You have {n} printed book on your balance.",
   "cd.p.left.few": "You have {n} printed books on your balance.",

@@ -25,6 +25,7 @@ export async function requestAction(fd: FormData) {
       const a = await requireMemberAction(familyId, ROD_OWNER);
       if (a.kind !== "member") r = "owner";
       else if (fd.get("ok") !== "1") r = "ok";
+      else if (await s.alreadyAsked({ accountId: a.accountId, familyId }, token)) r = "sent";
       else if (!(await s.inviteActive(token))) r = "expired";
       else {
         const by = { accountId: a.accountId, familyId };

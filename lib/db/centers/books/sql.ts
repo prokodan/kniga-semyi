@@ -169,10 +169,13 @@ export class SqlCenterBooksStore implements CenterBooksStore {
     if (!isOrgId(orgId)) return false;
     return withTx(this.db, async (tx) => {
       if (!(await this.volunteerOk(tx, orgId, e.volunteerId))) return false;
-      await tx
+      const made = await tx
         .insertInto("org_elders")
         .values({ id: e.id, org_id: orgId, name_enc: e.nameEnc, phone_enc: e.phoneEnc, visit_on: e.visitOn, volunteer_id: e.volunteerId, agreed_by: e.by, created_by: e.by, delete_after: e.deleteAfter })
-        .execute();
+        .onConflict((oc) => oc.column("id").doNothing())
+        .returning("id")
+        .executeTakeFirst();
+      if (!made) return Boolean(await tx.selectFrom("org_elders").select("id").where("id", "=", e.id).where("org_id", "=", orgId).executeTakeFirst()); // повтор нажатия (#1922)
       await writeEvent(tx, orgId, e.actor, "elder_added", `elder:${e.id}`);
       return true;
     });

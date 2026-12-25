@@ -208,6 +208,19 @@ describe("приглашение — три шага", () => {
     expect(three).toContain("24 января");
   });
 
+  it("#1924: «Получить ссылку» дважды — одна ссылка; для другого предка тот же ключ даёт другую", async () => {
+    as(host);
+    const key = "7d3f2c1a-0b4e-4c5d-8e6f-1a2b3c4d5e6f";
+    const press = (person = anchor) => went(createInviteAction(form({ family: hostBook, person, ok: "1", key })));
+    const [one, two] = [await press(), await press()];
+    expect(one).toMatch(/&made=/);
+    expect(two).toBe(one);
+    expect(await rodService()!.invites(hostActor())).toHaveLength(1);
+    expect(await press(personOf("grandmother", "me"))).not.toBe(one);
+    expect(await rodService()!.invites(hostActor())).toHaveLength(2);
+    expect(await invitePage({ book: hostBook, person: anchor, step: "2" })).toMatch(/<input type="hidden" name="key"/);
+  });
+
   it("без «Понимаю» ссылки нет", async () => {
     as(host);
     expect(await went(createInviteAction(form({ family: hostBook, person: anchor })))).toMatch(/step=2&r=ok$/);
@@ -334,6 +347,19 @@ describe("запрос и «Да, это наши»", () => {
     expect(mine).not.toMatch(/Платон|Пёт…|g…t@/);
     as(guest);
     expect(await rodPage()).not.toMatch(HOST_SECRETS);
+  });
+
+  it("#1924: второе нажатие «Отправить запрос» и «Да, это наши» — тот же успех, Род и событие одни", async () => {
+    const token = await requested();
+    expect(await went(requestAction(form({ token, family: guestBook, ok: "1" })))).toBe("/account/rod?r=sent");
+    expect(await rodService()!.requests(hostActor())).toHaveLength(1);
+    as(host);
+    const yes = () => went(confirmAction(form({ family: hostBook, guest: guestBook })));
+    expect(await yes()).toBe("/account/rod?r=confirmed");
+    expect(await yes()).toBe("/account/rod?r=confirmed");
+    expect([await rodsOf(hostBook), await rodsOf(guestBook)]).toEqual([1, 1]);
+    // семья, которой в Роде нет и которая не просилась, — по-прежнему «запроса нет»
+    expect(await went(confirmAction(form({ family: hostBook, guest: "00000000-0000-4000-8000-000000000000" })))).not.toMatch(/r=confirmed/);
   });
 
   it("подтверждение — со свежим кодом и только владельцем", async () => {

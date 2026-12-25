@@ -2,3 +2,4 @@
 export { ActionForm, type FormAction } from "./ActionForm";
 export { FailNote } from "./FailNote";
 export { SubmitButton, type BusyVerb, type SubmitButtonProps } from "./SubmitButton";
+export { RepeatKey } from "./RepeatKey";
