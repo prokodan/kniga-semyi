@@ -434,14 +434,10 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
     await expect(pin.getByRole("heading", { name: "ИИ: расход и модели" })).toBeVisible();
   }, { page: pin });
   const q = (await team(osm, "superadmin", "/admin/providers", "sa-prov")).page;
-  await osm.check("10-27 Шаг ИИ в «Провайдерах»", async () => {
-    const li = q.locator("[data-ai-step]").first();
-    osm.note(await pressAsked(q, li, "Выключить шаг", "Да, выключить"));
-    osm.note(await press(q, li.getByRole("button", { name: "Включить шаг" })));
-    await li.locator("select[name=pinned]").selectOption({ index: 1 });
-    osm.note(await press(q, li.getByRole("button", { name: "Сохранить" })));
-    await li.locator("select[name=pinned]").selectOption("");
-    osm.note(await press(q, li.getByRole("button", { name: "Сохранить" })));
+  // 3А (#2063): шаги и порядок моделей — только на /admin/ai (10-23, 10-24), здесь остались оплата и почта
+  await osm.check("10-27 Шагов ИИ здесь больше нет", async () => {
+    await expect(q.locator("main").getByRole("heading", { name: "Оплата и почта" })).toBeVisible();
+    await expect(q.getByText("Выключить шаг")).toHaveCount(0);
   }, { page: q });
   await osm.check("10-27 Оплата: что можно выбрать", async () => {
     for (const l of await q.locator("[data-pay]").all()) osm.note(`${await l.getAttribute("data-pay")}: «${await l.getAttribute("data-pay-status")}», выбрать нельзя: ${await l.locator("input").isDisabled()}`);
@@ -452,9 +448,5 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
     osm.note(`smtp без ключей: ${await pressAsked(q, q.locator("#mail"), "Сохранить почту", "Да, сменить почту")}; ${await seen(q, "#mail", 400)}`);
     await q.locator("[data-mail=console] input").check();
     osm.note(await pressAsked(q, q.locator("#mail"), "Сохранить почту", "Да, сменить почту"));
-  }, { page: q });
-  await osm.check("10-27 Ссылка на порядок моделей", async () => {
-    await q.getByRole("link", { name: /Порядок моделей/ }).click();
-    await expect(q).toHaveURL(/\/admin\/ai/);
   }, { page: q });
 });
