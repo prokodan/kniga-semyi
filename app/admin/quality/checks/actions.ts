@@ -10,6 +10,7 @@ import { isLab } from "@/app/admin/ai/_lib/session";
 import { isReviewPair } from "@/app/admin/reviews/_lib/core";
 import { isCheckKind, isUiLang } from "./_lib/core";
 import { CheckLinkError, checkStore, createCheckLink } from "./_lib/store";
+import { NO_RIGHT } from "../../_lib/texts";
 
 export type CreateCheckState =
   | { kind: "idle" }
@@ -24,7 +25,7 @@ const str = (fd: FormData, k: string) => {
 const PATH = "/admin/quality/checks";
 
 export async function createCheckAction(_prev: CreateCheckState, fd: FormData): Promise<CreateCheckState> {
-  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
+  if (!(await isLab())) return { kind: "err", message: NO_RIGHT };
   if (!flag("quality_loop")) return { kind: "err", message: "Вкладка включается флагом quality_loop (превью / staging)." };
   const pair = str(fd, "pair");
   const kind = str(fd, "kind");

@@ -147,7 +147,7 @@ export default async function AccessPage({ searchParams }: { searchParams: Searc
               </p>
               <div className="flex flex-wrap gap-2">
                 {me?.row.id === g.requested_by ? (
-                  <Link className={btnGhostCls} href={`/admin/families#family-${g.family_id}`}>
+                  <Link className={btnGhostCls} href={`/admin/families?family=${g.family_id.slice(0, 8)}#family-${g.family_id}`}>
                     Открыть в «Семьи» →
                   </Link>
                 ) : null}

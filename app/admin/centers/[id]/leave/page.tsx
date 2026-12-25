@@ -13,9 +13,8 @@ import { CENTER } from "@/lib/centers/settings";
 import { requireCenterStore } from "@/lib/db/centers";
 import { requireHandoverStore } from "@/lib/db/centers/handover";
 import { REASON_CODES, REASON_RU } from "@/lib/privacy/config";
-import { one, type Search } from "../../../_ui/SuperShell";
+import { one, SuperShell, type Search } from "../../../_ui/SuperShell";
 import { centersPage } from "../../_lib/gate";
-import { CentersShell } from "../../_ui/CentersShell";
 import { closedAnswerAction, closedLinkAction, startLeaveAction, undoLeaveAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +57,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { left } = await requireHandoverStore().leaving(id);
   const plan = org.leaving_at ? leavePlan(org.leaving_at) : null;
   return (
-    <CentersShell title={`Закрытие: ${org.name}`} tab="list" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title={`Закрытие: ${org.name}`} ok={one(sp.ok)} err={one(sp.err)}>
       {org.status === "active" ? (
         <Section title="Что произойдёт">
           <ul className="flex list-disc flex-col gap-1 pl-5" data-testid="admin-leave-what">
@@ -99,7 +98,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       ) : (
         <Notice tone="info">Центр ещё не работает: закрывать нечего. Заявку отклоняют в разделе «Заявки».</Notice>
       )}
-    </CentersShell>
+    </SuperShell>
   );
 }
 

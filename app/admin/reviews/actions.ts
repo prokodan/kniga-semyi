@@ -10,6 +10,7 @@ import { ReviewLinkError, createReviewLink, reviewStore } from "./_lib/store";
 import { flag } from "@/lib/flags";
 import { isTaskLang, isTaskSize, isTaskType } from "@/app/review/_lib/v2/core";
 import { TaskError, createTask } from "@/app/review/_lib/v2/store";
+import { NO_RIGHT } from "../_lib/texts";
 
 export type CreateState =
   | { kind: "idle" }
@@ -22,7 +23,7 @@ const str = (fd: FormData, k: string) => {
 };
 
 export async function createLinkAction(_prev: CreateState, fd: FormData): Promise<CreateState> {
-  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
+  if (!(await isLab())) return { kind: "err", message: NO_RIGHT };
   const pair = str(fd, "pair");
   const mode = str(fd, "mode");
   if (!isReviewPair(pair)) return { kind: "err", message: "Выберите языковую пару." };
@@ -62,7 +63,7 @@ export type TaskState =
 
 export async function createTaskAction(_prev: TaskState, fd: FormData): Promise<TaskState> {
   if (!flag("review_v2")) return { kind: "err", message: "Проверка носителями v2 выключена (флаг review_v2)." };
-  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
+  if (!(await isLab())) return { kind: "err", message: NO_RIGHT };
   const lang = str(fd, "lang");
   const type = str(fd, "type");
   const size = str(fd, "size");

@@ -85,7 +85,7 @@ describe("действия", () => {
     expect(await act(r, "closed", "mars")).toContain("err=Просьба не найдена.");
     expect(await act(r, "delete")).toContain("err=Просьба не найдена.");
     box.allow = false;
-    expect(await act(r, "closed")).toContain("err=Сессия истекла");
+    expect(await act(r, "closed")).toContain("err=Не получилось: нет прав");
     box.allow = true;
     vi.stubEnv("FLAGS_ON", "none");
     expect(await act(r, "closed")).toContain("err=Род выключен");

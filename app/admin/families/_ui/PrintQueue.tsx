@@ -1,11 +1,13 @@
-// S3d (#1015, #1005; флаг payments_v2): печать в /admin/families — оплаченные заказы печати и отметки оператора
+// S3d (#1015, #1005; флаг payments_v2): печать на странице «Печать» — оплаченные заказы печати и отметки оператора
 // «Передано в типографию» → «Отправлено семье». После первой отметки семья не может вернуть печать и удалить книгу.
 // 2А (#1910): кому и куда отправить — кнопкой «Показать адрес» (запись в журнал доступа); «Вручена» стирает адрес.
 // Без имён: № заказа, короткий id семьи, позиции каталога, даты.
 import { formatKzt } from "@/lib/payments/plans";
 import { NEXT_PRINT_STAGE, PRINT_STATUS_RU, printStatusOf } from "@/lib/payments/print";
 import type { OrderRow } from "@/lib/payments/store";
-
+import { Confirm } from "@/components/admin/Confirm";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { familyHref } from "./CabinetQueue";
 import { PrintAddress } from "./PrintAddress";
 
 type Action = (fd: FormData) => void | Promise<void>;
@@ -17,7 +19,7 @@ const btn = "flex min-h-12 items-center rounded-button border px-4 text-sm";
 export function PrintQueue({ orders, withAddress, returnTo, stageAction, deliveredAction }: { orders: OrderRow[]; withAddress: readonly string[]; returnTo: string; stageAction: Action; deliveredAction: Action }) {
   return (
     <section className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4 text-sm" aria-label="Печать" data-testid="admin-print-queue">
-      <h2 className="font-serif text-lg">Печать ({orders.length})</h2>
+      <h2 className="font-serif text-lg">Заказы семей ({orders.length})</h2>
       <p className="text-muted">
         Отметьте, когда книга ушла в типографию: после этого семья не сможет вернуть деньги за печать (кроме брака) и удалить книгу, пока она
         печатается. Когда отправите — «Отправлено семье», когда книга дойдёт — «Вручена»: адрес доставки сотрётся. Не отметили — сотрётся сам через
@@ -35,7 +37,7 @@ export function PrintQueue({ orders, withAddress, returnTo, stageAction, deliver
               <li key={o.id} className="flex flex-col gap-2 rounded-card bg-paper-deep p-3" data-print-order={o.number} data-print-status={st ?? ""}>
                 <p>
                   Заказ <b>№ {o.number}</b> · семья{" "}
-                  <a className="font-mono underline" href={`#family-${o.family_id}`}>
+                  <a className="font-mono underline" href={familyHref(o.family_id)}>
                     {o.family_id.slice(0, 8)}
                   </a>{" "}
                   · {o.items.filter((l) => l.sku.startsWith("book.print.")).map((l) => l.title).join(", ")} · {formatKzt(o.amount_kzt)}
@@ -47,23 +49,26 @@ export function PrintQueue({ orders, withAddress, returnTo, stageAction, deliver
                 </p>
                 {address ? <PrintAddress order={o.id} /> : <p className="text-danger" data-testid="print-no-address">Адреса нет. Семья может указать его в кабинете книги.</p>}
                 {st === "shipped" ? (
-                  <form action={deliveredAction}>
-                    <input type="hidden" name="return" value={returnTo} />
-                    <input type="hidden" name="order" value={o.id} />
-                    <button type="submit" className={`${btn} border-ink bg-ink text-paper`}>
-                      Вручена
-                    </button>
-                  </form>
+                  <Confirm action={deliveredAction} fields={{ return: returnTo, order: o.id }} label="Вручена" question={<p>Адрес доставки сотрётся, вернуть его нельзя. Книга точно у семьи?</p>} yes="Да, вручена" busy="save" />
                 ) : null}
-                {next ? (
-                  <form action={stageAction} className="flex flex-wrap gap-2">
+                {next?.to === "sent_to_print" ? (
+                  <Confirm
+                    action={stageAction}
+                    fields={{ return: returnTo, order: o.id, stage: next.to }}
+                    label={next.label}
+                    question={<p>После этого семья не сможет вернуть деньги за печать (кроме брака) и удалить книгу, пока она печатается. Отменить отметку нельзя.</p>}
+                    yes="Да, книга в типографии"
+                    busy="save"
+                  />
+                ) : next ? (
+                  <ActionForm action={stageAction}>
                     <input type="hidden" name="return" value={returnTo} />
                     <input type="hidden" name="order" value={o.id} />
                     <input type="hidden" name="stage" value={next.to} />
-                    <button type="submit" className={`${btn} border-ink bg-ink text-paper`}>
+                    <SubmitButton busy="save" className={`${btn} border-ink bg-ink text-paper`}>
                       {next.label}
-                    </button>
-                  </form>
+                    </SubmitButton>
+                  </ActionForm>
                 ) : null}
               </li>
             );

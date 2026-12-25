@@ -4,11 +4,11 @@
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireActor } from "@/lib/authz/server";
-import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { RequestError } from "@/lib/rod/requests";
 import { clientIp } from "../ai/_lib/attempts";
 import { adminActorId, ipHash } from "../_lib/privacy";
+import { NO_RIGHT } from "../_lib/texts";
 import { backWith } from "../_lib/super";
 import { inRequestRegion } from "./_lib/load";
 
@@ -16,8 +16,8 @@ const PATH = "/admin/rod-requests";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export async function personRequestAction(fd: FormData) {
-  if (!env.adminPin() || !(await requireActor("staff", { action: "service_manage" }).then(() => true, () => false))) {
-    backWith(PATH, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  if (!(await requireActor("staff", { action: "service_manage" }).then(() => true, () => false))) {
+    backWith(PATH, "err", NO_RIGHT);
   }
   if (!flag("rod_v1")) backWith(PATH, "err", "Род выключен (флаг rod_v1).");
   const [id, family, region, act] = ["id", "family", "region", "act"].map((k) => String(fd.get(k) ?? ""));

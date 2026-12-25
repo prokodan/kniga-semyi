@@ -17,6 +17,7 @@ import { CheckLinkError, checkStore, createCheckLink, loadMaterials } from "./ch
 import { fitsKind } from "./checks/_lib/materials";
 import { canDispatch, digestRepo, dispatchPropose } from "./findings/_lib/store";
 import { qualityRepo } from "./_lib/store";
+import { NO_RIGHT } from "../_lib/texts";
 
 const PATH = "/admin/quality";
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -44,7 +45,7 @@ export type PresetState =
   | { kind: "err"; message: string };
 
 export async function presetLinkAction(_prev: PresetState, fd: FormData): Promise<PresetState> {
-  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
+  if (!(await isLab())) return { kind: "err", message: NO_RIGHT };
   if (!flag("quality_loop")) return { kind: "err", message: "Контур качества включается флагом quality_loop (превью / staging)." };
   const preset = presetById(str(fd, "preset"));
   if (!preset) return { kind: "err", message: "Нет такого пресета." };

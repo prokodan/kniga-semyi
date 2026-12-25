@@ -14,6 +14,7 @@ import { clientIp } from "../ai/_lib/attempts";
 import { requireActor } from "@/lib/authz/server";
 import { secureCookie } from "../ai/_lib/session";
 import { adminActorId, ipHash } from "../_lib/privacy";
+import { NO_RIGHT, NOT_SET_UP } from "../_lib/texts";
 import { breakGlass, currentStaff, staffHasSuperadmin, staffOn } from "@/lib/staff/server";
 
 function back(raw: FormDataEntryValue | null, kind: "ok" | "err", message: string, anchor?: string): never {
@@ -29,13 +30,14 @@ export async function revealFamilyAction(fd: FormData) {
   const ret = fd.get("return");
   const key = env.adminPin();
   // S1в: раскрыть семью — break-glass (open_grant), только суперадмин; проверка — lib/authz
-  if (!key || !(await requireActor("staff", { action: "open_grant" }).then(() => true, () => false))) {
-    back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  if (!(await requireActor("staff", { action: "open_grant" }).then(() => true, () => false))) {
+    back(ret, "err", NO_RIGHT);
   }
   // А5-1 (staff_v1): после первого суперадмина в staff содержимое семьи — только break-glass в «Доступ к семье»
   if (staffOn() && (await staffHasSuperadmin())) {
     back(ret, "err", "Данные семьи открываются только через «Доступ к семье» (break-glass): запрос с причиной и подтверждение.");
   }
+  if (!key) back(ret, "err", NOT_SET_UP); // подпись гранта — на ADMIN_PIN
   const h = await headers();
   const out = await revealFlow(
     {
@@ -51,8 +53,8 @@ export async function revealFamilyAction(fd: FormData) {
   );
   if (!out.ok) back(ret, "err", out.message);
   const jar = await cookies();
-  const { value } = addGrant(key!, jar.get(REVEAL_COOKIE)?.value, out.familyId);
-  jar.set(REVEAL_COOKIE, value, { httpOnly: true, secure: await secureCookie(), sameSite: "lax", path: "/admin", maxAge: cookieMaxAge(value, key!) });
+  const { value } = addGrant(key, jar.get(REVEAL_COOKIE)?.value, out.familyId);
+  jar.set(REVEAL_COOKIE, value, { httpOnly: true, secure: await secureCookie(), sameSite: "lax", path: "/admin", maxAge: cookieMaxAge(value, key) });
   revalidatePath("/admin/families");
   const alert = out.alert.sent ? "тревога ушла в бот" : `тревога в бот НЕ ушла: ${out.alert.reason ?? "причина неизвестна"}`;
   back(ret, "ok", `Данные семьи ${out.label} открыты на ${REVEAL_MINUTES} мин · запись в журнале доступа · ${alert}`, `family-${out.familyId}`);

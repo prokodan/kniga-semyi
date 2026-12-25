@@ -1,11 +1,15 @@
 // Ц8 (флаг centers_v1, docs/v3/CENTERS.md §8.6, §12.5): заявки центров на печать и следующий шаг у каждой. Адрес виден, пока заявка в работе.
-// Ниже — прежний список печати семей (S3d): те же заказы и отметки, что в /admin/families, правила их не меняются.
+// 3А: «Печать» — один список на всех: сверху заказы семей (S3d, флаг payments_v2; раньше стояли в «Семьях»), ниже — центры. Страница открыта
+// и с выключенным centers_v1: без центров остаются только семьи.
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { btnCls, Notice, Section } from "@/components/admin/ui";
 import { StatusChip } from "@/components/center/StatusChip";
+import { centersOn } from "@/lib/centers/on";
 import { deliveryOf } from "@/lib/centers/print";
 import { STATUS } from "@/lib/centers/status";
 import { countRu } from "@/lib/centers/units-ru";
+import { allowed } from "@/lib/authz/server";
 import { requireCareStore, type TeamPrint } from "@/lib/db/centers/care";
 import { PRINT_NEXT } from "@/lib/db/centers/care/rules";
 import { makeT } from "@/lib/i18n/translate";
@@ -14,14 +18,13 @@ import { paymentsV2, serverPayments } from "@/lib/payments/server";
 import type { PrintStatus } from "@/lib/types";
 import { PrintQueue } from "../../families/_ui/PrintQueue";
 import { printDeliveredAction, printStageAction } from "../../families/print-action";
-import { one, type Search } from "../../_ui/SuperShell";
-import { centersPage } from "../_lib/gate";
-import { CentersShell } from "../_ui/CentersShell";
+import { one, SuperShell, type Search } from "../../_ui/SuperShell";
 import { printStatusAction } from "./actions";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Печать для центров · центры · Книга семьи", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Печать · админка · Книга семьи", robots: { index: false, follow: false } };
 
+const PAGE = "/admin/centers/print";
 const day = (at: string) => new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", timeZone: "Asia/Almaty" }).format(new Date(at));
 const t = makeT("ru");
 
@@ -95,39 +98,44 @@ const List = ({ items, id }: { items: TeamPrint[]; id: string }) => (
 );
 
 export default async function Page({ searchParams }: { searchParams: Search }) {
-  await centersPage("orgs_help");
-  const store = requireCareStore();
+  if (!(await allowed("staff", { action: "orgs_help" }))) redirect("/admin");
+  const store = centersOn() ? requireCareStore() : null;
+  const none: TeamPrint[] = [];
   const [sp, fresh, printing, sent, all, families] = await Promise.all([
     searchParams,
-    store.teamPrints("new", 200),
-    store.teamPrints("printing", 200),
-    store.teamPrints("sent", 200),
-    store.teamPrints(null, 100),
+    store?.teamPrints("new", 200) ?? none,
+    store?.teamPrints("printing", 200) ?? none,
+    store?.teamPrints("sent", 200) ?? none,
+    store?.teamPrints(null, 100) ?? none,
     paymentsV2()
       ? printQueueWithDeliveries(serverPayments().store, 50).catch((e: unknown) => {
-            console.error("[centers] печать семей:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
-            return null;
-          })
+          console.error("[admin] печать семей:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+          return "broken" as const;
+        })
       : null,
   ]);
   const open = [...fresh, ...printing, ...sent];
   const rest = all.filter((p) => PRINT_NEXT[p.status].length === 0);
   return (
-    <CentersShell title="Печать для центров" tab="print" ok={one(sp.ok)} err={one(sp.err)}>
-      <Section title="В работе" hint="Новая → в печати → отправлена → вручена. Назад вернуть нельзя.">
-        {open.length ? <List items={open} id="prints-open" /> : <Notice tone="info">Заявок в работе нет. Заявку отправляет руководитель центра из карточки готовой книги.</Notice>}
-      </Section>
-      {rest.length > 0 ? (
-        <Section title="Законченные">
-          <List items={rest} id="prints-done" />
-        </Section>
+    <SuperShell title="Печать" ok={one(sp.ok)} err={one(sp.err)}>
+      {families === "broken" ? (
+        <Notice tone="err">Заказы семей не прочитались. Обновите страницу через минуту.</Notice>
+      ) : families ? (
+        <PrintQueue {...families} returnTo={PAGE} stageAction={printStageAction} deliveredAction={printDeliveredAction} />
       ) : null}
-      {families ? (
-        <section className="flex flex-col gap-2">
-          <h2 className="font-serif text-lg">Печать для семей (не центры)</h2>
-          <PrintQueue {...families} returnTo="/admin/families" stageAction={printStageAction} deliveredAction={printDeliveredAction} />
-        </section>
+      {store ? (
+        <>
+          <Section title="Печать для центров: в работе" hint="Новая → в печати → отправлена → вручена. Назад вернуть нельзя.">
+            {open.length ? <List items={open} id="prints-open" /> : <Notice tone="info">Заявок в работе нет. Заявку отправляет руководитель центра из карточки готовой книги.</Notice>}
+          </Section>
+          {rest.length > 0 ? (
+            <Section title="Печать для центров: законченные">
+              <List items={rest} id="prints-done" />
+            </Section>
+          ) : null}
+        </>
       ) : null}
-    </CentersShell>
+      {families || store ? null : <Notice tone="info">Печать ещё не включена: заказов здесь пока не бывает.</Notice>}
+    </SuperShell>
   );
 }

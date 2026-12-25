@@ -24,6 +24,7 @@ import { STAGE_RU, isLang, isLayer, isStage } from "./_lib/model";
 import { acceptSession } from "./_lib/rewards";
 import { loadLangReport } from "./_lib/sources";
 import { StageError, actorTag, setLangStage } from "./_lib/stages";
+import { NO_RIGHT } from "../_lib/texts";
 
 const BASE = "/admin/languages";
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -226,7 +227,7 @@ export type NewTaskState = { kind: "idle" } | { kind: "ok"; url: string; cards: 
 
 export async function newTaskAction(_prev: NewTaskState, fd: FormData): Promise<NewTaskState> {
   if (!flag("review_v2")) return { kind: "err", message: "Языки выключены (флаг review_v2)." };
-  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите в /admin." };
+  if (!(await isLab())) return { kind: "err", message: NO_RIGHT };
   const lang = str(fd, "lang");
   const type = str(fd, "type");
   const persona = str(fd, "persona");
