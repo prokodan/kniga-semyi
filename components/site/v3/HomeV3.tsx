@@ -11,6 +11,8 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Accent, buttonCls, ButtonLink, cardCls, Eyebrow, LangStatusChip, SectionHeading, SiteFooterV3, SiteHeaderV3 } from "@/components/ui/v3";
+import { flag } from "@/lib/flags";
+import type { FlagName } from "@/lib/flags/registry";
 import { formatKzt } from "@/lib/payments/plans";
 import { getT } from "@/lib/i18n/server";
 import type { Key } from "@/lib/i18n/translate";
@@ -83,8 +85,9 @@ function DarkCard({ title, children }: { title: string; children: ReactNode }) {
 export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, connect = false }: Props) {
   const { t } = await getT();
   const faq = faqItems(t);
-  const rows = langRows();
-  const spoken = spokenNames();
+  const on = (name: FlagName) => flag(name);
+  const rows = langRows(on);
+  const spoken = spokenNames(on);
   const privacy: { title: Key; text: Key }[] = [
     ...(encrypted ? [{ title: "v3home.privacy.enc.title", text: "v3home.privacy.enc.text" } as const] : []),
     { title: "v3home.privacy.link.title", text: "v3home.privacy.link.text" },

@@ -7,6 +7,7 @@ import { can } from "@/lib/authz";
 import { memberActor } from "@/lib/authz/server";
 import { memberLinkToken } from "@/lib/db/access";
 import { paymentsStore } from "@/lib/db/payments";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { flag } from "@/lib/flags";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -21,7 +22,7 @@ import { resendReceiptAction } from "./actions";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("an.orders.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("an.orders.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // А-шапка (#1663, флаг account_nav): «Покупки» — заказы всех книг аккаунта одной лентой: дата, книга, позиции, сумма, скидка,
@@ -129,13 +130,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
                 {r.demo || !order || !receiptResendable(order) ? (
                   <p className={c.meta}>{t("an.orders.receipt.demo")}</p>
                 ) : (
-                  <form action={resendReceiptAction}>
+                  <ActionForm action={resendReceiptAction}>
                     <input type="hidden" name="family" value={r.familyId} />
                     <input type="hidden" name="order" value={r.orderId} />
-                    <button type="submit" className={c.secondary} data-testid="orders-receipt">
+                    <SubmitButton busy="send" className={c.secondary} data-testid="orders-receipt">
                       {t("an.orders.receipt")}
-                    </button>
-                  </form>
+                    </SubmitButton>
+                  </ActionForm>
                 )}
                 <Link href={planOf.get(r.familyId)!} className={c.secondary} data-testid="orders-plan">
                   {t("an.orders.plan")}
