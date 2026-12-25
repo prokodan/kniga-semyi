@@ -13,7 +13,7 @@ import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { FIXTURE_FAMILY, FIXTURE_TALE } from "@/fixtures/sample/family";
 import { alwaysOnFlags } from "./env";
-import { agreeConsent, audioFile, continueAfterChapter, firstStoryLink, reloadUntil, SAVED, SAVED_ADD, SAVED_WAIT, startFormReady } from "./support";
+import { agreeConsent, audioFile, continueAfterChapter, firstStoryLink, reloadUntil, SAVED, SAVED_ADD, SAVED_WAIT, showLang, startFormReady } from "./support";
 
 const T = FIXTURE_FAMILY.access_token;
 
@@ -97,9 +97,9 @@ test("v2+ как в проде: /start → галочка → хаб → при�
     await reloadUntil(page, () => expect(story).toContainText("читать →", { timeout: 2000 }));
     await story.click();
     await expect(page.getByRole("heading", { name: editFixture.title })).toBeVisible();
-    await page.getByRole("tab", { name: "한국어" }).click();
+    await showLang(page, "한국어");
     await expect(page.getByRole("heading", { name: translateFixture.title_ko })).toBeVisible();
-    await page.getByRole("tab", { name: "Русский" }).click();
+    await showLang(page, "Русский");
     await expect(page.getByText("Наведите камеру — и услышите голос")).toBeVisible();
   });
 
