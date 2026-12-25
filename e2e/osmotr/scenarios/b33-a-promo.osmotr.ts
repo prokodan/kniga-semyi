@@ -3,6 +3,7 @@ import { type Locator, type Page } from "@playwright/test";
 import { ago, DAY, db, expect, letterKinds, must, press, seen, team, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
 import { fillDelivery } from "../../delivery";
+import { openPromo } from "../../plan-shop";
 
 type Fill = { kind?: "campaign" | "personal" | "gift"; title: string; dk?: "pct" | "kzt" | "free"; value?: string; gift?: string; days?: string; uses?: string; budget?: string; code?: string; count?: string; email?: string; first?: boolean; print?: boolean };
 const code = (what: string) => `${what}${Math.random().toString(36).slice(2, 7)}`.toUpperCase();
@@ -36,8 +37,7 @@ async function create(p: Page, f: Fill): Promise<{ box: Locator; codes: string[]
 /** Ввести код на оплате: что ответила страница, итог и подпись кнопки. */
 async function apply(page: Page, token: string, c: string, plan = "digital-1"): Promise<string> {
   await page.goto(`/checkout/${token}?plan=${plan}`);
-  const open = page.getByTestId("promo-open");
-  if (!(await page.locator("#promo-code").isVisible().catch(() => false)) && (await open.count())) await open.click();
+  if (!(await page.locator("#promo-code").isVisible().catch(() => false))) await openPromo(page);
   await page.locator("#promo-code").fill(c);
   await page.getByTestId("promo-apply").click();
   await expect(page.getByTestId("promo-status").first()).toBeVisible();

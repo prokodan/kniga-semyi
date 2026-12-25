@@ -2,6 +2,7 @@
 // Без сети: причина видна у кнопки, страница на месте, повтор — тот же заказ, одно списание. Код общины рядом с большей скидкой:
 // «оставили её» видно, цена прежняя. После оплаты — страница книги со «Спасибо» и дополнениями; купленное второй раз не продаём.
 import { expect, test, type Page } from "@playwright/test";
+import { openFold } from "./plan-shop";
 
 test.use({ viewport: { width: 390, height: 844 } });
 const kzt = (n: number) => new RegExp(`(^|[^\\d])${String(n).replace(/(\d)(?=(\d{3})+$)/g, "$1\\s")}\\s₸`);
@@ -58,7 +59,8 @@ test("оплата без сети и с кодом общины; после о�
     await page.goto(`/checkout/${second}?plan=digital-2`);
     await expect(page.getByTestId("checkout-total")).toHaveText(kzt(11_920));
     await page.waitForLoadState("networkidle");
-    await page.getByLabel("Код общины").fill("АКНЦ");
+    await openFold(page, "codes");
+    await page.locator("#community-code").fill("АКНЦ");
     await page.locator("#community-code + button").click();
     await expect(page.getByTestId("community-status")).toHaveText("У вас уже скидка больше — оставили её");
     await expect(page.getByTestId("community-status")).toBeInViewport();

@@ -48,7 +48,11 @@ const EDITION_CARDS = {
 };
 /** П1 (#2064, флаг narrator_link): одна ссылка стала двумя — «Отправить рассказчику» (сразу вопросы) и «Отправить родным» (книга). */
 const SHARE_TWO = { "button «Отправить семье»": "button «Отправить родным»" };
+/** П1 (#2064, флаг pay_one_screen): версии — прямо на оплате; «Тариф и покупки» — ссылкой на языки, аудиокнигу и сказку. */
+const PAY_ONE = { "link «← Тариф и покупки» → /checkout/:token/plan": "testid:checkout-extras" };
 const MOVED: Record<string, Record<string, string>> = {
+  "checkout@390": PAY_ONE,
+  "checkout@1280": PAY_ONE,
   "book-owner@390": SHARE_TWO,
   "book-owner@1280": SHARE_TWO,
   "checkout-plan@390": EDITION_CARDS,

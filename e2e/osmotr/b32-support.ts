@@ -8,6 +8,7 @@ import { DEFAULT_CULTURE_PACKS } from "@/lib/types";
 import { db, fill, must } from "../rod-support";
 import { emailHmac } from "../../lib/auth/core";
 import { promoHash } from "../../lib/payments/promo/core";
+import { openPromo } from "../plan-shop";
 import { E2E_ENV, skipWelcome } from "../support";
 import { expect, type Osm } from "./stand";
 
@@ -183,7 +184,7 @@ export async function poPromokodu(page: Page, osm: Osm, token: string) {
   osm.secret(code);
   await must("промокод", db().from("promo_codes").insert({ campaign_id: c!.id, code_hash: promoHash(E2E_ENV.AUTH_PEPPER, code), max_uses: 1 }));
   await page.goto(`/checkout/${token}?plan=digital-2`);
-  await page.getByTestId("promo-open").click();
+  await openPromo(page);
   await page.locator("#promo-code").fill(code);
   await page.getByTestId("promo-apply").click();
   await expect(page.getByTestId("promo-status")).toBeVisible();

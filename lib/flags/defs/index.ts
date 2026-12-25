@@ -34,6 +34,7 @@ import lang_live from "./lang_live";
 import lang_tr from "./lang_tr";
 import mail_lifecycle from "./mail_lifecycle";
 import narrator_link from "./narrator_link";
+import pay_one_screen from "./pay_one_screen";
 import payments_v2 from "./payments_v2";
 import poll_backoff from "./poll_backoff";
 import price_recheck from "./price_recheck";
@@ -95,6 +96,7 @@ export const DEFS = {
   lang_tr,
   mail_lifecycle,
   narrator_link,
+  pay_one_screen,
   payments_v2,
   poll_backoff,
   price_recheck,
