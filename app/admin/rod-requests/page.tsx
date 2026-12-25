@@ -55,7 +55,7 @@ export default async function RodRequestsPage({ searchParams }: { searchParams: 
                   <p className="text-ink-soft">{v.hint}</p>
                   {v.access ? (
                     <Link href={v.access} className="flex min-h-12 items-center underline">
-                      Открыть «Доступ к семье»
+                      Открыть данные семьи
                     </Link>
                   ) : null}
                   <p className="text-sm">

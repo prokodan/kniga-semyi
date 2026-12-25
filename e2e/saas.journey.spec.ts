@@ -4,7 +4,7 @@
 //   (доплата 2 000) → печать «Стандарт» с зачётом всего уплаченного за цифру (39 900 − 16 900 = 23 000) → «Сказка» 6 900
 //   там же (купленное — в «Дополнениях») → «Записать книгу для ещё одного родственника» —
 //   вторая книга −20 % (14 900 → 11 920) → /account: демо-чек, заявка на возврат «Сказки», архив собран (ZIP), удаление →
-//   ссылка семьи — «Книга удаляется» → отмена → книга открывается → /admin/families: заявка видна → «Вернуть и снять права» →
+//   ссылка семьи — «Книга удаляется» → отмена → книга открывается → «Деньги → Оплаты и возвраты»: заявка видна → «Вернуть и снять права» →
 //   S3d: печать «Передано в типографию» → в кабинете статус печати, возврат печати и удаление закрыты тёплым текстом →
 //   «Отправлено семье» → удалить снова можно.
 //   Т9: в кабинете книги владелец приглашает соавтора по почте → соавтор входит по своей почте и вводит код приглашения →
@@ -672,19 +672,19 @@ test("путь платящей семьи: книга → интервью → 
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
   });
 
-  await test.step("/admin/families: заявка видна → «Вернуть и снять права» → «Сказка» снова не оформлена", async () => {
+  await test.step("«Деньги → Оплаты и возвраты»: заявка видна → «Вернуть и снять права» → «Сказка» снова не оформлена", async () => {
     const staff = await browser.newContext();
     const a = await staff.newPage();
     await adminLogin(a, "/admin"); // как admin.spec: PIN на /admin, потом раздел
-    await a.goto("/admin/families");
-    const req = a.getByTestId("admin-cabinet-queue").locator(`[data-refund-request="${taleOrder}"]`);
+    await a.goto("/admin/families?view=money"); // 3А: очередь возвратов — в «Деньгах»
+    const req = a.getByTestId("admin-refund-queue").locator(`[data-refund-request="${taleOrder}"]`);
     await expect(req).toContainText(KZT(6_900));
     await expect(req).toContainText("(демо)");
     await req.locator("summary").click(); // 3А: сначала вопрос с суммой
     await expect(req).toContainText(/Вернём семье 6\s900\s₸/);
     await req.getByRole("button", { name: "Да, вернуть деньги" }).click();
     await expect(a.getByText(`Заказ № ${taleOrder}: возврат проведён, права сняты`)).toBeVisible();
-    await expect(a.getByTestId("admin-cabinet-queue").locator(`[data-refund-request="${taleOrder}"]`)).toHaveCount(0);
+    await expect(a.getByTestId("admin-refund-queue").locator(`[data-refund-request="${taleOrder}"]`)).toHaveCount(0);
     await staff.close();
 
     // права сняты: «Сказка» снова продаётся на экране «Тариф и покупки», в «Дополнениях» её нет
@@ -701,12 +701,14 @@ test("путь платящей семьи: книга → интервью → 
     const staff = await browser.newContext();
     const a = await staff.newPage();
     await adminLogin(a, "/admin");
-    const mark = async (label: string, want: string, statusRu: string) => {
-      await a.goto("/admin/families");
+    // 3А: заказы семей — на странице «Печать»; необратимый шаг сначала спрашивает (yes — «Да, …»)
+    const mark = async (label: string, want: string, statusRu: string, yes?: string) => {
+      await a.goto("/admin/centers/print");
       const row = a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`);
-      const btn = row.getByRole("button", { name: label });
+      const btn = yes ? row.locator("summary", { hasText: label }) : row.getByRole("button", { name: label });
       expect((await btn.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
       await btn.click();
+      if (yes) await row.getByRole("button", { name: yes }).click();
       await expect(a.getByText(`Заказ № ${printOrder}: печать — ${statusRu}`)).toBeVisible();
       await expect(a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`)).toHaveAttribute("data-print-status", want);
     };
@@ -717,7 +719,7 @@ test("путь платящей семьи: книга → интервью → 
       return page.locator(`[data-order="${printOrder}"]`);
     };
 
-    await mark("Передано в типографию", "sent_to_print", "передана в типографию");
+    await mark("Передано в типографию", "sent_to_print", "передана в типографию", "Да, книга в типографии");
     let print = await cabinet();
     await expect(print.getByTestId("print-status")).toHaveAttribute("data-print-status", "sent_to_print");
     await expect(print.getByTestId("print-status")).toContainText("передана в типографию");
@@ -733,7 +735,8 @@ test("путь платящей семьи: книга → интервью → 
     await inQueue.getByTestId("print-address-show").click();
     await expect(inQueue.getByTestId("print-address")).toContainText(DELIVERY.address);
     await mark("Отправлено семье", "shipped", "отправлена вам");
-    await inQueue.getByRole("button", { name: "Вручена" }).click();
+    await inQueue.locator("summary", { hasText: "Вручена" }).click();
+    await inQueue.getByRole("button", { name: "Да, вручена" }).click();
     await expect(a.getByText(`Заказ № ${printOrder}: вручена, адрес доставки стёрт`)).toBeVisible();
     await expect(inQueue).toHaveCount(0);
     await staff.close();

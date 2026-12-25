@@ -38,7 +38,7 @@ test("«Языки»: матрица, слой с воротами, «Решен
   await expect(page.locator('[data-cell="ru-story_book"]')).toHaveCount(0);
   await page.locator('[data-cell="ko-story_book"]').click();
   await expect(page).toHaveURL(/\/admin\/languages\/ko\/story_book/);
-  await expect(page.getByTestId("gate-card")).toContainText("eval");
+  await expect(page.getByTestId("gate-card")).toContainText("проверки");
   await expect(page.getByTestId("stage-ladder")).toBeVisible();
 
   await page.goto("/admin/languages/decisions");
@@ -46,8 +46,9 @@ test("«Языки»: матрица, слой с воротами, «Решен
 });
 
 test("«Книга: сравнение»: песочница → носитель с телефона выбирает версию → итог", async ({ page }) => {
-  await adminLogin(page, "/admin/languages/sandbox");
-  await page.goto("/admin/languages/sandbox?lang=en");
+  await adminLogin(page, "/admin/languages");
+  await page.goto("/admin/languages/sandbox?lang=en"); // 3А: старый адрес ведёт на слой «Книга» → «Сравнение»
+  await expect(page).toHaveURL(/\/admin\/languages\/en\/story_book\?.*view=compare/);
   await expect(page.getByTestId("sandbox-chapters").locator("[data-path]")).toHaveCount(2);
   const path = await newTaskUrl(page, "sandbox-send");
 

@@ -2,22 +2,22 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { can, type AuthzActor } from "@/lib/authz";
+import { can, type Actor } from "@/lib/authz";
 import { ADMIN_MOVED, activeItem, adminNav, labOnSite, labVisible, type NavRights } from "./nav";
 
 const ALL: NavRights = { manage: true, lab: true, ai: true, staff: true, access: true, platform: true, centers: true, rod: true, messages: true, review: true, quality: true, tools: true };
 const rights = (o: Partial<NavRights>): NavRights => ({ ...ALL, ...o });
 /** Права роли — из lib/authz, как в nav-server */
-const roleRights = (actor: AuthzActor): NavRights => {
+const roleRights = (actor: Actor): NavRights => {
   const may = (action: string) => can(actor, { action } as never) === "ok";
   return rights({ manage: may("service_manage"), lab: may("lab"), ai: may("lab"), staff: may("staff_manage"), access: may("open_grant"), platform: may("platform_manage") });
 };
 const hrefs = (r: NavRights) => adminNav(r).flatMap((s) => s.items.map((i) => i.href));
 const file = (href: string) => path.join(process.cwd(), "app", href.split(/[?#]/)[0]!.replace(/^\//, ""), "page.tsx");
 
-const SUPER = { kind: "superadmin", staffId: "s", via: "staff", grants: [], fresh: true } as unknown as AuthzActor;
-const OPERATOR = { kind: "operator", staffId: "o", via: "staff" } as unknown as AuthzActor;
-const LAB = { kind: "lab", staffId: "l", via: "staff" } as unknown as AuthzActor;
+const SUPER = { kind: "superadmin", staffId: "s", via: "staff", grants: [], fresh: true } as unknown as Actor;
+const OPERATOR = { kind: "operator", staffId: "o", via: "staff" } as unknown as Actor;
+const LAB = { kind: "lab", staffId: "l", via: "staff" } as unknown as Actor;
 
 describe("меню админки", () => {
   it("суперадмин видит восемь разделов; у каждого пункта есть страница, адреса не повторяются", () => {

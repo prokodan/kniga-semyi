@@ -13,9 +13,9 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Сотрудники · админка · Книга семьи", robots: { index: false, follow: false } };
 
 const ROLE_HINT: Record<(typeof STAFF_ROLES)[number], string> = {
-  superadmin: "всё; содержимое семьи — только break-glass",
-  support: "семьи обезличенно, заявки, возвраты, перевыпуск ссылки",
-  lab: "«Лаборатория»: главы, качество, ИИ, голос — без семей и денег",
+  superadmin: "всё; содержимое семьи — только по запросу с причиной, на час",
+  support: "семьи обезличенно, заявки, возвраты, печать, новая ссылка семье",
+  lab: "главы, языки, ИИ, голос — без семей и денег",
   center: "кабинет центра АКНЦ (не админка)",
 };
 
@@ -25,7 +25,8 @@ function RoleSelect({ name, value }: { name: string; value?: string }) {
       <option value="" disabled>
         Роль…
       </option>
-      {STAFF_ROLES.map((r) => (
+      {/* «центр» в админку не пускает — предлагаем её, только если она уже стоит */}
+      {STAFF_ROLES.filter((r) => r !== "center" || value === "center").map((r) => (
         <option key={r} value={r}>
           {STAFF_ROLE_RU[r]}
         </option>

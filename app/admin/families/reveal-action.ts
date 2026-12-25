@@ -33,9 +33,9 @@ export async function revealFamilyAction(fd: FormData) {
   if (!(await requireActor("staff", { action: "open_grant" }).then(() => true, () => false))) {
     back(ret, "err", NO_RIGHT);
   }
-  // А5-1 (staff_v1): после первого суперадмина в staff содержимое семьи — только break-glass в «Доступ к семье»
+  // А5-1 (staff_v1): после первого суперадмина в staff содержимое семьи — только break-glass на странице «Открыть данные семьи»
   if (staffOn() && (await staffHasSuperadmin())) {
-    back(ret, "err", "Данные семьи открываются только через «Доступ к семье» (break-glass): запрос с причиной и подтверждение.");
+    back(ret, "err", "Данные семьи открываются только через «Открыть данные семьи»: запрос с причиной и подтверждение.");
   }
   if (!key) back(ret, "err", NOT_SET_UP); // подпись гранта — на ADMIN_PIN
   const h = await headers();
@@ -72,6 +72,6 @@ export async function hideFamiliesAction(fd: FormData) {
       })
     : 0;
   revalidatePath("/admin/families");
-  if (left !== 0) back(fd.get("return"), "err", "Не получилось закрыть доступ: данные семьи ещё открыты. Нажмите «Скрыть сейчас» ещё раз или закройте его в «Доступ к семье».");
+  if (left !== 0) back(fd.get("return"), "err", "Не получилось закрыть доступ: данные семьи ещё открыты. Нажмите «Скрыть сейчас» ещё раз или закройте его на странице «Открыть данные семьи».");
   back(fd.get("return"), "ok", "Данные семей снова скрыты.");
 }

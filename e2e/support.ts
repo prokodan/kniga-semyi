@@ -124,6 +124,19 @@ export async function adminLogin(page: Page, path: string) {
   }
 }
 
+/** 3А: меню админки. Телефон — «Меню» раскрывает все разделы сразу; широкий экран — раздел, потом его пункт (у раздела из одного пункта второго шага нет). */
+export async function adminMenu(page: Page, section: string, item: string) {
+  const nav = page.getByTestId("admin-nav");
+  const menu = page.getByTestId("admin-menu");
+  if (await menu.isVisible()) {
+    if ((await menu.getAttribute("open")) === null) await menu.locator("summary").click();
+    await menu.getByRole("link", { name: item, exact: true }).click();
+    return;
+  }
+  await nav.getByRole("link", { name: section, exact: true }).click();
+  if (item !== section) await page.getByTestId("admin-nav-items").getByRole("link", { name: item, exact: true }).click();
+}
+
 /**
  * А1е: вход в кабинет центра (/center, /center/…) по CENTER_PIN (если ещё не вошли). А2: форма кода — на /center/aknc (флаг centers_v1);
  * флаг выключен — этот адрес ведёт на /center, форма там.

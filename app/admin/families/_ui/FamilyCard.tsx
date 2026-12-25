@@ -230,7 +230,7 @@ function RevealForm({ f, returnTo, revealAction }: { f: AdminFamily; returnTo: s
   );
 }
 
-/** А5-1 (staff_v1): break-glass вместо «Показать данные семьи» — ссылка на запрос с причиной в «Доступ к семье». */
+/** А5-1 (staff_v1): break-glass вместо «Показать данные семьи» — ссылка на запрос с причиной на странице «Открыть данные семьи». */
 function BreakGlassLink({ f }: { f: AdminFamily }) {
   return (
     <a className="flex min-h-12 items-center text-sm underline-offset-4 hover:underline" href={`/admin/access?family=${f.id}`} data-break-glass={f.id}>
