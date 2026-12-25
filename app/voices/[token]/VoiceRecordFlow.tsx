@@ -7,6 +7,7 @@ import { loadDraft } from "@/components/recorder/draft";
 import { takeKey } from "@/components/recorder/uploaded";
 import { Button, buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { useT } from "@/lib/i18n/client";
 import { ANSWER_LONG_MS, answerIn } from "@/lib/net-error";
 import type { Key } from "@/lib/i18n/dict/ru";
@@ -68,6 +69,12 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
   // П1, один экран: найденная запись закрыта целиком (ни прослушать, ни отправить), пока согласие не отмечено заново
   const [checked, setChecked] = useState(false);
   const [opened, setOpened] = useState(false);
+  // #2092: имя, «кем приходитесь» и согласие, заполненные до загрузки скриптов, — в состояние
+  const early = useEarlyFields<HTMLElement>((field, value) => {
+    if (field === "name") setName(value);
+    else if (field === "relation") setRelation(value);
+    else if (field === "agree") setAgree(value === "true");
+  });
   const draftKey = draftKeyOf(token);
   useEffect(() => {
     let alive = true;
@@ -197,6 +204,7 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
       <label className="flex flex-col gap-1">
         <span>{t("fv.consent.name")}</span>
         <input
+          name="name"
           className="min-h-12 rounded-button border border-line bg-paper px-3 text-ink"
           value={name}
           maxLength={60}
@@ -208,7 +216,7 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
       </label>
       <label className="flex flex-col gap-1">
         <span>{t("fv.consent.relation")}</span>
-        <select className="min-h-12 rounded-button border border-line bg-paper px-3 text-ink" value={relation} onChange={(e) => setRelation(e.target.value)} data-testid="voice-relation">
+        <select name="relation" className="min-h-12 rounded-button border border-line bg-paper px-3 text-ink" value={relation} onChange={(e) => setRelation(e.target.value)} data-testid="voice-relation">
           <option value="">{t("fv.consent.relationPick")}</option>
           {relations.map((r) => (
             <option key={r} value={r}>
@@ -231,7 +239,7 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
         </label>
       )}
       <label className="flex min-h-12 items-start gap-3">
-        <input type="checkbox" className="mt-1 size-6 shrink-0 accent-seal" checked={agree} onChange={(e) => setAgree(e.target.checked)} data-testid="voice-agree" />
+        <input name="agree" type="checkbox" className="mt-1 size-6 shrink-0 accent-seal" checked={agree} onChange={(e) => setAgree(e.target.checked)} data-testid="voice-agree" />
         <span>{t("fv.consent.agree")}</span>
       </label>
     </>
@@ -245,7 +253,7 @@ export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [
       </p>
 
       {step === "consent" && !full && (
-        <section className={cardCls("paper", "md", "flex flex-col gap-4")} data-testid="voice-consent">
+        <section ref={early} className={cardCls("paper", "md", "flex flex-col gap-4")} data-testid="voice-consent">
           {found && !(oneScreen && opened) && (
             <p role="status" data-testid="voice-found" className={cardCls("deep", "none", "px-4 py-3 text-ink")}>
               {t("fv.found")}

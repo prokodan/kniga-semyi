@@ -134,7 +134,7 @@ osmotr("PDF без древа семьи: имена выключены", { role
   }, { shot: false });
   await osm.check("3-53 Страница PDF: галочки «Добавить древо семьи» нет", async () => {
     await page.goto(`/book/${g.token}`);
-    await expect(page.getByRole("button", { name: /Собрать/ }).first()).toBeVisible();
+    await expect(page.getByText(/Книга готова/).first()).toBeVisible(); // П1, steps_forward: первый PDF собирается сам, без «Собрать»
     await expect(page.getByTestId("family-tree-pdf")).toHaveCount(0);
   });
   await osm.check("3-53 Адрес файла с древом отказывает, обычная книга собирается", async () => {
