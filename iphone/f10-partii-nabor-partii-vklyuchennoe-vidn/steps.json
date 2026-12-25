@@ -1,0 +1,157 @@
+{
+ "scenario": "Набор партии: включённое видно, следующее — нет",
+ "file": "f10-partii",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Сайт работает ровно с этим набором",
+   "status": "прошёл",
+   "ms": 32,
+   "page": "/",
+   "shots": [
+    "01-sayt-rabotaet-rovno-s-etim-naborom.jpg"
+   ],
+   "remarks": [
+    "чего не хватает из настроек: \"готов к запуску: нет, не хватает: сайт: APP_ORIGIN, сайт: PROD_URL, accounts_v1: MAIL_DRIVER, accounts_v1: SMTP_URL, accounts_v1: MAIL_FROM, landing_v3: APP_ORIGIN\""
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Старт: вопрос о стране первым — есть",
+   "status": "прошёл",
+   "ms": 766,
+   "page": "/start",
+   "shots": [
+    "02-start-vopros-o-strane-pervym-est.jpg",
+    "02-start-vopros-o-strane-pervym-est-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Старт: короткая форма — есть",
+   "status": "прошёл",
+   "ms": 185,
+   "page": "/start",
+   "shots": [
+    "03-start-korotkaya-forma-est.jpg",
+    "03-start-korotkaya-forma-est-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Сайт по-английски — есть",
+   "status": "прошёл",
+   "ms": 20,
+   "page": "/start",
+   "shots": [
+    "04-sayt-po-angliyski-est.jpg",
+    "04-sayt-po-angliyski-est-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Книга: две ссылки, рассказчику и родным — есть",
+   "status": "прошёл",
+   "ms": 723,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "05-kniga-dve-ssylki-rasskazchiku-i-rodnym-e.jpg",
+    "05-kniga-dve-ssylki-rasskazchiku-i-rodnym-e-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Оформление: три версии книги — есть",
+   "status": "прошёл",
+   "ms": 665,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "06-oformlenie-tri-versii-knigi-est.jpg",
+    "06-oformlenie-tri-versii-knigi-est-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Оформление: промокод — есть",
+   "status": "прошёл",
+   "ms": 180,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "07-oformlenie-promokod-est.jpg",
+    "07-oformlenie-promokod-est-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Аккаунт: «Мои книги» с полоской — есть",
+   "status": "прошёл",
+   "ms": 140,
+   "page": "/account",
+   "shots": [
+    "08-akkaunt-moi-knigi-s-poloskoy-est.jpg",
+    "08-akkaunt-moi-knigi-s-poloskoy-est-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Аккаунт: «Заказы» и «Настройки» — есть; «Как связаны книги» — есть",
+   "status": "прошёл",
+   "ms": 772,
+   "page": "/account/links",
+   "shots": [
+    "09-akkaunt-zakazy-i-nastroyki-est-kak-svyaz.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Одной книге: две ссылки включаются и выключаются поимённо",
+   "status": "прошёл",
+   "ms": 1399,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "10-odnoy-knige-dve-ssylki-vklyuchayutsya-i.jpg",
+    "10-odnoy-knige-dve-ssylki-vklyuchayutsya-i-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Одной книге: версии и промокод включаются поимённо",
+   "status": "прошёл",
+   "ms": 677,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "11-odnoy-knige-versii-i-promokod-vklyuchayu.jpg",
+    "11-odnoy-knige-versii-i-promokod-vklyuchayu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Только всем: «Мои книги» и «Заказы» имя у одной книги не включает",
+   "status": "прошёл",
+   "ms": 229,
+   "page": "/account/links",
+   "shots": [
+    "12-tol-ko-vsem-moi-knigi-i-zakazy-imya-u-od.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,68 @@
+{
+ "scenario": "2-04 Рассказ по-турецки, традиции корё-сарам",
+ "file": "b3-1-p2",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Турция · по-турецки · корейские традиции",
+   "status": "прошёл",
+   "ms": 3284,
+   "page": "/start",
+   "shots": [
+    "01-turciya-po-turecki-koreyskie-tradicii.jpg",
+    "01-turciya-po-turecki-koreyskie-tradicii-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Книга создана",
+   "status": "прошёл",
+   "ms": 778,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-kniga-sozdana.jpg",
+    "02-kniga-sozdana-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Вопрос про праздники: по-турецки, о корейском",
+   "status": "прошёл",
+   "ms": 449,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-vopros-pro-prazdniki-po-turecki-o-koreys.jpg",
+    "03-vopros-pro-prazdniki-po-turecki-o-koreys-ves.jpg"
+   ],
+   "remarks": [
+    "вопрос: «Ailenizde hangi bayramları kutlardınız — asyandi, hvangap, Hanşik?»"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Вопрос про еда: по-турецки, о корейском",
+   "status": "прошёл",
+   "ms": 479,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-vopros-pro-eda-po-turecki-o-koreyskom.jpg",
+    "04-vopros-pro-eda-po-turecki-o-koreyskom-ves.jpg"
+   ],
+   "remarks": [
+    "вопрос: «Evinizde hangi Kore yemekleri pişerdi?»"
+   ]
+  }
+ ],
+ "books": [
+  "958ec310"
+ ],
+ "site": []
+}

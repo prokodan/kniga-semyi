@@ -1,0 +1,64 @@
+{
+ "scenario": "один QR на главу → страница голосов главы по порядку; страницы историй остаются",
+ "file": "b3-1-g9",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('listen-chapter')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-listen-cha.jpg",
+    "01-ekran-pered-click-getbytestid-listen-cha-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (4): «Апа» 26, «Атам» 26, «Әкем» 26, «Көке» 26"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('button', { name: 'Следующий →' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/listen/chapter/<ссылка>/roots",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-button-name.jpg",
+    "02-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByRole('button', { name: /Слушать: 3\\. Легенда о колодце/",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/listen/chapter/<ссылка>/roots",
+   "shots": [
+    "03-ekran-pered-click-getbyrole-button-name.jpg",
+    "03-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/listen/chapter/<ссылка>/roots",
+   "shots": [
+    "04-konec-gotovogo-testa.jpg",
+    "04-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
