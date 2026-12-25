@@ -153,6 +153,7 @@ describe("запечатанное письмо для очереди", () => {
       email_change_code: true, email_changed: true, link_reissued: true, invite: true, lc_welcome: true, lc_first_chapter: true,
       lc_inactive: true, lc_roots_ready: true, lc_book_ready: true, promo_code: true, reviewer_reward: true, owner_transfer_ask: true,
       owner_transferred: true, account_deleted: true, family_move: true, rod_notice: true, rod_reminder: true, center_mail: true,
+      support_email_confirm: true, support_email_notice: true, support_email_done: true,
     };
     const queued = (Object.keys(ALL) as MailTemplate[]).filter((x) => !CODE_TEMPLATES.has(x) && !NO_RETRY_TEMPLATES.has(x));
     expect([...RETRYABLE].sort()).toEqual([...queued].sort());
