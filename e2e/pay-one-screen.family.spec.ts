@@ -29,7 +29,7 @@ for (const width of [390, 1280]) {
       }
       await expect(page.locator('input[name="plan"][value="print-1"]')).toBeHidden();
       await expect(page.locator("#community-code")).toBeHidden();
-      await expect(page.locator(`main a[href="/f/${token}"]`).first()).toBeVisible();
+      await expect(page.locator(`a[href="/f/${token}"]`).filter({ hasText: "К книге" })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "прокрутка вбок").toBeLessThanOrEqual(0);
       await page.screenshot({ path: `e2e-screens/p1-oplata/${test.info().project.name}-${width}.jpg`, type: "jpeg", quality: 60, fullPage: true });
     });

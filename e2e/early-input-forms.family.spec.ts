@@ -23,7 +23,7 @@ async function newFamily(page: Page): Promise<string> {
 
 test("оплата: код общины, набранный до гидрации, включает «Применить»", async ({ page }) => {
   const code = page.locator("#community-code");
-  const apply = page.getByRole("button", { name: "Применить" });
+  const apply = page.locator("#community-code + button");
   await typedEarly(page, `/checkout/${T}`, apply, async () => {
     await openFold(page, "codes");
     await code.fill("РАННИЙ-КОД");
