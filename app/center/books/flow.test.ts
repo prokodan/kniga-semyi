@@ -191,7 +191,7 @@ describe("планшет: ручка", () => {
     const { showStaff: __, ...silent } = noPlan;
     expect(await start(silent)).toMatchObject({ status: 400, body: { error: "answers_required" } });
     const { StartFlow } = await import("@/components/kiosk/start/StartFlow");
-    const html = await new Response(await renderToReadableStream(createElement(StartFlow, { elderName: NAME, create: async () => ({ familyId: "f" }), onReady: () => undefined, onCancel: () => undefined }))).text();
+    const html = await new Response(await renderToReadableStream(createElement(StartFlow, { elderName: NAME, create: async () => ({ familyId: "f" }), onReady: () => undefined, onDeclined: () => undefined, step: "record", onStep: () => undefined, onBack: () => undefined }))).text();
     expect(html).toContain('data-testid="start-record"');
     expect(html).not.toContain("start-plan");
     expect(html).not.toContain("Кому будет книга");

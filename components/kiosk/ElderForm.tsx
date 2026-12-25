@@ -9,30 +9,8 @@ import { KV3 } from "./v3";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { errorText } from "@/lib/net-error";
+import { pickPhoto } from "@/lib/photo/pick";
 import { repeatHeaders, repeatKeyFor, type RepeatKey } from "@/lib/start-once";
-
-const MAX_SIDE = 1280;
-
-/** Ужать снимок до JPEG ≤ 1280 px — камера планшета отдаёт 3–8 МБ. */
-async function shrinkPhoto(file: File): Promise<Blob> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.decoding = "async";
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.85));
-    if (!blob) throw new Error("toBlob");
-    return blob;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 /** #728: «Пол рассказчика» — одно нажатие, по желанию. Д4a: v3 — выбранный светлым на тёмном. */
 function GenderField({ v3 = false }: { v3?: boolean }) {
@@ -101,13 +79,9 @@ export function ElderForm({
     e.target.value = "";
     setPhotoNote(null);
     if (!file) return;
-    try {
-      const blob = await shrinkPhoto(file);
-      setPhoto({ blob, preview: URL.createObjectURL(blob) });
-    } catch {
-      if (file.type.startsWith("image/") && file.size <= 3.5 * 1024 * 1024) setPhoto({ blob: file, preview: URL.createObjectURL(file) });
-      else setPhotoNote(t("cb.person.photo.bad"));
-    }
+    const blob = await pickPhoto(file);
+    if (blob) setPhoto({ blob, preview: URL.createObjectURL(blob) });
+    else setPhotoNote(t("cb.person.photo.bad"));
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
