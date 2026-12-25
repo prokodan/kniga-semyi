@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { requestOrigin } from "@/lib/auth/server";
 import { AuthzError, requireOrg, type OrgEntry } from "@/lib/authz/server";
 import { orgAudit } from "@/lib/centers/events";
-import { startNarration, takeExtra } from "@/lib/centers/extras";
+import { retryNarration, startNarration, takeExtra } from "@/lib/centers/extras";
 import { loadBook, type BookItem } from "@/lib/centers/list";
 import { isPaidKind, type ExtraNote } from "./notes";
 
@@ -47,5 +47,13 @@ export async function startNarrationAction(fd: FormData): Promise<void> {
     if (!CHECKS.every((k) => fd.has(`ok_${k}`))) return "check";
     await orgAudit(e, "narration_started", { ref: `book:${book.row?.id ?? book.familyId}` });
     return startNarration(book, id, await origin());
+  });
+}
+
+/** #1859: сборка записи сорвалась — центр повторяет её сам, единица баланса не тратится. */
+export async function retryNarrationAction(fd: FormData): Promise<void> {
+  await act(fd, "audio", async (_, book) => {
+    const id = str(fd, "id");
+    return UUID.test(id) ? retryNarration(book, id, await origin()) : "closed";
   });
 }

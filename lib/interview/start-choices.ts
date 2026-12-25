@@ -257,6 +257,13 @@ export function spokenChoicesV3(spokenKkOn: SpokenOn): Choice[] {
   return SPOKEN_CHOICES.filter((c) => spokenAllowed(c, spokenKkOn)).map((c) => ({ id: c.id, label: c.label }));
 }
 
+/** Языки рассказа по id варианта; нет такого варианта или он закрыт реестром / флагом spoken_kk — null. */
+export function spokenLangsOf(id: string, spokenKkOn: SpokenOn): SpokenLang[] | null {
+  if (!spokenChoicesV3(spokenKkOn).some((c) => c.id === id)) return null;
+  const c = SPOKEN_CHOICES.find((x) => x.id === id);
+  return c ? [...c.langs] : null;
+}
+
 /** Языки книги в листе: 1–2 базовых языка, только разрешённые реестром (canBook) и флагом lang_kk. */
 export function bookChoicesV3(kkOn: boolean, anyOn = false, trOn = false): Choice[] {
   return bookChoices(kkOn, anyOn, trOn).filter((c) => c.id.split(",").every((l) => canBook(l)));

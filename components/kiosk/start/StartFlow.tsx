@@ -1,17 +1,16 @@
 "use client";
-// Ц5 (docs/v3/CENTERS.md §4.3–§4.4, §12.3): на планшете — «Кому книга» → «Можно записать?» → «Можно сотрудникам?» → «Можно на экране?».
+// Ц5 (docs/v3/CENTERS.md §4.3–§4.4, §12.3): на планшете — «Можно записать?» → «Можно сотрудникам?» → «Можно на экране?».
 // По одному вопросу на экран, ответы одинаковые по размеру, ничего не выбрано заранее: старейшина решает сам. Книга появляется только
-// после последнего ответа, одним запросом (create); на «Нет» о записи не создаётся ничего.
+// после последнего ответа, одним запросом (create); на «Нет» о записи не создаётся ничего. «Кому будет книга?» здесь не спрашиваем
+// (решение 25.12): книга — «пока в центре», поменять можно в кабинете и при передаче.
 import { useState, type ReactNode } from "react";
 import { legalHref } from "@/components/legal/PolicyLink";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dict/ru";
-import type { BookPlan } from "@/lib/types";
 import { kDark, kGhost, kPrimary, kQuiet } from "../ui";
 import { KV3 } from "../v3";
 
 export interface StartAnswers {
-  plan: BookPlan;
   showStaff: boolean;
   showScreen: boolean;
   /** Один на все попытки: повтор после обрыва связи вернёт ту же книгу, а не вторую */
@@ -24,22 +23,20 @@ export interface StartFlowProps {
   /** Создать книгу с ответами; ошибка — Error с готовым текстом для экрана */
   create: (a: StartAnswers) => Promise<{ familyId: string }>;
   /** Книга создана на сервере вместе с ответами: дальше экран записи */
-  onReady: (book: { familyId: string; plan: BookPlan }) => void;
+  onReady: (book: { familyId: string }) => void;
   /** «Нет» на вопрос о записи или «Назад»: книга не создана. declined — рассказчик не разрешил запись */
   onCancel: (declined: boolean) => void;
   v3?: boolean;
 }
 
-type Step = "plan" | "record" | "staff" | "screen" | "declined";
-const ORDER: readonly Step[] = ["plan", "record", "staff", "screen"];
-const PLANS: readonly BookPlan[] = ["now", "later", "center"];
+type Step = "record" | "staff" | "screen" | "declined";
+const ORDER: readonly Step[] = ["record", "staff", "screen"];
 
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
 
 export function StartFlow({ elderName, create, onReady, onCancel, v3 = false }: StartFlowProps) {
   const { t } = useT();
-  const [step, setStep] = useState<Step>("plan");
-  const [plan, setPlan] = useState<BookPlan | null>(null);
+  const [step, setStep] = useState<Step>("record");
   const [staff, setStaff] = useState<boolean | null>(null);
   const [screen, setScreen] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,13 +55,13 @@ export function StartFlow({ elderName, create, onReady, onCancel, v3 = false }: 
   };
 
   async function save(showScreen: boolean) {
-    if (busy || !plan || staff === null) return;
+    if (busy || staff === null) return;
     setScreen(showScreen);
     setBusy(true);
     setError(null);
     try {
-      const { familyId } = await create({ plan, showStaff: staff, showScreen, idem });
-      onReady({ familyId, plan }); // busy не снимаем: сразу открывается экран записи, второе нажатие не нужно
+      const { familyId } = await create({ showStaff: staff, showScreen, idem });
+      onReady({ familyId }); // busy не снимаем: сразу открывается экран записи, второе нажатие не нужно
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : t("cb.start.err"));
       setBusy(false);
@@ -120,31 +117,6 @@ export function StartFlow({ elderName, create, onReady, onCancel, v3 = false }: 
       </button>
     </div>
   );
-
-  if (step === "plan") {
-    return question(
-      "cb.plan.q",
-      null,
-      <div className="flex flex-col gap-4">
-        {PLANS.map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => {
-              setPlan(p);
-              setStep("record");
-            }}
-            className={`${c.answer} flex-col !items-start !gap-1 py-4 text-left`}
-            data-testid={`start-plan-${p}`}
-          >
-            <span className="font-semibold">{t(`cb.plan.${p}`)}</span>
-            <span className={`${c.soft} font-normal`}>{t(`cb.plan.${p}.text`)}</span>
-          </button>
-        ))}
-      </div>,
-      <p className={c.soft}>{t("cb.plan.hint")}</p>,
-    );
-  }
 
   if (step === "record") {
     return question(

@@ -7,6 +7,7 @@ import "server-only";
 import { authEnv } from "@/lib/auth/config";
 import { decryptField, emailAad, encryptField } from "@/lib/auth/crypto";
 import { authStore } from "@/lib/db/auth";
+import { centerApplyAlert } from "@/lib/bot/centers";
 import { applyStore, type ApplyStore, type DecideResult } from "@/lib/db/centers/apply";
 import type { CenterActor } from "@/lib/db/centers";
 import { requireDeskStore } from "@/lib/db/centers/desk";
@@ -77,7 +78,7 @@ export async function openApplication(accountId: string): Promise<{ id: string; 
   return org ? { id: org.id, name: org.name } : null;
 }
 
-export async function applyCenter(fd: Pick<FormData, "get">, who: Applicant, d: { store?: ApplyStore; mail?: Mail } = {}): Promise<ApplyOutcome> {
+export async function applyCenter(fd: Pick<FormData, "get">, who: Applicant, d: { store?: ApplyStore; mail?: Mail; alert?: () => Promise<unknown> } = {}): Promise<ApplyOutcome> {
   const country = parseRegion(String(fd.get("country") ?? ""), true);
   const refusal = countryRefusal(country);
   if (refusal || !country || country === "invalid") return { ok: false, error: refusal === "country_closed" ? "closed" : "country" };
@@ -100,6 +101,7 @@ export async function applyCenter(fd: Pick<FormData, "get">, who: Applicant, d: 
   );
   if (r !== "ok") return { ok: false, error: r };
   await mailAccount(who.accountId, { kind: "center_received", center: name, url: centerMailUrl("/center", who.origin), vars: {} }, who.lang, d.mail);
+  await (d.alert ?? centerApplyAlert)(); // #991: команда узнаёт сразу; строка без имён, сбой бота заявку не отменяет
   return { ok: true, orgId: id };
 }
 

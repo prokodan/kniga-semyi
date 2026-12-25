@@ -7,6 +7,7 @@ import { kField, kGhost, kLabel, kPrimary } from "./ui";
 import { KV3 } from "./v3";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { errorText } from "@/lib/net-error";
 
 const MAX_SIDE = 1280;
 
@@ -130,7 +131,7 @@ export function ElderForm({
       if (!res.ok || !data.url) throw new Error(data.message ?? "Не получилось сохранить карточку. Попробуйте ещё раз.");
       router.push(data.url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не получилось сохранить карточку. Попробуйте ещё раз.");
+      setError(errorText(err, t("ki.err.net"), "Не получилось сохранить карточку. Попробуйте ещё раз."));
       setBusy(false);
     }
   }
