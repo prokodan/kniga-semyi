@@ -15,7 +15,9 @@ import { feedbackBotText, familyShort, type FeedbackInput } from "./feedback";
 import { centerStore } from "@/lib/db/centers";
 import { moneyStore } from "@/lib/db/centers/money";
 import { AKNC, AKNC_LEGACY_REF, orgIdOf } from "@/lib/centers/ids";
+import { newRules } from "@/lib/centers/old-cabinet";
 import { centersOn } from "@/lib/centers/on";
+import { centerForMe, centerOpen } from "@/lib/centers/shown";
 import { COMMUNITY_PCT } from "@/lib/payments/catalog";
 import { regionFromCountry } from "@/lib/family-region";
 import { countryGateOn } from "@/lib/regions/country-gate-server";
@@ -32,14 +34,17 @@ const warn = (what: string, e: unknown) => console.warn(`[community] ${what}:`, 
 /**
  * Центр по коду ссылки ?center=…: Ц1 (centers_v1) — из таблиц orgs + org_brands, поэтому ссылка есть у каждого центра. Ссылка АКНЦ
  * (?center=akcc) — та же. Центр закрыт или приостановлен, код чужой — null: страница как обычная /start. Флаг выключен или таблицы
- * не прочитались — прежний справочник (в нём только АКНЦ).
+ * не прочитались — прежний справочник (в нём только АКНЦ). Ф3 (закрытый показ): АКНЦ не переведён — тоже прежний справочник; другой центр —
+ * только показанный тому, кто пришёл по ссылке. shown — для книги и кабинета, где человек уже проверен: достаточно, что центр работает.
  */
-export async function orgFor(ref: string | null | undefined): Promise<Org | null> {
+export async function orgFor(ref: string | null | undefined, shown: (orgId: string) => Promise<boolean> = centerForMe): Promise<Org | null> {
   const store = centersOn() ? centerStore() : null;
   if (!store) return orgByRef(ref);
   const id = orgIdOf(ref);
   if (!id) return null;
+  if (!(await newRules(true, id))) return orgByRef(ref);
   try {
+    if (!(await shown(id))) return null;
     const [org, brand] = await Promise.all([store.org(id), store.brand(id)]);
     if (!org || org.status !== "active") return null;
     const country = regionFromCountry(org.country, countryGateOn());
@@ -68,7 +73,7 @@ export async function linkFamilyToOrg(familyId: string, ref: string | null | und
 export async function orgOfFamily(familyId: string): Promise<Org | null> {
   const store = communityOn() ? communityStore() : null;
   if (!store) return null;
-  return orgFor(await store.orgOf(familyId).catch((e: unknown) => (warn("центр книги", e), null)));
+  return orgFor(await store.orgOf(familyId).catch((e: unknown) => (warn("центр книги", e), null)), centerOpen);
 }
 
 /**
@@ -92,7 +97,7 @@ async function linkCommunity(familyId: string): Promise<{ ref: string; code: str
   const store = centersOn() ? moneyStore() : null;
   if (!store) return null;
   const c = await store.communityOf(familyId).catch((e: unknown) => (warn("скидка общины", e), null));
-  return c ? { ref: c.orgId === AKNC ? AKNC_LEGACY_REF : c.orgId, code: [...c.name].slice(0, 40).join("").trim(), title: c.name } : null;
+  return c && (await centerOpen(c.orgId)) ? { ref: c.orgId === AKNC ? AKNC_LEGACY_REF : c.orgId, code: [...c.name].slice(0, 40).join("").trim(), title: c.name } : null;
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -121,7 +126,7 @@ export function orgDiscountPct(ref: string): number | null {
 
 /** Кабинет центра: ссылка-приглашение и сколько книг создано по ней (всего и за сутки). Нет базы — счётчик null. */
 export async function orgInviteSummary(ref: string): Promise<{ url: string; total: number | null; today: number | null } | null> {
-  const org = await orgFor(ref);
+  const org = await orgFor(ref, centerOpen);
   if (!org || !communityOn()) return null;
   const url = orgInviteUrl(siteUrl() ?? "", org);
   const store = communityStore();

@@ -15,7 +15,6 @@ import { BookGate } from "@/components/kiosk/center/BookGate";
 import { tabletAsk } from "@/lib/centers/kiosk/ask";
 import { tabletPass } from "@/lib/centers/kiosk/pass";
 import { kioskNow } from "@/lib/centers/kiosk/tablet";
-import { centersOn } from "@/lib/centers/on";
 import { centerStore } from "@/lib/db/centers";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +70,7 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
     answeredQuestionIds: [...new Set(mine.map((s) => s.question_id).filter((q): q is string => Boolean(q)))],
   };
 
-  if (centersOn() && (await kioskNow()).kind === "tablet") {
+  if ((await kioskNow()).kind === "tablet") {
     const plan = (await centerStore()?.book(orgId, view.family.id))?.plan ?? "center";
     return (
       <BookGate familyId={view.family.id}>

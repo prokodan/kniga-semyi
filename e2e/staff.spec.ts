@@ -255,7 +255,7 @@ test("суперадминка: сотрудники, break-glass до журн�
       await expect(s.getByTestId("admin-menu")).toContainText("Все семьи");
       await expect(s.getByTestId("admin-menu")).not.toContainText("Проверка глав и сказок");
       await expect(s.getByTestId("admin-menu")).not.toContainText("Сотрудники");
-      for (const path of ["/admin/chapters", "/admin/staff", "/admin/access", "/admin/providers"]) {
+      for (const path of ["/admin/chapters", "/admin/staff", "/admin/access", "/admin/providers", "/admin/show"]) {
         await s.goto(path);
         await expect(s).toHaveURL(/\/admin$/);
       }
@@ -272,7 +272,7 @@ test("суперадминка: сотрудники, break-glass до журн�
       await expect(l.getByText("Сообщения о проблемах")).toHaveCount(0);
       await l.goto("/admin/chapters");
       await expect(l).toHaveURL(/\/admin\/chapters$/);
-      for (const path of ["/admin/staff", "/admin/access", "/admin/providers", "/admin/feedback"]) {
+      for (const path of ["/admin/staff", "/admin/access", "/admin/providers", "/admin/show", "/admin/feedback"]) {
         await l.goto(path);
         await expect(l).toHaveURL(/\/admin$/);
       }

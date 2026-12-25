@@ -5,7 +5,7 @@ import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { bookRowOf } from "@/lib/centers/row";
 import { centerOf } from "@/lib/centers/books";
-import { centersOn } from "@/lib/centers/on";
+import { centerForMe } from "@/lib/centers/shown";
 import { orgTitle } from "@/lib/centers/title";
 import { getFamilyStore } from "@/lib/db/access";
 import { requireCenterBooksStore } from "@/lib/db/centers/books";
@@ -34,14 +34,13 @@ const V3: typeof LEGACY = {
 };
 
 async function load(familyId: string) {
-  if (!centersOn()) return null;
   try {
     const view = await getFamilyStore().getFamilyById(familyId);
     if (!view) return null;
     const row = await bookRowOf(familyId);
     const ref = centerOf(view.family, row);
     // старая книга АКНЦ без строки (row === null) у владельца — уже книга семьи: строка заведётся первым ответом (§3.5)
-    if (!ref || (row && ref.custody !== "family")) return null;
+    if (!ref || !(await centerForMe(ref.orgId)) || (row && ref.custody !== "family")) return null;
     return { row, ref, center: (await orgTitle(ref.orgId)).name, ask: await requireCenterBooksStore().openRequest(familyId) };
   } catch (e) {
     console.error("[centers] показ в центре:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");

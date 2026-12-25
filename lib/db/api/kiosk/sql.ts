@@ -2,6 +2,7 @@ import "server-only";
 // А3б: KioskStore на Kysely (docs/REPOSITORY.md §5). Тот же контракт, что MemoryKioskStore и SupabaseKioskStore; контрактный
 // тест — lib/db/api/api.test.ts. Отличия от supabase-js (§3): нет строки → undefined (→ null), время — «…123Z», ошибки — «<что>: <текст>».
 import type { Family, KioskVolunteer, Storyteller } from "@/lib/types";
+import { centerRules } from "@/lib/centers/old-cabinet";
 import { AKNC } from "@/lib/centers/ids";
 import { createBookIn } from "@/lib/centers/create";
 import { centersOn } from "@/lib/centers/on";
@@ -33,7 +34,7 @@ export class SqlKioskStore implements KioskStore {
   constructor(
     private db: DbOrTx,
     private families: FamilyStore,
-    /** centers_v1: книги центра — по строкам org_books, иначе прежний отбор «киоск = АКНЦ» */
+    /** centers_v1: книги центра — по строкам org_books, иначе прежний отбор «киоск = АКНЦ». Ф3: и у АКНЦ, пока его не перевели (centerRules) */
     private on: boolean = centersOn(),
   ) {}
 
@@ -66,8 +67,8 @@ export class SqlKioskStore implements KioskStore {
   }
 
   async createElder(orgId: string, input: NewElder) {
-    if (this.on) return this.createCenterElder(orgId, input);
-    // centers_v1: off — прежний путь АКНЦ
+    if ((await centerRules(this.on, orgId)) === true) return this.createCenterElder(orgId, input);
+    // centers_v1: off или АКНЦ не переведён — прежний путь АКНЦ: ни строки книги, ни лимита, ни баланса
     if (!oldKioskOf(orgId)) throw new KioskError("not_found", "Центр не найден");
     return elderOnce(input, async (id) => ((await this.records(orgId, id)) ? this.families.getFamilyById(id) : null), () => this.createOldElder(input));
   }
@@ -102,7 +103,8 @@ export class SqlKioskStore implements KioskStore {
 
   async records(orgId: string, familyId: string) {
     if (!isUuid(familyId)) return false;
-    const row = await step("семья киоска", () => this.db.selectFrom("families").select("families.id").where("families.id", "=", familyId).where((eb) => recordedIn(eb, orgId, this.on)).executeTakeFirst());
+    const on = await centerRules(this.on, orgId);
+    const row = await step("семья киоска", () => this.db.selectFrom("families").select("families.id").where("families.id", "=", familyId).where((eb) => recordedIn(eb, orgId, on)).executeTakeFirst());
     return Boolean(row);
   }
 
@@ -113,15 +115,16 @@ export class SqlKioskStore implements KioskStore {
 
   async setArchiveConsent(orgId: string, familyId: string, consent: boolean, actor: CenterActor = { kind: "pin" }) {
     if (!isUuid(familyId)) return false;
-    if (this.on) {
+    const on = await centerRules(this.on, orgId);
+    if (on === true) {
       // одна галочка старого экрана — ответ на оба вопроса сразу; два отдельных вопроса задаёт планшет (Ц5)
       const row = await step("согласие на архив", () =>
         new SqlCenterStore(this.db).setShow(orgId, familyId, { staff: consent, screen: consent, by: "narrator", actor }),
       );
       return row !== null;
     }
-    // centers_v1: off — прежний путь АКНЦ
-    if (!oldKioskOf(orgId)) return false;
+    // centers_v1: off или АКНЦ не переведён — прежний путь АКНЦ
+    if (!oldKioskOf(orgId) || (on === "old" && !(await this.records(orgId, familyId)))) return false;
     if (!consent) await this.dimCenterRow(familyId);
     const rows = await step("согласие на архив", () =>
       this.db.updateTable("families").set({ archive_consent: consent }).where("id", "=", familyId).where("source", "=", "kiosk").returning("id").execute(),
@@ -155,8 +158,9 @@ export class SqlKioskStore implements KioskStore {
 
   async queue(orgId: string, since: Date) {
     const from = since.toISOString();
+    const on = await centerRules(this.on, orgId);
     const [created, todaySessions] = await Promise.all([
-      step("очередь: семьи", () => this.db.selectFrom("families").select("families.id").where((eb) => recordedIn(eb, orgId, this.on)).where("families.created_at", ">=", from).execute()),
+      step("очередь: семьи", () => this.db.selectFrom("families").select("families.id").where((eb) => recordedIn(eb, orgId, on)).where("families.created_at", ">=", from).execute()),
       step("очередь: сессии", () => this.db.selectFrom("sessions").select("family_id").where("mode", "=", "kiosk").where("started_at", ">=", from).execute()),
     ]);
     const seen = [...new Set([...created.map((r) => r.id), ...todaySessions.map((r) => r.family_id)])];
@@ -167,7 +171,7 @@ export class SqlKioskStore implements KioskStore {
         .selectFrom("families")
         .select(["families.id", "families.archive_consent", "families.created_at"])
         .where("families.id", "in", seen)
-        .where((eb) => recordedIn(eb, orgId, this.on))
+        .where((eb) => recordedIn(eb, orgId, on))
         .execute(),
     );
     const ids = fam.map((f) => f.id);

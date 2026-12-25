@@ -7,10 +7,11 @@ import { useT } from "@/lib/i18n/client";
 import { ask, useLeave } from "./leave";
 
 // Ц4 (§12.3 «Подключить»): код из кабинета → планшет закреплён за центром и берёт его оформление и языки.
-export function ConnectScreen() {
+// code — из адреса, который показал кабинет: остаётся нажать кнопку.
+export function ConnectScreen({ code: given = "" }: { code?: string }) {
   const { t } = useT();
   const leave = useLeave();
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(given);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [center, setCenter] = useState<string | null>(null);

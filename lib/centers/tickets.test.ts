@@ -77,7 +77,7 @@ describe("текст обращения", () => {
     expect(await replyTicket(A, q.id, text({ text: `${SECRET} 2` }), writer())).toBe("sent");
     const back = await answerTicket(async () => org(), q.id, text({ text: `${SECRET} 3` }), { kind: "support", ref: null });
     expect(back).toMatchObject({ r: "sent", mailed: true });
-    expect(sent.map((x) => (x[1] as { kind: string }).kind)).toEqual(["ticket_sent", "ticket_answered"]);
+    expect(sent.map((x) => (x[2] as { kind: string }).kind)).toEqual(["ticket_sent", "ticket_answered"]);
     const outside = JSON.stringify([sent, lines, memoryCenterStore()!.events, [...store.ticketMap.values()], store.messageRows]);
     expect(outside).not.toMatch(/Секретный|Аврор/);
     const { messages } = (await store.ticket(A, q.id, true))!;

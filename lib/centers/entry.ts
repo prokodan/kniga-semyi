@@ -6,7 +6,7 @@ import { cookies } from "next/headers";
 import { secureCookie } from "@/app/admin/ai/_lib/session";
 import { LINK_COOKIE } from "./cookies";
 import { openLink, type LinkKind, type OpenedLink } from "./links";
-import { centersOn } from "./on";
+import { centersForMe } from "./shown";
 
 const TWO_HOURS_S = 2 * 3600;
 export const LINK_KINDS = ["gift", "community"] as const satisfies readonly LinkKind[];
@@ -22,7 +22,7 @@ export async function forgetLink(): Promise<void> {
 
 /** Действующая ссылка этого вида, по которой пришли. Другой вид, чужая, отозванная, начатая — null. */
 export async function entryLink(kind: LinkKind): Promise<OpenedLink | null> {
-  if (!centersOn()) return null;
+  if (!(await centersForMe())) return null;
   const [k, token] = ((await cookies()).get(LINK_COOKIE)?.value ?? "").split(".");
   if (k !== kind) return null;
   const opened = await openLink(kind, token);

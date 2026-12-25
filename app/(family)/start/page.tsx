@@ -81,7 +81,8 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   } as const;
   // И2 (books_nav): обещаем скидку, только если книга выйдет с ней, — и тому, кто начал с главной; флаг выключен — по ?from=, как раньше
   // Ц7 (centers_v1): пришли по ссылке центра — подарок (платит центр) или скидка общины (платит семья). Ссылка в cookie; её нет или она
-  // уже не действует — так и говорим: обычная платная книга вместо подарка молча не начинается. Флаг выключен — параметр не читаем
+  // уже не действует (или центры этому человеку не открыты, Ф3: решает entryLink) — так и говорим: обычная платная книга вместо подарка
+  // молча не начинается. Флаг выключен — параметр не читаем
   const linkKind = !centersOn() ? null : one("gift") ? "gift" : one("community") ? "community" : null;
   const link = linkKind ? await entryLink(linkKind) : null;
   if (linkKind && !link) redirect(goneHref(linkKind));

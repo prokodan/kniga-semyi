@@ -19,7 +19,7 @@ export async function mailManagers(
     const lang = openContact(org)?.lang ?? "ru";
     const managers = (await requireDeskStore().members(org.id)).filter((m) => m.role === "manager" && !m.removed_at);
     const url = centerMailUrl(path, d.origin ?? "");
-    const sent = await Promise.all(managers.map((m) => mailAccount(m.account_id, { kind, center: org.name, url, vars }, lang, d.mail)));
+    const sent = await Promise.all(managers.map((m) => mailAccount(org.id, m.account_id, { kind, center: org.name, url, vars }, lang, d.mail)));
     return sent.filter(Boolean).length;
   } catch (e) {
     console.error(`[centers] письма ${kind}:`, e instanceof Error ? e.message.slice(0, 120) : "ошибка");

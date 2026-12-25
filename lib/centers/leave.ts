@@ -8,6 +8,7 @@ import { centerMailUrl } from "@/lib/mail/centers/send";
 import type { OrgRow } from "@/lib/types";
 import { mailManagers, type Mail } from "./mail-account";
 import { CENTER } from "./settings";
+import { onlyOpen } from "./shown";
 
 const DAY = 86_400_000;
 /** Сколько дней прошло, когда напоминаем: за месяц и за неделю до закрытия */
@@ -54,7 +55,7 @@ export const undoLeave = (orgId: string, actor: CenterActor, now: Date = new Dat
 export async function leaveTick(now: Date = new Date(), mail?: Mail): Promise<{ closed: number; books: number; mailed: number; failed: number }> {
   const store = requireHandoverStore();
   const done = { closed: 0, books: 0, mailed: 0, failed: 0 };
-  for (const org of await store.leavers()) {
+  for (const org of await onlyOpen(await store.leavers(), (o) => o.id)) {
     if (!org.leaving_at) continue;
     try {
       const passed = now.getTime() - Date.parse(org.leaving_at);

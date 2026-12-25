@@ -8,7 +8,12 @@ import { ADMIN_COOKIE } from "@/app/admin/ai/_lib/pin";
 import { CENTER_COOKIE, centerPin } from "@/app/api/center/_lib/pin";
 import { KIOSK_COOKIE, KIOSK_VOLUNTEER_COOKIE } from "@/app/api/kiosk/_lib/pin";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
+import { akncMoved, newRules } from "@/lib/centers/old-cabinet";
+import { ORG_COOKIE } from "@/lib/centers/cookies";
+import { AKNC } from "@/lib/centers/ids";
+import { kioskByCenters } from "@/lib/centers/kiosk/tablet";
 import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { AccessError, familyIdByToken, getFamilyStore, linkByToken, type FamilyView } from "@/lib/db/access";
 import { centerStore } from "@/lib/db/centers";
 import { linkStore } from "@/lib/db/links";
@@ -113,10 +118,24 @@ export interface OrgEntry {
   org: OrgRow;
 }
 
+/**
+ * Ф3 (закрытый показ, lib/centers/shown.ts): какой кабинет или киоск перед этим человеком — новый (on) или прежний АКНЦ, как с выключенным
+ * флагом. Вошёл кто-то — решает его центр; никто не вошёл — новый вход видит только тот, кому открыты центры, а кто последним выбирал АКНЦ
+ * (cookie ks_org), пока его не перевели, — прежний.
+ */
+export async function centerSide(realm: "center" | "kiosk"): Promise<{ on: boolean; actor: Actor | null }> {
+  const actor = await actorFor(realm);
+  if (!centersOn()) return { on: false, actor };
+  if (realm === "kiosk") return { on: await kioskByCenters(), actor };
+  if (actor) return { on: actor.kind === "center" && (await newRules(true, actor.orgId)), actor };
+  if (await akncMoved().catch(() => false)) return { on: true, actor };
+  return { on: (await cookies()).get(ORG_COOKIE)?.value !== AKNC && (await centersForMe()), actor };
+}
+
 /** Кто пришёл и пускают ли его: для экранов, которым нужен сам отказ (войти, подтвердить кодом, «нет такой страницы»). */
 export async function orgVisit(realm: "center" | "kiosk", action: OrgAction): Promise<{ entry: OrgEntry | null; verdict: Verdict | "no_actor" | "off" }> {
-  if (!centersOn()) return { entry: null, verdict: "off" };
-  const actor = await actorFor(realm);
+  const { on, actor } = await centerSide(realm);
+  if (!on) return { entry: null, verdict: "off" };
   if (actor?.kind !== "center") return { entry: null, verdict: "no_actor" };
   const org = await centerStore()?.org(actor.orgId);
   if (!org) return { entry: null, verdict: "forbidden" };
@@ -142,12 +161,13 @@ export async function requireOrgsStaff(action: "orgs_view" | "orgs_manage" | "or
 }
 
 /**
- * Прежние экраны кабинета и киоска: чей это центр и можно ли action. Флаг выключен — АКНЦ по PIN, как раньше; включён — центр того, кто
- * вошёл. Хранилища центров нет (supabase-js без DATABASE_URL) — остаётся только общий PIN.
+ * Прежние экраны кабинета и киоска: чей это центр и можно ли action. Флаг выключен или АКНЦ не переведён (centerSide) — АКНЦ по PIN, как
+ * раньше; иначе — центр того, кто вошёл. Хранилища центров нет (supabase-js без DATABASE_URL) — остаётся только общий PIN.
  */
 export async function legacyOrg(realm: "center" | "kiosk", action: OrgAction): Promise<{ orgId: string } | { refused: AuthzError }> {
-  if (!centersOn() || !centerStore()) {
-    return (await allowed(realm, { action, org: CENTER_ORG })) ? { orgId: CENTER_ORG } : { refused: new AuthzError("no_actor") };
+  const { on, actor } = centersOn() && centerStore() ? await centerSide(realm) : { on: false, actor: await actorFor(realm) };
+  if (!on) {
+    return actor && can(actor, { action, org: CENTER_ORG }) === "ok" ? { orgId: CENTER_ORG } : { refused: new AuthzError("no_actor") };
   }
   try {
     return { orgId: (await orgEntry(realm, action)).org.id };
@@ -193,7 +213,7 @@ async function actorForLink(token: string, familyId: string, action: FamilyActio
  */
 async function linkVerdict(token: string, familyId: string, action: FamilyAction): Promise<{ actor: Actor; verdict: Verdict; atCenter: boolean }> {
   const lock = centersOn() ? await centerStore()?.lockOf(familyId) : null;
-  if (lock) {
+  if (lock && (await newRules(true, lock.orgId))) {
     const { doorVisit } = await import("./center-door");
     const { actors, family } = await doorVisit(lock.orgId, familyId);
     if (!actors.length) throw new AccessError("forbidden", LINK_GONE);

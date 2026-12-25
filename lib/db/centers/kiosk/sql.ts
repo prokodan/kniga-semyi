@@ -239,6 +239,18 @@ export class SqlTabletStore implements TabletStore {
     return Number(n);
   }
 
+  async codeCenter(codeHmac: string, now: Date) {
+    const code = await this.db
+      .selectFrom("org_tablet_codes")
+      .select("org_id")
+      .where("code_hmac", "=", codeHmac)
+      .where("used_at", "is", null)
+      .where("expires_at", ">", now.toISOString())
+      .where("org_id", "in", this.db.selectFrom("orgs").select("id").where("status", "=", "active"))
+      .executeTakeFirst();
+    return code?.org_id ?? null;
+  }
+
   async pair(codeHmac: string, tokenHash: string, now: Date) {
     return withTx(this.db, async (tx) => {
       const code = await tx

@@ -7,7 +7,7 @@ import { CV3 } from "./v3";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
 import { designV3 } from "@/lib/flags/preview";
-import { cabinetOn } from "@/lib/centers/look";
+import { cabinetShown } from "@/lib/centers/look";
 import type { CenterSection } from "@/lib/centers/nav";
 import { CabinetShell } from "./CabinetShell";
 import { NO_TITLE } from "@/lib/centers/name";
@@ -51,7 +51,7 @@ export async function CenterShell({
   demoToggle?: boolean;
   children: ReactNode;
 }) {
-  if (cabinetOn()) {
+  if (await cabinetShown()) {
     return (
       <CabinetShell title={title} section={section} signedIn={signedIn} demo={isTab(section) && demoToggle ? hideDemo : null}>
         {children}

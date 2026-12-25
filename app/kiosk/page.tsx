@@ -12,8 +12,8 @@ import { designV3 } from "@/lib/flags/preview";
 import { pinLoginOpen } from "@/lib/authz/center-actor";
 import { AKNC } from "@/lib/centers/ids";
 import { kioskT } from "@/lib/centers/kiosk/brand";
-import { kioskNow, kioskOrg, lockedToShow } from "@/lib/centers/kiosk/tablet";
-import { centersOn } from "@/lib/centers/on";
+import { kioskByCenters, kioskNow, kioskOrg, lockedToShow } from "@/lib/centers/kiosk/tablet";
+import { centersForMe } from "@/lib/centers/shown";
 import { requireTabletStore } from "@/lib/db/centers/kiosk";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
 // что он отключён, без названия центра и имён; ничей — «Подключить планшет» и, пока у АКНЦ открыт общий вход, форму PIN.
 // Ф0: экран до входа видит любой прохожий — названия центра на нём нет; после входа оно на своих местах.
 export default async function KioskPinPage() {
-  const centers = centersOn();
+  const centers = await kioskByCenters();
   const k = await kioskNow();
   if (centers) {
     // идёт «Показ» или «Чтение»: главный экран — только после кода
@@ -39,7 +39,8 @@ export default async function KioskPinPage() {
   } else if (await isKiosk()) redirect("/kiosk/queue");
   const { orgId } = await kioskOrg();
   const { t } = await kioskT(orgId);
-  const connect = centers ? (
+  // Ф3 (закрытый показ): пока киоск прежний, «Подключить планшет» видит только тот, кому открыты центры; остальные приходят по адресу из кабинета
+  const connect = centers || (await centersForMe()) ? (
     <Link href="/kiosk/connect" data-testid="kiosk-connect" className={KV3.secondary}>
       {t("ki.connect.link")}
     </Link>

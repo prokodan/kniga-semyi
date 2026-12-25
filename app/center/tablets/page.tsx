@@ -9,6 +9,7 @@ import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { requestOrigin } from "@/lib/auth/server";
 import { centerPage } from "@/lib/centers/gate";
 import { CENTER } from "@/lib/centers/settings";
+import { centersToAll } from "@/lib/centers/shown";
 import { STATUS, tabletStatus } from "@/lib/centers/status";
 import { inSupportMode, maskedVolunteer } from "@/lib/centers/support";
 import { requireTabletStore } from "@/lib/db/centers/kiosk";
@@ -45,7 +46,7 @@ export default async function CenterTabletsPage({ searchParams }: { searchParams
           {t("ki.err")}
         </p>
       )}
-      {org.status === "active" && <AddTablet address={`${host || "memoroots"}/kiosk`} />}
+      {org.status === "active" && <AddTablet address={`${host || "memoroots"}/kiosk`} direct={!(await centersToAll())} />}
       {on.length === 0 ? (
         <p className={CV3.empty}>{t("ki.tab.empty")}</p>
       ) : (
