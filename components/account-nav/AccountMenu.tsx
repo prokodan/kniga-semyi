@@ -105,7 +105,7 @@ export function AccountMenu({ initial, photo = null, centers = [], current = nul
 export function SaveBook({ href }: { href: string }) {
   const { t } = useT();
   return (
-    <details className="relative shrink-0" data-testid="account-nav" data-state="save" onKeyDown={closeOnEscape}>
+    <details className="relative shrink-0" data-testid="account-nav" data-state="save" data-save onKeyDown={closeOnEscape}>
       <summary data-testid="account-nav-save" className={`${SUMMARY} ${buttonCls("secondary", "md", "dark", "px-4 whitespace-nowrap")}`}>
         {t("an.save")}
       </summary>

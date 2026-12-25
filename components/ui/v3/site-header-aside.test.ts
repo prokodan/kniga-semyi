@@ -1,5 +1,5 @@
 // #1903: «Тариф и покупки» на телефоне: выбор языка рядом с «Сохранить книгу» сжимал «Книга семьи» до чёрточки.
-// Когда справа уже стоит кнопка кабинета, на телефоне язык — своей строкой ниже; шире 640 px — в ряд, как было.
+// Когда справа «Сохранить книгу» (data-save), на телефоне язык — своей строкой ниже; с кружком аккаунта и шире 640 px — в ряд, как было.
 import { createElement, type ComponentProps, type FC } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -16,10 +16,10 @@ const header = (p: Partial<ComponentProps<typeof SiteHeaderV3>>) =>
 const around = (html: string) => /<div class="([^"]*)"><div class="[^"]*" data-locale-live/.exec(html)?.[1] ?? "";
 
 describe("шапка семьи: язык и кнопка кабинета на телефоне", () => {
-  it("есть кнопка справа — язык отдельной строкой на телефоне и в ряд с 640 px", () => {
+  it("«Сохранить книгу» справа — язык отдельной строкой только на телефоне", () => {
     const html = header({ aside: createElement("a", { href: "/x" }, "Сохранить книгу") });
-    expect(around(html).split(" ")).toEqual(expect.arrayContaining(["order-last", "w-full", "sm:order-none", "sm:w-auto"]));
-    expect(html).toContain("flex-wrap justify-between sm:flex-nowrap");
+    expect(around(html).split(" ")).toEqual(expect.arrayContaining(["max-sm:group-has-data-save/hdr:order-last", "max-sm:group-has-data-save/hdr:w-full"]));
+    expect(html).toContain("group/hdr justify-between max-sm:has-data-save:flex-wrap");
   });
   it("кнопки справа нет или языка нет — шапка прежняя", () => {
     expect(header({})).not.toContain("order-last");
