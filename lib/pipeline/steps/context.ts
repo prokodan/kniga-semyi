@@ -47,6 +47,14 @@ export class StepError extends Error {
   }
 }
 
+/** #1914: временная помеха не со стороны ИИ (хранилище записей не ответило) — глава остаётся на шаге, шаг повторим. */
+export class StepRetry extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StepRetry";
+  }
+}
+
 /**
  * #98: главу собирать не нужно (весь ответ — повтор более ранней главы). Движок ставит skipped с причиной;
  * `patch` (например, приклеенные уточнения) сохраняется.

@@ -1,13 +1,15 @@
 // А3-3: PipelineOps в памяти — вторая сторона контрактного теста (память = Kysely на PGlite). Только тесты; в проде не используется.
+import { BUDGET_WAIT } from "@/lib/pipeline/wait-mark";
 import type { FamilyLangsRow, HealRow, KickRow, PipelineOps } from "./types";
 
 export interface MemoryStoryRow extends KickRow {
   parent_story_id: string | null;
-  error: string | null;
   updated_at: string;
   created_at: string;
   step_started_at: string | null;
 }
+
+const kickRow = ({ id, family_id, status, kick_attempts, error }: MemoryStoryRow): KickRow => ({ id, family_id, status, kick_attempts, error });
 
 export class MemoryPipelineOps implements PipelineOps {
   stories = new Map<string, MemoryStoryRow>();
@@ -18,10 +20,17 @@ export class MemoryPipelineOps implements PipelineOps {
 
   async stuckStories(q: { statuses: readonly string[]; before: string; limit: number }) {
     return [...this.stories.values()]
-      .filter((s) => q.statuses.includes(s.status) && this.t(s.updated_at) < this.t(q.before))
+      .filter((s) => q.statuses.includes(s.status) && this.t(s.updated_at) < this.t(q.before) && s.error !== BUDGET_WAIT)
       .sort((a, b) => this.t(a.updated_at) - this.t(b.updated_at))
       .slice(0, q.limit)
-      .map(({ id, family_id, status, kick_attempts }) => ({ id, family_id, status, kick_attempts }) as KickRow);
+      .map(kickRow);
+  }
+  async budgetWaiting(q: { statuses: readonly string[]; before: string; limit: number }) {
+    return [...this.stories.values()]
+      .filter((s) => s.error === BUDGET_WAIT && q.statuses.includes(s.status) && this.t(s.updated_at) < this.t(q.before))
+      .sort((a, b) => this.t(a.updated_at) - this.t(b.updated_at))
+      .slice(0, q.limit)
+      .map(kickRow);
   }
   async lateFailedStories(q: { errorPrefix: string; retriedBefore: string; createdAfter: string; attemptsBelow: number; limit: number }) {
     return [...this.stories.values()]
@@ -36,7 +45,7 @@ export class MemoryPipelineOps implements PipelineOps {
       )
       .sort((a, b) => this.t(a.updated_at) - this.t(b.updated_at))
       .slice(0, q.limit)
-      .map(({ id, family_id, status, kick_attempts }) => ({ id, family_id, status, kick_attempts }) as KickRow);
+      .map(kickRow);
   }
   async lastAiFailure(storyId: string) {
     const rows = this.usage.filter((u) => u.story_id === storyId && u.status !== "ok" && u.status !== "cache_hit").sort((a, b) => this.t(b.created_at) - this.t(a.created_at));

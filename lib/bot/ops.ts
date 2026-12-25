@@ -39,6 +39,8 @@ export type QueueStats = {
   stuck: { count: number; oldestMin: number | null } | null;
   failed: number | null;
   refresh: { count: number; oldestMin: number | null } | null;
+  /** #1925: сколько глав ждёт бюджета ИИ; нет / null — не прочиталось */
+  budget?: number | null;
 };
 
 /** Вызовы ИИ за час: всего (без попаданий в кэш), неудачных, расход $. */
@@ -150,6 +152,7 @@ export function createOps(
       const q = await data.queue(stuckBefore, failedSince, refreshBefore);
       if (q.stuck) out.stuck = { count: q.stuck.count, oldestMin: minutesSince(q.stuck.oldest, now) };
       out.failed = q.failed;
+      out.budget = q.budget;
       if (q.refresh) out.refresh = { count: q.refresh.count, oldestMin: minutesSince(q.refresh.oldest, now) };
       return out;
     },

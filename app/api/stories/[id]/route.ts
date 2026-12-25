@@ -29,7 +29,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     if (view.status !== "translating" && !view.done) return ok(view);
     const langs = await bookLangsFor(token);
     if (!langs || langs.join(",") === "ru,ko") return ok(view);
-    return ok({ ...view, message: statusMessage(view.status, langs), book_langs: langs, ...(langs.includes("kk") && view.done ? { kk: await kkText(view.storyId) } : {}) });
+    return ok({ ...view, message: view.waiting ? view.message : statusMessage(view.status, langs), book_langs: langs, ...(langs.includes("kk") && view.done ? { kk: await kkText(view.storyId) } : {}) });
   } catch (e) {
     return pipelineError(e);
   }

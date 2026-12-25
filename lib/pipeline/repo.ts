@@ -202,6 +202,28 @@ export function audioMime(type: string | undefined | null, path: string): string
 
 // ---------------- Memory ----------------
 
+/**
+ * #1914: беда с самим файлом записи (нет, пустой, слишком большой) — повтор не поможет, глава падает с причиной `plain`.
+ * Любая другая ошибка loadAudio — временный сбой хранилища или сети: шаг повторим.
+ */
+export class AudioFileError extends Error {
+  constructor(
+    message: string,
+    /** Причина простыми словами — её увидит семья */
+    readonly plain: string,
+  ) {
+    super(message);
+    this.name = "AudioFileError";
+  }
+}
+
+export const audioMissing = (message = "аудио из хранилища: файл не найден") => new AudioFileError(message, "файл записи не найден — запишите рассказ ещё раз");
+export const audioEmpty = () => new AudioFileError("аудиофайл пустой", "файл записи пустой — запишите рассказ ещё раз");
+export const audioTooBig = () => new AudioFileError("аудиофайл больше 19 МБ — запишите рассказ частями", "файл больше 19 МБ — запишите рассказ частями");
+/** Запись по ссылке не отдали: 408, 429 и 5xx — временно, остальное — файла по ссылке нет. */
+export const audioHttpError = (status: number): Error =>
+  status === 408 || status === 429 || status >= 500 ? new Error(`аудио по ссылке: HTTP ${status}`) : audioMissing(`аудио по ссылке: HTTP ${status}`);
+
 export class MemoryPipelineRepo implements PipelineRepo {
   /** Аудио по пути — тесты кладут сюда байты */
   audio = new Map<string, { data: Buffer; mimeType?: string }>();
@@ -244,7 +266,7 @@ export class MemoryPipelineRepo implements PipelineRepo {
   }
   async loadAudio(audioUrl: string): Promise<AudioFile> {
     const a = this.audio.get(audioUrl);
-    if (!a) throw new Error("аудио не найдено в хранилище");
+    if (!a) throw audioMissing("аудио не найдено в хранилище");
     return { base64: a.data.toString("base64"), mimeType: audioMime(a.mimeType, audioUrl), bytes: a.data.length };
   }
   async checkFamilyToken(familyId: string, token: string) {

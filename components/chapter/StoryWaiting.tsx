@@ -8,6 +8,7 @@ import type { Locale } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 import { pollDelay } from "@/lib/poll/backoff";
 import { onceVisible, tabHidden } from "@/lib/poll/visibility";
+import { isBudgetWait } from "@/lib/pipeline/wait-mark";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { releaseFollowup } from "./release";
@@ -24,6 +25,8 @@ import { STORY_PIPELINE, type BookLang, type StoryStatus } from "@/lib/types";
 // #340 / #373 (флаг lang_change): докупленный язык («Добавить язык» — третий в языках книги) конвейер переводит вместе со
 // вторым — шаг называет оба: «Переводим на корейский и казахский» (translatingStep); сообщение — с сервера
 // (statusMessage → translatingMessage), без переопределения здесь. Два языка — подписи прежние, байт в байт.
+// #1925: кончился бюджет ИИ — «Соберём чуть позже, нажимать ничего не нужно»: сборку не дёргаем, кнопки и «1–3 минут» нет,
+// главу продолжит сервер (подстраховка раз в час). Первый показ — по отметке в initial.error, дальше — waiting из ручки.
 function steps(t: T, locale: Locale, langs?: readonly BookLang[]): { status: StoryStatus; label: string }[] {
   // Ф2 (#1450): шаг перевода — на языке интерфейса (на русском — как было)
   const translating = langs ? translatingStepIn(locale, langs) : t("ch.sw.toKo");
@@ -51,6 +54,7 @@ interface View {
   message: string;
   error: string | null;
   updatedAt: string;
+  waiting?: string | null;
 }
 
 // Флаг poll_backoff (хвост А1г № 6, чат Т1): `pollBackoff` — решает сервер страницы; шаг 3 → 5 → 10 с по времени без изменений.
@@ -137,7 +141,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
             last.current = { ...last.current, updatedAt: v.updatedAt, since: Date.now(), changed: Date.now() };
             setStalled(false);
           } else {
-            if (v.status !== "failed" && Date.now() - last.current.since > STALL_MS) void kick();
+            if (v.status !== "failed" && v.waiting !== "budget" && Date.now() - last.current.since > STALL_MS) void kick();
             if (Date.now() - last.current.changed > SHOW_RESTART_MS) setStalled(true);
           }
         }
@@ -159,6 +163,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
   const current = STORY_PIPELINE.indexOf(view.status);
   const failed = view.status === "failed";
   const waiting = !failed && wait;
+  const budget = !failed && !waiting && (view.waiting === "budget" || isBudgetWait(view.error));
 
   // Ф2 (#1450): сообщение сервера — по-русски (statusMessage); на другом языке интерфейса — то же по статусу из словаря.
   // Свои подписи экрана («собираем без ответа», «пробуем ещё раз») уже на языке интерфейса — их не подменяем.
@@ -168,7 +173,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
     <section className={cardCls("deep", "lg", "flex flex-col gap-5")} aria-live="polite">
       <h2 className="font-serif text-2xl">{failed ? t("ch.sw.failedTitle") : t("ch.sw.title")}</h2>
       <p className="text-elder text-ink-soft">
-        {failed ? t("ch.sw.failedText") : waiting ? tp("ch.sw.wait", waiting.minutes) : shownMessage}
+        {failed ? t("ch.sw.failedText") : waiting ? tp("ch.sw.wait", waiting.minutes) : budget ? t("ch.sw.later") : shownMessage}
       </p>
       {waiting && (
         <div className={cardCls("paper", "md", "flex flex-col gap-3")} role="status">
@@ -218,7 +223,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
         </ol>
       )}
       {failed && view.error && <p className="text-sm text-muted">{view.error}</p>}
-      {(failed || (stalled && !waiting)) && (
+      {(failed || (stalled && !waiting && !budget)) && (
         <button
           type="button"
           disabled={busy}
@@ -234,7 +239,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
           {busy ? t("ch.sw.starting") : t("ch.sw.restart")}
         </button>
       )}
-      <p className="text-sm text-muted">{t("ch.sw.usually")}</p>
+      {!budget && <p className="text-sm text-muted">{t("ch.sw.usually")}</p>}
     </section>
   );
 }

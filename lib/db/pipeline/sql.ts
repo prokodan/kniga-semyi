@@ -10,7 +10,11 @@ import { nameHints } from "@/lib/interview/names";
 import { mergeEntities, type EntityDraft } from "@/lib/pipeline/entities";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import {
+  audioEmpty,
+  audioHttpError,
   audioMime,
+  audioMissing,
+  audioTooBig,
   COLUMN_LANGS,
   holdsStory,
   pendingQuestionFor,
@@ -21,6 +25,7 @@ import {
   type DropTextsOpts,
   type SaveTextOpts,
 } from "@/lib/pipeline/repo";
+import { BUDGET_WAIT } from "@/lib/pipeline/wait-mark";
 import { withStoryTexts } from "@/lib/book/texts";
 import type { BookLang, Family, FamilyEntity, SpokenLang, Story } from "@/lib/types";
 import { json, type DbOrTx } from "../sql/core";
@@ -207,7 +212,7 @@ export class SqlPipelineRepo implements PipelineRepo {
     let type: string;
     if (/^https?:\/\//i.test(audioUrl)) {
       const res = await fetch(audioUrl);
-      if (!res.ok) throw new Error(`аудио по ссылке: HTTP ${res.status}`);
+      if (!res.ok) throw audioHttpError(res.status);
       const blob = await res.blob();
       buf = Buffer.from(await blob.arrayBuffer());
       type = blob.type;
@@ -216,12 +221,12 @@ export class SqlPipelineRepo implements PipelineRepo {
       const file = await getBytes(objectStore(), this.bucket, path).catch((e: unknown) => {
         throw new Error(`аудио из хранилища: ${e instanceof Error ? e.message : String(e)}`);
       });
-      if (!file) throw new Error("аудио из хранилища: файл не найден");
+      if (!file) throw audioMissing();
       buf = Buffer.from(file.bytes);
       type = file.contentType;
     }
-    if (buf.length === 0) throw new Error("аудиофайл пустой");
-    if (buf.length > MAX_AUDIO_BYTES) throw new Error("аудиофайл больше 19 МБ — запишите рассказ частями");
+    if (buf.length === 0) throw audioEmpty();
+    if (buf.length > MAX_AUDIO_BYTES) throw audioTooBig();
     return { base64: buf.toString("base64"), mimeType: audioMime(type, audioUrl), bytes: buf.length };
   }
 
@@ -394,7 +399,7 @@ export class SqlPipelineRepo implements PipelineRepo {
 
 // ---------------- PipelineOps ----------------
 
-const KICK_COLS = ["id", "family_id", "status", "kick_attempts"] as const;
+const KICK_COLS = ["id", "family_id", "status", "kick_attempts", "error"] as const;
 
 export class SqlPipelineOps implements PipelineOps {
   constructor(private db: DbOrTx) {}
@@ -405,6 +410,23 @@ export class SqlPipelineOps implements PipelineOps {
       this.db
         .selectFrom("stories")
         .select(KICK_COLS)
+        .where("status", "in", q.statuses as never[])
+        .where("updated_at", "<", q.before)
+        .where("error", "is distinct from", BUDGET_WAIT)
+        .orderBy("updated_at", "asc")
+        .limit(q.limit)
+        .execute(),
+    );
+    return rows as KickRow[];
+  }
+
+  async budgetWaiting(q: { statuses: readonly string[]; before: string; limit: number }) {
+    if (q.statuses.length === 0) return [];
+    const rows = await step("stories (budget)", () =>
+      this.db
+        .selectFrom("stories")
+        .select(KICK_COLS)
+        .where("error", "=", BUDGET_WAIT)
         .where("status", "in", q.statuses as never[])
         .where("updated_at", "<", q.before)
         .orderBy("updated_at", "asc")

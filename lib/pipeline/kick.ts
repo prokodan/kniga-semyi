@@ -4,6 +4,7 @@ import "server-only";
 // Истории, стоящие на шаге > 5 мин, перезапускаются через POST /process (А1б: служебный токен HMAC(CRON_SECRET, id семьи),
 // не ссылка семьи — её открытого текста в базе больше нет); ≤ 3 попыток, потом
 // failed с понятной причиной; поздние попытки failed по перегрузке — раз в час, ещё 6, первые 72 ч (#98).
+// #1925: главы, которые ждут бюджета ИИ, — отдельно: раз в час, сколько бы ни ждали, без траты попыток и без failed.
 // Вызовы /process идут параллельно и ждём их не дольше KICK_WAIT_MS — ручка укладывается в 60 с функции.
 // В отчёт — только начала id и статусы, без токенов и текстов.
 import { pipelineOps } from "@/lib/db/pipeline";
@@ -11,6 +12,8 @@ import { systemToken } from "@/lib/db/token-core";
 import { env } from "@/lib/env";
 import {
   KICK_ACTIVE,
+  KICK_BUDGET_EVERY_MS,
+  KICK_BUDGET_MAX_PER_RUN,
   KICK_FAILED,
   KICK_LATE_EVERY_MS,
   KICK_LATE_MAX_PER_RUN,
@@ -41,7 +44,7 @@ interface ProcessReply {
   next?: string | null;
   queued?: boolean;
   running?: boolean;
-  waiting?: boolean;
+  waiting?: string;
 }
 
 export async function runKick(origin: string, opts: { dryRun?: boolean; now?: number } = {}): Promise<KickReport> {
@@ -56,8 +59,10 @@ export async function runKick(origin: string, opts: { dryRun?: boolean; now?: nu
     attemptsBelow: KICK_MAX_ATTEMPTS + KICK_LATE_ATTEMPTS,
     limit: KICK_LATE_MAX_PER_RUN,
   });
+  const budgetRows = await ops.budgetWaiting({ statuses: KICK_ACTIVE, before: new Date(now - KICK_BUDGET_EVERY_MS).toISOString(), limit: KICK_BUDGET_MAX_PER_RUN });
   const all: KickCandidate[] = [
     ...(stuckRows as KickCandidate[]),
+    ...(budgetRows as KickCandidate[]).map((s) => ({ ...s, budget: true })),
     ...(lateRows as KickCandidate[]).map((s) => ({ ...s, late: true })),
   ];
 
@@ -72,14 +77,14 @@ export async function runKick(origin: string, opts: { dryRun?: boolean; now?: nu
       if (action.kind === "fail") {
         if (!opts.dryRun) {
           const last = await ops.lastAiFailure(s.id);
-          const error = kickFailedMessage(s.status, action.tries, kickCause(last));
+          const error = kickFailedMessage(s.status, action.tries, kickCause(last, s.error));
           await ops.failStory(s.id, s.status, error);
         }
         report.failed++;
         report.lines.push(`${tag} → failed (попыток ${action.tries})`);
         return;
       }
-      const label = `${s.late ? "поздняя попытка" : "перезапуск"} ${action.tries + 1}/${action.of}`;
+      const label = s.budget ? "ждёт бюджета ИИ, проверка" : `${s.late ? "поздняя попытка" : "перезапуск"} ${action.tries + 1}/${action.of}`;
       if (opts.dryRun) {
         report.lines.push(`${tag} → ${label} (dry run)`);
         return;
@@ -110,10 +115,11 @@ export async function runKick(origin: string, opts: { dryRun?: boolean; now?: nu
         return;
       }
       if (reply.waiting) {
-        // Не застряла: интервью ещё задаёт уточнения (≤ 5 мин без движения, #296; ≤ 20 мин всего) — попытку не засчитываем
+        // Не застряла: интервью ещё задаёт уточнения (≤ 5 мин без движения, #296; ≤ 20 мин всего) или кончился бюджет ИИ
+        // (#1925) — попытку не засчитываем
         await ops.setAttempts(s.id, action.tries);
       }
-      const flags = `${reply.queued ? " (очередь)" : ""}${reply.running ? " (идёт)" : ""}${reply.waiting ? " (ждёт интервью)" : ""}`;
+      const flags = `${reply.queued ? " (очередь)" : ""}${reply.running ? " (идёт)" : ""}${reply.waiting ? (reply.waiting === "budget" ? " (ждёт бюджета ИИ)" : " (ждёт интервью)") : ""}`;
       report.lines.push(`${tag} → ${label}: ${reply.ran ?? "—"}→${reply.status ?? "?"}${flags}`);
     }),
   );

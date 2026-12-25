@@ -9,6 +9,7 @@ import type { Limits } from "@/lib/bot/ops";
 import type { JobStats } from "@/lib/jobs/types";
 import { CLOSED_COUNTER_KEY } from "@/lib/book/assemble/refresh-core";
 import { parseRefreshClosed, PROCESSING, type CostRaw, type OpsData, type QueueRaw, type RefreshClosed, type UsageRaw } from "@/lib/bot/ops-data";
+import { BUDGET_WAIT } from "@/lib/pipeline/wait-mark";
 import { callJsonFunction } from "../sql/fn";
 import type { DbOrTx } from "../sql/core";
 
@@ -78,14 +79,15 @@ export class SqlOpsData implements OpsData {
   }
 
   async queue(stuckBefore: string, failedSince: string, refreshBefore: string): Promise<QueueRaw> {
-    const out: QueueRaw = { stuck: null, failed: null, refresh: null };
-    const [stuck, failed, refresh] = await Promise.allSettled([
+    const out: QueueRaw = { stuck: null, failed: null, refresh: null, budget: null };
+    const [stuck, failed, refresh, budget] = await Promise.allSettled([
       (async () =>
         this.db
           .selectFrom("stories")
           .select((eb) => [eb.fn.countAll<number>().as("n"), eb.fn.min("updated_at").as("oldest")])
           .where("status", "in", PROCESSING)
           .where("updated_at", "<", stuckBefore)
+          .where("error", "is distinct from", BUDGET_WAIT)
           .executeTakeFirst())(),
       (async () =>
         this.db
@@ -100,6 +102,13 @@ export class SqlOpsData implements OpsData {
           .select((eb) => [eb.fn.countAll<number>().as("n"), eb.fn.min("first_marked_at").as("oldest")])
           .where("first_marked_at", "<", refreshBefore)
           .executeTakeFirst())(),
+      (async () =>
+        this.db
+          .selectFrom("stories")
+          .select((eb) => eb.fn.countAll<number>().as("n"))
+          .where("status", "in", PROCESSING)
+          .where("error", "=", BUDGET_WAIT)
+          .executeTakeFirst())(),
     ]);
     if (stuck.status === "fulfilled")
       out.stuck = {
@@ -107,6 +116,8 @@ export class SqlOpsData implements OpsData {
         oldest: (stuck.value?.oldest as string | null) ?? null,
       };
     else console.error("[bot] queue stuck", code(stuck.reason));
+    if (budget.status === "fulfilled") out.budget = Number(budget.value?.n ?? 0);
+    else console.error("[bot] queue budget", code(budget.reason));
     if (failed.status === "fulfilled") out.failed = Number(failed.value?.n ?? 0);
     else console.error("[bot] queue failed", code(failed.reason));
     // chapter_refresh — чат T (миграция 20261205160000); нет таблицы — просто не показываем.
