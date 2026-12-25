@@ -1,0 +1,112 @@
+{
+ "scenario": "8-31 8-32 8-33 Логотип, цвет, приветствие и заставка",
+ "file": "b33-k-ekran",
+ "role": "руководитель, планшет",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Планшет до оформления: название центра словами",
+   "status": "прошёл",
+   "ms": 335,
+   "page": "/kiosk",
+   "shots": [
+    "01-planshet-do-oformleniya-nazvanie-centra.jpg",
+    "01-planshet-do-oformleniya-nazvanie-centra-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Кабинет: «Оформление»",
+   "status": "прошёл",
+   "ms": 194,
+   "page": "/center/settings/brand",
+   "shots": [
+    "02-kabinet-oformlenie.jpg",
+    "02-kabinet-oformlenie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Кабинет: цвет, приветствие, «обложки книг» на свободном планшете — сохранено",
+   "status": "прошёл",
+   "ms": 213,
+   "page": "/center/settings/brand",
+   "shots": [
+    "03-kabinet-cvet-privetstvie-oblozhki-knig-n.jpg",
+    "03-kabinet-cvet-privetstvie-oblozhki-knig-n-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Планшет: приветствие и цвет центра, «Сделано с memoroots»",
+   "status": "прошёл",
+   "ms": 133,
+   "page": "/kiosk",
+   "shots": [
+    "04-planshet-privetstvie-i-cvet-centra-sdela.jpg",
+    "04-planshet-privetstvie-i-cvet-centra-sdela-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Логотипа по адресу нет: вместо пустой картинки название",
+   "status": "упал",
+   "ms": 20095,
+   "page": "/kiosk",
+   "shots": [
+    "05-logotipa-po-adresu-net-vmesto-pustoy-kar-upal.jpg",
+    "05-logotipa-po-adresu-net-vmesto-pustoy-kar-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText('ПР-Центр, киоск, админка Оформление планшета android 51807038561').first()\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 6,
+   "title": "Заставка центра после простоя, приветствие; касание возвращает экран",
+   "status": "прошёл",
+   "ms": 2421,
+   "page": "/kiosk",
+   "shots": [
+    "06-zastavka-centra-posle-prostoya-privetstv.jpg",
+    "06-zastavka-centra-posle-prostoya-privetstv-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "П-10: выбраны обложки книг — на заставке обложка",
+   "status": "прошёл",
+   "ms": 4,
+   "page": "/kiosk",
+   "shots": [
+    "07-p-10-vybrany-oblozhki-knig-na-zastavke-o.jpg",
+    "07-p-10-vybrany-oblozhki-knig-na-zastavke-o-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Касание: главный экран на месте; на записи заставки нет",
+   "status": "прошёл",
+   "ms": 5188,
+   "page": "/kiosk/session/17140a6d…",
+   "shots": [
+    "08-kasanie-glavnyy-ekran-na-meste-na-zapisi.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

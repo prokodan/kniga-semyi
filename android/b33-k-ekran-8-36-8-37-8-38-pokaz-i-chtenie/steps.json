@@ -1,0 +1,154 @@
+{
+ "scenario": "8-36 8-37 8-38 «Показ» и «Чтение»: отзыв, нет сети, выход по коду, чужих книг нет",
+ "file": "b33-k-ekran",
+ "role": "гость, планшет",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Показ»: полка своих книг, закрытых и чужих нет",
+   "status": "прошёл",
+   "ms": 550,
+   "page": "/kiosk/show",
+   "shots": [
+    "01-pokaz-polka-svoih-knig-zakrytyh-i-chuzhi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "«Показ»: книга раскрыта",
+   "status": "прошёл",
+   "ms": 6142,
+   "page": "/kiosk/show",
+   "shots": [
+    "02-pokaz-kniga-raskryta.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Разрешение отозвано: книга пропала",
+   "status": "прошёл",
+   "ms": 6332,
+   "page": "/kiosk/show",
+   "shots": [
+    "03-razreshenie-otozvano-kniga-propala.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Нет сети больше минуты: книг на экране нет",
+   "status": "прошёл",
+   "ms": 67388,
+   "page": "/kiosk/show",
+   "shots": [
+    "04-net-seti-bol-she-minuty-knig-na-ekrane-n.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Сеть вернулась: показ снова идёт сам",
+   "status": "прошёл",
+   "ms": 19414,
+   "page": "/kiosk/show",
+   "shots": [
+    "05-set-vernulas-pokaz-snova-idet-sam.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "«Выйти» → «Вернуться к показу»",
+   "status": "прошёл",
+   "ms": 121,
+   "page": "/kiosk/code",
+   "shots": [
+    "06-vyyti-vernut-sya-k-pokazu.jpg",
+    "06-vyyti-vernut-sya-k-pokazu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Без кода запись закрыта; возврат ведёт к показу",
+   "status": "прошёл",
+   "ms": 749,
+   "page": "/kiosk/show",
+   "shots": [
+    "07-bez-koda-zapis-zakryta-vozvrat-vedet-k-p.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Верный код волонтёра открывает очередь",
+   "status": "прошёл",
+   "ms": 1028,
+   "page": "/kiosk/queue",
+   "shots": [
+    "08-vernyy-kod-volontera-otkryvaet-ochered.jpg",
+    "08-vernyy-kod-volontera-otkryvaet-ochered-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "«Чтение»: полка, только разрешённые книги",
+   "status": "прошёл",
+   "ms": 206,
+   "page": "/kiosk/read",
+   "shots": [
+    "09-chtenie-polka-tol-ko-razreshennye-knigi.jpg",
+    "09-chtenie-polka-tol-ko-razreshennye-knigi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Книга открыта, листаем вперёд и назад",
+   "status": "прошёл",
+   "ms": 3887,
+   "page": "/kiosk/read",
+   "shots": [
+    "10-kniga-otkryta-listaem-vpered-i-nazad.jpg",
+    "10-kniga-otkryta-listaem-vpered-i-nazad-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "«О рассказчике»",
+   "status": "прошёл",
+   "ms": 40,
+   "page": "/kiosk/read",
+   "shots": [
+    "11-o-rasskazchike.jpg",
+    "11-o-rasskazchike-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Закрыть, «‹ Назад к полкам»",
+   "status": "прошёл",
+   "ms": 252,
+   "page": "/kiosk/read",
+   "shots": [
+    "12-zakryt-nazad-k-polkam.jpg",
+    "12-zakryt-nazad-k-polkam-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}
