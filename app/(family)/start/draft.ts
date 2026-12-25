@@ -3,6 +3,7 @@
 // пишется при каждом изменении, читается при возврате и стирается после создания книги. Любая ошибка хранилища
 // (приватный режим Safari, квота) — молча без черновика: форма работает как раньше.
 import { LEGAL_RETURN_PREFIX } from "@/components/legal/PolicyLink";
+import { parseRepeatKey, type RepeatKey } from "@/lib/start-once";
 
 // Черновик привязан к виду формы и к адресу (?pack=, ?storyteller=… с древа): другая ссылка — свои поля заранее.
 
@@ -22,6 +23,8 @@ export interface StartDraft {
   agreed: boolean;
   /** v2: название книги правила семья (иначе — подсказка из имени) */
   titleTouched?: boolean;
+  /** #2076: форму уже отправляли — ключ этой отправки: повтор после перезагрузки вернёт ту же книгу */
+  sent?: RepeatKey | null;
 }
 
 /**
@@ -74,6 +77,7 @@ export function parseDraft(raw: string | null, now = Date.now()): StartDraft | n
       packs: d.packs.filter((p): p is string => typeof p === "string").slice(0, 20),
       agreed: d.agreed === true,
       titleTouched: d.titleTouched === true,
+      sent: parseRepeatKey(d.sent),
     };
   } catch {
     return null;

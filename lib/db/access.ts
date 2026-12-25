@@ -101,11 +101,12 @@ export class MemoryFamilyStore implements FamilyStore {
   constructor(readonly stories: Map<string, Story> = new Map()) {}
 
   async createFamily(input: NewFamily) {
+    if (input.repeat && this.families.has(input.repeat.id)) throw new Error('создание семьи: duplicate key value violates unique constraint "families_pkey"');
     const now = new Date().toISOString();
     const family: Family = {
-      id: randomUUID(),
+      id: input.repeat?.id ?? randomUUID(),
       name: input.name,
-      access_token: randomBytes(32).toString("hex"),
+      access_token: input.repeat?.token ?? randomBytes(32).toString("hex"),
       gift_date: input.gift_date,
       source: "family",
       contact: input.contact,

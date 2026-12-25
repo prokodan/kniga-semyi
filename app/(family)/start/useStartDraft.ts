@@ -37,8 +37,8 @@ export function useStartDraft({
   onEarlyInput?: (fields: Record<string, string>) => void;
   /** #833: галочки и переключатели, отмеченные до гидрации (поле, значение, состояние) — перенести в состояние формы */
   onEarlyChecks?: (checks: EarlyCheck[]) => void;
-  /** то, чего нет в DOM формы (v2: правила ли семья название) */
-  extra?: () => Partial<Pick<StartDraft, "titleTouched">>;
+  /** то, чего нет в DOM формы (v2: правила ли семья название; #2076: ключ отправки) */
+  extra?: () => Partial<Pick<StartDraft, "titleTouched" | "sent">>;
 }) {
   const keyRef = useRef<string | null>(null);
   const live = useRef({ onRestore, onEarlyInput, onEarlyChecks, extra });

@@ -2,7 +2,7 @@
 // в той же вкладке; после «Назад» форма /start была пустой. Теперь черновик в sessionStorage: поля, выборы и галочка
 // на месте, после создания книги черновик стирается. Ссылку открываем в той же вкладке — снимаем target, как делает iPhone.
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { skipOwnerEmail } from "./support";
+import { agreeConsent, skipOwnerEmail, startFormReady } from "./support";
 
 const START = "/start?country=KZ&pack=koryo"; // С1: страна уже выбрана
 
@@ -68,4 +68,33 @@ test("/start: политика в той же вкладке → «Назад» 
   await expect(page.getByLabel("Имя, как зовут в семье")).toHaveValue("");
   await expect(page.getByLabel("Год рождения")).toHaveValue("");
   await expect(page.getByRole("checkbox", { name: /Рассказчи.* знает/ })).not.toBeChecked();
+});
+
+test("#2076: ответ потерялся, страницу перезагрузили, нажали ещё раз — та же книга, а не вторая", async ({ page }) => {
+  await page.goto(START);
+  await startFormReady(page);
+  await page.getByLabel("Имя, как зовут в семье").fill("Анна Ким");
+  await agreeConsent(page);
+  let first = "";
+  await page.route(
+    "**/api/families",
+    async (route) => {
+      first = ((await (await route.fetch()).json()) as { url: string }).url; // книга создана, а ответ до телефона не дошёл
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  const create = page.getByRole("button", { name: "Создать книгу" });
+  await create.click();
+  await expect(create).toBeEnabled();
+  await expect.poll(() => first).toMatch(/^\/f\//);
+
+  await page.reload();
+  await startFormReady(page);
+  await expect(page.getByLabel("Имя, как зовут в семье")).toHaveValue("Анна Ким");
+  await skipOwnerEmail(page);
+  const again = page.waitForResponse((r) => r.url().endsWith("/api/families") && r.request().method() === "POST");
+  await create.click();
+  expect(((await (await again).json()) as { url: string }).url === first, "повтор открыл другую книгу").toBe(true); // сами ссылки в лог не пишем
+  await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
 });

@@ -87,6 +87,33 @@ kioskContract("Kysely (PGlite)", async () => {
   return { store: new SqlKioskStore(db, new SqlFamilyStore(db)) };
 });
 
+// #2076: вход по общему PIN с выключенным centers_v1 — строки центра с ключом нет, повтор узнаётся по id книги
+describe("#2076: повтор карточки с тем же ключом — та же книга, другой ключ и карточка без ключа — новые", () => {
+  for (const [name, make] of [
+    ["память", async (): Promise<KioskStore> => new MemoryKioskStore(new MemoryFamilyStore())],
+    [
+      "Kysely (PGlite)",
+      async (): Promise<KioskStore> => {
+        await db.deleteFrom("families").execute();
+        return new SqlKioskStore(db, new SqlFamilyStore(db), false);
+      },
+    ],
+  ] as const)
+    it(name, async () => {
+      const store = await make();
+      const idem = randomUUID();
+      const [a, b] = [await store.createElder(AKNC, { ...elder(), idem }), await store.createElder(AKNC, { ...elder(), idem })];
+      expect([b.family.id, b.storyteller.id]).toEqual([a.family.id, a.storyteller.id]);
+      const other = [await store.createElder(AKNC, { ...elder(), idem: randomUUID() }), await store.createElder(AKNC, elder())];
+      expect(new Set([a, ...other].map((x) => x.family.id)).size).toBe(3);
+      expect(await store.queue(AKNC, new Date(Date.now() - 3_600_000))).toHaveLength(3);
+      // нажали два раза подряд, пока первый ещё пишет
+      const twice = randomUUID();
+      const race = await Promise.all([store.createElder(AKNC, { ...elder(), idem: twice }), store.createElder(AKNC, { ...elder(), idem: twice })]);
+      expect(race[1].family.id).toBe(race[0].family.id);
+    });
+});
+
 // ---------------------------------------------------------------- checkout
 
 function ordersContract(name: string, make: () => Promise<{ store: DemoOrderStore; family: () => Promise<string> }>) {
