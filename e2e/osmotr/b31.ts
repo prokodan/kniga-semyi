@@ -195,6 +195,7 @@ export async function campaign(osm: Osm, o: { gift?: string; pct?: number; maxUs
   if (o.gift) {
     await form.locator('input[name="kind"][value="gift"]').check();
     await form.locator('select[name="giftSku"]').selectOption(o.gift);
+    await form.locator('input[name="confirm"]').check(); // 100 % — отдаём бесплатно
   } else await form.locator('input[name="value"]').fill(String(o.pct ?? 20));
   await form.locator('input[name="title"]').fill(`${CHAT} ${code}`);
   if (await form.locator('input[name="maxUses"]').isVisible().catch(() => false)) await form.locator('input[name="maxUses"]').fill(String(o.maxUses ?? 50));

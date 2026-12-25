@@ -5,8 +5,11 @@ import { useEffect, useState } from "react";
 
 const next = (old: string) => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : old);
 
-/** value — ключ с сервера (randomUUID()): с ним форма работает и без JavaScript. */
-export function RepeatKey({ name = "id", value }: { name?: string; value: string }) {
+/**
+ * value — ключ с сервера (randomUUID()): с ним форма работает и без JavaScript. Форма осталась на экране после ответа — дайте key = id
+ * созданного (useLast, #2051): следующая отправка будет новой, а повтор после отказа — тем же действием.
+ */
+export function RepeatKey({ name = "id", value = "" }: { name?: string; value?: string }) {
   const [key, setKey] = useState(value);
   useEffect(() => {
     const renew = () => setKey(next(value));

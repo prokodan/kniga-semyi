@@ -174,8 +174,9 @@ describe("проверка кода", () => {
     expect(p).toMatchObject({ max_uses: 1, ends_at: null });
     await expect(s.promo.createCampaign({ kind: "campaign", title: "К", discountKind: "pct", discountValue: 120 })).rejects.toThrow("Процент");
     await expect(s.promo.addCampaignCode(c, "ab")).rejects.toThrow("4–24");
-    await s.promo.addCampaignCode(c, "TAKEN-1");
-    await expect(s.promo.addCampaignCode(c, "taken-1")).rejects.toThrow("уже есть");
+    const mine = await s.promo.addCampaignCode(c, "TAKEN-1");
+    await expect(s.promo.addCampaignCode(p, "taken-1")).rejects.toThrow("уже есть");
+    expect((await s.promo.addCampaignCode(c, "taken-1")).id).toBe(mine.id); // повтор той же кампании (#2051) — тот же код
   });
 });
 

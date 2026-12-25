@@ -2,6 +2,7 @@
 // superadmin / support / lab / center. Вход сотрудника — обычный код на почту (/login?next=/admin), нужен accounts_v1.
 import type { Metadata } from "next";
 import { Badge, Notice, Section, btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { staffStore } from "@/lib/db/staff";
 import { currentStaff, pinFallbackOn, staffHasSuperadmin, staffLabels, staffLoginOn } from "@/lib/staff/server";
 import { STAFF_ROLES, STAFF_ROLE_RU, type StaffRow } from "@/lib/staff/types";
@@ -55,15 +56,15 @@ export default async function StaffPage({ searchParams }: { searchParams: Search
     <SuperShell title="Сотрудники" ok={one(sp.ok)} err={one(sp.err)}>
       {!store ? <Notice tone="err">Хранилище суперадминки не настроено (нужен DATABASE_URL).</Notice> : null}
       {loadErr ? <Notice tone="err">Не удалось прочитать сотрудников: {loadErr}</Notice> : null}
-      {!staffLoginOn() ? <Notice tone="err">Вход кодом на почту выключен (нужны флаг accounts_v1, AUTH_PEPPER и ACCOUNT_KEY) — сотрудники не смогут войти.</Notice> : null}
+      {!staffLoginOn() ? <Notice tone="err">Вход кодом на почту на этом сайте не настроен (accounts_v1, AUTH_PEPPER, ACCOUNT_KEY): сотрудники не смогут войти.</Notice> : null}
       <Notice tone="info">
         {bootstrap
           ? "Суперадминов ещё нет: добавьте себя по запасному PIN. После этого правка сотрудников и данные семей — только кодом на почту."
-          : `Правка — суперадмин кодом на почту со свежим кодом. Запасной PIN ${pinFallbackOn() ? "работает для входа, но данные семей не открывает" : "выключен (ADMIN_PIN_FALLBACK=off)"}.`}
+          : `Менять сотрудников может только суперадмин, вошедший кодом на почту не больше 10 минут назад. Запасной PIN ${pinFallbackOn() ? "работает для входа, но данные семей не открывает" : "выключен"}.`}
       </Notice>
 
-      <Section title="Добавить сотрудника" hint="Почта хранится только HMAC и шифртекстом; на экране — маска.">
-        <form action={addStaffAction} className="flex flex-col gap-2">
+      <Section title="Добавить сотрудника" hint="Почту храним зашифрованной, на экране видны только первые буквы.">
+        <ActionForm action={addStaffAction} className="flex flex-col gap-2">
           <label className="flex flex-col gap-1">
             Почта
             <input name="email" type="email" required autoComplete="off" className={inputCls} />
@@ -72,10 +73,10 @@ export default async function StaffPage({ searchParams }: { searchParams: Search
             Роль
             <RoleSelect name="role" />
           </label>
-          <button type="submit" className={btnCls}>
+          <SubmitButton busy="add" className={btnCls}>
             Сохранить
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
       </Section>
 
       <Section title={`Сотрудники: ${rows.length}`} hint={STAFF_ROLES.map((r) => `${STAFF_ROLE_RU[r]} — ${ROLE_HINT[r]}`).join(" · ")}>
@@ -88,20 +89,20 @@ export default async function StaffPage({ searchParams }: { searchParams: Search
                 {me?.row.id === r.id ? <span className="text-sm text-muted">это вы</span> : null}
               </p>
               <div className="flex flex-wrap gap-2">
-                <form action={setStaffRoleAction} className="flex flex-wrap gap-2">
+                <ActionForm action={setStaffRoleAction} className="flex flex-wrap gap-2">
                   <input type="hidden" name="id" value={r.id} />
                   <RoleSelect name="role" value={r.role} />
-                  <button type="submit" className={btnGhostCls}>
+                  <SubmitButton busy="save" className={btnGhostCls}>
                     Сменить роль
-                  </button>
-                </form>
-                <form action={setStaffActiveAction}>
+                  </SubmitButton>
+                </ActionForm>
+                <ActionForm action={setStaffActiveAction}>
                   <input type="hidden" name="id" value={r.id} />
                   <input type="hidden" name="active" value={r.active ? "false" : "true"} />
-                  <button type="submit" className={btnGhostCls}>
+                  <SubmitButton busy="save" className={btnGhostCls}>
                     {r.active ? "Выключить" : "Включить"}
-                  </button>
-                </form>
+                  </SubmitButton>
+                </ActionForm>
               </div>
             </li>
           ))}

@@ -194,8 +194,8 @@ test("/admin/voice: без выбора моделей — основная ба
   await expect(page.locator("[data-route-now]")).toHaveText("заглушка ИИ");
   await expect(page.getByRole("heading", { name: /4\./ })).toBeVisible();
   await expect(page.locator("[data-share]").first()).toBeVisible(); // доля синтез / браузер, цель ≥ 90 %
-  // #578: генерация — на сервере (кнопка «Запустить / Продолжить на сервере» или, пока идёт запуск соседнего теста, «Сервер генерирует…»)
-  await expect(page.getByRole("button", { name: /на сервере|Сервер генерирует/ })).toBeVisible();
+  // #578: генерация — на сервере (кнопка «Запустить / Продолжить на сервере» или, пока идёт запуск соседнего теста, «Сервер озвучивает…»)
+  await expect(page.getByRole("button", { name: /на сервере|Сервер озвучивает/ })).toBeVisible();
   await expect(page.locator("[data-server-progress]")).toContainText(/готово \d+ из \d+ фраз · упало \d+ · осталось \d+/);
   await expect(page.getByRole("heading", { name: "3. Произношение имён и мест" })).toBeVisible();
   await shot(page, "04-admin", false); // страница длинная (84 фразы библиотеки) — WebKit не снимает выше 32 767 px
@@ -245,7 +245,7 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
       for (const p of [0, 1, 2]) {
         if (await radio(p, 0).isChecked()) continue;
         await radio(p, 0).check();
-        await expect(state(p)).toHaveText("Сохранено: играет дубль 1 ✓", { timeout: 20_000 });
+        await expect(state(p)).toHaveText("Сохранено: играет вариант 1 ✓", { timeout: 20_000 });
       }
     };
     await reset();
@@ -257,9 +257,9 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
     await radio(0, 2).check();
     await radio(1, 1).check();
     await radio(2, 2).check();
-    await expect(state(0)).toHaveText("Сохранено: играет дубль 3 ✓", { timeout: 20_000 });
-    await expect(state(1)).toHaveText("Сохранено: играет дубль 2 ✓", { timeout: 20_000 });
-    await expect(state(2)).toHaveText("Сохранено: играет дубль 3 ✓", { timeout: 20_000 });
+    await expect(state(0)).toHaveText("Сохранено: играет вариант 3 ✓", { timeout: 20_000 });
+    await expect(state(1)).toHaveText("Сохранено: играет вариант 2 ✓", { timeout: 20_000 });
+    await expect(state(2)).toHaveText("Сохранено: играет вариант 3 ✓", { timeout: 20_000 });
     expect(await page.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true); // страница не перезагружалась
     expect(page.url()).toBe(url);
     await shot(page, "06-take-picked", false);
@@ -334,7 +334,7 @@ test("#593: отклик сразу после ответа; живой синт
     await page.goto("/admin/voice");
     // запасной способ (из вкладки) — под спойлером; основной — «Запустить на сервере» (тест Slow 3G)
     await page.getByText("Запасной способ: генерировать из этой вкладки").click();
-    await page.getByRole("button", { name: /Сгенерировать библиотеку/ }).click();
+    await page.getByRole("button", { name: /Озвучить все фразы/ }).click();
     await expect(page.getByText(/Библиотека готова/)).toBeVisible({ timeout: 180_000 });
   });
 

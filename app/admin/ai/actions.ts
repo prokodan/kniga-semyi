@@ -100,7 +100,7 @@ export async function saveProviderLimits(fd: FormData) {
   return guarded(`provider-${provider}`, async () => {
     const daily = parseOptionalNumber(fd.get("daily_budget_usd"), { max: 10_000, label: "Бюджет дня" });
     const monthly = parseOptionalNumber(fd.get("monthly_budget_usd"), { max: 100_000, label: "Бюджет месяца" });
-    const cooldown = parseOptionalNumber(fd.get("cooldown_minutes"), { max: 1440, int: true, label: "Остывание" });
+    const cooldown = parseOptionalNumber(fd.get("cooldown_minutes"), { max: 1440, int: true, label: "Пауза после сбоя" });
     await getAdminSource().saveProvider(provider, {
       daily_budget_usd: daily,
       monthly_budget_usd: monthly,

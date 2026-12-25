@@ -6,6 +6,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Badge, Notice, Section, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { allowed } from "@/lib/authz/server";
 import { staffOn } from "@/lib/staff/server";
 import { activeRegions } from "@/lib/regions";
@@ -93,7 +94,7 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
                   {!set && rows ? <span className="text-sm text-muted"> · строки нет</span> : null}
                 </span>
                 {canEdit ? (
-                  <form action={setRegionDefaultAction} className="flex gap-2" data-region-form={o.id}>
+                  <ActionForm action={setRegionDefaultAction} className="flex gap-2" data-region-form={o.id}>
                     <input type="hidden" name="country" value={o.id} />
                     <select name="region" defaultValue={effective} className={inputCls} aria-label={`Регион для ${o.label}`}>
                       {active.map((r) => (
@@ -102,10 +103,10 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
                         </option>
                       ))}
                     </select>
-                    <button type="submit" className={btnGhostCls}>
+                    <SubmitButton busy="save" className={btnGhostCls}>
                       Сохранить
-                    </button>
-                  </form>
+                    </SubmitButton>
+                  </ActionForm>
                 ) : null}
               </li>
             );

@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, btnCls, btnGhostCls, Card, Notice, Section } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import type { RelayoutChapter, RelayoutTo } from "@/lib/book/assemble/relayout";
 import { adminChapters } from "@/lib/db/admin";
 import { bookRepoOrNull } from "@/lib/db/book";
@@ -73,7 +74,7 @@ export default async function RelayoutPage({ searchParams }: { searchParams: Pro
         {options.length === 0 ? (
           <p className="text-sm text-muted">Семей с готовыми главами нет.</p>
         ) : (
-          <form action={PATH} className="flex flex-col gap-3">
+          <form action={PATH} method="get" className="flex flex-col gap-3">
             {options.map((f) => (
               <label key={f.id} className="flex min-h-12 items-center gap-3 text-sm">
                 <input type="checkbox" name="family" value={f.id} defaultChecked={picked.includes(f.id)} className="size-5 accent-seal" />
@@ -106,7 +107,7 @@ export default async function RelayoutPage({ searchParams }: { searchParams: Pro
               ))}
               {t.busy ? <p className="text-sm text-muted">Глава этой книги сейчас собирается. Обновите страницу через несколько минут.</p> : null}
               {t.changed.length && !t.busy ? (
-                <form action={relayoutAction} className="mt-2 flex flex-col gap-3 border-t border-line pt-3">
+                <ActionForm action={relayoutAction} className="mt-2 flex flex-col gap-3 border-t border-line pt-3">
                   <input type="hidden" name="family" value={p.familyId} />
                   <input type="hidden" name="teller" value={t.storytellerId} />
                   <input type="hidden" name="to" value={to} />
@@ -114,10 +115,10 @@ export default async function RelayoutPage({ searchParams }: { searchParams: Pro
                     <input type="checkbox" name="sure" required className="size-5 accent-seal" />
                     <span>«Было и стало» посмотрел. Пока главы собираются, семья видит в них рассказы; сборка тратит деньги на ИИ.</span>
                   </label>
-                  <button type="submit" className={btnCls}>
+                  <SubmitButton className={btnCls}>
                     {to === "old" ? "Вернуть прежнюю раскладку" : "Пересобрать"}
-                  </button>
-                </form>
+                  </SubmitButton>
+                </ActionForm>
               ) : null}
             </Card>
           ))}

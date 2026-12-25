@@ -37,9 +37,12 @@ osmotr("10-53 Просьбы из Рода", { role: "оператор" }, async
     const n = await answered.count();
     osm.note(await press(p, answered.first()));
     osm.note(`кнопок «Ответили»: ${n} → ${await answered.count()}`);
-    const close = p.getByRole("button", { name: "Закрыть просьбу" });
+    const close = p.locator("summary", { hasText: "Закрыть просьбу" });
     osm.note(`кнопок «Закрыть»: ${await close.count()}`);
-    if (await close.count()) osm.note(await press(p, close.first()));
+    if (await close.count()) {
+      await close.first().click();
+      osm.note(await press(p, p.getByRole("button", { name: "Да, закрыть" }).first()));
+    }
     const states = await must<{ state: string; answered_at: string | null }[]>("просьбы", db().from("person_requests").select("state, answered_at").eq("family_id", a.id));
     osm.note(`в базе: ${states.map((s) => `${s.state}${s.answered_at ? "+ответ" : ""}`).join(", ")}; меню: ${await menu()}`);
     await p.goto("/admin/rod-requests");

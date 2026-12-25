@@ -48,11 +48,11 @@ export class SqlPromoStore implements PromoStore {
       const row = await this.db
         .insertInto("promo_campaigns")
         .values(values)
-        .onConflict((oc) => oc.column("slug").doNothing())
+        .onConflict((oc) => oc.doNothing())
         .returningAll()
         .executeTakeFirst();
       if (row) return asCampaign(row);
-      return asCampaign(await this.db.selectFrom("promo_campaigns").selectAll().where("slug", "=", c.slug!).executeTakeFirstOrThrow());
+      return asCampaign(await this.db.selectFrom("promo_campaigns").selectAll().where((eb) => eb.or([...(c.id ? [eb("id", "=", c.id)] : []), ...(c.slug ? [eb("slug", "=", c.slug)] : [])])).executeTakeFirstOrThrow());
     });
   }
 

@@ -69,7 +69,7 @@ export function RefundQueue({ refunds, returnTo, refundAction }: { refunds: Refu
                   {r.net ? (
                     <label className="flex min-h-12 items-center gap-2">
                       <input type="checkbox" name="net" value="yes" required className="size-6 shrink-0" />
-                      Вычет проверил
+                      Скидку проверил
                     </label>
                   ) : null}
                 </Confirm>
@@ -99,7 +99,7 @@ export function DeletionQueue({ deletions, returnTo, cancelAction }: { deletions
               <ActionForm action={cancelAction} className="ml-auto">
                 <input type="hidden" name="return" value={returnTo} />
                 <input type="hidden" name="family" value={x.family_id} />
-                <SubmitButton busy="wait" className={`${btn} border-line bg-paper`}>
+                <SubmitButton className={`${btn} border-line bg-paper`}>
                   Отменить удаление
                 </SubmitButton>
               </ActionForm>
