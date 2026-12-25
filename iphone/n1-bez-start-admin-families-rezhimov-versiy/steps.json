@@ -1,0 +1,217 @@
+{
+ "scenario": "/admin/families: режимов версий нет; флаг «всем» выключается семье записью «!имя», «снять запрет» — снова включён",
+ "file": "n1-bez-start",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "01-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('start-email-later')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-start-emai.jpg",
+    "02-ekran-pered-click-getbytestid-start-emai-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "03-ekran-pered-click-getbyrole-button-name.jpg",
+    "03-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /admin",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "04-ekran-pered-goto-admin.jpg",
+    "04-ekran-pered-goto-admin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "05-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /admin/families?source=family",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "06-ekran-pered-goto-admin-families-source-f.jpg",
+    "06-ekran-pered-goto-admin-families-source-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «goto» /admin",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/families",
+   "shots": [
+    "07-ekran-pered-goto-admin.jpg",
+    "07-ekran-pered-goto-admin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «goto» /admin/families?source=family",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "08-ekran-pered-goto-admin-families-source-f.jpg",
+    "08-ekran-pered-goto-admin-families-source-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» locator('li[data-family=\"9eb82e0e-9e82-48e4-8482-9b4893d1629",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/families",
+   "shots": [
+    "09-ekran-pered-click-locator-li-data-family.jpg",
+    "09-ekran-pered-click-locator-li-data-family-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «goto» /admin",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/families",
+   "shots": [
+    "10-ekran-pered-goto-admin.jpg",
+    "10-ekran-pered-goto-admin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «goto» /admin/families?source=family",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "11-ekran-pered-goto-admin-families-source-f.jpg",
+    "11-ekran-pered-goto-admin-families-source-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «goto» /admin",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/families",
+   "shots": [
+    "12-ekran-pered-goto-admin.jpg",
+    "12-ekran-pered-goto-admin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «goto» /admin/families?source=family",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "13-ekran-pered-goto-admin-families-source-f.jpg",
+    "13-ekran-pered-goto-admin-families-source-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «click» locator('li[data-family=\"9eb82e0e-9e82-48e4-8482-9b4893d1629",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/families",
+   "shots": [
+    "14-ekran-pered-click-locator-li-data-family.jpg",
+    "14-ekran-pered-click-locator-li-data-family-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран перед «goto» /admin",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/families",
+   "shots": [
+    "15-ekran-pered-goto-admin.jpg",
+    "15-ekran-pered-goto-admin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Экран перед «goto» /admin/families?source=family",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "16-ekran-pered-goto-admin-families-source-f.jpg",
+    "16-ekran-pered-goto-admin-families-source-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/families",
+   "shots": [
+    "17-konec-gotovogo-testa.jpg",
+    "17-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
