@@ -1,0 +1,54 @@
+{
+ "scenario": "1-39 Долгое ожидание: «Дальше, не ждать»",
+ "file": "b3-1-s1x",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Отправил ответ, расшифровка «зависла»",
+   "status": "прошёл",
+   "ms": 1262,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-otpravil-otvet-rasshifrovka-zavisla.jpg",
+    "01-otpravil-otvet-rasshifrovka-zavisla-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Появилась кнопка «Дальше, не ждать»",
+   "status": "прошёл",
+   "ms": 9965,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-poyavilas-knopka-dal-she-ne-zhdat.jpg",
+    "02-poyavilas-knopka-dal-she-ne-zhdat-ves.jpg"
+   ],
+   "remarks": [
+    "кнопка через 10 с после отправки; на экране: В Книга: Вымышленная Мария ▾ ← К книге Вопросы: русский ▾ Слушаем ваш рассказ и готовим следующий вопрос… Дальше, не ждать Сообщить о проблеме"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Ведёт к следующему вопросу, рассказ сохранён",
+   "status": "прошёл",
+   "ms": 913,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-vedet-k-sleduyuschemu-voprosu-rasskaz-so.jpg",
+    "03-vedet-k-sleduyuschemu-voprosu-rasskaz-so-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 409 (Conflict)"
+ ]
+}

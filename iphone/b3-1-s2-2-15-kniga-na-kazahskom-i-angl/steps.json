@@ -1,0 +1,56 @@
+{
+ "scenario": "2-15 Книга на казахском и английском: своя пара отмечена, к ней можно вернуться",
+ "file": "b3-1-s2",
+ "role": "ссылка",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "До главы: нынешняя пара отмечена в списке",
+   "status": "упал",
+   "ms": 20591,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-do-glavy-nyneshnyaya-para-otmechena-v-sp-upal.jpg",
+    "01-do-glavy-nyneshnyaya-para-otmechena-v-sp-upal-ves.jpg"
+   ],
+   "remarks": [
+    "варианты: ✓ Қазақша | English | Русский и корейский глава по-русски, рядом перевод на корейский | Русский и казахский глава по-русски, рядом перевод на казахский | Только русский без перевода"
+   ],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByRole('radio', { checked: true })\nExpected pattern: /английск/i\nReceived string:  \"✓ Қазақша | English\"\nTimeout: 20000ms\n\nCall log:"
+  },
+  {
+   "n": 2,
+   "title": "Выбрал другой вариант с согласием",
+   "status": "прошёл",
+   "ms": 841,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-vybral-drugoy-variant-s-soglasiem.jpg",
+    "02-vybral-drugoy-variant-s-soglasiem-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "К паре «казахский и английский» можно вернуться",
+   "status": "упал",
+   "ms": 12,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-k-pare-kazahskiy-i-angliyskiy-mozhno-ver-upal.jpg",
+    "03-k-pare-kazahskiy-i-angliyskiy-mozhno-ver-upal-ves.jpg"
+   ],
+   "remarks": [
+    "варианты после смены: Қазақша | English | Русский и корейский глава по-русски, рядом перевод на корейский | ✓ Русский и казахский глава по-русски, рядом перевод на казахский | Только русский без перевода"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+  }
+ ],
+ "books": [],
+ "site": []
+}

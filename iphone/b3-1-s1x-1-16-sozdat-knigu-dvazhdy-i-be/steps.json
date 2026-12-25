@@ -1,0 +1,79 @@
+{
+ "scenario": "1-16 «Создать книгу» дважды и без сети",
+ "file": "b3-1-s1x",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Два быстрых нажатия",
+   "status": "прошёл",
+   "ms": 792,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-dva-bystryh-nazhatiya.jpg",
+    "01-dva-bystryh-nazhatiya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Книга одна",
+   "status": "прошёл",
+   "ms": 43,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-kniga-odna.jpg",
+    "02-kniga-odna-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Нажал без сети",
+   "status": "прошёл",
+   "ms": 3357,
+   "page": "/start",
+   "shots": [
+    "03-nazhal-bez-seti.jpg",
+    "03-nazhal-bez-seti-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран говорит об ошибке, введённое на месте",
+   "status": "прошёл",
+   "ms": 15,
+   "page": "/start",
+   "shots": [
+    "04-ekran-govorit-ob-oshibke-vvedennoe-na-me.jpg",
+    "04-ekran-govorit-ob-oshibke-vvedennoe-na-me-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: , фото, дата подарка (можно пропустить) Нет связи. Проверьте интернет и попробуйте ещё раз. Рассказчик (рассказчица) знает, что его (её) рассказ записывается для семейной книги, и согласен (согласна) Создавая книгу, вы соглашаетесь с Политикой конфиденциальнос"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Сеть вернулась: повтор создаёт одну книгу",
+   "status": "упал",
+   "ms": 191,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "05-set-vernulas-povtor-sozdaet-odnu-knigu-upal.jpg",
+    "05-set-vernulas-povtor-sozdaet-odnu-knigu-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(received).toHaveLength(expected)\n\nExpected length: 1\nReceived length: 2\nReceived array:  [{\"book_langs\": [\"ru\"], \"culture_packs\": [\"general\", \"kz\"], \"id\": \"1157bf25…\", \"labs\": []}, {\"book_langs\": [\"ru\"], \"culture_packs\": [\"general\"], \"id\": \"f63911ca…\", \"labs\": []}]"
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}

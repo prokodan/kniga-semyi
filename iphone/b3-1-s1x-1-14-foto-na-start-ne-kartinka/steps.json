@@ -1,0 +1,106 @@
+{
+ "scenario": "1-14 Фото на /start: не картинка, больше 4 МБ, обычное",
+ "file": "b3-1-s1x",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Заполнил форму",
+   "status": "прошёл",
+   "ms": 466,
+   "page": "/start",
+   "shots": [
+    "01-zapolnil-formu.jpg",
+    "01-zapolnil-formu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Выбрал негодный файл (текстовый файл): понятное сообщение",
+   "status": "упал",
+   "ms": 15016,
+   "page": "/start",
+   "shots": [
+    "02-vybral-negodnyy-fayl-tekstovyy-fayl-pony-upal.jpg",
+    "02-vybral-negodnyy-fayl-tekstovyy-fayl-pony-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator:  getByText(/Это фото не получилось открыть/)\nExpected: visible\nReceived: hidden\nTimeout:  15000ms\n\nCall log:"
+  },
+  {
+   "n": 3,
+   "title": "Выбрал негодный файл (битая картинка): понятное сообщение",
+   "status": "упал",
+   "ms": 15015,
+   "page": "/start",
+   "shots": [
+    "03-vybral-negodnyy-fayl-bitaya-kartinka-pon-upal.jpg",
+    "03-vybral-negodnyy-fayl-bitaya-kartinka-pon-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText(/Это фото не получилось открыть/)\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 4,
+   "title": "Выбрал снимок больше 4 МБ: принят, сообщение об ошибке ушло",
+   "status": "упал",
+   "ms": 31019,
+   "page": "/start",
+   "shots": [
+    "04-vybral-snimok-bol-she-4-mb-prinyat-soobs-upal.jpg",
+    "04-vybral-snimok-bol-she-4-mb-prinyat-soobs-upal-ves.jpg"
+   ],
+   "remarks": [
+    "размер снимка: 7.3 МБ"
+   ],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator:  getByAltText('Фото рассказчика')\nExpected: visible\nReceived: hidden\nTimeout:  30000ms\n\nCall log:"
+  },
+  {
+   "n": 5,
+   "title": "Поменял на обычный снимок",
+   "status": "упал",
+   "ms": 15092,
+   "page": "/start",
+   "shots": [
+    "05-pomenyal-na-obychnyy-snimok-upal.jpg",
+    "05-pomenyal-na-obychnyy-snimok-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator:  getByAltText('Фото рассказчика')\nExpected: visible\nReceived: hidden\nTimeout:  15000ms\n\nCall log:"
+  },
+  {
+   "n": 6,
+   "title": "Создал книгу",
+   "status": "прошёл",
+   "ms": 309,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "06-sozdal-knigu.jpg",
+    "06-sozdal-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Фото сохранилось и видно на странице книги",
+   "status": "прошёл",
+   "ms": 290,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "07-foto-sohranilos-i-vidno-na-stranice-knig.jpg",
+    "07-foto-sohranilos-i-vidno-na-stranice-knig-ves.jpg"
+   ],
+   "remarks": [
+    "картинки: «» видна (файл семьи); «» видна; «» видна; «Вымышленная Мария» видна (файл семьи)"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

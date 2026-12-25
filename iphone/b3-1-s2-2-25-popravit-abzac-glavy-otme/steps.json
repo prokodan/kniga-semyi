@@ -1,0 +1,74 @@
+{
+ "scenario": "2-25 Поправить абзац главы: отмена, правка, пустой, длинный",
+ "file": "b3-1-s2",
+ "role": "соавтор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Отмена»: текст прежний",
+   "status": "упал",
+   "ms": 21006,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-otmena-tekst-prezhniy-upal.jpg",
+    "01-otmena-tekst-prezhniy-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByTestId('chapter-para-ru-1')\nExpected substring: \"Утром пахло хлебом.\"\nReceived string:    \"Передумал.Пустой абзац вернёт текст книги — так тоже можно.ОтменаСохранить\"\nTimeout: 20000ms\n\nCall log:"
+  },
+  {
+   "n": 2,
+   "title": "Поправил: «ваша правка», видно после перезагрузки",
+   "status": "прошёл",
+   "ms": 1214,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-popravil-vasha-pravka-vidno-posle-pereza.jpg",
+    "02-popravil-vasha-pravka-vidno-posle-pereza-ves.jpg"
+   ],
+   "remarks": [
+    "сообщение: «Ваша правка сохранена — проверьте»"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Вставил 4 200 знаков: сказали, что не поместилось",
+   "status": "упал",
+   "ms": 336729,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test timeout of 360000ms exceeded.\nCall log:\n  - waiting for getByTestId('chapter-edit-save')\n    - locator resolved to <button disabled type=\"submit\" data-submit=\"_r_0_\" data-testid=\"chapter-edit-save\" class=\"min-h-12 rounded-button bg-ink px-3 text-base text-paper disabled:opacity-60\">Сохранить</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action"
+  },
+  {
+   "n": 4,
+   "title": "Больше 4000 знаков в запросе: понятный отказ",
+   "status": "упал",
+   "ms": 18,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 5,
+   "title": "Пустой абзац возвращает прежний текст",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: TypeError: Load failed",
+  "консоль: [global-error]  Load failed"
+ ]
+}

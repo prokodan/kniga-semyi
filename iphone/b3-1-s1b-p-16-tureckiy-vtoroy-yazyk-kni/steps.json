@@ -1,0 +1,24 @@
+{
+ "scenario": "П-16 Турецкий — второй язык книги: глава собирается",
+ "file": "b3-1-s1b",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Язык книги «Türkçe» предлагают добавить",
+   "status": "упал",
+   "ms": 419813,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test timeout of 420000ms exceeded.\nCall log:\n  - waiting for getByTestId('lang-add-open').first()\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}

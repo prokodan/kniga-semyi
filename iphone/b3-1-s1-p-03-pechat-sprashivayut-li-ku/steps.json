@@ -1,0 +1,41 @@
+{
+ "scenario": "П-03 Печать: спрашивают ли, куда и кому везти книгу",
+ "file": "b3-1-s1",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Печатная версия: экран оплаты",
+   "status": "прошёл",
+   "ms": 316,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "01-pechatnaya-versiya-ekran-oplaty.jpg",
+    "01-pechatnaya-versiya-ekran-oplaty-ves.jpg"
+   ],
+   "remarks": [
+    "оплата: полей 8; про адрес: «в зашифрованном виде и стираем после вручения. Кому Телефон получателя Адрес Страна, город, улица, дом, квартира, индекс Код общины или пром»"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Оплатил (демо)",
+   "status": "упал",
+   "ms": 30046,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "02-oplatil-demo-upal.jpg",
+    "02-oplatil-demo-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { name: /Спасибо!/ })\nExpected: visible\nTimeout: 30000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}
