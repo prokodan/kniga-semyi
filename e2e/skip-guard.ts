@@ -37,7 +37,7 @@ export const ALLOWED_SKIPS: readonly AllowedSkip[] = [
   { project: "saas", file: "start-any-lang-saas.journey.spec.ts", title: /› книга [a-z,]+: лист/, runsIn: "saas-supabase-js", why: START_V3 },
   { project: "saas", file: "start-traditions-saas.journey.spec.ts", title: /^А5: традиции предлагаем/, runsIn: "saas-supabase-js", why: START_V3 },
   { project: "saas", file: "start-v3-saas.journey.spec.ts", title: /^Л1c: (общая ссылка|ссылка АКНЦ|prefers-reduced-motion)/, runsIn: "saas-supabase-js", why: START_V3 },
-  { project: "saas-supabase-js", file: "google-login.journey.spec.ts", title: /^(S1г: «Войти через Google» → Google|Т15 \(#1170\): )/, runsIn: "saas", why: "GOOGLE_* заданы только основному сайту" },
+  { project: "saas-supabase-js", file: "google-login.journey.spec.ts", title: /^(S1г: «Войти через Google» → Google|Т15 \(#1170\): |#2090: )/, runsIn: "saas", why: "GOOGLE_* заданы только основному сайту" },
   { project: "tablet-android", file: "kiosk-tablet.spec.ts", title: /^планшет ipad-/, runsIn: "tablet-ipad", why: "размеры iPad — в WebKit" },
   { project: "tablet-ipad", file: "kiosk-tablet.spec.ts", title: /^планшет android-/, runsIn: "tablet-android", why: "размеры Android — в Chromium" },
 ];
