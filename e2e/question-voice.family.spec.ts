@@ -225,6 +225,7 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
   await test.step("библиотека сгенерирована на сервере (#578: «Запустить на сервере», заглушка tts) — /admin/voice", async () => {
     await adminLogin(page, "/admin");
     await page.goto("/admin/voice");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0); // #2102: вбок не едет
     // запуск мог уже начать соседний проект (pixel) — тогда кнопка занята, а прогресс идёт
     const start = page.getByRole("button", { name: /Запустить на сервере|Продолжить на сервере/ });
     if (await start.isVisible().catch(() => false)) await start.click();

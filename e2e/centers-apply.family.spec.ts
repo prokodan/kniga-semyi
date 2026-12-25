@@ -97,6 +97,10 @@ test("центр: заявка, оформление, подтверждение
 
   await test.step("оформление и логотип", async () => {
     await page.goto("/center/settings/brand?setup=1");
+    // #1958: название цвета помещается в свою рамку
+    const colors = page.locator("label:has(input[name=color])");
+    await expect(colors.first()).toBeVisible();
+    expect(await colors.evaluateAll((all) => all.filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.textContent))).toEqual([]);
     const file = page.getByTestId("center-logo-form").locator("input[type=file]");
     const send = page.getByTestId("center-logo-form").locator("button[type=submit]");
     await file.setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>') });

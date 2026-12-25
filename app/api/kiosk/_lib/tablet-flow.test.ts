@@ -346,8 +346,32 @@ describe("РД-07: книга уже у семьи — центр её не за
     expect((await record(mine.family.id)).status).toBe(401);
     expect((await takeBook(req({ book: mine.family.id }))).status).toBe(404);
     expect((await record(mine.family.id)).status).toBe(401);
-    expect(await session(mine.family.id)).toContain("Карточка не найдена");
+    // #1941: волонтёр видит, что книга цела и ушла семье; ни имени, ни ссылки на экране нет
+    const away = await session(mine.family.id);
+    expect(away).toContain("Книга уже у семьи");
+    expect(away).not.toContain("Карточка не найдена");
+    expect(away).not.toContain("/f/");
+    expect(await session((await book(B)).family.id)).toContain("Карточка не найдена"); // чужая книга — «не найдена», как раньше
     expect((await getKioskStore().queue(A, new Date(0))).map((q) => q.familyId)).not.toContain(mine.family.id);
+  });
+
+  it("#1937: после перезагрузки «Записано рассказов сегодня» продолжает счёт; вчерашний и чужой рассказ не в счёт", async () => {
+    await volunteer(A, "Каппа", "3908");
+    const mine = await book(A);
+    const stories = (getFamilyStore() as unknown as MemoryFamilyStore).stories;
+    const told = (at: Date, more: Partial<Story> = {}) => {
+      const id = randomUUID();
+      stories.set(id, { id, family_id: mine.family.id, storyteller_id: mine.storyteller.id, block: "roots", title: "Глава", text_ru: "Выдуманный текст главы.", status: "ready", parent_story_id: null, created_at: at.toISOString(), ...more } as unknown as Story);
+    };
+    await connect(A);
+    await enter("3908");
+    await takeBook(req({ book: mine.family.id }));
+    expect(await session(mine.family.id)).toContain('"savedToday":0');
+    told(new Date());
+    told(new Date());
+    told(new Date(Date.now() - 2 * 86_400_000));
+    told(new Date(), { storyteller_id: randomUUID() });
+    expect(await session(mine.family.id)).toContain('"savedToday":2');
   });
 
   it("общий PIN АКНЦ: новой ссылки семьи на экране нет", async () => {

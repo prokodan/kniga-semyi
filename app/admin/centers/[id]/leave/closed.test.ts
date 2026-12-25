@@ -100,6 +100,13 @@ const form = (fields: Record<string, string>) => {
 };
 const press = async (action: (fd: FormData) => Promise<void>, fields: Record<string, string>) => decodeURIComponent((await action(form(fields)).then(() => "", (e: Error) => e.message)).replaceAll("+", " "));
 
+it("#1952: дата «отменить можно до» — с одной точкой", async () => {
+  expect(await requireHandoverStore().leave(A, new Date(Date.now() - DAY).toISOString(), { kind: "manager", ref: null })).toBeTruthy();
+  const page = await html({});
+  expect(page).toContain("Отменить можно до");
+  expect(page).not.toContain("г..");
+});
+
 it("случай 20: команда находит книгу закрытого центра по номеру, делает ссылку и отдаёт книгу семье", async () => {
   const [mine, foreign] = [await book(A), await book(B)];
   const store = requireHandoverStore();

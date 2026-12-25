@@ -151,6 +151,7 @@ describe("«Купить книги» → счёт → «Оплачено»", ()
     expect(await buy({ q_book: "30", key, seen })).toBe("→ /center/balance?r=issued");
     const invoices = await money.invoices(A);
     expect(invoices).toHaveLength(1);
+    expect(mail.mock.calls.filter((c) => c[1] === "invoice_ready")).toHaveLength(1); // #1935: письмо «Счёт готов» — одно
     expect(invoices[0]).toMatchObject({ total_kzt: 312_900, status: "issued", demo: true });
     expect(await rest()).toEqual([0, 0]); // счёт сам ничего не добавляет
     const page = await html(PAGES.balance);
