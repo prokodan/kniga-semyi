@@ -1,7 +1,7 @@
 // П3 № 7: ушли со страницы записи на обычном вопросе — телефон говорит об этом серверу, и глава не ждёт таймера.
 // На уточнении сигнал был и раньше (#321). Открыли и закрыли страницу без рассказа — сигнала нет.
 import { expect, test, type Page } from "@playwright/test";
-import { agreeConsent, audioFile, SAVED, SAVED_WAIT, startFirstStory } from "./support";
+import { agreeConsent, audioFile, SAVED, SAVED_WAIT, startFirstStory, startFormReady } from "./support";
 
 /** Тела сигналов «ушли»: sendBeacon шлёт их и из закрывающейся страницы — перехватываем в самой странице. */
 async function watchLeave(page: Page) {
@@ -30,6 +30,7 @@ async function hideAndShow(page: Page) {
 test("ушли на обычном вопросе: один сигнал о записанном рассказе; без рассказа — ни одного", async ({ page }) => {
   const said = await watchLeave(page);
   await page.goto("/start?country=KZ&pack=koryo");
+  await startFormReady(page);
   await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E П3 ${Date.now().toString(36)}`);
   await page.getByLabel("Имя, как зовут в семье").fill("Дедушка Борис");
   await agreeConsent(page);
