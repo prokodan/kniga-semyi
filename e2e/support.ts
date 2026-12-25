@@ -113,6 +113,15 @@ export async function recordWithMic(page: Page, startLabel: string, ms: number) 
   await page.getByRole("button", { name: "Готово" }).click();
 }
 
+/**
+ * #816 (send_on_done): «Готово» после 5 секунд записи само отправит рассказ через 10. Тест проверяет не это, а запись могла затянуться —
+ * сразу «Отменить», дальше прежняя карточка «Запись готова». Сам отсчёт — send-on-done.family и centers-tablet.kiosk.
+ */
+export async function holdAutoSend(page: Page) {
+  const cancel = page.getByTestId("record-auto-cancel");
+  await page.addLocatorHandler(cancel, async () => void (await cancel.click()));
+}
+
 /** Вход по ADMIN_PIN (если ещё не вошли); форма — на /admin, закрытые страницы ведут туда же. Кабинет центра — centerLogin (А1е: свой PIN). */
 export async function adminLogin(page: Page, path: string) {
   await page.goto(path);

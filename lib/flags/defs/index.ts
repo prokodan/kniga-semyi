@@ -43,6 +43,7 @@ import repo_sql from "./repo_sql";
 import review_v2 from "./review_v2";
 import rod_discount from "./rod_discount";
 import rod_v1 from "./rod_v1";
+import send_on_done from "./send_on_done";
 import spoken_en from "./spoken_en";
 import spoken_kk from "./spoken_kk";
 import spoken_ko from "./spoken_ko";
@@ -102,6 +103,7 @@ export const DEFS = {
   review_v2,
   rod_discount,
   rod_v1,
+  send_on_done,
   spoken_en,
   spoken_kk,
   spoken_ko,

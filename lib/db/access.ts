@@ -205,6 +205,11 @@ export class MemoryFamilyStore implements FamilyStore {
     this.stories.set(story.id, story);
     return structuredClone(story);
   }
+
+  async storyByAudio(familyId: string, storytellerId: string, audioPath: string) {
+    const s = [...this.stories.values()].find((x) => x.family_id === familyId && x.storyteller_id === storytellerId && x.audio_url === audioPath && x.status !== "failed");
+    return s ? { id: s.id, status: s.status } : null;
+  }
 }
 
 

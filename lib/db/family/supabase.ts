@@ -159,6 +159,21 @@ export class SupabaseFamilyStore implements FamilyStore {
     if (error || !data) fail("создание истории", error);
     return data as Story;
   }
+
+  async storyByAudio(familyId: string, storytellerId: string, audioPath: string): Promise<Pick<Story, "id" | "status"> | null> {
+    const { data, error } = await this.db
+      .from("stories")
+      .select("id, status")
+      .eq("family_id", familyId)
+      .eq("storyteller_id", storytellerId)
+      .eq("audio_url", audioPath)
+      .neq("status", "failed")
+      .order("created_at")
+      .limit(1)
+      .maybeSingle();
+    if (error) fail("поиск рассказа по записи", error);
+    return data ? (data as Pick<Story, "id" | "status">) : null;
+  }
 }
 
 /** id и labs семьи (озвучка, статус главы, уточнения) — без историй и рассказчиков. Перенесено из access.ts без изменений. */

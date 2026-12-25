@@ -66,6 +66,7 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
           {...(nativeAsk ? { askLang: nativeAsk } : {})}
           {...(askKo ? { headKo: true } : {})}
           autoStart={sp.start === "1"}
+          autoSend={flagFor("send_on_done", ctx)}
         />
       </RecordBook>
     </>

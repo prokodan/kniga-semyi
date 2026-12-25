@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
-import { agreeConsent, audioFile } from "../support";
+import { agreeConsent, audioFile, holdAutoSend } from "../support";
 import { CHAT, DEVICE, DEVICES, deviceUse, OUT, PLACE, RAW, RUN, VOICES, type Place } from "./run";
 import { MASKED, redact, SCREEN_SECRETS } from "./secrets";
 import { enterCode } from "../auth-code";
@@ -240,6 +240,7 @@ export class Osm {
 
   /** Консоль, ответы 5xx, запрет записи на staging-read. */
   async watch(page: Page) {
+    await holdAutoSend(page); // #816: сценарии сами решают, когда отправить рассказ
     const add = (s: string) => {
       const line = this.clean(s).slice(0, 300);
       if (this.row.site.length < 40 && !this.row.site.includes(line)) this.row.site.push(line);
