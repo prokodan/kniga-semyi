@@ -196,6 +196,17 @@ export class SqlPromoStore implements PromoStore {
     });
   }
 
+  async heldBy(campaignId: string, familyId: string, accountId: string | null) {
+    const rows = await this.db
+      .selectFrom("promo_redemptions")
+      .select("discount_kzt")
+      .where("campaign_id", "=", campaignId)
+      .where("status", "=", "reserved")
+      .where((eb) => (accountId ? eb.or([eb("family_id", "=", familyId), eb("account_id", "=", accountId)]) : eb("family_id", "=", familyId)))
+      .execute();
+    return rows.reduce((s, r) => s + r.discount_kzt, 0);
+  }
+
   async usedBy(campaignId: string, familyId: string, accountId: string | null) {
     const r = await this.db
       .selectFrom("promo_redemptions")
