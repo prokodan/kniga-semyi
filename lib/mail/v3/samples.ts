@@ -36,6 +36,7 @@ export function sampleParams(origin: string): Samples {
     owner_transfer_ask: { url: `${base}/account/transfer/example`, days: 7, masked: "a•••@e•••.com" },
     owner_transferred: { side: "new", masked: "a•••@e•••.com", url: cabinet },
     account_deleted: { url: `${base}/` },
+    family_move: { at: "2027-02-10T16:00:00.000Z", url: cabinet },
     rod_notice: { kind: "requested", url: cabinet },
     rod_reminder: { hours: 24, url: cabinet, unsubscribeUrl },
     center_mail: centerMailSample(`${base}/center/join/example`),

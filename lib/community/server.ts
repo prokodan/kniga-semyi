@@ -89,6 +89,9 @@ export async function orgCodeForFamily(familyId: string): Promise<{ ref: string;
   return found ? { ref: found.ref, code: found.code, title: org.title } : null;
 }
 
+/** #1848: книга и её центр в разных регионах — названия центра здесь нет, в поле стоит слово, одинаковое на всех языках. */
+const AWAY_CODE = "CENTER15";
+
 /**
  * Ц7 (centers_v1): книга начата по ссылке центра «со скидкой общины» — скидка записана у книги, общего кода нет. В поле кода подставлено
  * имя центра: оно действует только для этой книги, чужой семье не поможет.
@@ -97,7 +100,9 @@ async function linkCommunity(familyId: string): Promise<{ ref: string; code: str
   const store = centersOn() ? moneyStore() : null;
   if (!store) return null;
   const c = await store.communityOf(familyId).catch((e: unknown) => (warn("скидка общины", e), null));
-  return c && (await centerOpen(c.orgId)) ? { ref: c.orgId === AKNC ? AKNC_LEGACY_REF : c.orgId, code: [...c.name].slice(0, 40).join("").trim(), title: c.name } : null;
+  if (!c || !(await centerOpen(c.orgId))) return null;
+  const title = c.name ?? AWAY_CODE;
+  return { ref: c.orgId === AKNC ? AKNC_LEGACY_REF : c.orgId, code: [...title].slice(0, 40).join("").trim(), title };
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

@@ -13,6 +13,7 @@ import { renderHtml, renderText, SUPPORT_EMAIL, type MailDoc, type MailTheme } f
 import { render, type MailParams, type MailTemplate, type PromoMailScope, type Rendered } from "../port";
 import { findSku, SKUS, skuTitle } from "@/lib/payments/catalog";
 import { CENTER_MAIL, centerMailText, type CenterMailParams } from "../centers";
+import { FAMILY_MOVE_SUBJECT, familyMoveText } from "../move";
 import { ROD_NOTICE, ROD_REMINDER, ROD_WHERE, type RodText } from "../rod/texts";
 
 export type MailLang = MailDoc["lang"];
@@ -1220,6 +1221,20 @@ const BUILD: { [T in MailTemplate]: (p: MailParams[T], c: Ctx) => Body } = {
       tr: "Bu siz değilseniz bu e-postayı en kısa sürede yanıtlayın, yardımcı olalım.",
     }),
   }),
+
+  family_move: (p, c) => {
+    const m = familyMoveText(p, c.lang);
+    const hello = c.l("Здравствуйте!", "Hello!", { kk: "Сәлеметсіз бе!", ko: "안녕하세요!", uk: "Вітаємо!", tr: "Merhaba!" });
+    return {
+      subject: FAMILY_MOVE_SUBJECT,
+      preheader: m.pause,
+      heading: m.subject,
+      body: [`${hello} ${m.lead}`, m.pause],
+      button: c.button("Открыть кабинет книги", "Open the book's page", p.url, { kk: "Кітап кабинетін ашу", ko: "책 페이지 열기", uk: "Відкрити кабінет книги", tr: "Kitabın sayfasını aç" }),
+      steps: [m.safe, m.after],
+      note: m.ask,
+    };
+  },
 
   lc_book_ready: (p, c) => ({
     subject: {

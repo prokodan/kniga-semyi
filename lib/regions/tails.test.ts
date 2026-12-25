@@ -64,8 +64,12 @@ import { sqlJobStore } from "@/lib/jobs/sql-store";
 import type { JobDef } from "@/lib/jobs/types";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { CopiedRegionIndex, indexAccount, ReadOnlyRegionIndex, regionForToken, regionIndexStore, setRegionIndexForTests, SqlRegionIndex } from "@/lib/db/region-index";
+import { signIndexBody } from "@/lib/db/region-index/signing";
+import { centerLinkToken, hashToken } from "@/lib/db/token-core";
+import { COMMUNITY_PCT } from "@/lib/payments/catalog";
 import { jobRoute, setRegionQueueForTests } from "./background";
 import { regionHostsInfo } from "./hosts";
+import { LINK_TICKET_TTL_MS, openLinkTicket } from "./link-ticket";
 import { startRegionUrl } from "./redirect";
 import { REGIONS } from "./registry";
 import { regionsHealth } from "./server";
@@ -450,5 +454,88 @@ describe("#1071: первый шаг /start — на хост региона п�
     expect(await r.json()).toMatchObject({ error: "other_region", redirect: `${KZ_HOST}/start?country=KZ&hop=1` });
     expect(await count(pgEu, "public.families")).toBe(nEu);
     expect(await count(pgKz, "public.families")).toBe(nKz);
+  });
+});
+
+// ---------------------------------------------------------------- #1848: ссылка общины и хост другого региона
+
+describe("#1848: скидка общины переходит на хост другого региона билетом, а не секретом ссылки", () => {
+  const REGIONS_SECRET = "regions-secret-0123456789abcdef-012345678";
+  const org = `c${"ab".repeat(10)}`;
+  const linkId = crypto.randomUUID();
+  let secretToken = "";
+
+  beforeEach(async () => {
+    process.env.REGIONS_SECRET = REGIONS_SECRET;
+    secretToken = centerLinkToken(PEPPER, "center-community", linkId);
+    await pgEu.query("insert into orgs (id, name, kind, country, status) values ($1, 'Община «Пример»', 'community', 'KZ', 'active') on conflict do nothing", [org]);
+    await pgEu.query("insert into org_links (id, org_id, kind, token_hmac) values ($1, $2, 'community', $3) on conflict do nothing", [linkId, org, hashToken(secretToken, PEPPER)]);
+  });
+
+  /** Другой хост: своя база под именем базы выкладки, свои cookie (пустые). */
+  const onKz = () => {
+    process.env.DATA_REGION = "kz1";
+    setRegionSqlForTests("eu", kz);
+    jar.clear();
+  };
+  const leaveEu = async (): Promise<URL> => {
+    jar.set("ks_center_link", `community.${secretToken}`);
+    const { default: StartPage } = await import("@/app/(family)/start/page");
+    await expect(request(() => StartPage({ searchParams: Promise.resolve({ community: "1", country: "KZ" }) }))).rejects.toThrow(/REDIRECT/);
+    return new URL(redirects.at(-1)!);
+  };
+  const bookForm = (over: Record<string, string>) => {
+    const form = new FormData();
+    for (const [k, v] of Object.entries({ name: "Книга", storytellerName: "Рассказчик", region: "KZ", link: "community", ...over })) form.set(k, v);
+    return new Request(`${SITE}/api/families`, { method: "POST", body: form });
+  };
+
+  it("eu → kz1: в адресе билет без секрета; на том хосте книга создана с обещанной скидкой", async () => {
+    const to = await leaveEu();
+    expect(to.origin).toBe(KZ_HOST);
+    expect(to.searchParams.get("community")).toBe("1");
+    expect(to.href).not.toContain(secretToken);
+    const lt = to.searchParams.get("lt")!;
+
+    onKz();
+    const { default: StartPage } = await import("@/app/(family)/start/page");
+    const page = await request(() => StartPage({ searchParams: Promise.resolve(Object.fromEntries(to.searchParams)) }));
+    expect(JSON.stringify(page, (_k, v) => (typeof v === "function" ? (v as { name: string }).name : v))).toContain("Община «Пример»");
+    const r = await request(() => familiesPOST(bookForm({ linkTicket: lt })));
+    expect(r.status).toBe(201);
+    const made = (await pgKz.query<{ family_id: string; org_ref: string }>("select family_id, org_ref from org_families where link_id = $1", [linkId])).rows;
+    expect(made).toMatchObject([{ org_ref: org }]);
+    const { communityForCheckout, orgCodeForFamily } = await import("@/lib/community/server");
+    const F = made[0]!.family_id;
+    const code = (await request(() => orgCodeForFamily(F)))!;
+    expect(code.ref).toBe(org);
+    expect(await request(() => communityForCheckout(F, code.code))).toMatchObject({ ref: org, pct: COMMUNITY_PCT });
+    expect(await request(() => communityForCheckout(crypto.randomUUID(), code.code))).toBeNull(); // чужой книге код не поможет
+  });
+
+  it("ответ API «книга в другом регионе» тоже ведёт с билетом", async () => {
+    jar.set("ks_center_link", `community.${secretToken}`);
+    const r = await request(() => familiesPOST(bookForm({})));
+    expect(r.status).toBe(409);
+    const to = new URL(((await r.json()) as { redirect: string }).redirect);
+    expect(to.searchParams.get("community")).toBe("1");
+    expect(openLinkTicket(REGIONS_SECRET, to.searchParams.get("lt"), Date.now())).toMatchObject({ linkId, orgId: org });
+  });
+
+  it("билет подделан, просрочен, выдан для другого назначения или предъявлен как подарок — «ссылка не работает», книги нет", async () => {
+    const lt = (await leaveEu()).searchParams.get("lt")!;
+    const T0 = Date.now();
+    expect(openLinkTicket(REGIONS_SECRET, lt, T0 + LINK_TICKET_TTL_MS + 60_000)).toBeNull();
+    expect(openLinkTicket("x".repeat(40), lt, T0)).toBeNull();
+    const [body] = lt.split(".");
+    expect(openLinkTicket(REGIONS_SECRET, `${body}.${signIndexBody(REGIONS_SECRET, body!, T0, "peer1")}`, T0)).toBeNull();
+    onKz();
+    const before = await count(pgKz, "public.families");
+    for (const over of [{ linkTicket: `${lt.slice(0, -1)}${lt.endsWith("0") ? "1" : "0"}` }, {}, { link: "gift", linkTicket: lt }] as Record<string, string>[]) {
+      const r = await request(() => familiesPOST(bookForm(over)));
+      expect(r.status).toBe(409);
+      expect(await r.json()).toMatchObject({ error: "link_gone" });
+    }
+    expect(await count(pgKz, "public.families")).toBe(before);
   });
 });

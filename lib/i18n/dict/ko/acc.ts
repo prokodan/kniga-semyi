@@ -23,6 +23,7 @@ export const acc: Partial<Record<keyof typeof RU, string>> = {
   "acc.log.grant_cancel": "접근 요청이 취소됐어요 — 데이터는 열리지 않았어요",
   "acc.log.move_request": "책을 다른 보관 지역으로 옮기기 시작했어요",
   "acc.log.read": "접근이 열려 있는 동안 관리자 화면에서 책 데이터를 봤어요",
+  "acc.log.move_notice": "책을 옮긴다는 안내 메일을 보냈어요",
   "acc.log.move_rollback": "책 이동을 취소했어요 — 이전 지역으로 돌아가요",
   "acc.log.invite": "책에 초대를 보냈어요",
   "acc.log.invite_accept": "책 초대를 수락했어요",

@@ -13,7 +13,7 @@ export const MAIL_JOB_BACKOFF = { baseMs: 2 * 60_000, capMs: 30 * 60_000 } as co
 
 const AAD = "mail-job:v1";
 /** Какие письма очередь умеет повторить. Ставит их в очередь deliver.ts — всё, кроме CODE_TEMPLATES и NO_RETRY_TEMPLATES: списки сверяет deliver.test.ts (#1775). */
-export const RETRYABLE: ReadonlySet<string> = new Set<MailTemplate>(["owner_claimed", "owner_transferred", "receipt", "deletion_scheduled", "export_ready", "export_failed", "email_changed", "link_reissued", "lc_welcome", "lc_first_chapter", "lc_inactive", "lc_roots_ready", "lc_book_ready"]);
+export const RETRYABLE: ReadonlySet<string> = new Set<MailTemplate>(["owner_claimed", "owner_transferred", "receipt", "deletion_scheduled", "export_ready", "export_failed", "email_changed", "link_reissued", "family_move", "lc_welcome", "lc_first_chapter", "lc_inactive", "lc_roots_ready", "lc_book_ready"]);
 
 interface Sealed {
   template: MailTemplate;

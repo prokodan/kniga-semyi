@@ -110,6 +110,7 @@ const PARAMS: { [T in MailTemplate]: MailParams[T] } = {
   owner_transfer_ask: { url: BOOK, days: 7, masked: null },
   owner_transferred: { side: "old", masked: "a•••@m•••.ru", url: BOOK },
   account_deleted: { url: BOOK },
+  family_move: { at: "2027-02-10T16:00:00.000Z", url: BOOK },
   rod_notice: { kind: "requested", url: BOOK },
   rod_reminder: { hours: 24, url: BOOK, unsubscribeUrl: UNSUB },
   center_mail: centerMailSample(BOOK),

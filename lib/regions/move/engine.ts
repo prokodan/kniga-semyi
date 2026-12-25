@@ -34,6 +34,7 @@ import {
   tokenHashes,
 } from "@/lib/db/move/rows";
 import { tokenConfig } from "@/lib/db/token-service";
+import { keepCenterRow, returnAway, settleCenterMark } from "@/lib/db/move/center";
 import type { MovePatch, MoveRow, SqlMoveStore } from "@/lib/db/move/store";
 import { MOVE_TABLES, ROW_BATCH, SINGLE_MAX_ROWS } from "@/lib/db/move/tables";
 import type { DbOrTx } from "@/lib/db/sql/core";
@@ -383,6 +384,7 @@ async function doSwitch(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   const tokenHmacs = [...(await tokenHashes(src.db, F)), ...(await relativeLinkHmacs(src.db, F, tokenConfig().pepper))];
   await linkPayers(d, m, src, dst, srcId, dstId);
   await rodPark(src.db, F); // Р5е: Род ждёт книгу здесь; не вышло — переезд не переключается, abort вернёт всё как было
+  if (d.centers?.() && !m.rollback) await keepCenterRow(src.db, F); // #1879
   let cur = await d.index.family(F);
   if (!cur) {
     await d.index.putFamily(F, srcId); // семья до индекса — физически в источнике
@@ -401,6 +403,7 @@ async function doSwitch(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   } else {
     await openAsPrimary(dst.db, F, dstId); // прошлая попытка успела переключить указатель — довести копию
   }
+  if (d.centers?.()) await settleCenterMark(dst.db, F); // #1879
   const at = new Date(d.now());
   await markMoved(src.db, F, dstId, at);
   d.log?.(`[move] ${short(m.id)}: указатель ${srcId} → ${dstId}`);
@@ -457,6 +460,16 @@ async function waitPurge(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   return { row: await save(d, m, { step: "purge_key" }) };
 }
 
+/** #1879: положить ключ книги в регион, где она живёт, ещё раз. Удалось — та же проверка, что и перед уничтожением, проходит. */
+async function handOverAgain(old: RegionSide, live: RegionSide, familyId: string): Promise<boolean> {
+  try {
+    await transferFamilyKey(old.keys, live.keys, familyId);
+  } catch {
+    // регион, где книга уже открыта, ключ наружу не отдаёт — сверка переноса там отвечает отказом; решает проверка ниже
+  }
+  return (await liveKeyProblem(old.keys, live.keys, familyId)) === null;
+}
+
 /** Старая копия (источник плеча): сначала ключ (crypto-shredding), затем файлы и строки. */
 async function purgeKey(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   const { src, dst, srcId, dstId } = sides(d, m);
@@ -464,12 +477,19 @@ async function purgeKey(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   // проверять нечего, старая копия уничтожается в срок.
   const bad = (await familyExists(dst.db, m.familyId)) ? await liveKeyProblem(src.keys, dst.keys, m.familyId) : null;
   if (bad) {
+    // #1879: ключа в новом регионе нет вовсе — передаём его заново из старой копии: место пустое, затереть нечего. Старую копию держим
+    // ещё сутки: следующая проверка подтвердит. Не открывается или другой — сами не трогаем (docs/KZ1_MOVE.md §6)
+    const again = bad === "none" && (await handOverAgain(src, dst, m.familyId));
     const purgeAfter = new Date(d.now() + KEY_RECHECK_MS);
-    const row = await save(d, m, { step: "wait_purge", purgeAfter }, `key_check:${bad}`);
-    d.log?.(`[move] ${short(m.id)}: ключ в ${dstId} не прошёл проверку (${bad}) — старая копия остаётся`);
+    const row = await save(d, m, { step: "wait_purge", purgeAfter }, again ? "key_restored" : `key_check:${bad}`);
+    d.log?.(`[move] ${short(m.id)}: ключ в ${dstId} не прошёл проверку (${bad})${again ? ", передан заново" : ""} — старая копия остаётся`);
     if (row) {
       await d
-        .alert?.(`🚚🔴 Переезд ${short(m.id)}: ключ книги в ${dstId} не открывается (${bad}). Прежняя копия в ${srcId} не уничтожена, проверим снова через сутки. Нужен ручной разбор.`)
+        .alert?.(
+          again
+            ? `🚚🟠 Переезд ${short(m.id)}: ключа книги в ${dstId} не было, передали его заново из прежней копии. Она в ${srcId} цела, проверим снова через сутки.`
+            : `🚚🔴 Переезд ${short(m.id)}: ключ книги в ${dstId} не открывается (${bad}). Прежняя копия в ${srcId} не уничтожена, проверим снова через сутки. Что делать — docs/KZ1_MOVE.md §6.`,
+        )
         .catch(() => undefined);
     }
     return { row, next: { kind: "at", at: purgeAfter.getTime() } };
@@ -485,7 +505,9 @@ async function purgeFiles(d: MoveDeps, m: MoveRow): Promise<StepResult> {
 }
 
 async function purgeRows(d: MoveDeps, m: MoveRow): Promise<StepResult> {
-  const { src, srcId } = sides(d, m);
+  const { src, dst, srcId, dstId } = sides(d, m);
+  // #1879: семья удалила книгу в новом регионе (а не увезла её дальше) — у центра это то же удаление
+  if (d.centers?.() && !m.rollback && !(await familyExists(dst.db, m.familyId)) && ((await d.index.family(m.familyId))?.region ?? dstId) === dstId) await returnAway(src.db, m.familyId);
   const r = await deleteFamilyRows(src.db, m.familyId, keepIn(m, srcId));
   const state: MoveState = m.rollback ? "rolled_back" : "destroyed";
   return {

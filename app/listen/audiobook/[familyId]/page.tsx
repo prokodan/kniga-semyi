@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { familyById } from "@/lib/book/view/load";
 import { verifyAudiobookListen } from "@/lib/book/qr";
+import { listenRegionUrl } from "@/lib/regions/listen";
 import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { getT } from "@/lib/i18n/server";
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 // А3 (флаг audiobook_v1, #1552): аудиокнига для родных — /listen/audiobook/<семья>?s=<подпись>. Сюда ведут QR на обложке PDF,
 // QR на странице книги и «Поделиться с родными». Только прослушивание: без токена семьи, без скачивания, без проверки и оплаты.
 // Подпись — HMAC id семьи (lib/book/qr, как у QR голосов): неверная подпись, выключенный флаг или нет покупки → 404.
-type Props = { params: Promise<{ familyId: string }>; searchParams: Promise<{ s?: string }> };
+type Props = { params: Promise<{ familyId: string }>; searchParams: Promise<{ s?: string; r?: string }> };
 
 const ID = /^[0-9a-f-]{8,64}$/i;
 
@@ -45,7 +46,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 }
 
 export default async function AudiobookListenPage({ params, searchParams }: Props) {
-  const [{ familyId }, { s }] = await Promise.all([params, searchParams]);
+  const [{ familyId }, { s, r }] = await Promise.all([params, searchParams]);
+  // #1716: книга в другом регионе — подпись проверяет её хост: номер ссылки (shareRev) уехал вместе с книгой
+  const away = ID.test(familyId) && s ? await listenRegionUrl({ path: `/listen/audiobook/${familyId}?s=${encodeURIComponent(s)}`, familyId, tried: r }) : null;
+  if (away) redirect(away);
   const data = await load(familyId, s);
   if (!data) notFound();
   const { t, locale } = await getT();

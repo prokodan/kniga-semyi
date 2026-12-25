@@ -42,7 +42,7 @@ describe("журнал доступа: подписи", () => {
 describe("А5-1: break-glass и переезд в журнале семьи", () => {
   it("каждое действие break-glass подписано; что открыто — без внутренних путей", async () => {
     const { GRANT_RESOURCE } = await import("@/lib/staff/breakglass");
-    for (const a of ["grant_request", "grant_open", "grant_close", "grant_cancel", "move_request"]) expect(hasLogAction(a), a).toBe(true);
+    for (const a of ["grant_request", "grant_open", "grant_close", "grant_cancel", "move_request", "move_rollback", "move_notice"]) expect(hasLogAction(a), a).toBe(true);
     expect(LOG_ACTION_RU("grant_open")).toContain("60 минут");
     expect(resourceRu(GRANT_RESOURCE)).toBe("имена, ссылки и тексты книги");
     expect(resourceRu("region:eu->kz1")).toBe("регион хранения eu → kz1");

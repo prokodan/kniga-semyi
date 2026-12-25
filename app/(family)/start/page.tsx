@@ -20,7 +20,8 @@ import { spokenOnFrom, startDefaultPacks, startDefaultsFor } from "@/lib/intervi
 import { LANG_EXTRA_KZT } from "@/lib/payments";
 import { formatKzt } from "@/lib/payments/plans";
 import { orgFor } from "@/lib/community/server";
-import { entryLink, goneHref } from "@/lib/centers/entry";
+import { entryLink, goneHref, linkTicket } from "@/lib/centers/entry";
+import { LINK_TICKET_PARAM } from "@/lib/regions/link-ticket";
 import { centersOn } from "@/lib/centers/on";
 import { OrgInviteNote } from "@/components/community/OrgNote";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
@@ -85,7 +86,9 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   // уже не действует (или центры этому человеку не открыты, Ф3: решает entryLink) — так и говорим: обычная платная книга вместо подарка
   // молча не начинается. Флаг выключен — параметр не читаем
   const linkKind = !centersOn() ? null : one("gift") ? "gift" : one("community") ? "community" : null;
-  const link = linkKind ? await entryLink(linkKind) : null;
+  const rawTicket = q[LINK_TICKET_PARAM]; // #1848: билет с хоста другого региона (длиннее one())
+  const ticket = typeof rawTicket === "string" ? rawTicket : undefined;
+  const link = linkKind ? await entryLink(linkKind, ticket) : null;
   if (linkKind && !link) redirect(goneHref(linkKind));
   if (linkKind === "gift" && !(await currentAccount())) redirect(`/login?next=${encodeURIComponent("/start?gift=1")}`);
   const second = !linkKind && ((await newBookOffer(one("from")))?.discount ?? Boolean(one("from")));
@@ -121,6 +124,13 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const near = flag("family_region") || gate ? geoCountry(await headers()) : null;
   const region: { initial: string; fixed?: { label: string; changeHref: string } } | null =
     flag("family_region") || gate ? { initial: center ? center.country : regionFromCountry(near, gate) } : null;
+  // #1848: на хост другого региона ссылка общины едет билетом — cookie с её секретом остаётся здесь
+  const withTicket = (keep: [string, string][]) => {
+    const to = new URLSearchParams(keep);
+    const lt = link && linkKind ? linkTicket(linkKind, link) : null;
+    if (lt) to.set(LINK_TICKET_PARAM, lt);
+    return to;
+  };
   const keepParams = (drop: readonly string[]) =>
     Object.entries(q).flatMap(([k, v]) => (drop.includes(k) ? [] : [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string])));
   if (region && gate) {
@@ -167,7 +177,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
       );
     }
     // Ц7: подарок живёт там же, где книги центра, — на другой хост не уводим (§3.8)
-    const there = linkKind === "gift" ? null : await startRegionUrl(step.country, new URLSearchParams(keep));
+    const there = linkKind === "gift" ? null : await startRegionUrl(step.country, withTicket(keep));
     if (there) redirect(there);
     region.initial = step.country;
     region.fixed = { label: phrase(locale, regionOptions(true).find((o) => o.id === step.country)?.label ?? step.country), changeHref: startHref(keep) };
@@ -197,7 +207,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         </main>
       );
     }
-    const there = linkKind === "gift" ? null : await startRegionUrl(country, new URLSearchParams(keep));
+    const there = linkKind === "gift" ? null : await startRegionUrl(country, withTicket(keep));
     if (there) redirect(there);
     region.initial = country; // уже пришли с другого хоста (hop) — второй раз не уводим: петли нет
   }
@@ -245,6 +255,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
       rod={rod}
       org={org?.ref}
       link={linkKind ?? undefined}
+      linkTicket={link ? ticket : undefined}
       v3Start={v3Start}
     />
   );

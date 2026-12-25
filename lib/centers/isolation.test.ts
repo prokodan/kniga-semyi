@@ -38,6 +38,7 @@ const ALLOWED = new Set([
   "lib/db/centers/query.ts",
   "lib/db/centers/sql.ts",
   "lib/db/centers/handover/sql.ts",
+  "lib/db/move/center.ts", // #1879: сама ставит и снимает пометку kiosk при переезде, книг по ней не ищет
   "lib/db/api/kiosk/sql.ts",
   "lib/db/api/kiosk/supabase.ts",
   "lib/db/api/center/supabase.ts",
