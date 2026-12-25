@@ -1,0 +1,139 @@
+{
+ "scenario": "2-33 Показывать главу рассказами и обратно: глава, PDF, правка цела",
+ "file": "b3-1-p2",
+ "role": "соавтор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Правка абзаца",
+   "status": "прошёл",
+   "ms": 1771,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-pravka-abzaca.jpg",
+    "01-pravka-abzaca-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "«Рассказами»: выбор принят",
+   "status": "прошёл",
+   "ms": 495,
+   "page": "/f/<скрыто>/decisions",
+   "shots": [
+    "02-rasskazami-vybor-prinyat.jpg",
+    "02-rasskazami-vybor-prinyat-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Глава показана рассказами",
+   "status": "прошёл",
+   "ms": 158,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-glava-pokazana-rasskazami.jpg",
+    "03-glava-pokazana-rasskazami-ves.jpg"
+   ],
+   "remarks": [
+    "состояние раздела: stories"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "PDF: рассказами",
+   "status": "прошёл",
+   "ms": 310,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-pdf-rasskazami.jpg",
+    "04-pdf-rasskazami-ves.jpg",
+    "04-pdf-str-01.jpg",
+    "04-pdf-str-02.jpg",
+    "04-pdf-str-03.jpg",
+    "04-pdf-str-04.jpg",
+    "04-pdf-str-05.jpg",
+    "04-pdf-str-06.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 6, глав 1",
+    "PDF: страниц 6"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "В PDF рассказы, а не глава",
+   "status": "прошёл",
+   "ms": 6,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "рассказ «Лодка деда»: есть; абзац главы: нет"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "«Главой»: вернул",
+   "status": "прошёл",
+   "ms": 631,
+   "page": "/f/<скрыто>/decisions",
+   "shots": [
+    "06-glavoy-vernul.jpg",
+    "06-glavoy-vernul-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Глава снова одним текстом, правка цела",
+   "status": "прошёл",
+   "ms": 176,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "07-glava-snova-odnim-tekstom-pravka-cela.jpg",
+    "07-glava-snova-odnim-tekstom-pravka-cela-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "PDF: главой",
+   "status": "прошёл",
+   "ms": 231,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "08-pdf-glavoy.jpg",
+    "08-pdf-glavoy-ves.jpg",
+    "08-pdf-str-01.jpg",
+    "08-pdf-str-02.jpg",
+    "08-pdf-str-03.jpg",
+    "08-pdf-str-04.jpg",
+    "08-pdf-str-05.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 5, глав 1",
+    "PDF: страниц 5"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "В PDF глава с правкой",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "вокруг правки: рассказчикаНаведитекамерутелефонанакодМыжиливдомеуреки.Утромпахлопирогами.Папачиниллодку.4КНИГАСЕМЬИ"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

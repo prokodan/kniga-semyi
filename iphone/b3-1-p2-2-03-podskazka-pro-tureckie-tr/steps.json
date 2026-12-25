@@ -1,0 +1,76 @@
+{
+ "scenario": "2-03 Подсказка про турецкие традиции: нажать и вернуть общие",
+ "file": "b3-1-p2",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Турция, рассказ по-турецки: подсказка видна, традиции общие",
+   "status": "прошёл",
+   "ms": 4329,
+   "page": "/start",
+   "shots": [
+    "01-turciya-rasskaz-po-turecki-podskazka-vid.jpg",
+    "01-turciya-rasskaz-po-turecki-podskazka-vid-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Нажал подсказку: лист традиций, само ничего не выбралось",
+   "status": "прошёл",
+   "ms": 109,
+   "page": "/start",
+   "shots": [
+    "02-nazhal-podskazku-list-tradiciy-samo-nich.jpg",
+    "02-nazhal-podskazku-list-tradiciy-samo-nich-ves.jpg"
+   ],
+   "remarks": [
+    "сразу после нажатия выбрано: general"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Закрыл лист без выбора: традиции общие, подсказка на месте",
+   "status": "прошёл",
+   "ms": 54,
+   "page": "/start",
+   "shots": [
+    "03-zakryl-list-bez-vybora-tradicii-obschie.jpg",
+    "03-zakryl-list-bez-vybora-tradicii-obschie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Подсказка → «Турецкая»: выбрана, подсказки больше нет",
+   "status": "прошёл",
+   "ms": 1004,
+   "page": "/start",
+   "shots": [
+    "04-podskazka-tureckaya-vybrana-podskazki-bo.jpg",
+    "04-podskazka-tureckaya-vybrana-podskazki-bo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Передумал: вернул общие вопросы, подсказка снова видна",
+   "status": "прошёл",
+   "ms": 684,
+   "page": "/start",
+   "shots": [
+    "05-peredumal-vernul-obschie-voprosy-podskaz.jpg",
+    "05-peredumal-vernul-obschie-voprosy-podskaz-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

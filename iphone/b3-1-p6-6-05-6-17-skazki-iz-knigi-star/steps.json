@@ -1,0 +1,92 @@
+{
+ "scenario": "6-05 6-17 Сказки из книги, старый адрес, выключенная Сказка",
+ "file": "b3-1-p6",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Можно купить: «Сказки и истории»",
+   "status": "прошёл",
+   "ms": 482,
+   "page": "/f/<скрыто>/tales",
+   "shots": [
+    "01-mozhno-kupit-skazki-i-istorii.jpg",
+    "01-mozhno-kupit-skazki-i-istorii-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Куплена и подарок открыт",
+   "status": "прошёл",
+   "ms": 1593,
+   "page": "/f/<скрыто>/tales",
+   "shots": [
+    "02-kuplena-i-podarok-otkryt.jpg",
+    "02-kuplena-i-podarok-otkryt-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Сказка готова",
+   "status": "прошёл",
+   "ms": 114,
+   "page": "/f/<скрыто>/tales",
+   "shots": [
+    "03-skazka-gotova.jpg",
+    "03-skazka-gotova-ves.jpg"
+   ],
+   "remarks": [
+    "Детям от 4–5 лет · 6 900 ₸ оформлена Сказка Свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц, обложка и мораль. Открыть сказку Что внутри"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Старый адрес ведёт на нужную сказку",
+   "status": "прошёл",
+   "ms": 271,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "04-staryy-adres-vedet-na-nuzhnuyu-skazku.jpg",
+    "04-staryy-adres-vedet-na-nuzhnuyu-skazku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "6-05 Без флага: допы",
+   "status": "прошёл",
+   "ms": 117,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "05-6-05-bez-flaga-dopy.jpg",
+    "05-6-05-bez-flaga-dopy-ves.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ Сохранить книгу ← К книге Дополнения Здесь всё, что уже есть у вашей книги: купленное и подарки. Пока здесь пусто. Когда вы выберете книгу или что-то добавите к ней, всё появится здесь. Аудиокнига Язык — русский, две дорожки: живой голос рассказчика с вопросами и книга вслух — диктор читает текст по главам. Оформить аудиокнигу · 6 900 ₸ Тариф и покупки ← Сказки и истор"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "6-05 /tale2 ведёт на допы, «История» работает",
+   "status": "прошёл",
+   "ms": 197,
+   "page": "/extras/<скрыто>/little-story",
+   "shots": [
+    "06-6-05-tale2-vedet-na-dopy-istoriya-rabota.jpg",
+    "06-6-05-tale2-vedet-na-dopy-istoriya-rabota-ves.jpg"
+   ],
+   "remarks": [
+    "адрес после /tale2: /extras/…"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

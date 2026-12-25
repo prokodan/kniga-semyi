@@ -1,0 +1,78 @@
+{
+ "scenario": "2-07 2-13 Книга без флагов языков: добавить язык и править абзац нельзя, чипа нет",
+ "file": "b3-1-p2",
+ "role": "ссылка",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "До главы: только русский, с корейским, с казахским",
+   "status": "прошёл",
+   "ms": 611,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-do-glavy-tol-ko-russkiy-s-koreyskim-s-ka.jpg",
+    "01-do-glavy-tol-ko-russkiy-s-koreyskim-s-ka-ves.jpg"
+   ],
+   "remarks": [
+    "варианты: Русский и корейский глава по-русски, рядом перевод на корейский | Русский и казахский глава по-русски, рядом перевод на казахский | ✓ Только русский без перевода"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Запись без lang_live: чипа «Вопросы: …» нет",
+   "status": "прошёл",
+   "ms": 467,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-zapis-bez-lang-live-chipa-voprosy-net.jpg",
+    "02-zapis-bez-lang-live-chipa-voprosy-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "После главы: листа «+ Добавить язык» нет",
+   "status": "прошёл",
+   "ms": 288,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-posle-glavy-lista-dobavit-yazyk-net.jpg",
+    "03-posle-glavy-lista-dobavit-yazyk-net-ves.jpg"
+   ],
+   "remarks": [
+    "блок языков: Ещё один язык книги Главы останутся как есть, рядом появится ещё один перевод. Добавить казахский 4 900 ₸ Добавить корейский 4 900 ₸"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Глава: правки абзаца нет",
+   "status": "прошёл",
+   "ms": 220,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-glava-pravki-abzaca-net.jpg",
+    "04-glava-pravki-abzaca-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Прямой запрос на английский и турецкий — отказ",
+   "status": "прошёл",
+   "ms": 51,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "en: ответ 400",
+    "tr: ответ 400"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
