@@ -1,0 +1,60 @@
+{
+ "scenario": "2-25 Абзац главы: пустой возвращает прежний, длинный не теряется",
+ "file": "b3-1-p3",
+ "role": "соавтор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Поправил абзац",
+   "status": "прошёл",
+   "ms": 802,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-popravil-abzac.jpg",
+    "01-popravil-abzac-ves.jpg"
+   ],
+   "remarks": [
+    "в поле 21 знаков; сообщение: «Ваша правка сохранена — проверьте»"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Пустой абзац возвращает прежний текст",
+   "status": "прошёл",
+   "ms": 669,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-pustoy-abzac-vozvraschaet-prezhniy-tekst.jpg",
+    "02-pustoy-abzac-vozvraschaet-prezhniy-tekst-ves.jpg"
+   ],
+   "remarks": [
+    "в поле 0 знаков; сообщение: «Ваша правка сохранена — проверьте»"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "4 200 знаков: текст остаётся в поле целиком, сказано сократить, «Сохранить» ждёт",
+   "status": "прошёл",
+   "ms": 846,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-4-200-znakov-tekst-ostaetsya-v-pole-celi.jpg",
+    "03-4-200-znakov-tekst-ostaetsya-v-pole-celi-ves.jpg"
+   ],
+   "remarks": [
+    "сообщение: «Не помещается: до 4000 знаков, сейчас 4200. Сократите или разделите на два абзаца.»"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: TypeError: Load failed",
+  "консоль: [error]  Load failed",
+  "консоль: [global-error]  Load failed"
+ ]
+}

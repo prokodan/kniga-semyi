@@ -1,0 +1,72 @@
+{
+ "scenario": "2-17 Третий язык куплен: что стало с готовой главой и PDF",
+ "file": "b3-1-p3",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "До покупки: в главе две вкладки",
+   "status": "прошёл",
+   "ms": 2558,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-do-pokupki-v-glave-dve-vkladki.jpg",
+    "01-do-pokupki-v-glave-dve-vkladki-ves.jpg"
+   ],
+   "remarks": [
+    "вкладки: Русский | 한국어"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Купил казахский (демо)",
+   "status": "прошёл",
+   "ms": 441,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "02-kupil-kazahskiy-demo.jpg",
+    "02-kupil-kazahskiy-demo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Сразу после покупки: русская и корейская глава на месте",
+   "status": "упал",
+   "ms": 2285,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-srazu-posle-pokupki-russkaya-i-koreyskay-upal.jpg",
+    "03-srazu-posle-pokupki-russkaya-i-koreyskay-upal-ves.jpg"
+   ],
+   "remarks": [
+    "вкладки: ; на экране: В Книга: Вымышленная Мария ▾ Сохранить книгу ← Оглавление ГЛАВА 1 Корни 뿌리 Собираем главу из ваших рассказов… обычно 1–2 минуты. ✓ собираем → ✓ проверяем → переводим Пока можно читать рассказы ниже — глава появится здесь сама. Откуда мы «Отец говорил: корень у нас там, а жить нам здесь.» Мои родители родились на Дальнем Востоке, под Владивостоком. В тридцать седьмом году их посадили в товарный ваг",
+    "кнопки ниже 48 px (3): «аппади» 26, «омани» 26, «кукси» 26"
+   ],
+   "error": "вкладок не меньше, чем до покупки\n\nexpect(received).toBeGreaterThanOrEqual(expected)\n\nExpected: >= 2\nReceived:    0"
+  },
+  {
+   "n": 4,
+   "title": "Через две минуты в главе есть казахский",
+   "status": "упал",
+   "ms": 121601,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-cherez-dve-minuty-v-glave-est-kazahskiy-upal.jpg",
+    "04-cherez-dve-minuty-v-glave-est-kazahskiy-upal-ves.jpg"
+   ],
+   "remarks": [
+    "вкладки: Русский | Қазақша; в базе: ru ready, ko failed, kk ready; на экране: В Книга: Вымышленная Мария ▾ Сохранить книгу ← Оглавление Русский Қазақша ГЛАВА 1 Корни 뿌리 Откуда мы «Отец говорил: корень у нас там, а жить нам здесь.» Мои родители родились на Дальнем Востоке, под Владивостоком. В тридцать седьмом году их посадили в товарный вагон и повезли в Казахстан. Ехали боль",
+    "кнопки ниже 48 px (3): «аппади» 26, «омани» 26, «кукси» 26"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: 3\nReceived: 2"
+  }
+ ],
+ "books": [],
+ "site": []
+}

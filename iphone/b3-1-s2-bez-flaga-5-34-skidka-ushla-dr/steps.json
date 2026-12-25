@@ -1,0 +1,13 @@
+{
+ "scenario": "Без флага 5-34 Скидка ушла другой книге, пока открыт экран оплаты",
+ "file": "b3-1-s2",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [],
+ "books": [],
+ "site": []
+}

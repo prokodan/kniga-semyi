@@ -1,0 +1,116 @@
+{
+ "scenario": "1-10 1-13 1-15 Новая карточка /start: согласие, политика, возврат, книга как ввели",
+ "file": "b3-1-s1x",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Заполнил имя, год и название",
+   "status": "прошёл",
+   "ms": 510,
+   "page": "/start",
+   "shots": [
+    "01-zapolnil-imya-god-i-nazvanie.jpg",
+    "01-zapolnil-imya-god-i-nazvanie-ves.jpg"
+   ],
+   "remarks": [
+    "карточка start_v3: нет (прежняя форма)"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "1-13 Без галочки книга не создаётся, экран просит её поставить",
+   "status": "прошёл",
+   "ms": 1036,
+   "page": "/start",
+   "shots": [
+    "02-1-13-bez-galochki-kniga-ne-sozdaetsya-ek.jpg",
+    "02-1-13-bez-galochki-kniga-ne-sozdaetsya-ek-ves.jpg"
+   ],
+   "remarks": [
+    "кнопка неактивна; подсказка: Поставьте галочку согласия — тогда можно будет создать книгу."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "1-13 Политика открывается отдельно, введённое на месте",
+   "status": "прошёл",
+   "ms": 274,
+   "page": "/start",
+   "shots": [
+    "03-1-13-politika-otkryvaetsya-otdel-no-vved.jpg",
+    "03-1-13-politika-otkryvaetsya-otdel-no-vved-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "1-15 Обновил страницу: введённое на месте",
+   "status": "прошёл",
+   "ms": 120,
+   "page": "/start",
+   "shots": [
+    "04-1-15-obnovil-stranicu-vvedennoe-na-meste.jpg",
+    "04-1-15-obnovil-stranicu-vvedennoe-na-meste-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "1-15 Ушёл на другую страницу и вернулся «Назад»",
+   "status": "прошёл",
+   "ms": 279,
+   "page": "/start",
+   "shots": [
+    "05-1-15-ushel-na-druguyu-stranicu-i-vernuls.jpg",
+    "05-1-15-ushel-na-druguyu-stranicu-i-vernuls-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "1-10 Согласие, «Создать книгу»",
+   "status": "прошёл",
+   "ms": 319,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "06-1-10-soglasie-sozdat-knigu.jpg",
+    "06-1-10-soglasie-sozdat-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "1-10 Имя, год и название такие, как ввели",
+   "status": "прошёл",
+   "ms": 34,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "07-1-10-imya-god-i-nazvanie-takie-kak-vveli.jpg",
+    "07-1-10-imya-god-i-nazvanie-takie-kak-vveli-ves.jpg"
+   ],
+   "remarks": [
+    "в книге: Вымышленная Анна, 1948; на экране: В Книга: Вымышленная Анна ▾ Сохранить книгу КНИГА СЕМЬИ ПР0 старт iphone 51781512416 Книга создана ✓ Это ваша ссылка на книгу — сохраните её и отправьте родным. По ней можно вернуться в любой момент, без пароля. Рассказчику Ссылка открывает сразу вопросы: можно нажать и рассказывать. Отправить расск"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "1-15 После создания /start пустой",
+   "status": "прошёл",
+   "ms": 178,
+   "page": "/start",
+   "shots": [
+    "08-1-15-posle-sozdaniya-start-pustoy.jpg",
+    "08-1-15-posle-sozdaniya-start-pustoy-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

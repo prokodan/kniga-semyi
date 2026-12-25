@@ -1,0 +1,121 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.101:3000
+[32m[1m✓[22m[39m Ready in 69ms
+[32m[1m✓[22m[39m Running next.config.ts took 45ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 631 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 603 мс
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[pipeline] #468 #529 fd395aed: year, имена или лишнее → повтор, осталось 2
+[pipeline] #468 #529 1cda04c8: year → повтор, осталось 1
+[jobs] глава 16c6ddb3/roots assemble → checking (next)
+[jobs] глава 16c6ddb3/roots judge → checking (next)
+[jobs] глава 16c6ddb3/roots polish → checking (next)
+[jobs] глава 16c6ddb3/roots polish → ready (next)
+[jobs] глава 16c6ddb3/roots translate:ko → failed (next)
+[jobs] глава 16c6ddb3/roots translate:kk → checking (next)
+[jobs] глава 16c6ddb3/roots back:kk → ready (next)
+[jobs] глава 16c6ddb3/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 16c6ddb3/roots — → готово (done)
+[tick] расписание: —; выполнено 9/9 (chapter.refresh×9); повтор 0, dead 0
+[tick] расписание: stories.stuck, chapters.due, chapters.queue, centers.elders, centers.handover, centers.leave, centers.charge, centers.balance_check, tales.due, ai_cache.purge, payments.reconcile, families.deletion_due, audiobook.sweep, keys.dek_rotate_sweep, auth.cleanup, mail.lifecycle, rod.notify, bot.alerts, quality.digest; выполнено 18/18 (chapters.queue×1, stories.stuck×1, centers.elders×1, chapters.due×1, centers.handover×1, centers.leave×1, centers.balance_check×1, centers.charge×1, ai_cache.purge×1, tales.due×1, audiobook.sweep×1, families.deletion_due×1, payments.reconcile×1, keys.dek_rotate_sweep×1, auth.cleanup×1, bot.alerts×1, mail.lifecycle×1, rod.notify×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[jobs] quality-digest idle: текстов 0/0, новых 0
+[tick] расписание: —; выполнено 1/1 (quality.digest×1); повтор 0, dead 0
+[jobs] копия для iPhone 7973530c: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 8 мс, полнота 7 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава 7973530c/roots assemble → checking (next)
+[jobs] глава 7973530c/roots judge → checking (next)
+[jobs] глава 7973530c/roots polish → checking (next)
+[jobs] глава 7973530c/roots polish → ready (next)
+[jobs] глава 7973530c/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 7973530c/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[mail] console login_code h:93bd065e
+[mail] console owner_claimed h:93bd065e
+[mail] console lc_first_chapter h:93bd065e
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[2m[authz] экран оплаты: Route /f/[token]/chapter/[section] used `cookies()` inside `after()` while rendering. This is not supported. If you need[22m[2m[22m
+[mail] console login_code h:eabb5722
+[mail] console owner_claimed h:eabb5722
+[sql] область pipeline: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0; осталось — дальше
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[tick] звено 1 цепочки пришло
+[mail] console login_code h:<код>
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0; осталось — дальше
+[tick] звено 2 цепочки пришло
+[jobs] глава 24581cbc/roots assemble → assembling (next)
+[jobs] глава 24581cbc/roots retry → rejected (done)
+[tick] расписание: —; выполнено 2/2 (chapter.refresh×2); повтор 0, dead 0
+[mail] console owner_claimed h:45001012
+[sql] область community: Kysely (unknown)
+[mail] console lc_welcome h:45001012
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[mail] console login_code h:527ccfb7
+[mail] console owner_claimed h:527ccfb7
+[mail] console login_code h:49e0070a
+[mail] console lc_welcome h:527ccfb7
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0

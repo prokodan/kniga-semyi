@@ -1,0 +1,90 @@
+{
+ "scenario": "1-14 Фото на /start: не картинка, больше 4 МБ, обычное",
+ "file": "b3-1-s1x",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Заполнил форму",
+   "status": "прошёл",
+   "ms": 401,
+   "page": "/start",
+   "shots": [
+    "01-zapolnil-formu.jpg",
+    "01-zapolnil-formu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Выбрал негодный файл (текстовый файл): понятное сообщение",
+   "status": "прошёл",
+   "ms": 42,
+   "page": "/start",
+   "shots": [
+    "02-vybral-negodnyy-fayl-tekstovyy-fayl-pony.jpg",
+    "02-vybral-negodnyy-fayl-tekstovyy-fayl-pony-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Выбрал снимок больше 4 МБ: принят, сообщение об ошибке ушло",
+   "status": "прошёл",
+   "ms": 1022,
+   "page": "/start",
+   "shots": [
+    "03-vybral-snimok-bol-she-4-mb-prinyat-soobs.jpg",
+    "03-vybral-snimok-bol-she-4-mb-prinyat-soobs-ves.jpg"
+   ],
+   "remarks": [
+    "размер снимка: 7.3 МБ"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Поменял на обычный снимок",
+   "status": "прошёл",
+   "ms": 95,
+   "page": "/start",
+   "shots": [
+    "04-pomenyal-na-obychnyy-snimok.jpg",
+    "04-pomenyal-na-obychnyy-snimok-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Создал книгу",
+   "status": "прошёл",
+   "ms": 249,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "05-sozdal-knigu.jpg",
+    "05-sozdal-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Фото сохранилось и видно на странице книги",
+   "status": "прошёл",
+   "ms": 175,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "06-foto-sohranilos-i-vidno-na-stranice-knig.jpg",
+    "06-foto-sohranilos-i-vidno-na-stranice-knig-ves.jpg"
+   ],
+   "remarks": [
+    "картинки: «» видна (файл семьи); «» видна; «» видна; «Вымышленная Мария» видна (файл семьи)"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

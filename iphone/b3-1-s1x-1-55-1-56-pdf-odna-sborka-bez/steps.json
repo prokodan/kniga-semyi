@@ -1,0 +1,160 @@
+{
+ "scenario": "1-55 1-56 PDF: одна сборка, без сети, без глав, пересборка",
+ "file": "b3-1-s1x",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "1-56 Книга без глав: экран объясняет, чего не хватает",
+   "status": "прошёл",
+   "ms": 513,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "01-1-56-kniga-bez-glav-ekran-ob-yasnyaet-ch.jpg",
+    "01-1-56-kniga-bez-glav-ekran-ob-yasnyaet-ch-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "1-56 Нажал сборку без сети",
+   "status": "прошёл",
+   "ms": 6159,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "02-1-56-nazhal-sborku-bez-seti.jpg",
+    "02-1-56-nazhal-sborku-bez-seti-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "1-56 Сообщение о связи, можно нажать ещё раз",
+   "status": "прошёл",
+   "ms": 15,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "03-1-56-soobschenie-o-svyazi-mozhno-nazhat.jpg",
+    "03-1-56-soobschenie-o-svyazi-mozhno-nazhat-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "1-55 1-56 Нажал «Собрать» дважды, виден ход",
+   "status": "прошёл",
+   "ms": 316,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "04-1-55-1-56-nazhal-sobrat-dvazhdy-viden-ho.jpg",
+    "04-1-55-1-56-nazhal-sobrat-dvazhdy-viden-ho-ves.jpg"
+   ],
+   "remarks": [
+    "запросов на сборку с экрана: 1;  голос. Открыть книгу (PDF) Скачать PDF Собираем PDF…"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "1-55 Книга готова: «Открыть» и «Скачать»",
+   "status": "прошёл",
+   "ms": 203,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "05-1-55-kniga-gotova-otkryt-i-skachat.jpg",
+    "05-1-55-kniga-gotova-otkryt-i-skachat-ves.jpg"
+   ],
+   "remarks": [
+    "готово: Книга семьи: ПР0 PDF iphone 51781512416 Книга готова: 7 стр. формата A5, собрана 25 декабря в 17:04. Готово для книги: 2 главы (5 рассказов). В книге будут обложка, оглавление, главы на русском и каза"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "1-55 PDF: обложка, главы, QR — страницы на снимках",
+   "status": "прошёл",
+   "ms": 65,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "06-1-55-pdf-oblozhka-glavy-qr-stranicy-na-s.jpg",
+    "06-1-55-pdf-oblozhka-glavy-qr-stranicy-na-s-ves.jpg",
+    "06-pdf-str-01.jpg",
+    "06-pdf-str-02.jpg",
+    "06-pdf-str-03.jpg",
+    "06-pdf-str-04.jpg",
+    "06-pdf-str-05.jpg",
+    "06-pdf-str-06.jpg",
+    "06-pdf-str-07.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 7"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "1-56 Две сборки разом той же дорогой, что у кнопки: собирает одна",
+   "status": "прошёл",
+   "ms": 2540,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ответы: 202 {\"state\":\"duplicate\",\"progress\":{\"active\":true,\"stage\":\"queued\",\"step\":0,\"of\":3,\"pct\":0}}; 202 {\"state\":\"queued\",\"progress\":{\"active\":true,\"stage\":\"queued\",\"step\":0,\"of\":3,\"pct\":0}}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "1-55 Поправил рассказ главы",
+   "status": "прошёл",
+   "ms": 493,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "08-1-55-popravil-rasskaz-glavy.jpg",
+    "08-1-55-popravil-rasskaz-glavy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "1-55 Страница предлагает собрать заново",
+   "status": "прошёл",
+   "ms": 21892,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "09-1-55-stranica-predlagaet-sobrat-zanovo.jpg",
+    "09-1-55-stranica-predlagaet-sobrat-zanovo-ves.jpg"
+   ],
+   "remarks": [
+    "подсказка: а A5, собрана 25 декабря в 17:04. Главы обновились — пересоберите книгу, чтобы в PDF был новый текст. Готово для книги: 2 главы (5 рассказов). В книге будут обложка, оглавление, главы на русском и казахском, QR-коды на голос. Открыть книгу "
+   ]
+  },
+  {
+   "n": 10,
+   "title": "1-55 Пересобрал: новый PDF открывается",
+   "status": "прошёл",
+   "ms": 3269,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "10-1-55-peresobral-novyy-pdf-otkryvaetsya.jpg",
+    "10-1-55-peresobral-novyy-pdf-otkryvaetsya-ves.jpg",
+    "10-pdf-str-01.jpg",
+    "10-pdf-str-02.jpg",
+    "10-pdf-str-03.jpg",
+    "10-pdf-str-04.jpg",
+    "10-pdf-str-05.jpg",
+    "10-pdf-str-06.jpg",
+    "10-pdf-str-07.jpg",
+    "10-pdf-str-08.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 8"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}

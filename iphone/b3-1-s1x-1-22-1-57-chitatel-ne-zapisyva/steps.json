@@ -1,0 +1,121 @@
+{
+ "scenario": "1-22 1-57 Читатель: не записывает, свою книгу скачивает, чужую нет",
+ "file": "b3-1-s1x",
+ "role": "читатель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Обе книги собраны в PDF",
+   "status": "прошёл",
+   "ms": 1082,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "1-22 Экран записи: «Вы читатель этой книги», кнопок записи нет",
+   "status": "прошёл",
+   "ms": 329,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-1-22-ekran-zapisi-vy-chitatel-etoy-knigi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "1-22 Книга читается",
+   "status": "прошёл",
+   "ms": 316,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-1-22-kniga-chitaetsya.jpg",
+    "03-1-22-kniga-chitaetsya-ves.jpg"
+   ],
+   "remarks": [
+    "действия записи на странице книги: Подарок: история для самых маленьких\nОткроется, когда книга будет записана целиком: осталось 16 тем в 8 разделах\n→"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "1-22 Прямой запрос на запись /api/sessions: отказ 403",
+   "status": "прошёл",
+   "ms": 28,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ответ 403: {\"error\":\"forbidden\",\"message\":\"У вашей роли нет прав на это действие.\"}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "1-22 Прямой запрос на запись /api/upload-url: отказ 403",
+   "status": "прошёл",
+   "ms": 24,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ответ 403: {\"error\":\"forbidden\",\"message\":\"У вашей роли нет прав на это действие.\"}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "1-22 Прямой запрос на запись /api/stories: отказ 403",
+   "status": "прошёл",
+   "ms": 29,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ответ 403: {\"error\":\"forbidden\",\"message\":\"У вашей роли нет прав на это действие.\"}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "1-22 Рассказов не прибавилось",
+   "status": "прошёл",
+   "ms": 19,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "1-57 Читатель скачивает свою книгу",
+   "status": "прошёл",
+   "ms": 341,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "08-1-57-chitatel-skachivaet-svoyu-knigu.jpg",
+    "08-1-57-chitatel-skachivaet-svoyu-knigu-ves.jpg",
+    "08-pdf-str-01.jpg",
+    "08-pdf-str-02.jpg",
+    "08-pdf-str-03.jpg",
+    "08-pdf-str-04.jpg",
+    "08-pdf-str-05.jpg",
+    "08-pdf-str-06.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 6"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "1-57 PDF чужой книги по её номеру не отдаётся",
+   "status": "прошёл",
+   "ms": 53,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "со своим ключом 403, без ключа 403"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
