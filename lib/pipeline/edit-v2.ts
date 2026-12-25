@@ -593,8 +593,9 @@ export function finishEditV2(
   const facts = out.facts.map((x) => {
     const v = keepKoryoWord(x.value, ctx.source);
     if (!v.restored) return x;
-    const { relation: _wrong, ...rest } = x;
-    return { ...rest, value: v.text };
+    const rest = { ...x, value: v.text };
+    delete rest.relation;
+    return rest;
   });
   return {
     text_ru: l.text,

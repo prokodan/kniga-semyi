@@ -91,6 +91,9 @@ const GRANNY = /^бабушк|^бабк|^прабабушк/iu;
 /** Что в корейском лишнее относительно русского. `dict` — словарь семьи: им подсказываем, кто эта «аммай». */
 export function koExtraIssues(ru: string, ko: string, dict: readonly DictWord[] = []): KoExtraIssue[] {
   const out: KoExtraIssue[] = [];
+  // правила — русские: текст не кириллицей (рассказ на другом языке) ими не судим, лишний платный повтор ни к чему
+  const letters = ru.match(/\p{L}/gu) ?? [];
+  if (letters.filter((c) => /\p{Script=Cyrillic}/u.test(c)).length < letters.length * 0.8 || /엄마|어머니|어머님/u.test(ru)) return out;
   const have = numbersRu(ru);
   for (const a of agesKo(ko)) {
     // «годик», «ему и года не было» — один год бывает без числа

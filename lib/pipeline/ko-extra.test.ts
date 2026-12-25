@@ -100,3 +100,12 @@ describe("шаг translate: лишнее — в тот же один повто�
     expect((await run([good])).notes).toEqual([undefined]);
   });
 });
+
+describe("#2018: рассказ не по-русски русскими правилами не судим", () => {
+  it("турецкий и корейский оригинал, корейское слово в русском тексте — замечаний нет", () => {
+    const ko = "나는 열세 살이었고 어머니는 아이들을 가르치셨다.";
+    expect(koExtraIssues("Babam kolhozda ekip başıydı, annem çocuklara ders verirdi.", ko)).toEqual([]);
+    expect(koExtraIssues("어머니는 학교에서 가르치셨다.", ko)).toEqual([]);
+    expect(koExtraIssues("Мы жили в большом доме.", ko).map((i) => i.rule)).toEqual(["age", "mother"]);
+  });
+});
