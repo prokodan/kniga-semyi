@@ -8,6 +8,6 @@ export function mark(result: string | undefined): "✅" | "❌" | "—" | "не 
 export function first(md: string): Map<string, string>;
 export function table(md: string): Table;
 export function compare(old: Map<string, Row>, fresh: Map<string, Row>): { pairs: Record<string, number>; added: Record<string, number>; bad: string[] };
-export function readChat(chat: string): Table;
+export function readChat(chat: string, dir?: string): Table;
 export function readFirst(): Map<string, string>;
 export function failed(run: string, md: string): string[];

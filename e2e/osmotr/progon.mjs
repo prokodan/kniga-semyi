@@ -1,5 +1,6 @@
 // ПР0: повторный прогон 725 строк docs/qa/COVERAGE.md. Таблицы — docs/qa/progon-2: первый результат в COVERAGE.md не трогаем.
 //   node e2e/osmotr/progon.mjs                         — итог «было → стало» по трём чатам
+//   node e2e/osmotr/progon.mjs итог progon-3           — то же по другой папке: «было» там — итог прошлого прогона
 //   node e2e/osmotr/progon.mjs наборы <чат> <коммит> <ветка>  — команды запуска стенда по порядку
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -119,7 +120,7 @@ export function failed(run, md) {
   return [`${run}: ${total}${/^0\b/.test(total) ? " — НИЧЕГО НЕ ЗАПУСТИЛОСЬ, проверить имена" : ""}${lost ? `; без снимков: ${lost}` : ""}`, ...rows];
 }
 
-export const readChat = (chat) => table(readFileSync(path.join(DOCS, "progon-2", `${chat}.md`), "utf8"));
+export const readChat = (chat, dir = "progon-2") => table(readFileSync(path.join(DOCS, dir, `${chat}.md`), "utf8"));
 export const readFirst = () => first(readFileSync(path.join(DOCS, "COVERAGE.md"), "utf8"));
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -150,10 +151,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       git("fetch", "-q", "--depth=1", "--filter=blob:none", "origin", last);
       console.log(failed(run, git("show", "FETCH_HEAD:README.md")).join("\n"));
     }
+  } else if (cmd && !(cmd === "итог" && /^progon-\d+$/.test(chat ?? ""))) {
+    console.error("нужно: наборы … · упало … · итог <progon-2|progon-3>");
+    process.exit(1);
   } else {
     const all = { old: new Map(), fresh: new Map() };
     for (const c of Object.keys(CHATS)) {
-      const t = readChat(c), s = compare(t.old, t.fresh);
+      const t = readChat(c, chat), s = compare(t.old, t.fresh);
       console.log(`${CHATS[c].title}: ${t.old.size} строк, новых ${t.fresh.size}`, s.pairs, "новые:", s.added);
       for (const [k, v] of t.old) all.old.set(k, v);
       for (const [k, v] of t.fresh) all.fresh.set(k, v);
