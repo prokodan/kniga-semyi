@@ -47,8 +47,8 @@ osmotr("Путь семьи: главная, рассказ, глава, опл�
 
   await osm.step("Оплатить (демо)", async () => {
     await page.getByRole("button", { name: "Оплатить (демо)" }).click();
-    await page.waitForURL(/\/extras\/[^?]+\?paid=1/);
-    await expect(page.getByRole("heading", { level: 1, name: "Дополнения" })).toBeVisible();
+    await page.waitForURL(/\/f\/[^?]+\?paid=1/);
+    await expect(page.getByTestId("hub-paid")).toHaveAttribute("data-state", "paid");
   });
 
   await osm.step("Собрать и открыть PDF", async () => {

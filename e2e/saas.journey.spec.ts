@@ -94,8 +94,8 @@ async function payFromPlan(
   const pay = page.getByRole("button", { name: "Оплатить (демо)" });
   if (screen) await keyScreen(page, screen, [pay]);
   await pay.click();
-  await page.waitForURL(new RegExp(`/extras/${token}\\?paid=1`));
-  await expect(page.getByRole("heading", { level: 1, name: "Дополнения" })).toBeVisible();
+  await page.waitForURL(new RegExp(`/f/${token}\\?paid=1`));
+  await expect(page.getByTestId("hub-paid")).toHaveAttribute("data-state", "paid");
 }
 
 const S = "[\\s\\u00a0]"; // пробел между разрядами (formatKzt — неразрывный)

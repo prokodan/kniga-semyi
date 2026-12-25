@@ -17,7 +17,7 @@ async function buy(page: Page, token: string, plan: string) {
   await page.waitForURL(new RegExp(`/checkout/${token}\\?plan=${plan}$`));
   await fillDelivery(page);
   await page.getByRole("button", { name: "Оплатить (демо)" }).click();
-  await page.waitForURL(new RegExp(`/extras/${token}\\?paid=1`));
+  await page.waitForURL(new RegExp(`/f/${token}\\?paid=1`));
 }
 const at = (p: Page) => new URL(p.url()).pathname;
 
