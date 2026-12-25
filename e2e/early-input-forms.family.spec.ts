@@ -25,7 +25,7 @@ test("оплата: код общины, набранный до гидраци�
   const code = page.locator("#community-code");
   const apply = page.locator("#community-code + button");
   await typedEarly(page, `/checkout/${T}`, apply, async () => {
-    await openFold(page, "codes");
+    await openFold(page, "codes", { early: true });
     await code.fill("РАННИЙ-КОД");
   });
   await expect(code).toHaveValue("РАННИЙ-КОД");
