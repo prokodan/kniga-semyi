@@ -4,6 +4,7 @@ import { KioskProvider, type KioskView } from "@/components/kiosk/KioskContext";
 import { KioskIdleV3 } from "@/components/kiosk/KioskIdleV3";
 import { KioskPulse } from "@/components/kiosk/center/KioskPulse";
 import { KV3 } from "@/components/kiosk/v3";
+import { DictPreload } from "@/lib/i18n/DictPreload";
 import { I18nProvider } from "@/lib/i18n/client";
 import { designV3 } from "@/lib/flags/preview";
 import { CenterNameProvider } from "@/components/center/CenterName";
@@ -45,6 +46,7 @@ export default async function KioskLayout({ children }: { children: React.ReactN
   if (await designV3()) {
     return (
       <I18nProvider locale={locale} enabled={false}>
+        <DictPreload locale={locale} />
         <div className={KV3.shell} data-kiosk-v3 {...(brand ? { "data-org-color": brand.color, lang: locale } : {})}>
           <KioskGlowV3 />
           <CenterNameProvider value={org}>
@@ -60,6 +62,7 @@ export default async function KioskLayout({ children }: { children: React.ReactN
   }
   return (
     <I18nProvider locale={locale} enabled={false}>
+      <DictPreload locale={locale} />
       <div className="min-h-dvh bg-paper text-elder text-ink">
         <CenterNameProvider value={org}>
           <KioskProvider value={view}>
