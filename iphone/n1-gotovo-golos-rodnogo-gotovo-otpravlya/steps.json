@@ -1,0 +1,26 @@
+{
+ "scenario": "голос родного: «Готово» отправляет само; без согласия отсчёта нет; потерянный ответ — голос один",
+ "file": "n1-gotovo",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: page.apply: url: expected string, got undefined"
+  }
+ ],
+ "books": [],
+ "site": []
+}

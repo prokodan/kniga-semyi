@@ -1,0 +1,27 @@
+{
+ "scenario": "главная v3 (Ф4): «Языки» — шесть названий с «включён»; на 360 и 390 все видны сразу, без прокрутки внутри блока",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 2,
+   "page": "/",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg",
+    "01-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toHaveText(expected) failed\n\nLocator: locator('section#langs').getByRole('listitem')\nTimeout: 20000ms\n- Expected  - 5\n+ Received  + 0\n\n  Array ["
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,158 @@
+{
+ "scenario": "Древо: из рассказов — главы, «Ещё в рассказах», родство",
+ "file": "b32-drevo",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга с людьми",
+   "status": "прошёл",
+   "ms": 1097,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-N01 Чужие муж и жена: не на древе, ждут в «Ещё в рассказах»",
+   "status": "прошёл",
+   "ms": 362,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "02-3-n01-chuzhie-muzh-i-zhena-ne-na-dreve-z.jpg",
+    "02-3-n01-chuzhie-muzh-i-zhena-ne-na-dreve-z-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-29 Составное родство на древе",
+   "status": "прошёл",
+   "ms": 248,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-3-29-sostavnoe-rodstvo-na-dreve.jpg",
+    "03-3-29-sostavnoe-rodstvo-na-dreve-ves.jpg"
+   ],
+   "remarks": [
+    "Айша: А Айша ПЛЕМЯННИЦА; Рустам: Р Рустам ВНУЧАТЫЙ ПЛЕМЯННИК; Эдуард: Э Эдуард БРАТ СУПРУГА",
+    "ниже: раздела «Ещё в рассказах» нет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "3-29 Списком: кто кем приходится",
+   "status": "прошёл",
+   "ms": 70,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-3-29-spiskom-kto-kem-prihoditsya.jpg",
+    "04-3-29-spiskom-kto-kem-prihoditsya-ves.jpg"
+   ],
+   "remarks": [
+    "РАССКАЗЧИК И СЕМЬЯ Б Белова Нонна сестра · 1937 С Семён брат О Орлов Пётр Назарович 📖 книга · 1940 О Орлова Тамара жена · 1943 Э Эдуард брат супруга ДЕТИ Б Белова Юлия племянница · 1965 А Айша племянница О Орлов Денис Петрович сын · 1968 К Ксения Орлова невестка · 1970 О Орлова Лидия дочь · 1973 ВНУКИ Р Рустам внучатый племянник М Марк Орлов внук · 1998 Г Гусев Ян внук · 2001"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "3-23 Человек из «Ещё в рассказах»: «Поставить на древо»",
+   "status": "прошёл",
+   "ms": 302,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "05-3-23-chelovek-iz-esche-v-rasskazah-posta.jpg",
+    "05-3-23-chelovek-iz-esche-v-rasskazah-posta-ves.jpg"
+   ],
+   "remarks": [
+    "роль: мама"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "3-23 «Поставить»",
+   "status": "прошёл",
+   "ms": 246,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "06-3-23-postavit.jpg",
+    "06-3-23-postavit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "3-23 «Поставить на место» у стоящего",
+   "status": "прошёл",
+   "ms": 1028,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "07-3-23-postavit-na-mesto-u-stoyaschego.jpg",
+    "07-3-23-postavit-na-mesto-u-stoyaschego-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "3-28 «Вспоминают в главах»: глава и человек в ней",
+   "status": "прошёл",
+   "ms": 828,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "08-3-28-vspominayut-v-glavah-glava-i-chelov.jpg",
+    "08-3-28-vspominayut-v-glavah-glava-i-chelov-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "3-28 «Записать историю …»: старт с именем",
+   "status": "прошёл",
+   "ms": 712727,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "кнопка: Записать историю жены\n→",
+    "имя в старте: поле ещё не показано"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "3-31 Порядок в ряду постоянный",
+   "status": "упал",
+   "ms": 13,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 11,
+   "title": "3-31 3-32 PDF с древом",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "apiRequestContext.post: Test timeout of 720000ms exceeded."
+  },
+  {
+   "n": 12,
+   "title": "3-30 kin_phrases и tree_order выключены",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [
+  "fa2c3fda"
+ ],
+ "site": []
+}

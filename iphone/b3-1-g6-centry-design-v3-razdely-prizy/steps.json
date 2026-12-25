@@ -1,0 +1,27 @@
+{
+ "scenario": "центры (design_v3): разделы, призыв, без цен центров; 390 / 768 / 1440",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 1,
+   "page": "/centers",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg",
+    "01-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { name: 'Ссылка для семей' })\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

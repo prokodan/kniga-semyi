@@ -1,0 +1,39 @@
+{
+ "scenario": "главная: что это, три шага, цены, вопросы; кнопки ведут на /start и /login",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('site-menu-button')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-site-menu.jpg",
+    "01-ekran-pered-click-getbytestid-site-menu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 0,
+   "page": "/",
+   "shots": [
+    "02-gotovyy-test-upal-upal.jpg",
+    "02-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toHaveAttribute(expected) failed\n\nLocator: getByTestId('home-v3-centers').getByRole('link', { name: 'Войти' })\nExpected: \"/center\"\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}
