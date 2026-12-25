@@ -31,6 +31,7 @@ export const acc: Partial<Record<keyof typeof RU, string>> = {
   "acc.log.member_leave": "책에서 나갔어요",
   "acc.log.member_role": "책 참여자의 역할을 바꿨어요",
   "acc.log.person_request": "친척 나무에서 사람을 빼 달라는 요청을 처리했어요",
+  "acc.log.family_flag": "책 기능을 켜거나 껐어요",
   "acc.log.unknown": "서비스 작업을 했어요",
   "acc.delReason.family_request": "가족의 요청",
   "acc.delReason.consent_withdrawn": "동의 철회",

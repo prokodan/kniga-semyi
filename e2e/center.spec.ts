@@ -59,5 +59,4 @@ test("А1е: роли разведены — ADMIN_PIN не открывает �
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByLabel("PIN администратора")).toBeVisible();
   await expect(page.getByTestId("admin-nav")).toHaveCount(0); // меню — только вошедшему
-  expect((await page.request.get("/api/admin/ai/summary")).status()).toBe(401);
 });

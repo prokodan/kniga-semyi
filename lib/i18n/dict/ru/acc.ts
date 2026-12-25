@@ -29,6 +29,7 @@ export const acc = {
   "acc.log.member_leave": "вышел из книги",
   "acc.log.member_role": "сменил роль участника книги",
   "acc.log.person_request": "ответил на просьбу убрать человека из древа родни",
+  "acc.log.family_flag": "включил или выключил функцию книги",
   "acc.log.unknown": "выполнил действие сервиса",
   "acc.delReason.family_request": "просьба семьи",
   "acc.delReason.consent_withdrawn": "отзыв согласия",
