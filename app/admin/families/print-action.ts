@@ -10,6 +10,9 @@ import { requireActor } from "@/lib/authz/server";
 import { PRINT_STATUS_RU } from "@/lib/payments/print";
 import { paymentsV2, serverPayments } from "@/lib/payments/server";
 import { PaymentError } from "@/lib/payments/service";
+import type { Delivery } from "@/lib/payments/delivery";
+import { eraseDelivery, readDelivery } from "@/lib/payments/delivery-server";
+import type { OrderRow } from "@/lib/payments/store";
 import { clientIp } from "../ai/_lib/attempts";
 import { adminActorId, ipHash } from "../_lib/privacy";
 
@@ -22,11 +25,56 @@ function back(raw: FormDataEntryValue | null, kind: "ok" | "err", message: strin
   redirect(`${u.pathname}${u.search}#print`);
 }
 
+async function log(order: OrderRow, action: string, reason: string) {
+  await appendAccessLog({
+    actor_kind: "operator",
+    actor_id: await adminActorId(),
+    family_id: order.family_id,
+    action,
+    resource: `order:${order.number}`,
+    reason_code: reason,
+    ticket: null,
+    ip_hash: ipHash(clientIp(await headers())),
+  });
+}
+
+const staff = async () => Boolean(env.adminPin()) && (await requireActor("staff", { action: "service_manage" }).then(() => true, () => false));
+const orderOf = async (id: string) => (paymentsV2() && /^[0-9a-f-]{36}$/.test(id) ? serverPayments().getStatus(id) : null);
+
+/** 2А (#1910): адрес доставки — по кнопке, после записи в журнал доступа семьи; ни в адрес страницы, ни в логи он не попадает. */
+export async function printAddressAction(orderId: string): Promise<{ delivery: Delivery } | { error: string }> {
+  if (!(await staff())) return { error: "Сессия истекла — введите PIN ещё раз в /admin." };
+  const order = await orderOf(String(orderId));
+  if (!order) return { error: "Заказ не найден." };
+  try {
+    await log(order, "print_delivery", "print");
+  } catch {
+    return { error: "Журнал доступа не записался — адрес не показан." };
+  }
+  const delivery = await readDelivery(order).catch(() => null);
+  return delivery ? { delivery } : { error: "Адреса нет или он не читается — попросите семью указать его в кабинете книги." };
+}
+
+/** 2А (#1910): «Вручена» — книга у семьи, адрес больше не нужен: стереть. Только после «Отправлено семье». */
+export async function printDeliveredAction(fd: FormData) {
+  const ret = fd.get("return");
+  if (!(await staff())) back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
+  const order = await orderOf(String(fd.get("order") ?? ""));
+  if (!order) back(ret, "err", "Заказ не найден.");
+  if (order.print_stage !== "shipped") back(ret, "err", "Сначала отметьте «Отправлено семье».");
+  try {
+    await log(order, "print_delivered", "print");
+  } catch {
+    back(ret, "err", "Журнал доступа не записался — отметка не сделана.");
+  }
+  await eraseDelivery(order.id);
+  revalidatePath("/admin/families");
+  back(ret, "ok", `Заказ № ${order.number}: вручена, адрес доставки стёрт`);
+}
+
 export async function printStageAction(fd: FormData) {
   const ret = fd.get("return");
-  if (!env.adminPin() || !(await requireActor("staff", { action: "service_manage" }).then(() => true, () => false))) {
-    back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
-  }
+  if (!(await staff())) back(ret, "err", "Сессия истекла — введите PIN ещё раз в /admin.");
   if (!paymentsV2()) back(ret, "err", "Печать отмечается с флагом payments_v2.");
   const orderId = String(fd.get("order") ?? "");
   const stage = String(fd.get("stage") ?? "");
@@ -36,16 +84,7 @@ export async function printStageAction(fd: FormData) {
   const order = await p.getStatus(orderId);
   if (!order) back(ret, "err", "Заказ не найден.");
   try {
-    await appendAccessLog({
-      actor_kind: "operator",
-      actor_id: await adminActorId(),
-      family_id: order.family_id,
-      action: "print_stage",
-      resource: `order:${order.number}`,
-      reason_code: stage,
-      ticket: null,
-      ip_hash: ipHash(clientIp(await headers())),
-    });
+    await log(order, "print_stage", stage);
   } catch {
     back(ret, "err", "Журнал доступа не записался — отметка не сделана.");
   }

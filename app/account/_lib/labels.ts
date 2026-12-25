@@ -24,6 +24,9 @@ const LOG_ACTION_KEY: Record<string, Key> = {
   reveal: "acc.log.reveal",
   refund: "acc.log.refund",
   print_stage: "acc.log.print_stage",
+  // 2А (#1910): сотрудник открыл адрес доставки печатной книги / отметил вручение и стёр адрес
+  print_delivery: "acc.log.print_delivery",
+  print_delivered: "acc.log.print_delivered",
   reissue: "acc.log.reissue",
   // Т7а: так пишет действие «Перевыпустить ссылку» в /admin/families (REISSUE_ACTION) — раньше в журнале было «действие сервиса»
   reissue_link: "acc.log.reissue",
