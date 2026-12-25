@@ -22,6 +22,14 @@ export const GLOSSARY_SURNAMES = [
   "Огай", "Хегай", "Югай", "Когай", "Лигай",
 ] as const;
 
+/** Корейские фамилии корё-сарам (глоссарий + частые), строчными и без «ё»: не склоняются, короткие. */
+export const SURNAME_WORDS: ReadonlySet<string> = new Set([...GLOSSARY_SURNAMES, "Тигай", "Кан", "Пан", "Лим", "Чен", "Де", "Ни", "Тё", "Чой", "О"].map((x) => x.toLowerCase().replace(/ё/g, "е")));
+/** #2020: в значении только фамилия («Пак») — именем не считаем. */
+export function surnameOnly(value: string | null | undefined): boolean {
+  const w = (value ?? "").toLowerCase().replace(/ё/g, "е").match(/\p{L}+/gu) ?? [];
+  return w.length === 1 && SURNAME_WORDS.has(w[0]!);
+}
+
 /** Слова корё мар из глоссария content/packs/koryo/glossary.ts (первый вариант написания + частые). */
 export const GLOSSARY_KORYO = [
   "кукси", "чимчи", "кимчи", "пигоди", "хансик", "ханщи", "асянди", "хвангаб", "аппади", "омани", "хальмони", "харабоджи",
