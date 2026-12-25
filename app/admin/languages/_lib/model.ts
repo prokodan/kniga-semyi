@@ -292,7 +292,7 @@ export function isSafe(c: DecisionCardInput, evalOk: boolean): boolean {
   return evalOk && SAFE_COMPONENTS.has(c.component) && agreeing(c) >= 2;
 }
 
-/** Правка промпта (книга): «Принять» = workflow создаёт PR и сливает при зелёных проверках. */
+/** Правка промпта (книга): «Принять» = workflow создаёт PR; сливает его человек кнопкой «Слить в прод». */
 export const isPromptComponent = (c: string) => c === "prompt";
 
 /** Итог проверок PR правки промпта: сливать, ждать или вернуть карточку с причиной (красное). */

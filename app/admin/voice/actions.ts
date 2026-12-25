@@ -14,6 +14,7 @@ import {
   regenerateLibraryText,
   resetVoiceCaches,
   upgradeStaleBatch,
+  vouchTake,
   wordClip,
 } from "@/lib/voice/synth";
 import { AUDIOBOOK_SETTING, NARRATORS, withNarrator } from "@/lib/audiobook/narrator";
@@ -22,7 +23,9 @@ import { env } from "@/lib/env";
 import { fireLibraryBatch, getLibraryJob, jobView, startLibraryJob, stopLibraryJob, ttsFirstProvider, type JobView } from "@/lib/voice/library-job";
 import { voiceUnity } from "@/lib/voice/unity";
 import { libraryTexts } from "@/lib/voice/library-texts";
+import { requireActor } from "@/lib/authz/server";
 import { digestRepo } from "../quality/findings/_lib/store";
+import { actorTag } from "../languages/_lib/stages";
 import { isLab } from "../ai/_lib/session";
 import { BAD_MARKS, badVoiceDraft, filterQuery, isBadMark, listenFilter } from "./_lib/listen";
 
@@ -107,6 +110,22 @@ export async function stopLibraryServerAction(): Promise<JobView | { error: stri
     return await jobView(job);
   } catch (e) {
     return { error: e instanceof Error ? e.message.slice(0, 300) : "ошибка" };
+  }
+}
+
+/** #1822 «Звучит верно» у дубля «на слух» или с браком по словам. Кто — вид и 8 знаков id сотрудника, без имени. */
+export async function soundsRightAction(key: string, take: number): Promise<{ ok: boolean; message: string }> {
+  const actor = await requireActor("staff", { action: "lab" }).catch(() => null);
+  if (!actor) return { ok: false, message: "Нужен вход в админку." };
+  if (!/^[0-9a-f]{32}$/.test(key)) return { ok: false, message: "Не нашли фразу: обновите страницу." };
+  try {
+    const r = await vouchTake(key, take, actorTag(actor));
+    if (r === "no") return { ok: false, message: "Этот дубль одобрить нельзя: дело в голосе, а не в словах, или его уже нет. Синтезируйте заново." };
+    revalidatePath(PATH);
+    return { ok: true, message: r === "already" ? "Дубль уже одобрен." : "Записано: звучит верно." };
+  } catch (e) {
+    console.error("[admin/voice] звучит верно:", e instanceof Error ? e.message : e);
+    return { ok: false, message: "Не удалось сохранить. Попробуйте ещё раз." };
   }
 }
 

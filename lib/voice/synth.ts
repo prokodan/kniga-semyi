@@ -7,7 +7,7 @@ import { ai, getAiMode, getAiStore } from "@/lib/ai";
 import { errorText } from "@/lib/ai/error-code";
 import { AUDIO_VERSION, processVoice } from "./audio";
 import { marksNeeded, playingTake } from "./best-take";
-import { CHECK_ATTEMPTS, retakeNumber } from "./check";
+import { CHECK_ATTEMPTS, CHECK_RULES, canVouch, retakeNumber, vouchedCheck } from "./check";
 import { isKkLibraryText, libraryKeySet, librarySynthText, libraryTexts, nativeLangOf, type LibraryLang, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
 import { filesEncActive, familyOfPath } from "@/lib/db/storage";
@@ -694,6 +694,22 @@ export async function chooseTake(key: string, take: number, store: VoiceStore = 
   await store.upsertLibrary([{ ...row, chosen: take }]);
   libCache.delete(specKey(spec));
   return true;
+}
+
+/**
+ * #1822 «Звучит верно»: человек послушал дубль, который проверка оставила «на слух» или забраковала по словам. Дубль становится
+ * обычным ok (его возьмёт voice-promote, когда Данил запустит), в заметке — кто и когда. "no" — такому дублю ухо не судья или его нет.
+ */
+export async function vouchTake(key: string, take: number, who: string, store: VoiceStore = getVoiceStore(), now = new Date()): Promise<"ok" | "already" | "no"> {
+  if (![0, 1, 2].includes(take)) return "no";
+  const hash = (await libraryRows(await currentSpec(store, true), store, true)).get(key)?.takes[take];
+  const clip = hash ? (await clipsWithChecks([hash], store)).get(hash) : undefined;
+  if (!clip || clip.status !== "ready") return "no";
+  if (clip.check_status === "ok") return "already";
+  if (!canVouch(clip)) return "no";
+  await store.setCheck(clip.hash, vouchedCheck(clip, who, now.toLocaleDateString("ru-RU", { timeZone: "Asia/Almaty" })));
+  await store.updateClip(clip.hash, { audio: { ...clip.audio, check_v: CHECK_RULES } });
+  return "ok";
 }
 
 /** «Послушать» слово семьи: синтез его формы произношения тем же голосом (kind word). */

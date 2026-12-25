@@ -25,7 +25,7 @@ import { openMineAction } from "./actions";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("cs.start.title"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: t("cs.start.title"), robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 const PAGE = "/centers/start";

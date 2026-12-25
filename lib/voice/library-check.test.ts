@@ -12,7 +12,7 @@ import { runCheckBatch, runLibraryBatch, type BatchResult } from "./library-job"
 import { libraryTexts } from "./library-texts";
 import { LANG_STYLES, specKey } from "./settings";
 import { MemoryVoiceStore } from "./store";
-import { currentSpec, resetVoiceCaches } from "./synth";
+import { currentSpec, resetVoiceCaches, vouchTake } from "./synth";
 
 const ttsCalls = () => (getAiStore() as MemoryStore).usage.filter((u) => u.step === "tts" && u.status === "ok").length;
 const TEXTS = libraryTexts();
@@ -242,5 +242,37 @@ describe("[А4] придыхание и шёпот — по звуку, без �
     expect((await runCheckBatch({ hashes: [hash], hear }, store)).byLang.ru).toMatchObject({ ok: 1, fail: 0 });
     expect(store.clips.get(hash)!.check_status).toBeNull();
     expect(hear).not.toHaveBeenCalled();
+  });
+});
+
+describe("#1822 «Звучит верно»", () => {
+  const LOVE = TEXTS.find((t) => t.ref === "en:love-03" && t.text.includes("toi"))!;
+
+  it("одобренный дубль проходит дальше, и проверка его больше не трогает", async () => {
+    await runAll([LOVE.key], async (c) => ({ text: c.synth_text.replace("toi", "twiila") }));
+    const hash = (await row(LOVE.key)).takes[0]!;
+    expect(await vouchTake(LOVE.key, 0, "lab:1234abcd", store, new Date("2026-12-25T10:00:00Z"))).toBe("ok");
+    const note = "послушано: lab:1234abcd, 25.12.2026";
+    expect(store.clips.get(hash)).toMatchObject({ check_status: "ok", check_note: expect.stringContaining(note) });
+    expect(await vouchTake(LOVE.key, 0, "lab:other", store)).toBe("already");
+    // прежняя версия правил, шёпот по числам, чужой тембр — человек уже решил
+    await store.updateClip(hash, { audio: { f0: 100, breath: { ...QUIET, hnr: 1, low: 0, dip: -3, cpp: 14, mute: 70, run: 300, air: -9, gasp: 40, lead: 0, tail: 0 }, check_v: 1 } });
+    const hear = vi.fn<HearFn>(async () => ({ text: "Something else entirely" }));
+    const before = ttsCalls();
+    expect(await runCheckBatch({ hashes: [hash], hear }, store)).toMatchObject({ checked: 0, left: 0, byLang: { en: { takes: 1, ok: 1, fail: 0 } } });
+    await runAll([LOVE.key], hear);
+    expect(hear).not.toHaveBeenCalled();
+    expect(ttsCalls()).toBe(before);
+    expect((await row(LOVE.key)).takes[0]).toBe(hash);
+    expect(store.clips.get(hash)!.check_note).toContain(note);
+  });
+
+  it("брак по голосу одобрить нельзя", async () => {
+    await runAll([EN.key], async (c) => ({ text: c.synth_text }));
+    const hash = (await row(EN.key)).takes[0]!;
+    await store.setCheck(hash, { check_status: "fail", check_score: null, check_note: "тембр: 112 Гц при норме диктора 141 Гц" });
+    expect(await vouchTake(EN.key, 0, "lab:1234abcd", store)).toBe("no");
+    expect(await vouchTake(EN.key, 7, "lab:1234abcd", store)).toBe("no");
+    expect(store.clips.get(hash)!.check_status).toBe("fail");
   });
 });

@@ -14,7 +14,7 @@ import { errorText } from "@/lib/ai/error-code";
 import type { PhraseLang } from "@/lib/interview/phrases/types";
 import { decodeWav } from "./audio";
 import { BREATH_V, breathVerdict, clipBreath, isBreathFault, measureBreath, type Breath } from "./breath";
-import { CHECK_RULES, checkError, checkHeard, checkOf, compareHeard, soundCheck, type ClipCheck } from "./check";
+import { CHECK_RULES, checkError, checkHeard, checkOf, compareHeard, isVouched, soundCheck, type ClipCheck } from "./check";
 import { clipF0, medianF0, pitchFault } from "./pitch";
 import type { ClipRow, VoiceStore } from "./store-types";
 
@@ -88,7 +88,7 @@ export async function checkSound(clip: ClipRow, store: VoiceStore): Promise<Clip
   const audio = { ...clip.audio, breath: m.breath ?? { v: BREATH_V } }; // высота не нужна: норма диктора — по дублям не по-русски
   const verdict = breathVerdict(m.breath);
   const was: ClipCheck = { check_status: clip.check_status ?? null, check_score: clip.check_score ?? null, check_note: clip.check_note ?? null };
-  const result: ClipCheck = verdict ? soundCheck(verdict) : isBreathFault(clip.check_note) ? { check_status: null, check_score: null, check_note: null } : was;
+  const result: ClipCheck = isVouched(clip) ? was : verdict ? soundCheck(verdict) : isBreathFault(clip.check_note) ? { check_status: null, check_score: null, check_note: null } : was;
   try {
     if (result !== was) await store.setCheck(clip.hash, result);
     await store.updateClip(clip.hash, { audio });
@@ -105,6 +105,12 @@ export async function checkSound(clip: ClipRow, store: VoiceStore): Promise<Clip
 export async function checkClip(clip: ClipRow, o: CheckOptions, store: VoiceStore): Promise<ClipCheck & Pick<ClipRow, "audio">> {
   let result: ClipCheck;
   let audio = clip.audio ?? null;
+  if (isVouched(clip)) {
+    // #1822: человек послушал и сказал «Звучит верно» — ни новые правила, ни уточнённая норма голоса этого не отменяют
+    audio = { ...audio, check_v: CHECK_RULES };
+    await store.updateClip(clip.hash, { audio }).catch((e: unknown) => console.warn("[voice-check] запись итога:", errorText(e)));
+    return { check_status: "ok", check_score: clip.check_score ?? null, check_note: clip.check_note ?? null, audio };
+  }
   try {
     if (clip.status !== "ready" || !clip.path) throw new Error("дубль не готов");
     const heard = heardBefore(clip) ?? (await (o.hear ?? routerHear)(clip, await store.download(clip.public ? "public" : "private", clip.path), o.lang));

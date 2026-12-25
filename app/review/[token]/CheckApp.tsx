@@ -38,7 +38,7 @@ export interface CheckClientFeedback {
 
 const btn = "flex min-h-12 items-center justify-center rounded-button px-5 text-base";
 const ghost = `${btn} border border-line bg-paper active:bg-paper-deep`;
-const primary = `${btn} bg-seal text-paper active:bg-seal-dark`;
+const primary = `${btn} bg-seal text-paper active:bg-seal-dark [&_[lang=ru]]:text-paper`;
 const norm = (s: string) => s.replace(/\s+/g, " ").trim();
 const key = (itemId: string, p: number) => `${itemId}:${p}`;
 const empty = (paragraph: number): CheckClientFeedback => ({ paragraph, edited_text: null, ratings: {}, comment: null, skipped: false, terms: {} });

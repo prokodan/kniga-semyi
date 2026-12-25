@@ -15,12 +15,10 @@ const ROOT = path.resolve(__dirname, "../../..");
 
 /** Пока без общей кнопки — и почему. Файл переведён — строку удалить: сторож проверяет и это. */
 const LATER: Readonly<Record<string, string>> = {
-  "app/account/books/[id]/page.tsx": "2А · оплата и адрес печати",
-  "app/account/orders/page.tsx": "2А · оплата и адрес печати",
   "app/_ui/PreviewBar.tsx": "инструмент команды",
 };
-/** Админка и страница книги — волна 3 */
-const LATER_DIRS = ["app/admin/", "components/admin/", "app/(family)/f/[token]/BookHubPage.tsx"];
+/** Админка — волна 3 */
+const LATER_DIRS = ["app/admin/", "components/admin/"];
 
 function files(dir: string): string[] {
   return readdirSync(path.join(ROOT, dir)).flatMap((n) => {

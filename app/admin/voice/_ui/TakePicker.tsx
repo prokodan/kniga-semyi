@@ -1,7 +1,8 @@
 "use client";
 // «2. Библиотека»: дубли одной фразы. Нажали дубль — он выбран сразу и сохраняется в фоне (POST /api/voice/take), страница
 // не перезагружается; можно идти по фразам подряд. Что играет продукт: выбранный дубль, не выбран — лучший (lib/voice/best-take.ts).
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, useTransition } from "react";
+import { btnGhostCls } from "@/components/admin/ui";
 import { createTakeSaver, type TakeState } from "./take-saver";
 
 export interface TakeView {
@@ -12,7 +13,7 @@ export interface TakeView {
   via: string | null;
   viaKey: string | null;
   /** Г2: автопроверка дубля (фразы не по-русски): ok / fail / listen (проверить на слух, [П3]) / error и причина; null — не проверяли */
-  check?: { status: "ok" | "fail" | "listen" | "error"; reason: string; heard: string | null } | null;
+  check?: { status: "ok" | "fail" | "listen" | "error"; reason: string; heard: string | null; /** #1822: можно сказать «Звучит верно» */ vouch?: boolean } | null;
   /** Г4: оценка модели «звучит как носитель» 1–5 и проблемы (значками); null — не оценивали. Только подсказка */
   judge?: { native: number; low: boolean; issues: string[]; notes: string } | null;
 }
@@ -23,7 +24,44 @@ async function send(key: string, take: number): Promise<{ ok: boolean; message?:
   return { ok: res.ok && j.ok === true, ...(j.message ? { message: j.message } : {}) };
 }
 
-export function TakePicker({ textKey, chosen: initial, best, takes }: { textKey: string; chosen: number | null; best: number; takes: TakeView[] }) {
+/** #1822 «Звучит верно»: послушали — решили. Кнопка вне подписи дубля, чтобы не переключать выбор. */
+function SoundsRight({ textKey, take, save }: { textKey: string; take: number; save: Vouch }) {
+  const [busy, start] = useTransition();
+  const [answer, setAnswer] = useState<{ ok: boolean; message: string } | null>(null);
+  return (
+    <div className="flex flex-wrap items-center gap-2 pl-7">
+      {answer?.ok ? null : (
+        <button
+          type="button"
+          disabled={busy}
+          className={btnGhostCls}
+          onClick={() => start(async () => setAnswer(await save(textKey, take).catch(() => ({ ok: false, message: "Нет связи. Попробуйте ещё раз." }))))}
+        >
+          {busy ? "Сохраняем…" : `Дубль ${take + 1}: звучит верно`}
+        </button>
+      )}
+      <span role="status" className={`text-sm ${answer && !answer.ok ? "text-danger" : "text-muted"}`}>
+        {answer?.message}
+      </span>
+    </div>
+  );
+}
+
+type Vouch = (key: string, take: number) => Promise<{ ok: boolean; message: string }>;
+
+export function TakePicker({
+  textKey,
+  chosen: initial,
+  best,
+  takes,
+  onVouch,
+}: {
+  textKey: string;
+  chosen: number | null;
+  best: number;
+  takes: TakeView[];
+  onVouch?: Vouch;
+}) {
   const [chosen, setChosen] = useState<number | null>(initial);
   const [state, setState] = useState<TakeState>({ status: "idle" });
   // Очередь сохранения — одна на всё время жизни карточки. Страница может перерисоваться сама (закончилась генерация на
@@ -53,7 +91,8 @@ export function TakePicker({ textKey, chosen: initial, best, takes }: { textKey:
   return (
     <div ref={box} className="mt-2 flex flex-col gap-2" data-take-picker={textKey}>
       {takes.map((c, i) => (
-        <label key={i} className="flex min-h-12 flex-wrap items-center gap-2">
+        <Fragment key={i}>
+        <label className="flex min-h-12 flex-wrap items-center gap-2">
           <input
             type="radio"
             name={`take-${textKey}`}
@@ -87,7 +126,7 @@ export function TakePicker({ textKey, chosen: initial, best, takes }: { textKey:
               data-check={c.check.status}
               title={c.check.heard ? `Распознано: ${c.check.heard}` : undefined}
             >
-              {c.check.status === "ok" ? "проверка ✓" : c.check.status === "fail" ? `проверка ✗ — ${c.check.reason}` : c.check.status === "listen" ? `проверить на слух — ${c.check.reason}` : `проверка не выполнена — ${c.check.reason}`}
+              {c.check.status === "ok" ? (c.check.reason.startsWith("послушано") ? `✓ ${c.check.reason}` : "проверка ✓") : c.check.status === "fail" ? `проверка ✗ — ${c.check.reason}` : c.check.status === "listen" ? `проверить на слух — ${c.check.reason}` : `проверка не выполнена — ${c.check.reason}`}
               {c.check.status !== "ok" && c.check.heard ? ` · распознано: «${c.check.heard}»` : ""}
             </span>
           ) : null}
@@ -102,6 +141,8 @@ export function TakePicker({ textKey, chosen: initial, best, takes }: { textKey:
             </span>
           ) : null}
         </label>
+        {onVouch && c.status === "ready" && c.check?.vouch ? <SoundsRight textKey={textKey} take={i} save={onVouch} /> : null}
+        </Fragment>
       ))}
       <p className={`min-h-6 text-sm ${state.status === "error" ? "text-danger" : "text-muted"}`} data-take-state={state.status} role="status">
         {state.status === "saving"

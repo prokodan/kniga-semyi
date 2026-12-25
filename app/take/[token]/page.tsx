@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 /** Одно и то же для любого кода: превью в мессенджере не выдаёт ни имени, ни того, действует ли код. */
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("ch.take.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("ch.take.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 const OVER = { busy: "busy", used: "used", refused: "refused", expired: "expired", gone: "gone" } as const satisfies Partial<Record<TakeState, string>>;
