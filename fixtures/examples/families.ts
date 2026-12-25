@@ -62,7 +62,7 @@ const TEN: ExampleFamily = {
   surname: "Тен",
   family: {
     id: TEN_ID,
-    name: "Тен Валентина · пример (киоск АКНЦ)",
+    name: "Тен Валентина · пример (киоск)",
     contact: null,
     gift_date: null,
     source: "kiosk",
@@ -280,7 +280,7 @@ const OGAI: ExampleFamily = {
   surname: "Огай",
   family: {
     id: OGAI_ID,
-    name: "Огай Борис · пример (киоск АКНЦ)",
+    name: "Огай Борис · пример (киоск)",
     contact: null,
     gift_date: null,
     source: "kiosk",
