@@ -12,6 +12,9 @@ const noStaff = async () => {
 };
 const form = (p: Page) => p.locator('form:has(input[name="email"])');
 const row = (p: Page, id: string) => p.locator("[data-staff]").filter({ has: p.locator(`input[name=id][value="${id}"]`) });
+/** 3А: меню — 8 разделов над каждой страницей; ссылки всех разделов лежат в раскрывающемся «Меню» и на компьютере. */
+const MENU = "[data-testid=admin-menu] a[href^='/admin']";
+const SECTIONS = { superadmin: ["Сегодня", "Семьи", "Деньги", "Печать", "Центры", "Книги", "Языки", "Настройки"], support: ["Сегодня", "Семьи", "Деньги", "Печать", "Центры", "Настройки"], lab: ["Сегодня", "Книги", "Языки", "Настройки"] } as const;
 const DOORS = ["/admin/families", "/admin/centers", "/admin/quality", "/admin/access", "/admin/staff", "/admin/providers", "/admin/promo", "/admin/feedback", "/admin/regions", "/admin/mail-preview", "/admin/rod-requests", "/admin/chapters", "/admin/reviews", "/admin/ai", "/admin/voice", "/admin/tales"];
 
 osmotr("10-02…10-04 PIN, чужая почта, выход", { role: "PIN-админки, гость" }, async ({ page, osm }) => {
@@ -58,8 +61,13 @@ osmotr("10-08 Все ссылки пульта, А-2, А-4", { role: "супер
   await page.goto("/admin");
   for (const role of ["superadmin", "support", "lab"] as const) {
     const s = await team(osm, role);
-    await osm.check(`Меню: ${role}`, async () => osm.note(await seen(s.page, "main", 1500)), { page: s.page });
-    const links = await s.page.locator("[data-testid=admin-ops] a, [data-testid=admin-super] a, [data-testid=admin-lab] a, main section ul a[href^='/admin']").evaluateAll((l) => [...new Set(l.map((a) => (a as HTMLAnchorElement).getAttribute("href")!))]);
+    await osm.check(`Меню: ${role}`, async () => {
+      osm.note(await seen(s.page, "main", 1500));
+      const got = await s.page.locator("[data-testid=admin-nav] > div > ul > li").evaluateAll((l) => l.map((x) => x.textContent!.trim()));
+      osm.note(`разделы: ${got.join(" · ")}`);
+      expect(got).toEqual([...SECTIONS[role]]);
+    }, { page: s.page });
+    const links = await s.page.locator(`${MENU}, main section ul a[href^='/admin']`).evaluateAll((l) => [...new Set(l.map((a) => (a as HTMLAnchorElement).getAttribute("href")!))]);
     const menu = links.filter((h) => h.startsWith("/admin"));
     await osm.check(`Каждая ссылка открывается: ${role}`, async () => {
       const bad: string[] = [];
@@ -67,9 +75,9 @@ osmotr("10-08 Все ссылки пульта, А-2, А-4", { role: "супер
         const r = await where(s.page, h.split("#")[0]!);
         const back = await s.page.locator("main a[href='/admin'], header a[href='/admin'], nav a[href='/admin']").count();
         const anchor = h.includes("#") ? await s.page.locator(`[id="${h.split("#")[1]}"]`).count() : 1;
-        if (r !== "200" || !back || !anchor) bad.push(`${h}: ${r}${back ? "" : ", нет ссылки на пульт"}${anchor ? "" : ", якоря на странице нет"}`);
+        if (r !== "200" || !back || !anchor) bad.push(`${h}: ${r}${back ? "" : ", нет меню"}${anchor ? "" : ", якоря на странице нет"}`);
       }
-      osm.note(`ссылок ${menu.length}: ${bad.join("; ") || "все открылись, назад ведёт «Пульт»"}`);
+      osm.note(`ссылок ${menu.length}: ${bad.join("; ") || "все открылись, на каждой есть меню"}`);
       expect(bad.filter((b) => !b.includes(": 200"))).toEqual([]);
     }, { page: s.page, shot: false });
     await osm.check(`Закрытое по адресу: ${role}`, async () => {
@@ -77,9 +85,6 @@ osmotr("10-08 Все ссылки пульта, А-2, А-4", { role: "супер
       for (const d of [...DOORS, "/admin/languages/sandbox"]) if (!menu.some((h) => h.split("#")[0] === d)) out.push(`${d}: ${await where(s.page, d)}`);
       osm.note(out.join("; ") || "всё в меню");
     }, { page: s.page, shot: false });
-    if (role !== "lab") {
-      await osm.check(`Лаборатория в меню: ${role}`, async () => osm.note(`блок «Лаборатория»: ${await s.page.goto("/admin").then(() => s.page.getByTestId("admin-lab").count())}`), { page: s.page, shot: false });
-    }
     for (const p of ["/admin/regions", "/admin/tales", "/admin/feedback", "/admin/rod-requests", "/admin/reviews", "/admin/quality", "/admin/chapters", "/admin/voice", "/admin/languages"])
       if (role === "superadmin") await osm.check(`Страница ${p}`, () => s.page.goto(p), { page: s.page });
   }
@@ -89,13 +94,16 @@ osmotr("10-09, 10-10 Фикстура и голос", { role: "PIN-админк�
   await noStaff();
   const p = await byPin(osm);
   await page.goto("/admin");
-  await osm.check("10-09 «Сбросить фикстуру»", async () => {
-    await p.getByRole("button", { name: "Сбросить фикстуру" }).click();
-    await expect(p.getByText(/Фикстура сброшена за/)).toBeVisible({ timeout: 180_000 });
+  await osm.check("10-09 «Настройки → Тестовые инструменты» → «Собрать заново»", async () => {
+    await p.goto("/admin?view=tools");
+    const box = p.getByTestId("tools-reset");
+    await box.locator("summary").click();
+    await box.getByRole("button", { name: "Да, собрать заново" }).click();
+    await expect(p.getByText(/Тестовая семья собрана заново за/)).toBeVisible({ timeout: 180_000 });
     osm.note(await says(p));
   }, { page: p });
-  await osm.check("10-09 Ссылки фикстуры открываются", async () => {
-    const links = await p.locator("section", { has: p.getByText("Ссылки фикстуры") }).last().locator("a").evaluateAll((l) => l.map((a) => ({ h: (a as HTMLAnchorElement).href, t: a.textContent?.trim() ?? "" })));
+  await osm.check("10-09 Ссылки тестовой семьи открываются", async () => {
+    const links = await p.locator("section", { has: p.getByText("Ссылки тестовой семьи") }).last().locator("a").evaluateAll((l) => l.map((a) => ({ h: (a as HTMLAnchorElement).href, t: a.textContent?.trim() ?? "" })));
     const bad: string[] = [];
     for (const l of links) {
       const r = await p.request.get(l.h);
@@ -106,7 +114,7 @@ osmotr("10-09, 10-10 Фикстура и голос", { role: "PIN-админк�
     expect(links.length).toBeGreaterThan(3);
   }, { page: p, shot: false });
   const send = async (o: { key?: boolean; file?: { name: string; mimeType: string; buffer: Buffer }; consent?: boolean; force?: boolean }) => {
-    await p.goto("/admin");
+    await p.goto("/admin?view=tools");
     const f = p.locator("form", { has: p.locator("select[name=key]") });
     if (o.key) await f.locator("select[name=key]").selectOption({ index: 1 });
     if (o.file) await f.locator("input[name=file]").setInputFiles(o.file);
@@ -309,7 +317,7 @@ osmotr("10-18…10-21 Сотрудники", { role: "суперадмин, PIN-
   await osm.check("10-20 Добавить свою же почту с ролью ниже", async () => {
     osm.note(`добавил себя как «поддержка»: ${await add(a.page, a.mail, "support")}`);
     const r = await staffRow(a.mail);
-    osm.note(`роль в базе теперь: ${r?.role}; меню: ${await a.page.goto("/admin").then(() => a.page.getByTestId("admin-super").count())}`);
+    osm.note(`роль в базе теперь: ${r?.role}; ссылок в меню: ${await a.page.goto("/admin").then(() => a.page.locator(MENU).count())}`);
     expect(r?.role, "последний суперадмин сам себя понизил через «Добавить»").toBe("superadmin");
   }, { page: a.page });
   await must("вернуть", db().from("staff").update({ role: "superadmin" }).eq("id", me));
@@ -412,7 +420,7 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
     await expect(pin).toHaveURL(/\/admin$/);
     await adminLogin(pin, "/admin");
     await pin.goto("/admin/ai");
-    await expect(pin.getByRole("heading", { name: "ИИ: расход и провайдеры" })).toBeVisible();
+    await expect(pin.getByRole("heading", { name: "ИИ: расход и модели" })).toBeVisible();
   }, { page: pin });
   const q = (await team(osm, "superadmin", "/admin/providers", "sa-prov")).page;
   await osm.check("10-27 Шаг ИИ в «Провайдерах»", async () => {

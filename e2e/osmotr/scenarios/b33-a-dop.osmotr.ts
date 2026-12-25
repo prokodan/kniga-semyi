@@ -29,8 +29,9 @@ osmotr("10-07 Лаборатория: меню и нажатия в карточ
   const { page: p } = await team(osm, "lab", "/admin");
   await osm.check("Меню лаборатории", async () => {
     osm.note(await seen(p, "main", 900));
-    await expect(p.locator("main")).toContainText("Лаборатория");
-    await expect(p.locator("main")).not.toContainText("Суперадминка");
+    const got = await p.locator("[data-testid=admin-nav] > div > ul > li").evaluateAll((l) => l.map((x) => x.textContent!.trim()));
+    osm.note(`разделы: ${got.join(" · ")}`);
+    expect(got).toEqual(["Сегодня", "Книги", "Языки", "Настройки"]);
   }, { page: p });
   await osm.check("/admin/access", async () => {
     await p.goto("/admin/access");

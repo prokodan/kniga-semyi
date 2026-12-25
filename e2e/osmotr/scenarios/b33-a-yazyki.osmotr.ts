@@ -2,7 +2,7 @@
 // «Принять озвучку», «Перенести озвучку языка в прод» и «Собрать моделью» НЕ нажимаем нигде.
 import { randomUUID } from "node:crypto";
 import { test, type Page } from "@playwright/test";
-import { db, expect, letterKinds, must, press, seen, team, where, settle } from "../b33";
+import { db, expect, letterKinds, must, press, pressAsked, seen, team, where, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
 
 test.describe.configure({ mode: "default" });
@@ -128,25 +128,21 @@ osmotr("10-89 / 10-91 Слой языка: ступени, откат, журн�
     osm.note(`${flat(await p.getByTestId("stage-ladder").innerText())} / ${flat(await p.getByTestId("gate-card").innerText())}`);
     osm.note(`кнопки: ${flat((await p.locator("form button").allInnerTexts()).join(" | "))}`);
   }, { page: p });
-  await osm.check("«Следующая ступень» с воротами не зелёными", async () => {
-    const next = p.locator('form:has(input[name=reason]) button').first();
-    osm.note(`«${flat(await next.innerText())}»: ${await press(p, next)}`);
-    await p.locator("input[name=reason]").first().fill("Б3-3: осмотр");
-    osm.note(`с причиной: ${await press(p, next)}`);
-    osm.note(flat(await p.getByTestId("stage-ladder").innerText()));
-  }, { page: p });
-  await osm.check("«Пилот» с воротами не зелёными: без причины и с причиной", async () => {
+  await osm.check("«Следующий этап» с воротами не зелёными: без причины не включается, с причиной — включается", async () => {
     const next = p.getByTestId("stage-next");
-    osm.note(`кнопка «${flat(await next.innerText())}»; без причины: ${await press(p, next)}`);
+    await next.locator("summary").click();
+    const why = next.locator("input[name=reason]");
+    await next.getByRole("button", { name: "Да, включить" }).click();
+    expect(await why.evaluate((e: HTMLInputElement) => e.validity.valueMissing), "без причины браузер не отправляет").toBe(true);
+    await why.fill("Б3-3: осмотр");
+    osm.note(`с причиной: ${await press(p, next.getByRole("button", { name: "Да, включить" }))}`);
+    osm.note(flat(await p.getByTestId("stage-ladder").innerText()));
     osm.note(flat(await p.getByTestId("gate-card").innerText()).slice(0, 200));
   }, { page: p });
   await osm.check("«Откатить» и журнал", async () => {
     const back = p.getByTestId("stage-back");
     osm.note(`кнопок «Откатить»: ${await back.count()}`);
-    if (await back.count()) {
-      await back.locator("xpath=ancestor::form[1]").locator("input[name=reason]").fill("Б3-3: откат");
-      osm.note(await press(p, back));
-    }
+    if (await back.count()) osm.note(await pressAsked(p, p.locator("main"), "Откатить", "Да, откатить"));
     osm.note(`журнал: ${flat(await p.getByTestId("stage-log").innerText().catch(() => "нет"))}`);
   }, { page: p });
   await osm.check("10-91: слой «Голос» — только смотрим", async () => {
@@ -204,7 +200,8 @@ osmotr("10-92 Решения: все кнопки, безопасные, сес�
   await osm.check("Карточка решения", async () => {
     await p.goto("/admin/languages/decisions?lang=kk");
     osm.note(flat(await card.innerText()).slice(0, 260));
-    osm.note(`безопасные: ${flat(await p.getByTestId("accept-safe").innerText())}, активна ${await p.getByTestId("accept-safe").isEnabled()}`);
+    osm.note(`безопасные: ${flat(await p.getByTestId("accept-safe").innerText())}`);
+    await expect(p.getByTestId("accept-safe")).toContainText("сейчас таких нет");
   }, { page: p });
   await osm.check("«Позже» — в конец, без записи", async () => {
     const was = await card.getAttribute("data-id");
@@ -221,11 +218,11 @@ osmotr("10-92 Решения: все кнопки, безопасные, сес�
       osm.note(`${v}: ${text} → ${await statusOf(Object.values(ids).find((x) => x.startsWith(now!))!)}; осталось: ${await card.count()}`);
     }
   }, { page: p });
-  await osm.check("Последняя карточка → «Карточек нет — всё решено.»", async () => {
+  await osm.check("Последняя карточка → «Карточек нет: всё решено.»", async () => {
     for (let i = 0; i < 4 && (await card.count()); i++) osm.note(await press(p, p.getByTestId("decide-reject")));
-    await expect(p.locator("main")).toContainText("Карточек нет — всё решено.");
+    await expect(p.locator("main")).toContainText("Карточек нет: всё решено.");
   }, { page: p });
-  await osm.check("«Принять сессию» и письмо с наградой", async () => {
+  await osm.check("«Принять работу» и письмо с наградой", async () => {
     const mail = osm.email("native2");
     const path = await task(osm, p, { lang: "tr", type: "ui", size: "S" });
     const n = await osm.person();
@@ -247,10 +244,10 @@ osmotr("10-92 Решения: все кнопки, безопасные, сес�
     await p.goto("/admin/languages/decisions");
     const accept = p.getByTestId("accept-session");
     osm.note(`сессий: ${await accept.count()}`);
-    await osm.step("До «Принять сессию»", async () => undefined, { page: p });
-    osm.note(`принять: ${await press(p, accept.first())}; письма: ${letterKinds(mail).join(", ") || "нет"}`);
+    await osm.step("До «Принять работу»", async () => undefined, { page: p });
+    osm.note(`принять: ${await pressAsked(p, p.locator("main"), "Принять работу", "Да, принять")}; письма: ${letterKinds(mail).join(", ") || "нет"}`);
     osm.note(`сессий после: ${await accept.count()}`);
-    if (await accept.count()) osm.note(`ещё раз: ${await press(p, accept.first())}`);
+    if (await accept.count()) osm.note(`ещё раз: ${await pressAsked(p, p.locator("main"), "Принять работу", "Да, принять")}`);
   }, { page: p });
 });
 
@@ -264,53 +261,54 @@ osmotr("10-92 «Принять все безопасные»: двое согл�
     osm.note(`${flat(await p.getByTestId("accept-safe").innerText())}; ${flat(await p.getByTestId("decision-card").innerText()).slice(0, 220)}`);
   }, { page: p });
   await osm.check("Принять все безопасные", async () => {
-    osm.note(`${await press(p, p.getByTestId("accept-safe"))}; двое: ${await statusOf(two)}, один: ${await statusOf(one)}`);
+    osm.note(`${await pressAsked(p, p.locator("main"), "Принять все безопасные", "Да, принять все")}; двое: ${await statusOf(two)}, один: ${await statusOf(one)}`);
     expect(await statusOf(two)).toContain("accepted");
     expect(await statusOf(one)).toBe("new");
   }, { page: p });
 });
 
-osmotr("10-93 / А-8 Лаборатория: решения и ступени — отказ", { role: "лаборатория" }, async ({ osm }) => {
+osmotr("10-93 / А-8 Лаборатория: решения и ступени только видны", { role: "лаборатория" }, async ({ osm }) => {
   const { page: p } = await team(osm, "lab", "/admin/languages/decisions");
   const id = await finding("лаборатория пробует");
-  await osm.check("Кнопки видны лаборатории", async () => {
+  await osm.check("Карточка видна, кнопок решений нет, причина словами (#1955)", async () => {
     await p.goto("/admin/languages/decisions?lang=kk");
-    osm.note(`кнопок решений: ${await p.locator('[data-testid^="decide-"]').count()}`);
-  }, { page: p });
-  await osm.check("«Принять» — отказ", async () => {
-    const text = await press(p, p.getByTestId("decide-accept"));
-    osm.note(`${text} → ${await statusOf(id)}`);
-    expect(text).toContain("только суперадмин");
+    await expect(p.getByTestId("decision-card")).toBeVisible();
+    await expect(p.locator('[data-testid^="decide-"], details[data-testid="accept-safe"]')).toHaveCount(0);
+    await expect(p.locator("main")).toContainText("только суперадмин");
     expect(await statusOf(id)).toBe("new");
   }, { page: p });
-  await osm.check("«Позже» — тоже отказ?", async () => osm.note(await press(p, p.getByTestId("decide-later"))), { page: p });
-  await osm.check("Ступень языка — отказ", async () => {
+  await osm.check("Ступень языка: видна, но не меняется", async () => {
     await p.goto("/admin/languages/ko/story_book");
-    const before = flat(await p.getByTestId("stage-ladder").locator(".bg-ink").innerText());
-    const b = p.locator("form:has(input[name=reason]) button").first();
-    const text = await press(p, b);
-    osm.note(`${text}; ступень ${before} → ${flat(await p.getByTestId("stage-ladder").locator(".bg-ink").innerText())}`);
-    expect(text).toContain("только суперадмин");
+    await expect(p.getByTestId("stage-ladder")).toBeVisible();
+    await expect(p.locator("main")).toContainText("Этап меняет только суперадмин.");
+    await expect(p.locator('form:has(input[name=reason]), [data-testid="stage-on"], [data-testid="stage-back"]')).toHaveCount(0);
   }, { page: p });
 });
 
 osmotr("10-94 Песочница: показать и отправить на сравнение", { role: "лаборатория" }, async ({ osm }) => {
-  const { page: p } = await team(osm, "lab", "/admin/languages/sandbox");
+  const compare = (lang: string) => `/admin/languages/${lang}/story_book?view=compare`;
+  const { page: p } = await team(osm, "lab", compare("ko"));
+  await osm.check("Прежний адрес песочницы ведёт на «Сравнить сборки»", async () => {
+    await p.goto("/admin/languages/sandbox?lang=ko");
+    await expect(p).toHaveURL(/\/admin\/languages\/ko\/story_book\?.*view=compare/);
+    await expect(p.getByRole("heading", { name: /Сравнить сборки/ })).toBeVisible();
+  }, { page: p });
   for (const lang of ["ko", "kk", "uk", "tr"]) {
     await osm.check(`Песочница · ${lang}`, async () => {
-      await p.goto("/admin/languages/sandbox?lang=en");
-      const pick = p.getByLabel("Язык", { exact: true });
-      if (!(await pick.locator(`option[value="${lang}"]`).count())) return osm.note(`${lang}: в списке нет`);
-      await pick.selectOption(lang);
+      await p.goto(compare("en"));
+      const pick = p.getByRole("navigation", { name: "Язык сборки" }).locator(`a[href*="/languages/${lang}/"]`);
+      if (!(await pick.count())) return osm.note(`${lang}: в списке нет`);
+      await pick.click();
+      await expect(p).toHaveURL(new RegExp(`/languages/${lang}/`));
       const who = p.getByLabel("Персонаж или демо-семья");
       osm.note(`персонажей ${await who.locator("option").count()}`);
       await p.getByTestId("sandbox-show").click();
-      await p.waitForURL(new RegExp(`lang=${lang}`));
+      await expect(p).toHaveURL(new RegExp(`/languages/${lang}/story_book\\?.*subject=`));
       osm.note(`${flat(await p.getByTestId("sandbox-mode").innerText().catch(() => ""))}; глав: ${await p.locator("[data-testid=sandbox-chapters] [data-path]").count()}`);
     }, { page: p });
   }
   await osm.check("«Отправить носителям на сравнение»", async () => {
-    await p.goto("/admin/languages/sandbox?lang=ko");
+    await p.goto(compare("ko"));
     await idle(p);
     await p.getByTestId("sandbox-send").click();
     const url = p.getByTestId("new-task-url");
