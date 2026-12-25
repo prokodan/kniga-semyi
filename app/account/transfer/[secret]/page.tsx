@@ -18,7 +18,7 @@ import { SwitchAccount } from "./SwitchAccount";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("at.trp.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("at.trp.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // А2 (#1667, решение Данила 20.12, флаг account_nav): страница из письма «Вам передают книгу». Открывается только после входа

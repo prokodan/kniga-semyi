@@ -19,7 +19,7 @@ import { deleteAccountAction, setNameAction } from "./actions";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("an.set.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("an.set.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // А-шапка (#1663, флаг account_nav): «Настройки» — имя, язык интерфейса (i18n_v1), напоминания (перенесены с /account),

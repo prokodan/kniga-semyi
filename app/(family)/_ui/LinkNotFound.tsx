@@ -2,10 +2,12 @@ import Link from "next/link";
 import { BookDeleting } from "@/app/account/_ui/BookDeleting";
 import { buttonCls } from "@/components/ui/v3/Button";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { loginOn } from "@/components/site/gate";
 import { linkHandedOver } from "@/lib/centers/handover";
 import { familyDeletionByToken, familyLinkRevoked } from "@/lib/db/access";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
+import { SUPPORT_EMAIL } from "@/lib/mail/layout";
 
 // Неверная или устаревшая ссылка семьи — тёплая страница вместо 500.
 // А1б: ссылку перевыпустили (старая отозвана) — говорим «ссылка устарела» и как получить новую, без «создать книгу».
@@ -62,7 +64,17 @@ async function LinkHanded() {
   );
 }
 
-/** Старая ссылка после «Перевыпустить ссылку»: книга цела, у семьи уже новая ссылка. */
+/** «Напишите нам» — с живым адресом: как на «Контактах» и в «Безопасности» кабинета. */
+const mailLink = (
+  <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex min-h-12 w-fit items-center text-ink underline underline-offset-4">
+    {SUPPORT_EMAIL}
+  </a>
+);
+
+/**
+ * Старая ссылка после «Перевыпустить ссылку»: книга цела, у семьи уже новая ссылка. #1906: выхода два — войти почтой (новая
+ * ссылка лежит в кабинете; кнопка есть, когда включён вход) или написать нам. Чужому по старой ссылке экран ничего о книге не говорит.
+ */
 export async function LinkRevoked() {
   const { t } = await getT();
   if (await designV3())
@@ -72,6 +84,12 @@ export async function LinkRevoked() {
           <p className="rounded-card-v3 border border-line bg-linen p-5 text-walnut">
             {t("acc.link.old.text")}
           </p>
+          {loginOn() ? (
+            <Link href="/login" className={buttonCls("primary", "lg", "light", "w-full")}>
+              {t("ch.take.login")}
+            </Link>
+          ) : null}
+          {mailLink}
         </FamilyScreen>
       </div>
     );
@@ -80,6 +98,12 @@ export async function LinkRevoked() {
       <h1 className="font-serif text-3xl">{t("acc.link.old.title")}</h1>
       <p className="text-elder text-ink-soft">{t("acc.link.old.lead")}</p>
       <p className="text-ink-soft">{t("acc.link.old.text")}</p>
+      {loginOn() ? (
+        <Link href="/login" className="button flex items-center justify-center rounded-button bg-seal px-6 py-4 text-lg font-semibold text-paper">
+          {t("ch.take.login")}
+        </Link>
+      ) : null}
+      {mailLink}
     </main>
   );
 }

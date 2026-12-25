@@ -1,4 +1,6 @@
 // А1б: Referrer-Policy — токен из URL семьи не уходит в Referer (next.config.ts → headers()).
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { NOINDEX_ROUTES, securityHeaders, SERVICE_NOINDEX_ROUTES, TOKEN_ROUTES } from "./security-headers";
 
@@ -28,6 +30,24 @@ describe("Referrer-Policy", () => {
 
   it("каждый маршрут с токеном в списке", () => {
     expect(TOKEN_ROUTES).toEqual(expect.arrayContaining(["/f/:path*", "/record/:path*", "/book/:path*", "/chapter/:path*"]));
+  });
+});
+
+// #1258: referrer страницы (metadata) сильнее заголовка. С no-referrer форма без JavaScript или нажатая до гидрации уходит с
+// `Origin: null`, и Next отбрасывает действие: кнопка «молчит». Наружу адрес страницы не уходит и с same-origin.
+describe("страницы с формами не ставят no-referrer (#1258)", () => {
+  /** Кабинет и ссылки центра: переводит свой чат, список только уменьшается. */
+  const LATER = ["app/center/books/[id]/handover/page.tsx", "app/center/join/[token]/page.tsx", "components/center/link/LinkPage.tsx"];
+  const pages = ["app", "components"].flatMap((dir) =>
+    readdirSync(join(__dirname, "..", dir), { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.tsx$/.test(f))
+      .map((f) => `${dir}/${f}`),
+  );
+
+  it("кабинет, вход, передача книги, проверка переводов — same-origin", () => {
+    const bad = pages.filter((f) => /referrer: "no-referrer"/.test(readFileSync(join(__dirname, "..", f), "utf8")));
+    // «Вы отписались» — страница без единой формы
+    expect(bad.filter((f) => f !== "app/mail/unsubscribed/page.tsx").sort()).toEqual(LATER);
   });
 });
 

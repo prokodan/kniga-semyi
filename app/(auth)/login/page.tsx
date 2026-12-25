@@ -14,7 +14,7 @@ import { designV3 } from "@/lib/flags/preview";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("login.meta.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("login.meta.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 /** S1г: почему вход через Google не прошёл (/api/auth/google/* → /login?google=<вид>). Без подробностей и без почты. */
