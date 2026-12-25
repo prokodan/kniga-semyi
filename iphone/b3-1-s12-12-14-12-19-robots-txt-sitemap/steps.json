@@ -1,0 +1,74 @@
+{
+ "scenario": "12-14 12-19 robots.txt, sitemap.xml и health без лишнего",
+ "file": "b3-1-s12",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "12-14 robots: закрыты книги, админка, центр, носители",
+   "status": "прошёл",
+   "ms": 121,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "User-Agent: * · Allow: / · Disallow: /f/ · Disallow: /record/ · Disallow: /book/ · Disallow: /checkout/ · Disallow: /extras/ · Disallow: /consent/ · Disallow: /chapter/ · Disallow: /draft/ · Disallow: /api/ · Disallow: /kiosk/ · Disallow: /center/ · Disallow: /admin/ · Disallow: /rod/ · Disallow: /review/ · Disallow: /listen/ · Disallow: /take/ · Disallow: /gift/ · Disallow: /community/ · Disallow: /account · Disallow: /login · Sitemap: http://localhost:3000/sitemap.xml · "
+   ]
+  },
+  {
+   "n": 2,
+   "title": "12-14 sitemap: только страницы сайта, все открываются",
+   "status": "прошёл",
+   "ms": 135,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "4: / /pricing /centers /contacts"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "12-14 Страницы со ссылками отдают noindex",
+   "status": "прошёл",
+   "ms": 618,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "/f/x 200 закрыта · /record/x 200 закрыта · /review/x 200 закрыта · /center 200 закрыта · /admin 200 закрыта · /kiosk 200 закрыта · /listen/x 404 закрыта · /voices/x 200 закрыта · /gift/x 200 закрыта · /community/x 200 закрыта · /take/x 200 закрыта · /moving 200 закрыта · /login 200 закрыта · /account 307 закрыта"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "12-19 health: ok, версия, флаги; значений секретов нет",
+   "status": "прошёл",
+   "ms": 114,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "/api/health: 200 ok, база ok, версия local, флагов 62; поля status, db, env, supabase_ref, ai_usage_sink, ai_mode, ai_routes_hash, stage_mode, flags_on, config, cron_kick, tokens, mail, sql, commit, region, regions, files_enc, launch, latency_ms",
+    "/api/health?deep=1: 200 ok, база ok, версия local, флагов 62; поля status, db, env, supabase_ref, ai_usage_sink, ai_mode, ai_routes_hash, stage_mode, flags_on, config, cron_kick, tokens, mail, sql, commit, region, regions, files_enc, launch, latency_ms"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "12-13 Неизвестный адрес: спокойная страница без технических слов",
+   "status": "прошёл",
+   "ms": 314,
+   "page": "/net-takoy-stranicy",
+   "shots": [
+    "05-12-13-neizvestnyy-adres-spokoynaya-stran.jpg"
+   ],
+   "remarks": [
+    "404 КНИГА СЕМЬИ Такой страницы нет Возможно, ссылка неполная или страница уже переехала. Ничего не потерялось — рассказы вашей семьи на месте. Откройте книгу или вернитесь на главную. На главную"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

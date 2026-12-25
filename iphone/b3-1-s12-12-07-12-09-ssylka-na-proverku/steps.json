@@ -1,0 +1,27 @@
+{
+ "scenario": "12-07 12-09 Ссылка на проверку качества: пропуск, отзыв, 410",
+ "file": "b3-1-s12",
+ "role": "носитель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Команда создала ссылку «текст», русский экран",
+   "status": "упал",
+   "ms": 943,
+   "page": "/admin/reviews",
+   "shots": [
+    "01-komanda-sozdala-ssylku-tekst-russkiy-ekr-upal.jpg",
+    "01-komanda-sozdala-ssylku-tekst-russkiy-ekr-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.fill: Error: strict mode violation: getByLabel(/Имя/) resolved to 2 elements:\n    1) <input required=\"\" maxlength=\"60\" name=\"reviewer\" data-testid=\"preset-reviewer\" placeholder=\"Например: Дана Ж.\" class=\"min-h-12 w-full rounded-card border border-line bg-paper px-3 text-base text-ink focus:border-seal focus:outline-none\"/> aka getByTestId('preset-reviewer')\n    2) <input required=\"\" maxlength=\"40\" name=\"reviewer\" autocomplete=\"off\" placeholder=\"Айгерим К.\" class=\"min-h-12 w-full rounded-card border border-line bg-paper px-3 text-base text-ink focus:border-seal focus:outline-none\"/> aka getByRole('textbox', { name: 'Имя (сохраним только инициалы)' })\n\nCall log:\n  - waiting for getByLabel(/Имя/)\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}

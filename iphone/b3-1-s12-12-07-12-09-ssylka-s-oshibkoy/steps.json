@@ -1,0 +1,39 @@
+{
+ "scenario": "12-07 12-09 Ссылка с ошибкой, отозванная, с истёкшим сроком: ответы не принимаются",
+ "file": "b3-1-s12",
+ "role": "носитель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Задание нового вида",
+   "status": "прошёл",
+   "ms": 1119,
+   "page": "/admin/reviews",
+   "shots": [
+    "01-zadanie-novogo-vida.jpg",
+    "01-zadanie-novogo-vida-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Ссылка прежнего вида",
+   "status": "упал",
+   "ms": 487,
+   "page": "/admin/reviews",
+   "shots": [
+    "02-ssylka-prezhnego-vida-upal.jpg",
+    "02-ssylka-prezhnego-vida-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Error: strict mode violation: getByRole('button', { name: 'Создать ссылку' }) resolved to 2 elements:\n    1) <button disabled type=\"submit\" data-submit=\"_R_guclubt5vbb_\" class=\"press inline-flex items-center justify-center gap-2 rounded-button text-center disabled:opacity-50 min-h-12 py-2 text-base px-5 bg-seal font-semibold text-paper active:bg-seal-dark\">Создать ссылку · текстов: 0</button> aka getByRole('button', { name: 'Создать ссылку · текстов:' })\n    2) <button type=\"submit\" data-submit=\"_R_enelubt5vbb_\" class=\"press inline-flex items-center justify-center gap-2 rounded-button text-center disabled:opacity-50 min-h-12 py-2 text-base px-5 bg-seal font-semibold text-paper active:bg-seal-dark\">Создать ссылку</button> aka getByRole('button', { name: 'Создать ссылку', exact: true })\n\nCall log:\n  - waiting for getByRole('button', { name: 'Создать ссылку' })\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}
