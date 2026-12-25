@@ -1,0 +1,65 @@
+{
+ "scenario": "10-79 Проверки: выбор материала, срок, отзыв ссылки",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Форма: ноль текстов — кнопка неактивна",
+   "status": "упал",
+   "ms": 2000,
+   "page": "/admin/reviews",
+   "shots": [
+    "01-forma-nol-tekstov-knopka-neaktivna-upal.jpg",
+    "01-forma-nol-tekstov-knopka-neaktivna-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.fill: Error: strict mode violation: getByLabel(/Имя/) resolved to 2 elements:\n    1) <input required=\"\" maxlength=\"60\" name=\"reviewer\" data-testid=\"preset-reviewer\" placeholder=\"Например: Дана Ж.\" class=\"min-h-12 w-full rounded-card border border-line bg-paper px-3 text-base text-ink focus:border-seal focus:outline-none\"/> aka getByTestId('preset-reviewer')\n    2) <input required=\"\" maxlength=\"40\" name=\"reviewer\" autocomplete=\"off\" placeholder=\"Айгерим К.\" class=\"min-h-12 w-full rounded-card border border-line bg-paper px-3 text-base text-ink focus:border-seal focus:outline-none\"/> aka getByRole('textbox', { name: 'Имя (сохраним только инициалы)' })\n\nCall log:\n  - waiting for getByLabel(/Имя/)\n"
+  },
+  {
+   "n": 2,
+   "title": "«Отметить видимые», «Снять все», «Только выделенные слова»",
+   "status": "прошёл",
+   "ms": 678,
+   "page": "/admin/reviews",
+   "shots": [
+    "02-otmetit-vidimye-snyat-vse-tol-ko-vydelen.jpg",
+    "02-otmetit-vidimye-snyat-vse-tol-ko-vydelen-ves.jpg"
+   ],
+   "remarks": [
+    "отмечено: Отмечено 3 · ≈ 5–10 мин",
+    "снято: Отмечено 0 · ≈ 5–10 мин",
+    "слова: доступно 3 из 3"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Режим «Только выделенные слова»",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "/admin/reviews",
+   "shots": [
+    "03-rezhim-tol-ko-vydelennye-slova.jpg",
+    "03-rezhim-tol-ko-vydelennye-slova-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Срок и «Создать ссылку»",
+   "status": "упал",
+   "ms": 40151,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('check-created')\nExpected: visible\nTimeout: 40000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

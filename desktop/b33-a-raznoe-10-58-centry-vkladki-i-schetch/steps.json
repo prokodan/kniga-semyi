@@ -1,0 +1,41 @@
+{
+ "scenario": "10-58 Центры: вкладки и счётчики",
+ "file": "b33-a-raznoe",
+ "role": "оператор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пять вкладок",
+   "status": "прошёл",
+   "ms": 215,
+   "page": "/admin/centers",
+   "shots": [
+    "01-pyat-vkladok.jpg"
+   ],
+   "remarks": [
+    "вкладки: ",
+    "счётчики на вкладках: нет"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Счётчик дел на пульте",
+   "status": "прошёл",
+   "ms": 212,
+   "page": "/admin/centers",
+   "shots": [
+    "02-schetchik-del-na-pul-te.jpg"
+   ],
+   "remarks": [
+    "Центры"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

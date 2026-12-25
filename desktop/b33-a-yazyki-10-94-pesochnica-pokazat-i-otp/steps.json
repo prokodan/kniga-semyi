@@ -1,0 +1,102 @@
+{
+ "scenario": "10-94 Песочница: показать и отправить на сравнение",
+ "file": "b33-a-yazyki",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Песочница · ko",
+   "status": "прошёл",
+   "ms": 155,
+   "page": "/admin/languages/en/story_book",
+   "shots": [
+    "01-pesochnica-ko.jpg",
+    "01-pesochnica-ko-ves.jpg"
+   ],
+   "remarks": [
+    "ko: в списке нет"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Песочница · kk",
+   "status": "прошёл",
+   "ms": 121,
+   "page": "/admin/languages/en/story_book",
+   "shots": [
+    "02-pesochnica-kk.jpg",
+    "02-pesochnica-kk-ves.jpg"
+   ],
+   "remarks": [
+    "kk: в списке нет"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Песочница · uk",
+   "status": "прошёл",
+   "ms": 108,
+   "page": "/admin/languages/en/story_book",
+   "shots": [
+    "03-pesochnica-uk.jpg",
+    "03-pesochnica-uk-ves.jpg"
+   ],
+   "remarks": [
+    "uk: в списке нет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Песочница · tr",
+   "status": "прошёл",
+   "ms": 134,
+   "page": "/admin/languages/en/story_book",
+   "shots": [
+    "04-pesochnica-tr.jpg",
+    "04-pesochnica-tr-ves.jpg"
+   ],
+   "remarks": [
+    "tr: в списке нет"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "«Отправить носителям на сравнение»",
+   "status": "прошёл",
+   "ms": 4872,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Сравнение у носителя",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "06-sravnenie-u-nositelya.jpg",
+    "06-sravnenie-u-nositelya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Итог у носителя",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "07-itog-u-nositelya.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

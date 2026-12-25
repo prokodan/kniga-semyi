@@ -1,0 +1,245 @@
+{
+ "scenario": "10-08 Все ссылки пульта, А-2, А-4",
+ "file": "b33-a-vhod",
+ "role": "суперадмин, оператор, лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Меню: superadmin",
+   "status": "прошёл",
+   "ms": 28,
+   "page": "/admin",
+   "shots": [
+    "01-menyu-superadmin.jpg",
+    "01-menyu-superadmin-ves.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ · АДМИНКА Сегодня Выйти Вы вошли кодом на почту · роль: суперадмин Сейчас ничего не ждёт ответа. Просят вернуть деньги 0 Печать: книги, которые ещё не отправлены 0 Просьбы родни «уберите меня» 0 Новые заявки центров 0 Обращения центров без ответа 0 Сообщения о проблемах за 7 дней 0 Книги, которые скоро удалим по просьбе семьи 0 Решения по языкам 0 Правки текстов готовы к выпуску 0 Смотреть сайт в v3: выключено Новый дизайн увидите только вы и только в этом браузере, 7 дней. Письма, PDF семей и другие устройства не меняются. Выключить можно здесь или кнопкой на плашке. Смотреть сайт в v3"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Каждая ссылка открывается: superadmin",
+   "status": "прошёл",
+   "ms": 1157,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ссылок 9: все открылись, назад ведёт «Пульт»"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Закрытое по адресу: superadmin",
+   "status": "прошёл",
+   "ms": 3137,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "/admin/centers: 200; /admin/quality: 200 → /admin/languages/decisions; /admin/access: 200; /admin/staff: 200; /admin/providers: 200; /admin/promo: 200; /admin/regions: 200; /admin/mail-preview: 200; /admin/chapters: 200; /admin/reviews: 200; /admin/ai: 200; /admin/voice: 200; /admin/tales: 200 → /admin/chapters; /admin/languages/sandbox: 200 → /admin/languages/ko/story_book"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Лаборатория в меню: superadmin",
+   "status": "прошёл",
+   "ms": 143,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "блок «Лаборатория»: 0"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Страница /admin/regions",
+   "status": "прошёл",
+   "ms": 90,
+   "page": "/admin/regions",
+   "shots": [
+    "05-stranica-admin-regions.jpg",
+    "05-stranica-admin-regions-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Страница /admin/tales",
+   "status": "прошёл",
+   "ms": 60,
+   "page": "/admin/chapters",
+   "shots": [
+    "06-stranica-admin-tales.jpg",
+    "06-stranica-admin-tales-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Страница /admin/feedback",
+   "status": "прошёл",
+   "ms": 50,
+   "page": "/admin/feedback",
+   "shots": [
+    "07-stranica-admin-feedback.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Страница /admin/rod-requests",
+   "status": "прошёл",
+   "ms": 45,
+   "page": "/admin/rod-requests",
+   "shots": [
+    "08-stranica-admin-rod-requests.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Страница /admin/reviews",
+   "status": "прошёл",
+   "ms": 77,
+   "page": "/admin/reviews",
+   "shots": [
+    "09-stranica-admin-reviews.jpg",
+    "09-stranica-admin-reviews-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Страница /admin/quality",
+   "status": "прошёл",
+   "ms": 86,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "10-stranica-admin-quality.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Страница /admin/chapters",
+   "status": "прошёл",
+   "ms": 63,
+   "page": "/admin/chapters",
+   "shots": [
+    "11-stranica-admin-chapters.jpg",
+    "11-stranica-admin-chapters-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Страница /admin/voice",
+   "status": "прошёл",
+   "ms": 1201,
+   "page": "/admin/voice",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.screenshot: Timeout 30000ms exceeded."
+   ]
+  },
+  {
+   "n": 13,
+   "title": "Страница /admin/languages",
+   "status": "прошёл",
+   "ms": 16675,
+   "page": "/admin/languages",
+   "shots": [
+    "13-stranica-admin-languages.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Меню: support",
+   "status": "прошёл",
+   "ms": 38,
+   "page": "/admin",
+   "shots": [
+    "14-menyu-support.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ · АДМИНКА Сегодня Выйти Вы вошли кодом на почту · роль: поддержка Сейчас ничего не ждёт ответа. Просят вернуть деньги 0 Печать: книги, которые ещё не отправлены 0 Просьбы родни «уберите меня» 0 Новые заявки центров 0 Обращения центров без ответа 0 Сообщения о проблемах за 7 дней 0 Книги, которые скоро удалим по просьбе семьи 0 Смотреть сайт в v3: выключено Новый дизайн увидите только вы и только в этом браузере, 7 дней. Письма, PDF семей и другие устройства не меняются. Выключить можно здесь или кнопкой на плашке. Смотреть сайт в v3"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Каждая ссылка открывается: support",
+   "status": "прошёл",
+   "ms": 760,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ссылок 7: все открылись, назад ведёт «Пульт»"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "Закрытое по адресу: support",
+   "status": "прошёл",
+   "ms": 1808,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "/admin/centers: 200; /admin/quality: 200 → /admin; /admin/access: 200 → /admin; /admin/staff: 200 → /admin; /admin/providers: 200 → /admin; /admin/promo: 200; /admin/regions: 200; /admin/mail-preview: 200; /admin/chapters: 200 → /admin; /admin/reviews: 200 → /admin; /admin/ai: 200 → /admin; /admin/voice: 200 → /admin; /admin/tales: 200 → /admin; /admin/languages/sandbox: 200 → /admin"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "Лаборатория в меню: support",
+   "status": "прошёл",
+   "ms": 89,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "блок «Лаборатория»: 0"
+   ]
+  },
+  {
+   "n": 18,
+   "title": "Меню: lab",
+   "status": "прошёл",
+   "ms": 28,
+   "page": "/admin",
+   "shots": [
+    "18-menyu-lab.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ · АДМИНКА Сегодня Выйти Вы вошли кодом на почту · роль: лаборатория Откройте раздел в меню. Смотреть сайт в v3: выключено Новый дизайн увидите только вы и только в этом браузере, 7 дней. Письма, PDF семей и другие устройства не меняются. Выключить можно здесь или кнопкой на плашке. Смотреть сайт в v3"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "Каждая ссылка открывается: lab",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ссылок 0: все открылись, назад ведёт «Пульт»"
+   ]
+  },
+  {
+   "n": 20,
+   "title": "Закрытое по адресу: lab",
+   "status": "прошёл",
+   "ms": 3130,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "/admin/families: 200 → /admin; /admin/centers: 200 → /admin; /admin/quality: 200 → /admin/languages/decisions; /admin/access: 200 → /admin; /admin/staff: 200 → /admin; /admin/providers: 200 → /admin; /admin/promo: 200; /admin/feedback: 200 → /admin; /admin/regions: 200; /admin/mail-preview: 200; /admin/rod-requests: 200; /admin/chapters: 200; /admin/reviews: 200; /admin/ai: 200; /admin/voice: 200; /admin/tales: 200 → /admin/chapters; /admin/languages/sandbox: 200 → /admin/languages/ko/story_book"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

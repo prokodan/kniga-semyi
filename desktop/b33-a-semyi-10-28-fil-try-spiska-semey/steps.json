@@ -1,0 +1,105 @@
+{
+ "scenario": "10-28 Фильтры списка семей",
+ "file": "b33-a-semyi",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Все семьи",
+   "status": "прошёл",
+   "ms": 394,
+   "page": "/admin/families",
+   "shots": [
+    "01-vse-sem-i.jpg",
+    "01-vse-sem-i-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Фильтр «Сами (/start)»",
+   "status": "упал",
+   "ms": 20606,
+   "page": "/admin/families",
+   "shots": [
+    "02-fil-tr-sami-start-upal.jpg",
+    "02-fil-tr-sami-start-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.innerText: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#orders').first()\n"
+  },
+  {
+   "n": 3,
+   "title": "Фильтр «Центры»",
+   "status": "упал",
+   "ms": 110,
+   "page": "/admin/families",
+   "shots": [
+    "03-fil-tr-centry-upal.jpg",
+    "03-fil-tr-centry-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Error: strict mode violation: getByRole('link', { name: 'Центры', exact: true }) resolved to 2 elements:\n    1) <a href=\"/admin/centers\" class=\"press flex min-h-12 items-center rounded-button border px-4 text-base border-line bg-paper text-ink\">Центры</a> aka getByTestId('admin-nav').getByRole('link', { name: 'Центры' })\n    2) <a href=\"/admin/families?source=kiosk\" class=\"flex min-h-12 items-center rounded-button border px-4 border-line bg-paper text-ink\">Центры</a> aka getByRole('navigation', { name: 'Источник семьи' }).getByRole('link', { name: 'Центры' })\n\nCall log:\n  - waiting for getByRole('link', { name: 'Центры', exact: true })\n"
+  },
+  {
+   "n": 4,
+   "title": "Фильтр «Все»",
+   "status": "упал",
+   "ms": 20656,
+   "page": "/admin/families",
+   "shots": [
+    "04-fil-tr-vse-upal.jpg",
+    "04-fil-tr-vse-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.innerText: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#orders').first()\n"
+  },
+  {
+   "n": 5,
+   "title": "«Скрыть демо»",
+   "status": "прошёл",
+   "ms": 368,
+   "page": "/admin/families",
+   "shots": [
+    "05-skryt-demo.jpg",
+    "05-skryt-demo-ves.jpg"
+   ],
+   "remarks": [
+    "имена демо на странице: 0"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "«Показать ещё» и «Показать все»",
+   "status": "прошёл",
+   "ms": 447,
+   "page": "/admin/families",
+   "shots": [
+    "06-pokazat-esche-i-pokazat-vse.jpg",
+    "06-pokazat-esche-i-pokazat-vse-ves.jpg"
+   ],
+   "remarks": [
+    "Показано 30 из 52 Показать ещё 22 Показать все 52",
+    "30 → 52 → 52"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Имён и ссылок в списке нет",
+   "status": "прошёл",
+   "ms": 107,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "56ec8ef1"
+ ],
+ "site": []
+}

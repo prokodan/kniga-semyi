@@ -1,0 +1,46 @@
+{
+ "scenario": "10-75 Качество «Сейчас»: готовые наборы и напоминание",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран «Сейчас»",
+   "status": "упал",
+   "ms": 20133,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "01-ekran-seychas-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('quality-now')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 2,
+   "title": "«Выдать: …» — ссылка и текст для WhatsApp",
+   "status": "упал",
+   "ms": 458602,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.fill: Test ended.\nCall log:\n  - waiting for locator('input[name=reviewer]').first()\n"
+  },
+  {
+   "n": 3,
+   "title": "«Ещё ссылку» и «Напоминание для WhatsApp»",
+   "status": "упал",
+   "ms": 9,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,97 @@
+{
+ "scenario": "10-09, 10-10 Фикстура и голос",
+ "file": "b33-a-vhod",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-09 «Сбросить фикстуру»",
+   "status": "упал",
+   "ms": 20003,
+   "page": "/admin",
+   "shots": [
+    "01-10-09-sbrosit-fiksturu-upal.jpg",
+    "01-10-09-sbrosit-fiksturu-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Сбросить фикстуру' })\n"
+  },
+  {
+   "n": 2,
+   "title": "10-09 Ссылки фикстуры открываются",
+   "status": "упал",
+   "ms": 8,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "expect(received).toBeGreaterThan(expected)\n\nExpected: > 3\nReceived:   0"
+  },
+  {
+   "n": 3,
+   "title": "10-10 Без галочки согласия",
+   "status": "упал",
+   "ms": 20164,
+   "page": "/admin",
+   "shots": [
+    "03-10-10-bez-galochki-soglasiya-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.selectOption: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('form').filter({ has: locator('select[name=key]') }).locator('select[name=key]')\n"
+  },
+  {
+   "n": 4,
+   "title": "10-10 Без файла",
+   "status": "упал",
+   "ms": 20068,
+   "page": "/admin",
+   "shots": [
+    "04-10-10-bez-fayla-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.selectOption: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('form').filter({ has: locator('select[name=key]') }).locator('select[name=key]')\n"
+  },
+  {
+   "n": 5,
+   "title": "10-10 Файл больше 1 МБ",
+   "status": "упал",
+   "ms": 20076,
+   "page": "/admin",
+   "shots": [
+    "05-10-10-fayl-bol-she-1-mb-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.selectOption: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('form').filter({ has: locator('select[name=key]') }).locator('select[name=key]')\n"
+  },
+  {
+   "n": 6,
+   "title": "10-10 Файл больше 2 МБ",
+   "status": "упал",
+   "ms": 20069,
+   "page": "/admin",
+   "shots": [
+    "06-10-10-fayl-bol-she-2-mb-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.selectOption: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('form').filter({ has: locator('select[name=key]') }).locator('select[name=key]')\n"
+  },
+  {
+   "n": 7,
+   "title": "10-10 Голос загружен",
+   "status": "упал",
+   "ms": 20072,
+   "page": "/admin",
+   "shots": [
+    "07-10-10-golos-zagruzhen-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.selectOption: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('form').filter({ has: locator('select[name=key]') }).locator('select[name=key]')\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}

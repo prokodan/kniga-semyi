@@ -1,0 +1,93 @@
+{
+ "scenario": "10-48 Личные коды и подарок 100 %",
+ "file": "b33-a-promo",
+ "role": "суперадмин",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Личные одноразовые: 2 кода",
+   "status": "прошёл",
+   "ms": 2109,
+   "page": "/admin/promo",
+   "shots": [
+    "01-lichnye-odnorazovye-2-koda.jpg",
+    "01-lichnye-odnorazovye-2-koda-ves.jpg"
+   ],
+   "remarks": [
+    "Кампания «Б3-3 личные» создана, кодов: 2. Скопируйте их сейчас — больше они не покажутся. Vкод Qкод Скопировать коды"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Личный код действует один раз",
+   "status": "прошёл",
+   "ms": 4463,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "02-lichnyy-kod-deystvuet-odin-raz.jpg",
+    "02-lichnyy-kod-deystvuet-odin-raz-ves.jpg"
+   ],
+   "remarks": [
+    "первая семья: «Промокод −3 000 ₸ → −3 000 ₸»; итог 9 900 ₸; кнопка «Оплатить (демо)»",
+    "вторая семья, тот же код: «Код не подошёл»; итог 12 900 ₸; кнопка «Оплатить (демо)»",
+    "вторая семья, второй код: «Промокод −3 000 ₸ → −3 000 ₸»; итог 9 900 ₸; кнопка «Оплатить (демо)»"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Код письмом на почту",
+   "status": "прошёл",
+   "ms": 3488,
+   "page": "/admin/promo",
+   "shots": [
+    "03-kod-pis-mom-na-pochtu.jpg",
+    "03-kod-pis-mom-na-pochtu-ves.jpg"
+   ],
+   "remarks": [
+    "ответ: Кампания «Б3-3 письмо» создана, кодов: 1. Скопируйте их сейчас — больше они не покажутся. Pкод Скопировать коды Первый код отправлен письмом.; письма: [mail] console promo_code",
+    "чужая семья с кодом «на почту»: «Код не подошёл»; итог 12 900 ₸; кнопка «Оплатить (демо)»"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Подарок 100 %: цифровая книга",
+   "status": "упал",
+   "ms": 21953,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-podarok-100-cifrovaya-kniga-upal.jpg",
+    "04-podarok-100-cifrovaya-kniga-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('promo-created')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 5,
+   "title": "Печать в подарок без галочки и с ней",
+   "status": "упал",
+   "ms": 22380,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "05-pechat-v-podarok-bez-galochki-i-s-ney-upal.jpg",
+    "05-pechat-v-podarok-bez-galochki-i-s-ney-upal-ves.jpg"
+   ],
+   "remarks": [
+    "что можно подарить: Цифровая · Короткая; Цифровая · Стандарт; Цифровая · Полная; Цифровая · Короткая; Цифровая · Стандарт; Цифровая · Полная; Печать · Стандарт; Печать · Подарочная; Доп · Сказка"
+   ],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('promo-created')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [
+  "a0f263c7",
+  "df1f77aa",
+  "3287ac79"
+ ],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}

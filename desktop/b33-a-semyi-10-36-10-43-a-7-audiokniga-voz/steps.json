@@ -1,0 +1,85 @@
+{
+ "scenario": "10-36, 10-43, А-7 Аудиокнига: возврат и повтор сборки",
+ "file": "b33-a-semyi",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-43 А-7 Короткий номер, который видно на карточке",
+   "status": "упал",
+   "ms": 20737,
+   "page": "/admin/families",
+   "shots": [
+    "01-10-43-a-7-korotkiy-nomer-kotoryy-vidno-n-upal.jpg",
+    "01-10-43-a-7-korotkiy-nomer-kotoryy-vidno-n-upal-ves.jpg"
+   ],
+   "remarks": [
+    "полный номер на карточке: нет"
+   ],
+   "error": "locator.fill: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#audiobook input[name=family]')\n"
+  },
+  {
+   "n": 2,
+   "title": "10-43 Остановившихся сборок нет",
+   "status": "упал",
+   "ms": 20008,
+   "page": "/admin/families",
+   "shots": [
+    "02-10-43-ostanovivshihsya-sborok-net-upal.jpg",
+    "02-10-43-ostanovivshihsya-sborok-net-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.fill: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#audiobook input[name=family]')\n"
+  },
+  {
+   "n": 3,
+   "title": "10-43 Сборка упала, повтор",
+   "status": "упал",
+   "ms": 20223,
+   "page": "/admin/families",
+   "shots": [
+    "03-10-43-sborka-upala-povtor-upal.jpg",
+    "03-10-43-sborka-upala-povtor-upal-ves.jpg"
+   ],
+   "remarks": [
+    "семья видит: Голос рассказчика · русский В очереди — скоро начнём Книга вслух · русский Не получилось собрать. Мы уже разбираемся и напишем вам. Повторить Страницу можно закрыть: главы появятся здесь по мере готовности. Скачать Скачать можно, когда все главы будут готовы."
+   ],
+   "error": "locator.fill: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('#audiobook input[name=family]')\n"
+  },
+  {
+   "n": 4,
+   "title": "Аудиокнига у семьи после повтора",
+   "status": "прошёл",
+   "ms": 89,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "04-audiokniga-u-sem-i-posle-povtora.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "10-36 Возврат, когда диктор уже пишет",
+   "status": "прошёл",
+   "ms": 1805,
+   "page": "/admin/families",
+   "shots": [
+    "05-10-36-vozvrat-kogda-diktor-uzhe-pishet.jpg",
+    "05-10-36-vozvrat-kogda-diktor-uzhe-pishet-ves.jpg"
+   ],
+   "remarks": [
+    "Диктор уже начал читать «Книгу вслух» — после подтверждения голоса деньги за аудиокнигу не возвращаются. Если ошибка наша — поддержка выдаст промокод.",
+    "№ 9 paid 0/6900; права: extra.audiobook"
+   ]
+  }
+ ],
+ "books": [
+  "4cc6b1db"
+ ],
+ "site": []
+}

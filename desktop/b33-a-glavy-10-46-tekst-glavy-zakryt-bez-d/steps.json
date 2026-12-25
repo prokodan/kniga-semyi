@@ -1,0 +1,15 @@
+{
+ "scenario": "10-46 Текст главы закрыт без доступа к семье",
+ "file": "b33-a-glavy",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [],
+ "books": [
+  "ded4cda7"
+ ],
+ "site": []
+}

@@ -1,0 +1,98 @@
+{
+ "scenario": "10-92 Решения: все кнопки, безопасные, сессия, пусто",
+ "file": "b33-a-yazyki",
+ "role": "суперадмин",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Карточка решения",
+   "status": "прошёл",
+   "ms": 190,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "01-kartochka-resheniya.jpg"
+   ],
+   "remarks": [
+    "Казахский · Интерфейс Строка интерфейса 1 из 6 позже БЫЛО Бұрынғы мәтін СТАЛО Жаңа мәтін позже Б. З. Подтверждений: 1 · проверки языка: победы 8 · ничьи 0 · поражения 0 · по набору 85 % [76–93 %] Принять Отклонить Спросить второго Позже",
+    "безопасные: Принять все безопасные: сейчас таких нет. Безопасная — та, с которой согласны не меньше двух носителей при зелёных проверках языка., активна true"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Позже» — в конец, без записи",
+   "status": "прошёл",
+   "ms": 1381,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "02-pozzhe-v-konec-bez-zapisi.jpg"
+   ],
+   "remarks": [
+    "Отложено — вернётся в конце. | СТАЛО Жаңа мәтін второй",
+    "отложенная: new"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Принять», «Отклонить», «Спросить второго»",
+   "status": "прошёл",
+   "ms": 1394,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "03-prinyat-otklonit-sprosit-vtorogo.jpg"
+   ],
+   "remarks": [
+    "accept: Принято. | СТАЛО Жаңа мәтін отклонить → accepted/accepted; осталось: 1",
+    "reject: Отклонено. | СТАЛО Жаңа мәтін принять → dismissed/rejected; осталось: 1",
+    "second: Спросим второго носителя. | СТАЛО Жаңа мәтін к решению по одной → new/second; осталось: 1"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Последняя карточка → «Карточек нет — всё решено.»",
+   "status": "упал",
+   "ms": 21374,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "04-poslednyaya-kartochka-kartochek-net-vse-upal.jpg"
+   ],
+   "remarks": [
+    "Отклонено. | СТАЛО Жаңа мәтін матрица",
+    "Отклонено. | СТАЛО Жаңа мәтін позже",
+    "Отклонено. | Карточек нет: всё решено."
+   ],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: locator('main')\nExpected substring: \"Карточек нет — всё решено.\"\nReceived string:    \"РешитьКазахский · все частиОтклонено.По однойСпискомПринять все безопасные: сейчас таких нет. Безопасная — та, с которой согласны не меньше двух носителей при зелёных проверках языка.Карточек нет: всё решено.Принять работу носителя (0)Готовые задания. За принятую работу носителю уходит промокод: −50 %, за три работы — 100 % на цифровую «Стандарт», не чаще раза в месяц.Принимать нечего.\"\nTimeout: 20000ms\n\nCall log:"
+  },
+  {
+   "n": 5,
+   "title": "«Принять сессию» и письмо с наградой",
+   "status": "упал",
+   "ms": 26564,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "05-prinyat-sessiyu-i-pis-mo-s-nagradoy-upal.jpg"
+   ],
+   "remarks": [
+    "сессий: 1"
+   ],
+   "error": "page.waitForResponse: Timeout 20000ms exceeded while waiting for event \"response\""
+  },
+  {
+   "n": 6,
+   "title": "До «Принять сессию»",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "06-do-prinyat-sessiyu.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

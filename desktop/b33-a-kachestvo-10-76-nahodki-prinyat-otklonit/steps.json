@@ -1,0 +1,66 @@
+{
+ "scenario": "10-76 Находки: принять, отклонить, второй, вернуть, собрать · А-2",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Три находки на экране",
+   "status": "упал",
+   "ms": 20163,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "01-tri-nahodki-na-ekrane-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: locator('[data-finding-card=\"8ace606d…\"]')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 2,
+   "title": "А-2: лаборатория принимает, отклоняет, спрашивает второго",
+   "status": "упал",
+   "ms": 20055,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for locator('[data-finding-card=\"8ace606d…\"]').getByTestId('decide-accept')\n"
+  },
+  {
+   "n": 3,
+   "title": "«Вернуть к решению»",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 4,
+   "title": "«Собрать предложение … из N принятых»",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.count: Target page, context or browser has been closed"
+  },
+  {
+   "n": 5,
+   "title": "Решения в «Истории»",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}

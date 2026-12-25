@@ -1,0 +1,63 @@
+{
+ "scenario": "10-11 Предпросмотр v3",
+ "file": "b33-a-vhod",
+ "role": "оператор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Смотреть сайт в v3»",
+   "status": "прошёл",
+   "ms": 316,
+   "page": "/admin",
+   "shots": [
+    "01-smotret-sayt-v-v3.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Главная с плашкой",
+   "status": "прошёл",
+   "ms": 219,
+   "page": "/",
+   "shots": [
+    "02-glavnaya-s-plashkoy.jpg",
+    "02-glavnaya-s-plashkoy-ves.jpg"
+   ],
+   "remarks": [
+    "плашка: 1"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "У других плашки нет",
+   "status": "прошёл",
+   "ms": 366,
+   "page": "/",
+   "shots": [
+    "03-u-drugih-plashki-net.jpg",
+    "03-u-drugih-plashki-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "«Выключить» на плашке",
+   "status": "прошёл",
+   "ms": 1835,
+   "page": "/",
+   "shots": [
+    "04-vyklyuchit-na-plashke.jpg",
+    "04-vyklyuchit-na-plashke-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
