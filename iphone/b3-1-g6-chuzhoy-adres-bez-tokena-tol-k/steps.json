@@ -1,0 +1,27 @@
+{
+ "scenario": "чужой адрес без токена → только «На главную»",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/net-takoy-stranicy",
+   "shots": [
+    "01-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

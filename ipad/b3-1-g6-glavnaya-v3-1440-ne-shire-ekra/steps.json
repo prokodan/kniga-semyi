@@ -1,0 +1,26 @@
+{
+ "scenario": "главная v3 @1440: не шире экрана, текст ≥ 17 px на телефоне, кнопки ≥ 48 px",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "01-konec-gotovogo-testa.jpg",
+    "01-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

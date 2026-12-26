@@ -1,0 +1,109 @@
+{
+ "scenario": "второе согласие: карточка в книге → отдельная пустая галочка → согласие есть → отозвали",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('hub-abroad')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-hub-abroad.jpg",
+    "01-ekran-pered-click-getbytestid-hub-abroad-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «check» getByTestId('cross-border').getByRole('checkbox')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/consent/<ссылка>",
+   "shots": [
+    "02-ekran-pered-check-getbytestid-cross-bord.jpg",
+    "02-ekran-pered-check-getbytestid-cross-bord-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByRole('button', { name: 'Согласиться' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/consent/<ссылка>",
+   "shots": [
+    "03-ekran-pered-click-getbyrole-button-name.jpg",
+    "03-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /consent/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "04-ekran-pered-goto-consent.jpg",
+    "04-ekran-pered-goto-consent-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('cross-border-given').getByRole('button', { name",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/consent/<ссылка>",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-cross-bord.jpg",
+    "05-ekran-pered-click-getbytestid-cross-bord-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('cross-border-given').getByRole('button', { name",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/consent/<ссылка>",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-cross-bord.jpg",
+    "06-ekran-pered-click-getbytestid-cross-bord-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «goto» /record/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/consent/<ссылка>",
+   "shots": [
+    "07-ekran-pered-goto-record.jpg",
+    "07-ekran-pered-goto-record-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "08-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
