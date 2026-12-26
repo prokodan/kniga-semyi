@@ -1,0 +1,108 @@
+{
+ "scenario": "Изменения: было / стало, «Одобрить» неактивна с причиной, «Отклонить» → История",
+ "file": "b33-g-qch",
+ "role": "лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 5,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /admin/quality/changes?pair=ru-kk&id=c6df7219-5e77-4928-9fb4",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-goto-admin-quality-changes-p.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» locator('#p-c6df7219').getByTestId('reject-reopen')",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "03-ekran-pered-click-locator-p-c6df7219-get.jpg",
+    "03-ekran-pered-click-locator-p-c6df7219-get-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» locator('#p-c6df7219').getByTestId('reject-no')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "04-ekran-pered-click-locator-p-c6df7219-get.jpg",
+    "04-ekran-pered-click-locator-p-c6df7219-get-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» locator('#p-c6df7219').getByTestId('reject-reopen')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "05-ekran-pered-click-locator-p-c6df7219-get.jpg",
+    "05-ekran-pered-click-locator-p-c6df7219-get-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» locator('#p-c6df7219').getByTestId('reject-yes')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "06-ekran-pered-click-locator-p-c6df7219-get.jpg",
+    "06-ekran-pered-click-locator-p-c6df7219-get-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «goto» /admin/quality/changes?view=past&pair=ru-kk&id=c6df7219-5e77",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "07-ekran-pered-goto-admin-quality-changes-v.jpg",
+    "07-ekran-pered-goto-admin-quality-changes-v-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "08-konec-gotovogo-testa.jpg",
+    "08-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
