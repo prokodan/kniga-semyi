@@ -1,0 +1,174 @@
+{
+ "scenario": "12-03 12-04 12-09 Задание носителю: ответы, звук, диктовка, закрыл и продолжил, итог · повтор 2",
+ "file": "b3-1-s12",
+ "role": "носитель",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Команда создала задание «Фразы», русский, S",
+   "status": "прошёл",
+   "ms": 909,
+   "page": "/admin/reviews",
+   "shots": [
+    "01-komanda-sozdala-zadanie-frazy-russkiy-s.jpg",
+    "01-komanda-sozdala-zadanie-frazy-russkiy-s-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Открыл задание, «Начать»",
+   "status": "прошёл",
+   "ms": 707,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "02-otkryl-zadanie-nachat.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "12-04 «Послушать»: звук или честное «Голоса пока нет»",
+   "status": "прошёл",
+   "ms": 2548,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "03-12-04-poslushat-zvuk-ili-chestnoe-golosa.jpg"
+   ],
+   "remarks": [
+    "после касания: «Голоса пока нет»"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "«Звучит нормально»",
+   "status": "прошёл",
+   "ms": 140,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "04-zvuchit-normal-no.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "12-04 Пустая правка не сохраняется",
+   "status": "прошёл",
+   "ms": 67,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "05-12-04-pustaya-pravka-ne-sohranyaetsya.jpg",
+    "05-12-04-pustaya-pravka-ne-sohranyaetsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "12-04 Надиктовал: текст в поле, его можно поправить",
+   "status": "прошёл",
+   "ms": 3058,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "06-12-04-nadiktoval-tekst-v-pole-ego-mozhno.jpg",
+    "06-12-04-nadiktoval-tekst-v-pole-ego-mozhno-ves.jpg"
+   ],
+   "remarks": [
+    "услышано: Здравствуйте! Рады снова вас слышать. Продолжим с того места, где остановились. "
+   ]
+  },
+  {
+   "n": 7,
+   "title": "12-04 Отметил ударение, произношение, интонацию, темп; сохранил правку",
+   "status": "прошёл",
+   "ms": 280,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "07-12-04-otmetil-udarenie-proiznoshenie-int.jpg"
+   ],
+   "remarks": [
+    "отметок голоса: 4"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "«Не понял» и «Не уверен — пропустить»",
+   "status": "прошёл",
+   "ms": 286,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "08-ne-ponyal-i-ne-uveren-propustit.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "12-03 Закрыл вкладку, открыл в другом окне: продолжает с той же карточки",
+   "status": "прошёл",
+   "ms": 673,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "09-12-03-zakryl-vkladku-otkryl-v-drugom-okn.jpg"
+   ],
+   "remarks": [
+    "5 из 10 40%"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "12-04 Без микрофона: понятная подсказка",
+   "status": "прошёл",
+   "ms": 73,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "10-12-04-bez-mikrofona-ponyatnaya-podskazka.jpg",
+    "10-12-04-bez-mikrofona-ponyatnaya-podskazka-ves.jpg"
+   ],
+   "remarks": [
+    "подсказка: Не получилось расшифровать — напишите, пожалуйста, текстом."
+   ]
+  },
+  {
+   "n": 11,
+   "title": "12-03 Остальные ответил, итог «Что изменится благодаря вам»",
+   "status": "прошёл",
+   "ms": 1460,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "11-12-03-ostal-nye-otvetil-itog-chto-izmeni.jpg"
+   ],
+   "remarks": [
+    "● 7 — звучит нормально: оставляем как есть ● 1 — ваши правки: команда посмотрит, и принятые изменят текст в продукте ● 1 — непонятные места: перепишем проще ● 1 — замечания к голосу: переозвучим ● 1 — пропустили"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "12-03 Почту можно оставить, но не обязательно",
+   "status": "прошёл",
+   "ms": 63,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "12-12-03-pochtu-mozhno-ostavit-no-ne-obyaza.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "12-09 Ссылка не попала в адреса запросов, страница закрыта от поиска",
+   "status": "прошёл",
+   "ms": 25,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "адресов со ссылкой, кроме самой страницы: нет",
+    "X-Robots-Tag: noindex, nofollow; Referrer-Policy: same-origin"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

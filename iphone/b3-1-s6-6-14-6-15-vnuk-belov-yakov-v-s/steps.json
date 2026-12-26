@@ -1,0 +1,94 @@
+{
+ "scenario": "6-14 6-15 Внук «Белов Яков»: в сказке Яков, экран и PDF одинаковы",
+ "file": "b3-1-s6",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Сказка для Якова",
+   "status": "прошёл",
+   "ms": 2281,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "01-skazka-dlya-yakova.jpg",
+    "01-skazka-dlya-yakova-ves.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ Сохранить книгу ОФОРМЛЕНО · ДЕТЯМ ОТ 4–5 ЛЕТ Сказка Настоящая сказка для детей от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц с картинками на всю страницу, обложка и мораль. Сказка пишется после оформления. СКАЗКА · 동화 Журавлёнок, который умел ждать Для тебя: Яков Листайте вправо → Обложка Давным-давно у тихой реки жила журавлиная семья. Самым маленьким в ней был Журавлёнок в синем шарфике. Он любил слушать, как шепчет вода, и никуда не спешил. «Кто умеет ждать, тот всё увидит», — говорила мама Журавлиха. 1 / 10 Однаж"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Обращение «Яков», не «Белов»",
+   "status": "прошёл",
+   "ms": 7,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "02-obraschenie-yakov-ne-belov.jpg",
+    "02-obraschenie-yakov-ne-belov-ves.jpg"
+   ],
+   "remarks": [
+    "обращение: Яков"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "В древе прибавилась внучка: посвящение прежнее, предложили переписать",
+   "status": "прошёл",
+   "ms": 3405,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "03-v-dreve-pribavilas-vnuchka-posvyaschenie.jpg",
+    "03-v-dreve-pribavilas-vnuchka-posvyaschenie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "PDF: посвящение то же",
+   "status": "прошёл",
+   "ms": 178,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "04-pdf-posvyaschenie-to-zhe.jpg",
+    "04-pdf-posvyaschenie-to-zhe-ves.jpg",
+    "04-pdf-str-01.jpg",
+    "04-pdf-str-02.jpg",
+    "04-pdf-str-03.jpg",
+    "04-pdf-str-04.jpg",
+    "04-pdf-str-05.jpg",
+    "04-pdf-str-06.jpg",
+    "04-pdf-str-07.jpg",
+    "04-pdf-str-08.jpg",
+    "04-pdf-str-09.jpg",
+    "04-pdf-str-10.jpg",
+    "04-pdf-str-11.jpg",
+    "04-pdf-str-12.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 12"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "6-15 Без флага имён: сказка пишется и открывается",
+   "status": "прошёл",
+   "ms": 1291,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "05-6-15-bez-flaga-imen-skazka-pishetsya-i-o.jpg",
+    "05-6-15-bez-flaga-imen-skazka-pishetsya-i-o-ves.jpg"
+   ],
+   "remarks": [
+    "обращение: Белов"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

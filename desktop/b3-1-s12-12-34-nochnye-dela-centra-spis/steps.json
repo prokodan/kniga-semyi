@@ -1,0 +1,69 @@
+{
+ "scenario": "12-34 Ночные дела центра: списание один раз, просроченная передача, забытый день",
+ "file": "b3-1-s12",
+ "role": "система",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Вымышленный центр: 5 книг, одна отложена, ссылка передачи просрочена, день не закрыт",
+   "status": "прошёл",
+   "ms": 53,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Первая глава готова: книга списана один раз и при повторе",
+   "status": "прошёл",
+   "ms": 123,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "centers.charge: done, попыток 1, итог {\"low\":0,\"again\":0,\"mails\":0,\"spent\":1,\"failed\":0,\"returned\":0}",
+    "centers.charge: done, попыток 1, итог {\"low\":0,\"again\":0,\"mails\":0,\"spent\":0,\"failed\":0,\"returned\":0}",
+    "доступно 4, отложено 0, списаний 1"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Просроченная ссылка передачи погасла, живая цела",
+   "status": "прошёл",
+   "ms": 33,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "centers.handover: done, попыток 1, итог {\"ended\":0,\"mailed\":0,\"remind\":0,\"expired\":1}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Забытый день закрыт ночью",
+   "status": "прошёл",
+   "ms": 35,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "centers.night: done, попыток 1, итог {\"closed\":1,\"recording\":0}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Сверка баланса, списки пожилых и уход центра проходят без ошибок",
+   "status": "прошёл",
+   "ms": 37,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "centers.leave: done, попыток 1, итог {\"books\":0,\"closed\":0,\"failed\":0,\"mailed\":0} | centers.balance_check: done, попыток 1, итог {\"mismatches\":0} | centers.elders: done, попыток 1, итог {\"elders\":0,\"phones\":0,\"recipients\":0}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

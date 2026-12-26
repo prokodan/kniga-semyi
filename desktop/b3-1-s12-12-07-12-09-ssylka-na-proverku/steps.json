@@ -1,0 +1,63 @@
+{
+ "scenario": "12-07 12-09 Ссылка на проверку качества: пропуск, отзыв, 410",
+ "file": "b3-1-s12",
+ "role": "носитель",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Команда создала ссылку «текст», русский экран",
+   "status": "прошёл",
+   "ms": 968,
+   "page": "/admin/reviews",
+   "shots": [
+    "01-komanda-sozdala-ssylku-tekst-russkiy-ekr.jpg",
+    "01-komanda-sozdala-ssylku-tekst-russkiy-ekr-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Носитель открыл и начал",
+   "status": "прошёл",
+   "ms": 663,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "02-nositel-otkryl-i-nachal.jpg",
+    "02-nositel-otkryl-i-nachal-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "12-09 Ссылки нет в адресах запросов, поиску закрыто",
+   "status": "прошёл",
+   "ms": 27,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "лишних адресов нет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Отозвали в таблице: страница закрыта, ответ 410",
+   "status": "прошёл",
+   "ms": 95,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "04-otozvali-v-tablice-stranica-zakryta-otve.jpg"
+   ],
+   "remarks": [
+    "Ссылка истекла или отозвана. Попросите новую у того, кто её прислал.",
+    "410 {\"error\":\"revoked\"}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

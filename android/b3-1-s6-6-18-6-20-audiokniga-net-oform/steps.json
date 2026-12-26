@@ -1,0 +1,140 @@
+{
+ "scenario": "6-18 6-20 Аудиокнига: нет, оформил, проверил, начал озвучку",
+ "file": "b3-1-s6",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Аудиокниги пока нет",
+   "status": "прошёл",
+   "ms": 304,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "01-audioknigi-poka-net.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран покупки: 6 900 ₸",
+   "status": "прошёл",
+   "ms": 89,
+   "page": "/checkout/<скрыто>/audiobook",
+   "shots": [
+    "02-ekran-pokupki-6-900.jpg",
+    "02-ekran-pokupki-6-900-ves.jpg"
+   ],
+   "remarks": [
+    "адрес: /checkout/…/audiobook"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Оплатил",
+   "status": "прошёл",
+   "ms": 2159,
+   "page": "/checkout/<скрыто>/audiobook",
+   "shots": [
+    "03-oplatil.jpg",
+    "03-oplatil-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Обе дорожки на экране",
+   "status": "прошёл",
+   "ms": 141,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "04-obe-dorozhki-na-ekrane.jpg",
+    "04-obe-dorozhki-na-ekrane-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "«Проверьте перед озвучкой»: кнопка просит отметить",
+   "status": "прошёл",
+   "ms": 85,
+   "page": "/f/<скрыто>/audiobook/confirm/3a899df3…",
+   "shots": [
+    "05-prover-te-pered-ozvuchkoy-knopka-prosit.jpg",
+    "05-prover-te-pered-ozvuchkoy-knopka-prosit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "«Прослушать имена» отвечает",
+   "status": "прошёл",
+   "ms": 56,
+   "page": "/f/<скрыто>/audiobook/confirm/3a899df3…",
+   "shots": [
+    "06-proslushat-imena-otvechaet.jpg",
+    "06-proslushat-imena-otvechaet-ves.jpg"
+   ],
+   "remarks": [
+    "Диктор читает имена…"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Отметил пункты и начал озвучку",
+   "status": "прошёл",
+   "ms": 2678,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "07-otmetil-punkty-i-nachal-ozvuchku.jpg",
+    "07-otmetil-punkty-i-nachal-ozvuchku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Все пункты отмечены",
+   "status": "прошёл",
+   "ms": 4,
+   "page": "/f/<скрыто>/audiobook/confirm/3a899df3…",
+   "shots": [
+    "08-vse-punkty-otmecheny.jpg",
+    "08-vse-punkty-otmecheny-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "После тиков: что стало с «Книгой вслух»",
+   "status": "прошёл",
+   "ms": 24525,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "09-posle-tikov-chto-stalo-s-knigoy-vsluh.jpg",
+    "09-posle-tikov-chto-stalo-s-knigoy-vsluh-ves.jpg"
+   ],
+   "remarks": [
+    "B: queued, A: ready",
+    "[{\"track\":\"A\",\"status\":\"ready\",\"error\":null,\"chapters_done\":4,\"chapters_total\":4},{\"track\":\"B\",\"status\":\"queued\",\"error\":\"wait_book\",\"chapters_done\":0,\"chapters_total\":0}]"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Второй раз подтверждать не нужно",
+   "status": "прошёл",
+   "ms": 23,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "10-vtoroy-raz-podtverzhdat-ne-nuzhno.jpg",
+    "10-vtoroy-raz-podtverzhdat-ne-nuzhno-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,90 @@
+{
+ "scenario": "5-04 5-05 Полная со страницы книги, второй раз не продаётся",
+ "file": "b3-1-s5",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Тариф и покупки до оплаты",
+   "status": "прошёл",
+   "ms": 186,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "01-tarif-i-pokupki-do-oplaty.jpg",
+    "01-tarif-i-pokupki-do-oplaty-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Оплатил Полную 16 900 ₸",
+   "status": "прошёл",
+   "ms": 2006,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-oplatil-polnuyu-16-900.jpg",
+    "02-oplatil-polnuyu-16-900-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Страница книги после оплаты",
+   "status": "прошёл",
+   "ms": 185,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-stranica-knigi-posle-oplaty.jpg",
+    "03-stranica-knigi-posle-oplaty-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран оплаты ещё раз: уже оплачено",
+   "status": "прошёл",
+   "ms": 102,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "04-ekran-oplaty-esche-raz-uzhe-oplacheno.jpg",
+    "04-ekran-oplaty-esche-raz-uzhe-oplacheno-ves.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ Сохранить книгу ← Тариф и покупки КНИГА СЕМЬИ Какой будет ваша книга? ФК2-Семья полная desktop 51869582546 Это демонстрация оплаты. Деньги не списываются, данные карты не нужны — после нажатия заказ сразу будет отмечен «оплачено (демо)». Оплачено (демо) ✓ · Цифровая · Полная · 16 900 ₸ К книге Цифровая книга Короткая 12 900 ₸ Уже входит в вашу версию 5 глав около 17 вопросов до 1 ч записи Главные вопросы о жизни Семейное древо «Наказ внукам» Советуем Стандарт 14 900 ₸ Уже входит в вашу версию 8 глав около 28 вопросов 1–2 ч записи Главные вопросы и лучшие дополнительные Семейное древо «Наказ внукам» «Слова нашей семьи» «Рецепт семьи» «Решения» Полная 16 900 ₸ Ваша"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Та же книга вторым запросом: нового заказа нет",
+   "status": "прошёл",
+   "ms": 39,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "05-ta-zhe-kniga-vtorym-zaprosom-novogo-zaka.jpg",
+    "05-ta-zhe-kniga-vtorym-zaprosom-novogo-zaka-ves.jpg"
+   ],
+   "remarks": [
+    "ответ 200: {\"orderId\":\"e69d9335…\",\"number\":3,\"status\":\"paid\",\"amountKzt\":16900,\"discountKzt\":0,\"plan\":\"digital-3\",\"demo\":true,\"repeated\":true,\"redirectUrl\":null}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "5-09 Версии ниже купить нельзя",
+   "status": "прошёл",
+   "ms": 110,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "06-5-09-versii-nizhe-kupit-nel-zya.jpg",
+    "06-5-09-versii-nizhe-kupit-nel-zya-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

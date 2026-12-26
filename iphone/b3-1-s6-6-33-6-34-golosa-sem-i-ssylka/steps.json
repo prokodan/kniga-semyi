@@ -1,0 +1,137 @@
+{
+ "scenario": "6-33 6-34 Голоса семьи: ссылка с экрана, родной записал голос",
+ "file": "b3-1-s6",
+ "role": "родные-голос",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Голоса семьи: ссылки ещё нет",
+   "status": "прошёл",
+   "ms": 206,
+   "page": "/f/<скрыто>/voices",
+   "shots": [
+    "01-golosa-sem-i-ssylki-esche-net.jpg",
+    "01-golosa-sem-i-ssylki-esche-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Получил ссылку, скопировал",
+   "status": "прошёл",
+   "ms": 796,
+   "page": "/f/<скрыто>/voices",
+   "shots": [
+    "02-poluchil-ssylku-skopiroval.jpg",
+    "02-poluchil-ssylku-skopiroval-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Родной открыл ссылку",
+   "status": "прошёл",
+   "ms": 230,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "03-rodnoy-otkryl-ssylku.jpg",
+    "03-rodnoy-otkryl-ssylku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Без имени и согласия к записи не пускают",
+   "status": "прошёл",
+   "ms": 7,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "04-bez-imeni-i-soglasiya-k-zapisi-ne-puskay.jpg",
+    "04-bez-imeni-i-soglasiya-k-zapisi-ne-puskay-ves.jpg"
+   ],
+   "remarks": [
+    "Чтобы начать запись, напишите имя, выберите, кем приходитесь, и отметьте согласие."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Имя, кем приходится, согласие",
+   "status": "прошёл",
+   "ms": 185,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "05-imya-kem-prihoditsya-soglasie.jpg",
+    "05-imya-kem-prihoditsya-soglasie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Записал 8 секунд",
+   "status": "прошёл",
+   "ms": 8715,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "06-zapisal-8-sekund.jpg",
+    "06-zapisal-8-sekund-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "«Спасибо! Ваш голос в книге»",
+   "status": "прошёл",
+   "ms": 176,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "07-spasibo-vash-golos-v-knige.jpg",
+    "07-spasibo-vash-golos-v-knige-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Семья видит голос Алии, внучки",
+   "status": "прошёл",
+   "ms": 283,
+   "page": "/f/<скрыто>/voices",
+   "shots": [
+    "08-sem-ya-vidit-golos-alii-vnuchki.jpg",
+    "08-sem-ya-vidit-golos-alii-vnuchki-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "6-33 Сделал новую ссылку",
+   "status": "прошёл",
+   "ms": 149,
+   "page": "/f/<скрыто>/voices",
+   "shots": [
+    "09-6-33-sdelal-novuyu-ssylku.jpg",
+    "09-6-33-sdelal-novuyu-ssylku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Старая ссылка не открывает запись",
+   "status": "прошёл",
+   "ms": 1611,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "10-staraya-ssylka-ne-otkryvaet-zapis.jpg"
+   ],
+   "remarks": [
+    "Голос для книги семьи Ссылка больше не действует. Попросите семью прислать новую."
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

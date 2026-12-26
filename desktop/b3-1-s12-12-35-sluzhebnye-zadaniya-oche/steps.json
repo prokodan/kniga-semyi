@@ -1,0 +1,54 @@
+{
+ "scenario": "12-35 Служебные задания очереди проходят без ошибок, очередь не растёт",
+ "file": "b3-1-s12",
+ "role": "система",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Каждое задание выполнено с первого раза",
+   "status": "прошёл",
+   "ms": 62,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "audio.compat: done, попыток 1, итог {\"skipped\":\"payload\"}",
+    "region_index.write: done, попыток 1, итог {\"skipped\":\"payload\"}",
+    "ai_cache.purge: done, попыток 1, итог {\"rows\":0,\"files\":0}",
+    "auth.cleanup: done, попыток 1, итог {\"mail\":0,\"rate\":0,\"codes\":0,\"batches\":1,\"changes\":0,\"partial\":false,\"sessions\":0,\"transfers\":0}",
+    "chapter.refresh: done, попыток 1, итог {\"skipped\":\"payload\"}",
+    "jobs.cleanup: done, попыток 1, итог {\"removed\":0}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Тик по расписанию: упавших нет, очередь не копится",
+   "status": "прошёл",
+   "ms": 69,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "тик 200 {\"ok\":true,\"done\":0,\"scheduled\":[],\"ran\":0,\"retried\":0,\"deferred\":0,\"dead\":0,\"lost\":0,\"forwarded\":0,\"waiting\":0,\"kinds\":{},\"more\":false,\"ms\":41}",
+    "пульс 200 {\"ok\":true,\"issues\":[],\"kick_age_min\":0,\"kick_scheduled\":true,\"digest_scheduled\":true,\"digest_late\":null,\"env\":\"development\",\"tick_age_min\":0,\"jobs_ready\":0,\"jobs_dead_day\":0,\"ms\":8}",
+    "в очереди было 0, стало 0; упавших было 0, стало 0"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Упавшее задание видно в пульсе",
+   "status": "прошёл",
+   "ms": 21,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "упавших за сутки 1, замечания []"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

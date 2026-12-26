@@ -1,0 +1,55 @@
+{
+ "scenario": "6-31 Аудиокнига с выключенным флагом",
+ "file": "b3-1-s6",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Страница аудиокниги: книга",
+   "status": "прошёл",
+   "ms": 155,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-stranica-audioknigi-kniga.jpg",
+    "01-stranica-audioknigi-kniga-ves.jpg"
+   ],
+   "remarks": [
+    "адрес: /f/…"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Покупка: тоже нет",
+   "status": "прошёл",
+   "ms": 149,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "02-pokupka-tozhe-net.jpg",
+    "02-pokupka-tozhe-net-ves.jpg"
+   ],
+   "remarks": [
+    "адрес: /checkout/…/plan"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Ссылка родным: такой страницы нет",
+   "status": "прошёл",
+   "ms": 67,
+   "page": "/listen/audiobook/9aecfc4d…",
+   "shots": [
+    "03-ssylka-rodnym-takoy-stranicy-net.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

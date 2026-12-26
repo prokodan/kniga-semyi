@@ -1,0 +1,78 @@
+{
+ "scenario": "12-01 Старая ссылка носителя: правка, оценка, пропуск, вернулся на то же место",
+ "file": "b3-1-s12",
+ "role": "носитель",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Команда создала ссылку прежнего вида",
+   "status": "прошёл",
+   "ms": 453,
+   "page": "/admin/reviews",
+   "shots": [
+    "01-komanda-sozdala-ssylku-prezhnego-vida.jpg",
+    "01-komanda-sozdala-ssylku-prezhnego-vida-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Носитель открыл ссылку",
+   "status": "прошёл",
+   "ms": 667,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "02-nositel-otkryl-ssylku.jpg",
+    "02-nositel-otkryl-ssylku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Поправил абзац, поставил оценку, написал комментарий",
+   "status": "прошёл",
+   "ms": 1880,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "03-popravil-abzac-postavil-ocenku-napisal-k.jpg",
+    "03-popravil-abzac-postavil-ocenku-napisal-k-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Закрыл и открыл в другом окне: счётчик и правка на месте, открыт следующий текст",
+   "status": "прошёл",
+   "ms": 395,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "04-zakryl-i-otkryl-v-drugom-okne-schetchik.jpg",
+    "04-zakryl-i-otkryl-v-drugom-okne-schetchik-ves.jpg"
+   ],
+   "remarks": [
+    "комментарий сохранён: Осмотр: комментарий носителя"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Команда видит ответы",
+   "status": "прошёл",
+   "ms": 135,
+   "page": "/admin/reviews",
+   "shots": [
+    "05-komanda-vidit-otvety.jpg",
+    "05-komanda-vidit-otvety-ves.jpg"
+   ],
+   "remarks": [
+    "О. Н. ru-ko тексты · demo активна Проверено 1 из 22 · правок абзацев 1 · комментариев 1 Средние: смысл 4.0 создана 26.12, 05:19 · до 09.01, 05:19 · последний отзыв 26.12, 05:19 · id 03ed16ac Отозвать"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,212 @@
+{
+ "scenario": "6-43 6-45 6-46 6-47 Внук задал вопрос, подсказки, трудная тема, убрать и вернуть",
+ "file": "b3-1-s6",
+ "role": "родные-вопрос",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Семья: ссылка для вопросов, скопировал",
+   "status": "прошёл",
+   "ms": 979,
+   "page": "/f/<скрыто>/voices",
+   "shots": [
+    "01-sem-ya-ssylka-dlya-voprosov-skopiroval.jpg",
+    "01-sem-ya-ssylka-dlya-voprosov-skopiroval-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Внук открыл ссылку",
+   "status": "прошёл",
+   "ms": 463,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "02-vnuk-otkryl-ssylku.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "6-46 Очень короткий: подсказка, текст на месте",
+   "status": "прошёл",
+   "ms": 122,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "03-6-46-ochen-korotkiy-podskazka-tekst-na-m.jpg",
+    "03-6-46-ochen-korotkiy-podskazka-tekst-na-m-ves.jpg"
+   ],
+   "remarks": [
+    "Вопрос получился совсем коротким. Напишите хотя бы пару слов."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "6-46 Со ссылкой: подсказка, текст на месте",
+   "status": "прошёл",
+   "ms": 119,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "04-6-46-so-ssylkoy-podskazka-tekst-na-meste.jpg",
+    "04-6-46-so-ssylkoy-podskazka-tekst-na-meste-ves.jpg"
+   ],
+   "remarks": [
+    "В вопросе не нужны ссылки, почта и телефоны. Уберите их, пожалуйста."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "6-46 С телефоном: подсказка, текст на месте",
+   "status": "прошёл",
+   "ms": 129,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "05-6-46-s-telefonom-podskazka-tekst-na-mest.jpg",
+    "05-6-46-s-telefonom-podskazka-tekst-na-mest-ves.jpg"
+   ],
+   "remarks": [
+    "В вопросе не нужны ссылки, почта и телефоны. Уберите их, пожалуйста."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "6-46 Возраст 0: подсказка, текст на месте",
+   "status": "прошёл",
+   "ms": 174,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "06-6-46-vozrast-0-podskazka-tekst-na-meste.jpg",
+    "06-6-46-vozrast-0-podskazka-tekst-na-meste-ves.jpg"
+   ],
+   "remarks": [
+    "Возраст — числом от 1 до 120, или оставьте поле пустым."
+   ]
+  },
+  {
+   "n": 7,
+   "title": "6-46 Пустой и длиннее 300 знаков",
+   "status": "прошёл",
+   "ms": 104,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "07-6-46-pustoy-i-dlinnee-300-znakov.jpg",
+    "07-6-46-pustoy-i-dlinnee-300-znakov-ves.jpg"
+   ],
+   "remarks": [
+    "в поле осталось знаков: 300",
+    "320 знаков запросом: 400 {\"error\":\"long\",\"message\":\"Вопрос получился длинным. Сократите его, пожалуйста, до 300 знаков.\"}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "6-43 «Спасибо! Вопрос отправлен.»",
+   "status": "прошёл",
+   "ms": 172,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "08-6-43-spasibo-vopros-otpravlen.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "6-47 Трудная тема: мягкий ответ",
+   "status": "прошёл",
+   "ms": 151,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "09-6-47-trudnaya-tema-myagkiy-otvet.jpg"
+   ],
+   "remarks": [
+    "Спасибо! Вопрос отправлен. Тема непростая: в разговоре он не прозвучит сам, семья увидит его в списке.\n\nЗадать ещё вопрос"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Семья: подпись и состояния",
+   "status": "прошёл",
+   "ms": 113,
+   "page": "/f/<скрыто>/voices",
+   "shots": [
+    "10-sem-ya-podpis-i-sostoyaniya.jpg",
+    "10-sem-ya-podpis-i-sostoyaniya-ves.jpg"
+   ],
+   "remarks": [
+    "рашивают Отправьте эту ссылку родным: внукам, детям, племянникам. Их вопросы прозвучат в разговоре ближе к концу, а ответы войдут в книгу. ССЫЛКА ДЛЯ ВОПРОСОВ Скопировать ссылку Сделать новую ссылку Старая ссылка перестанет работать, присланные вопросы останутся. ВОПРОСЫ «Кто из близких умер на войне и как это было?» спрашивает Тимур, 12 → Вымышленная Трудная тема — сам не прозвучит Убрать «Какая игрушка была у тебя любимой в детстве?» спрашивает Аня, 9 → Вымышленная Прозвучит в разговоре Убрать"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "6-45 Убрал вопрос",
+   "status": "прошёл",
+   "ms": 93,
+   "page": "/f/<скрыто>/voices",
+   "shots": [
+    "11-6-45-ubral-vopros.jpg",
+    "11-6-45-ubral-vopros-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Вернул вопрос",
+   "status": "прошёл",
+   "ms": 74,
+   "page": "/f/<скрыто>/voices",
+   "shots": [
+    "12-vernul-vopros.jpg",
+    "12-vernul-vopros-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Сделал новую ссылку",
+   "status": "прошёл",
+   "ms": 194,
+   "page": "/f/<скрыто>/voices",
+   "shots": [
+    "13-sdelal-novuyu-ssylku.jpg",
+    "13-sdelal-novuyu-ssylku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Старая ссылка не работает",
+   "status": "прошёл",
+   "ms": 105,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "14-staraya-ssylka-ne-rabotaet.jpg"
+   ],
+   "remarks": [
+    "200: Задайте вопрос рассказчику Ссылка для вопросов не подходит. Попросите у семьи новую."
+   ]
+  },
+  {
+   "n": 15,
+   "title": "6-46 Двадцать первый вопрос",
+   "status": "прошёл",
+   "ms": 522,
+   "page": "/kin/<скрыто>",
+   "shots": [
+    "15-6-46-dvadcat-pervyy-vopros.jpg",
+    "15-6-46-dvadcat-pervyy-vopros-ves.jpg"
+   ],
+   "remarks": [
+    "19-й: 409 {\"error\":\"limit\",\"message\":\"Вопросов уже много. Когда рассказчик ответит на них, можно будет прислать новые.\"}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+  "консоль: Failed to load resource: the server responded with a status of 409 (Conflict)"
+ ]
+}
