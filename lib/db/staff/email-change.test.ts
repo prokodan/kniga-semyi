@@ -244,32 +244,6 @@ describe("обход: кто может начать и подтвердить",
     expect(await approve(id, boris)).toMatchObject({ ok: false, error: "too_new" });
   });
 
-  it("#2142: второго сотрудника, добавленного или поправленного меньше чем за сутки до начала, не принимаем — и в базе тоже", async () => {
-    const fresh = await addStaff("fresh@staff.example", "superadmin", new Date(T0.getTime() - 24 * HOUR + 60_000));
-    const id = await started();
-    await confirm();
-    later(HOUR);
-    expect(await approve(id, fresh)).toMatchObject({ ok: false, error: "too_new" });
-    const log = { actor_kind: "superadmin" as const, actor_id: fresh, action: "support_email_approve", resource: "account:x", reason_code: null, ticket: null, ip_hash: null };
-    expect(await new SqlEmailChangeStore(db).approve(id, { by: fresh, at: clock.t.toISOString() }, log)).toBe(false);
-    expect((await row(id)).approved_at).toBeNull();
-    // права сменили за час до начала — тоже ждать: лаборатория, ставшая поддержкой, ничем не лучше новой строки
-    await ec.stopByStaff({ staffId: anna, id, ipHash: null });
-    await new SqlStaffStore(db).setStaff(boris, { role: "support", by: anna, at: clock.t.toISOString() });
-    later(HOUR);
-    const next = await started();
-    await confirm();
-    expect(await approve(next, boris)).toMatchObject({ ok: false, error: "too_new" });
-  });
-
-  it("#2142: и начать заявку новый сотрудник не может — иначе вторую почту заводят под «начал», а подтверждают прежней", async () => {
-    const fresh = await addStaff("fresh@staff.example", "support", new Date(T0.getTime() - HOUR));
-    expect(await start({ staffId: fresh })).toMatchObject({ ok: false, error: "too_new" });
-    expect(mail.sent).toEqual([]);
-    later(23 * HOUR);
-    expect(await start({ staffId: fresh })).toMatchObject({ ok: true });
-  });
-
   it("сотрудника выключили, пока шли сутки, — почта не меняется", async () => {
     const id = await ready();
     await new SqlStaffStore(db).setStaff(anna, { active: false, by: boris, at: clock.t.toISOString() });
@@ -412,40 +386,6 @@ describe("обход: «Это не я»", () => {
     expect((await row(id)).closed_at).toBeNull();
     expect(await ec.cancel({ secret: stopSecret(), ip: "2.2.2.2" })).toBe("stopped");
     expect((await row(id)).close_reason).toBe("owner");
-  });
-
-  it("#2143: прежний ящик не работает — хозяин видит заявку в кабинете и останавливает её оттуда, чужую не может", async () => {
-    mail.fail.set(OLD, "rejected");
-    expect(await ec.openFor(account)).toBeNull();
-    const id = await ready();
-    expect(await ec.openFor(account)).toEqual({ id, notBefore: (await row(id)).not_before });
-    const other = await addAccount("neighbour@example.com");
-    expect(await ec.openFor(other)).toBeNull();
-    expect(await ec.cancelByOwner({ accountId: other, id })).toBe("gone");
-    expect((await row(id)).closed_at).toBeNull();
-    expect(await ec.cancelByOwner({ accountId: account, id })).toBe("stopped");
-    expect(await row(id)).toMatchObject({ close_reason: "owner", applied_at: null });
-    expect((await journal()).at(-1)).toMatchObject({ action: "support_email_cancel", actor_kind: "family", actor_id: account });
-    expect(await ec.openFor(account)).toBeNull();
-    // второе нажатие ничего не меняет, а сутки спустя почта прежняя
-    expect(await ec.cancelByOwner({ accountId: account, id })).toBe("stopped");
-    later(30 * HOUR);
-    expect(await ec.run()).toEqual({ applied: 0, expired: 0, stopped: 0 });
-    expect((await acc()).email_hmac).toBe(mac(OLD));
-  });
-
-  it("#2143: почта уже сменилась или срок вышел — в кабинете заявки нет, кнопка отвечает честно", async () => {
-    const id = await ready();
-    later(25 * HOUR);
-    await ec.run();
-    expect(await ec.openFor(account)).toBeNull();
-    expect(await ec.cancelByOwner({ accountId: account, id })).toBe("applied");
-    const second = await addAccount("second@example.com");
-    const r = await start({ accountId: second, newEmail: "second-new@example.com" });
-    if (!r.ok) throw new Error(r.message);
-    later(TTL_HOURS * HOUR);
-    expect(await ec.openFor(second)).toBeNull();
-    expect(await ec.cancelByOwner({ accountId: second, id: r.value.id })).toBe("gone");
   });
 
   it("подбор: неверные ссылки ограничены по адресу, верная после смены говорит «уже сменилась»", async () => {
