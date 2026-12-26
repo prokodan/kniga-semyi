@@ -1,0 +1,27 @@
+{
+ "scenario": "#2119 без задержки",
+ "file": "kadr-2119",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "открытия",
+   "status": "упал",
+   "ms": 2366,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "01-otkrytiya-upal.jpg",
+    "01-otkrytiya-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "замер\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"\"\nReceived: \"0✓ кадр=да  complete скрыта=false $RB=0 $RT=number vt=function n=1 INPUT#commun:block/visible/160x48 < DETAILS[open]#:block/visible/350x65 ;; 1✓ кадр=да  complete скрыта=false $RB=0 $RT=number vt=function n=1 INPUT#commun:block/visible/160x48 < DETAILS[open]#:block/visible/350x126 ;; 2✓ кадр=да  complete скрыта=false $RB=0 $RT=number vt=function n=1 INPUT#commun:block/visible/160x48 < DETAILS[open]#:block/visible/350x74 ;; 3✓ кадр=да  complete скрыта=false $RB=0 $RT=number vt=function n=1 INPUT#commun:block/visible/160x48 < DETAILS[open]#:block/visible/350x103\""
+  }
+ ],
+ "books": [],
+ "site": []
+}
