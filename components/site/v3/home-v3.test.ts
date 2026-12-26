@@ -61,7 +61,9 @@ describe("блок «Языки» (Ф4): где включены и расска
   it("четыре карточки под списком — на каждом языке; украинские и турецкие традиции — только когда оба языка включены", () => {
     expect(block4(all)).toEqual(["v3home.langs.1.text", "v3home.langs.2.all", "v3home.langs.3.text", "v3home.langs.4.text"]);
     for (const on of [none, but("spoken_uk"), but("lang_tr")]) expect(block4(on)[1]).toBe("v3home.langs.2.text");
-    expect(translate("ru", "v3home.langs.2.text")).not.toMatch(/украин|турец/);
+    expect(translate("ru", "v3home.langs.2.text")).not.toMatch(/Святвечер|байрам/);
+    // общая главная нейтральна (e2e/start-v2, e2e/site): «корейск…» на ней нет — языки зовём их именами из списка
+    for (const c of homeLangCards(homeLangs(all))) expect(translate("ru", c.text)).not.toMatch(/корейск|우리/i);
     for (const l of LOCALES)
       for (const c of homeLangCards(homeLangs(all))) {
         if (l !== "ru") expect(translate(l, `v3home.langs.${c.n}.title`), l).not.toBe(translate("ru", `v3home.langs.${c.n}.title`));
@@ -74,7 +76,7 @@ describe("блок «Языки» (Ф4): где включены и расска
     // правило конвейера: поменяется — менять и карточку
     const job = readFileSync(join(ROOT, "lib/book/assemble/job.ts"), "utf8");
     expect(job).toContain('return from === "ru" && (to === "ko" || to === "kk");');
-    expect(translate("ru", "v3home.langs.4.text")).toMatch(/с русского на казахский и корейский/);
+    expect(translate("ru", "v3home.langs.4.text")).toMatch(/на Қазақша и 한국어 .*обратно на русский/);
   });
 
   it("цитаты первого экрана: три языка — только когда включены все три, иначе одна русская", () => {
