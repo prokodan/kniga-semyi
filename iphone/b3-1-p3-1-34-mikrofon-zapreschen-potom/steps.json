@@ -1,0 +1,66 @@
+{
+ "scenario": "1-34 Микрофон запрещён, потом разрешён: подсказка, файл, запись идёт",
+ "file": "b3-1-p3",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Запретил микрофон, «Начать запись»",
+   "status": "прошёл",
+   "ms": 3565,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-zapretil-mikrofon-nachat-zapis.jpg",
+    "01-zapretil-mikrofon-nachat-zapis-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран говорит, как разрешить микрофон, и предлагает файл",
+   "status": "прошёл",
+   "ms": 32,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-ekran-govorit-kak-razreshit-mikrofon-i-p.jpg",
+    "02-ekran-govorit-kak-razreshit-mikrofon-i-p-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: е тогда жила ваша семья? 🔊 Прослушать вопрос Нет доступа к микрофону. Нажмите значок слева в адресной строке (в Safari — «аА»), разрешите сайту микрофон и попробуйте ещё раз. Начать запись или загрузить запись из диктофона Пропустить Вернуться позже Сообщить о проблеме"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Разрешил в настройках, вернулся на страницу, записал",
+   "status": "прошёл",
+   "ms": 6838,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-razreshil-v-nastroykah-vernulsya-na-stra.jpg",
+    "03-razreshil-v-nastroykah-vernulsya-na-stra-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Рассказ отправлен и лежит в книге",
+   "status": "прошёл",
+   "ms": 1950,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-rasskaz-otpravlen-i-lezhit-v-knige.jpg",
+    "04-rasskaz-otpravlen-i-lezhit-v-knige-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "ошибка страницы: ResizeObserver loop completed with undelivered notifications."
+ ]
+}

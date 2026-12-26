@@ -1,0 +1,52 @@
+{
+ "scenario": "1-36 Вернулся позже: слова о продолжении и тот же вопрос",
+ "file": "b3-1-p3",
+ "role": "рассказчик",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыл ссылку в первый раз и ушёл",
+   "status": "прошёл",
+   "ms": 516,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-otkryl-ssylku-v-pervyy-raz-i-ushel.jpg",
+    "01-otkryl-ssylku-v-pervyy-raz-i-ushel-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Открыл ссылку снова: сказано, что продолжаем",
+   "status": "прошёл",
+   "ms": 3124,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-otkryl-ssylku-snova-skazano-chto-prodolz.jpg",
+    "02-otkryl-ssylku-snova-skazano-chto-prodolz-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: В Книга: Вымышленная Мария ▾ ← К книге Вопросы: русский ▾ Вопрос 2 из 8 в разделе «Корни» С возвращением! Продолжаем с того места, где остановились. КОРНИ Где вы родились? Где тогда жила ваша семья? 🔊 Прослушать вопрос Начать запись или загрузить запись из диктофона Пропустить Вернуться позже Сообщить о проблеме"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "На другом телефоне тот же вопрос",
+   "status": "прошёл",
+   "ms": 2304,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-na-drugom-telefone-tot-zhe-vopros.jpg",
+    "03-na-drugom-telefone-tot-zhe-vopros-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
