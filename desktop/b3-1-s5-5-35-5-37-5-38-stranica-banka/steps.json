@@ -1,0 +1,91 @@
+{
+ "scenario": "5-35 5-37 5-38 Страница банка, уведомления и сверка",
+ "file": "b3-1-s5",
+ "role": "система",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Страница банка: 14 900 ₸",
+   "status": "прошёл",
+   "ms": 235,
+   "page": "/checkout/<скрыто>/pay",
+   "shots": [
+    "01-stranica-banka-14-900.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Вернулся без оплаты",
+   "status": "прошёл",
+   "ms": 164,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "02-vernulsya-bez-oplaty.jpg",
+    "02-vernulsya-bez-oplaty-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Оплатил на странице банка",
+   "status": "прошёл",
+   "ms": 562,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-oplatil-na-stranice-banka.jpg",
+    "03-oplatil-na-stranice-banka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Неверная подпись: 400, прав нет",
+   "status": "прошёл",
+   "ms": 17,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Чужая сумма: 400, прав нет",
+   "status": "прошёл",
+   "ms": 22,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "400 {\"ok\":false,\"code\":\"amount_mismatch\"}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Верное дважды: права одни",
+   "status": "прошёл",
+   "ms": 57,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "200 {\"ok\":true,\"status\":\"paid\",\"duplicate\":false} | 200 {\"ok\":true,\"status\":\"paid\",\"duplicate\":true} | прав 1"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Сверка раз в 5 минут: оплаченный открыт, суточный истёк",
+   "status": "прошёл",
+   "ms": 435,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "tick 200"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

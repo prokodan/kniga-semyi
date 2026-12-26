@@ -1,0 +1,98 @@
+{
+ "scenario": "5-23 5-24 П-27 Кривая ссылка промокода и шесть неверных кодов",
+ "file": "b3-1-s5",
+ "role": "гость",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Ссылка с кодом NOPE0000",
+   "status": "прошёл",
+   "ms": 205,
+   "page": "/",
+   "shots": [
+    "01-ssylka-s-kodom-nope0000.jpg",
+    "01-ssylka-s-kodom-nope0000-ves.jpg"
+   ],
+   "remarks": [
+    "NOPE0000: 200 → /"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Ссылка с кодом %25",
+   "status": "прошёл",
+   "ms": 100,
+   "page": "/",
+   "shots": [
+    "02-ssylka-s-kodom-25.jpg",
+    "02-ssylka-s-kodom-25-ves.jpg"
+   ],
+   "remarks": [
+    "%25: 200 → /"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Ссылка с кодом %E0%A4%A",
+   "status": "прошёл",
+   "ms": 132,
+   "page": "/",
+   "shots": [
+    "03-ssylka-s-kodom-e0-a4-a.jpg",
+    "03-ssylka-s-kodom-e0-a4-a-ves.jpg"
+   ],
+   "remarks": [
+    "%E0%A4%A: 200 → /"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Ссылка с кодом %D0%B7%D0%B8%D0%BC%D0%B0",
+   "status": "прошёл",
+   "ms": 71,
+   "page": "/",
+   "shots": [
+    "04-ssylka-s-kodom-d0-b7-d0-b8-d0-bc-d0-b0.jpg",
+    "04-ssylka-s-kodom-d0-b7-d0-b8-d0-bc-d0-b0-ves.jpg"
+   ],
+   "remarks": [
+    "%D0%B7%D0%B8%D0%BC%D0%B0: 200 → /"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Оплата: цена полная",
+   "status": "прошёл",
+   "ms": 137,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "05-oplata-cena-polnaya.jpg",
+    "05-oplata-cena-polnaya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Шесть неверных кодов: просят подождать",
+   "status": "прошёл",
+   "ms": 9320,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "06-shest-nevernyh-kodov-prosyat-podozhdat.jpg",
+    "06-shest-nevernyh-kodov-prosyat-podozhdat-ves.jpg"
+   ],
+   "remarks": [
+    "Код не подошёл | Код не подошёл | Код не подошёл | Код не подошёл | Слишком много попыток — попробуйте, пожалуйста, через 10 минут | Слишком много попыток — попробуйте, пожалуйста, через 10 минут | Слишком много попыток — попробуйте, пожалуйста, через 10 минут"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}

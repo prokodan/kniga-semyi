@@ -1,0 +1,131 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.103:3000
+[32m[1m✓[22m[39m Ready in 103ms
+[32m[1m✓[22m[39m Running next.config.ts took 76ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 1019 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 906 мс
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[mail] console login_code h:432d7b74
+[mail] console owner_claimed h:432d7b74
+[mail] console login_code h:ebc3fe85
+[mail] console owner_claimed h:ebc3fe85
+[mail] console owner_claimed h:ebc3fe85
+[sql] область keys: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[mail] console owner_claimed h:ebc3fe85
+[sql] область admin: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[promo] кампания d4dc4ce5: campaign, pct 20
+[mail] console login_code h:91d7cb96
+[mail] console owner_claimed h:91d7cb96
+[promo] бронь: код fc75046e, кампания d4dc4ce5, скидка 2980 ₸
+[promo] активирован: код fc75046e, кампания d4dc4ce5, скидка 2980 ₸
+[mail] console owner_claimed h:91d7cb96
+[promo] кампания e96e70ba: campaign, pct 20
+[promo] кампания d4a95d0b: gift, free 0
+[promo] выдан код 0295faad, кампания d4a95d0b
+[mail] console login_code h:38cb44bb
+[mail] console owner_claimed h:38cb44bb
+[mail] console owner_claimed h:38cb44bb
+[promo] кампания d858eacd: gift, free 0
+[promo] выдан код 6976f9d1, кампания d858eacd
+[promo] кампания 3accca39: gift, free 0
+[promo] выдан код 66442da2, кампания 3accca39
+[mail] console login_code h:<код>
+[mail] console owner_claimed h:28208570
+[mail] console owner_claimed h:28208570
+[promo] бронь: код 6976f9d1, кампания d858eacd, скидка 14900 ₸
+[promo] активирован: код 6976f9d1, кампания d858eacd, скидка 14900 ₸
+[mail] console receipt h:28208570
+[payments] уведомление demo отклонено: bad_signature
+[payments] уведомление demo отклонено: amount_mismatch
+[mail] console lc_welcome h:432d7b74
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:ebc3fe85
+[mail] console lc_welcome h:ebc3fe85
+[mail] console lc_welcome h:ebc3fe85
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:91d7cb96
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:38cb44bb
+[mail] console lc_welcome h:91d7cb96
+[mail] console lc_welcome h:38cb44bb
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:28208570
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:28208570
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] платежи: проверено 2, оплачено 1, отказ 0, истекло 1, права дописаны 0, ждут 0
+[tick] расписание: stories.stuck, chapters.due, chapters.queue, centers.elders, centers.leave, centers.charge, centers.balance_check, tales.due, ai_cache.purge, payments.reconcile, families.deletion_due, audiobook.sweep, keys.dek_rotate_sweep, auth.cleanup, auth.support_email, mail.lifecycle, rod.notify, bot.alerts, bot.digest, quality.digest, jobs.cleanup; выполнено 30/30 (mail.lifecycle×11, chapters.queue×1, stories.stuck×1, centers.elders×1, chapters.due×1, centers.leave×1, tales.due×1, ai_cache.purge×1, centers.balance_check×1, centers.charge×1, payments.reconcile×1, audiobook.sweep×1, families.deletion_due×1, keys.dek_rotate_sweep×1, auth.cleanup×1, auth.support_email×1, rod.notify×1, bot.digest×1, bot.alerts×1, jobs.cleanup×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[jobs] quality-digest idle: текстов 0/0, новых 0
+[tick] расписание: —; выполнено 1/1 (quality.digest×1); повтор 0, dead 0
+[mail] console login_code h:19e93618
+[mail] console owner_claimed h:19e93618
+[mail] console login_code h:<код>
+[mail] console owner_claimed h:24219086
+[mail] console owner_claimed h:24219086
+[mail] console login_code h:18d77cae
+[mail] console owner_claimed h:18d77cae

@@ -1,0 +1,88 @@
+{
+ "scenario": "5-06 5-08 Доплата до Полной: 2 000 и 4 000 ₸",
+ "file": "b3-1-s5",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "После Стандарта: тариф",
+   "status": "прошёл",
+   "ms": 526,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "01-posle-standarta-tarif.jpg",
+    "01-posle-standarta-tarif-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Доплатил 2 000 ₸",
+   "status": "прошёл",
+   "ms": 2221,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-doplatil-2-000.jpg",
+    "02-doplatil-2-000-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Книга показана как Полная",
+   "status": "прошёл",
+   "ms": 239,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "03-kniga-pokazana-kak-polnaya.jpg",
+    "03-kniga-pokazana-kak-polnaya-ves.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ Язык сайта: Русский ▾ Сохранить книгу ← К книге Тариф и покупки Всё, что уже есть у вашей книги, и что можно добавить. Это демонстрация оплаты: деньги не списываются, данные карты не нужны. Выберите версию книги Короткая 12 900 ₸ Уже входит в вашу версию 5 глав около 17 вопросов до 1 ч записи Главные вопросы о жизни Семейное древо «Наказ внукам» Советуем Стандарт 14 900 ₸ Уже входит в вашу версию 8 глав около 28 вопросов 1–2 ч записи Главные вопросы и лучшие дополнит"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Короткая: тариф с доплатами",
+   "status": "прошёл",
+   "ms": 156,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "04-korotkaya-tarif-s-doplatami.jpg",
+    "04-korotkaya-tarif-s-doplatami-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Доплатил 4 000 ₸ одним заказом",
+   "status": "прошёл",
+   "ms": 1946,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "05-doplatil-4-000-odnim-zakazom.jpg",
+    "05-doplatil-4-000-odnim-zakazom-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Заказов два, книга одна",
+   "status": "прошёл",
+   "ms": 9,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "06-zakazov-dva-kniga-odna.jpg",
+    "06-zakazov-dva-kniga-odna-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
