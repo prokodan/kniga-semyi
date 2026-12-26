@@ -1,0 +1,25 @@
+{
+ "scenario": "#2119 с кадрами",
+ "file": "kadr-2119",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "20 открытий",
+   "status": "прошёл",
+   "ms": 9648,
+   "page": "/",
+   "shots": [
+    "01-20-otkrytiy.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

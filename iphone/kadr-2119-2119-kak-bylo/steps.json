@@ -1,0 +1,26 @@
+{
+ "scenario": "#2119 как было",
+ "file": "kadr-2119",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "20 открытий",
+   "status": "упал",
+   "ms": 147667,
+   "page": "/",
+   "shots": [
+    "01-20-otkrytiy-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "не открылось раз из 20: 20 (0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19)\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: 0\nReceived: 20"
+  }
+ ],
+ "books": [],
+ "site": []
+}
