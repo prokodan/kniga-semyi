@@ -1,0 +1,182 @@
+{
+ "scenario": "кабинет книги: оплата и заявка на возврат, экспорт, удаление с отменой, журнал",
+ "file": "b3-1-g7",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "01-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-button-name.jpg",
+    "02-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /checkout/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "03-ekran-pered-goto-checkout.jpg",
+    "03-ekran-pered-goto-checkout-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByRole('button', { name: /Оплатить.*\\(демо\\)/ }).first()",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "04-ekran-pered-click-getbyrole-button-name.jpg",
+    "04-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /account",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "05-ekran-pered-goto-account.jpg",
+    "05-ekran-pered-goto-account-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('account-books').locator('li').filter({ hasText:",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-account-bo.jpg",
+    "06-ekran-pered-click-getbytestid-account-bo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByTestId('order').first().getByTestId('receipt').locator(",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/78eed961…",
+   "shots": [
+    "07-ekran-pered-click-getbytestid-order-firs.jpg",
+    "07-ekran-pered-click-getbytestid-order-firs-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByTestId('refund-open').first()",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/78eed961…",
+   "shots": [
+    "08-ekran-pered-click-getbytestid-refund-ope.jpg",
+    "08-ekran-pered-click-getbytestid-refund-ope-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» getByTestId('refund-send').first()",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/78eed961…",
+   "shots": [
+    "09-ekran-pered-click-getbytestid-refund-sen.jpg",
+    "09-ekran-pered-click-getbytestid-refund-sen-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByTestId('export-request')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/78eed961…",
+   "shots": [
+    "10-ekran-pered-click-getbytestid-export-req.jpg",
+    "10-ekran-pered-click-getbytestid-export-req-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «check» getByTestId('deletion-confirm')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/78eed961…",
+   "shots": [
+    "11-ekran-pered-check-getbytestid-deletion-c.jpg",
+    "11-ekran-pered-check-getbytestid-deletion-c-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «click» getByTestId('deletion-cancel')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/78eed961…",
+   "shots": [
+    "12-ekran-pered-click-getbytestid-deletion-c.jpg",
+    "12-ekran-pered-click-getbytestid-deletion-c-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «goto» /f/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/78eed961…",
+   "shots": [
+    "13-ekran-pered-goto-f.jpg",
+    "13-ekran-pered-goto-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "14-konec-gotovogo-testa.jpg",
+    "14-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

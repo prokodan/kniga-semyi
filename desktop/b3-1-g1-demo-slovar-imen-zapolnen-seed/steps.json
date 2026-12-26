@@ -1,0 +1,26 @@
+{
+ "scenario": "демо: словарь имён заполнен (seed-fixture, #125)",
+ "file": "b3-1-g1",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/names",
+   "shots": [
+    "01-konec-gotovogo-testa.jpg",
+    "01-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

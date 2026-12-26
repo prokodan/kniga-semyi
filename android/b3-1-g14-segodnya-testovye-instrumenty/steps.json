@@ -1,0 +1,61 @@
+{
+ "scenario": "«Сегодня» → «Тестовые инструменты»: «Собрать заново» спрашивает и пересобирает тестовую семью",
+ "file": "b3-1-g14",
+ "role": "оператор",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('admin-menu').locator('summary')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-admin-menu.jpg",
+    "02-ekran-pered-click-getbytestid-admin-menu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('tools-reset').locator('summary')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-tools-rese.jpg",
+    "03-ekran-pered-click-getbytestid-tools-rese-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "04-konec-gotovogo-testa.jpg",
+    "04-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

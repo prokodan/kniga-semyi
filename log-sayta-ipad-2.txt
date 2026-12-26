@@ -1,0 +1,287 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.43:3000
+[32m[1m✓[22m[39m Ready in 93ms
+[32m[1m✓[22m[39m Running next.config.ts took 34ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 764 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 664 мс
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[mail] console login_code h:154cd2bd
+[mail] console owner_claimed h:154cd2bd
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[mail] console owner_claimed h:154cd2bd
+[sql] область move: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[quality-digest] ru-ko: текстов 1 → новых находок 1, слито 0
+[quality-digest] ссылка 94771564: ok, новых находок 1, слито 0
+[mail] console lc_welcome h:154cd2bd
+[mail] console lc_welcome h:154cd2bd
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] копия для iPhone 588f7c6c: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 3/3 (mail.lifecycle×2, audio.compat×1); повтор 0, dead 0
+[jobs] глава 588f7c6c/roots — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 588f7c6c/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 588f7c6c/roots — → rejected (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[quality-digest] ru-kk: текстов 1 → новых находок 1, слито 0
+[quality-digest] ссылка 9e0a0688: ok, новых находок 1, слито 0
+[jobs] копия для iPhone 3a0a3174: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[jobs] глава 3a0a3174/roots — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 3a0a3174/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 3a0a3174/roots — → rejected (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] копия для iPhone 3a0a3174: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[jobs] глава 3a0a3174/roots — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 3a0a3174/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] копия для iPhone fa944810: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[jobs] глава fa944810/roots — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава fa944810/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[quality-digest] банк: «непонятен оригинал» — новых находок 1
+[quality-digest] ссылка 4acf3a69: idle, новых находок 0, слито 0
+[jobs] копия для iPhone 585b3086: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 10 мс, полнота 5 мс, ожидание 3 мс из 700 — успел: записей 0
+[quality-digest] банк: «непонятен оригинал» — новых находок 1
+[quality-digest] ссылка 5974fd83: idle, новых находок 0, слито 0
+[jobs] копия для iPhone 474c1c5d: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[jobs] глава 474c1c5d/roots — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 585b3086/roots assemble → checking (next)
+[jobs] глава 474c1c5d/roots assemble → rejected (done)
+[quality-digest] банк: «непонятен оригинал» — новых находок 1
+[jobs] глава 585b3086/roots judge → checking (next)
+[quality-digest] ссылка ba0196a2: idle, новых находок 0, слито 0
+[jobs] глава 585b3086/roots polish → checking (next)
+[jobs] глава 585b3086/roots polish → ready (next)
+[jobs] глава 585b3086/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 585b3086/roots — → готово (done)
+[tick] расписание: —; выполнено 7/7 (chapter.refresh×7); повтор 0, dead 0
+[quality-digest] банк: «непонятен оригинал» — новых находок 1
+[quality-digest] ссылка c8f5ab0c: idle, новых находок 0, слито 0
+[mail] console login_code h:f14f3b3f
+[mail] console owner_claimed h:f14f3b3f
+[2m[sql] область analytics: Kysely (unknown)[22m[2m[22m
+[quality-digest] банк: «непонятен оригинал» — новых находок 1
+[quality-digest] ссылка 3c7033fb: idle, новых находок 0, слито 0
+[quality-digest] банк: «непонятен оригинал» — новых находок 1
+[quality-digest] ссылка 77101bf2: idle, новых находок 0, слито 0
+[quality-digest] банк: «непонятен оригинал» — новых находок 1
+[quality-digest] ссылка 0fc0e24a: idle, новых находок 0, слито 0
+[quality-digest] банк: «непонятен оригинал» — новых находок 1
+[quality-digest] ссылка e468fb44: idle, новых находок 0, слито 0
+[quality-digest] v2: ответов 10 → новых находок 3, слито 0
+[jobs] копия для iPhone 9b4c5eb9: записей 2, сделано 2, уже 0, ошибок 0
+[tick] расписание: —; выполнено 2/2 (mail.lifecycle×1, audio.compat×1); повтор 0, dead 0
+[interview] touch: 6 мс, полнота 4 мс, ожидание 0 мс из 1500 — успел: записей 0
+[review-v2] ссылка 86edf526: почта сохранена (hmac 2a87bf42ea8a)
+[languages] задание book_compare · en: сборка заглушкой ИИ — для носителей соберите моделью в песочнице
+[jobs] глава 9b4c5eb9/roots assemble → checking (next)
+[jobs] глава 9b4c5eb9/roots judge → checking (next)
+[jobs] глава 9b4c5eb9/roots polish → checking (next)
+[jobs] глава 9b4c5eb9/roots polish → ready (next)
+[jobs] глава 9b4c5eb9/roots translate:ko → failed (next)
+[jobs] глава 9b4c5eb9/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 9b4c5eb9/roots — → готово (done)
+[tick] расписание: —; выполнено 7/7 (chapter.refresh×7); повтор 0, dead 0
+[interview] touch: 6 мс, полнота 7 мс, ожидание 0 мс из 1500 — успел: записей 0
+[jobs] глава 9b4c5eb9/roots — → история раздела ещё в конвейере (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] копия для iPhone 9b4c5eb9: записей 4, сделано 4, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[languages] задание dialog · en: симуляция заглушкой ИИ (бесплатно)
+демо очищено: файлов 6
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 608 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 792 мс
+демо готово за 1.8 с: глав 7, уточнений 8, словарь 10, голосов 0/8, сказка 4 стр. (bundled), книга ready, 22 стр.; киоск: глав 14, книга ready, 37 стр.
+[assemble] 0de30000/roots assemble → assembling (дальше)
+[assemble] 0de30000/roots retry → rejected
+[assemble] 0de30000/roots retry → rejected
+[assemble] 0de30000/roots — → rejected
+[voice-library] пачка 1: готово 0/1350, упало 0, осталось 1350; дублей +612, падений 0, лимит 0; running
+[assemble] 0de30000/roots — → rejected
+[assemble] 0de30000/youth assemble → assembling (дальше)
+[assemble] 0de30000/childhood assemble → assembling (дальше)
+[assemble] 0de30000/work assemble → assembling (дальше)
+[assemble] 0de30000/youth retry → rejected
+[assemble] 0de30000/childhood retry → rejected
+[assemble] 0de30000/traditions assemble → assembling (дальше)
+[assemble] 0de30000/love assemble → checking (дальше)
+[assemble] 0de30000/work retry → rejected
+[assemble] 0de30000/legacy assemble → checking (дальше)
+[admin/chapters] собрать сейчас: 0de30000 разделов 7
+[assemble] 0de30000/traditions retry → rejected
+[assemble] 0de30000/love judge → checking (дальше)
+[assemble] 0de30000/legacy judge → checking (дальше)
+[assemble] 0de30000/love polish → checking (дальше)
+[assemble] 0de30000/legacy polish → checking (дальше)
+[assemble] 0de30000/legacy polish → ready (дальше)
+[assemble] 0de30000/love polish → ready (дальше)
+[assemble] 0de30000/legacy translate:ko → checking (дальше)
+[assemble] 0de30000/love translate:ko → failed (дальше)
+[assemble] 0de30000/love link → связки нет — перед главой нет главы (дальше)
+[assemble] 0de30000/legacy back:ko → ready (дальше)
+[assemble] 0de30000/love — → готово
+[assemble] 0de30000/legacy link → связки нет — перед главой нет главы (дальше)
+[assemble] 0de30000/legacy behest:ko → «Наказ»: переведено 2 из 2 (дальше)
+[assemble] 0de30000/legacy — → готово
+[mail] console login_code h:974bb7c5
+[mail] console center_mail h:974bb7c5
+[interview] touch: 7 мс, полнота 7 мс, ожидание 0 мс из 700 — успел: записей 0
+[voice-library] пачка 2: готово 0/1350, упало 0, осталось 1350; дублей +490, падений 0, лимит 0; running
+[jobs] глава d74e00b8/roots assemble → checking (next)
+[jobs] глава d74e00b8/roots judge → checking (next)
+[jobs] глава d74e00b8/roots polish → checking (next)
+[jobs] глава d74e00b8/roots polish → ready (next)
+[jobs] глава d74e00b8/roots translate:ko → failed (next)
+[jobs] глава d74e00b8/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава d74e00b8/roots — → готово (done)
+[tick] расписание: —; выполнено 7/7 (chapter.refresh×7); повтор 0, dead 0
+[interview] touch: 10 мс, полнота 7 мс, ожидание 2 мс из 700 — успел: записей 0
+[sql] область links: Kysely (unknown)
+[voice-library] пачка 3: готово 0/1350, упало 0, осталось 1350; дублей +577, падений 0, лимит 0; running
+[interview] touch: 12 мс, полнота 9 мс, ожидание 3 мс из 700 — успел: записей 0
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[jobs] глава af9693b4/roots assemble → checking (next)
+[jobs] глава af9693b4/roots judge → checking (next)
+[jobs] глава af9693b4/roots polish → checking (next)
+[jobs] глава af9693b4/roots polish → ready (next)
+[jobs] глава af9693b4/roots translate:ko → failed (next)
+[jobs] глава af9693b4/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава af9693b4/roots — → готово (done)
+[tick] расписание: —; выполнено 7/7 (chapter.refresh×7); повтор 0, dead 0
+[interview] touch: 28 мс, полнота 28 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 5 мс, полнота 6 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 21 мс, полнота 5 мс, ожидание 15 мс из 700 — успел: записей 0
+[interview] touch: 10 мс, полнота 9 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 4 мс, полнота 11 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 6 мс, полнота 6 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 6 мс, полнота 6 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 4 мс, полнота 4 мс, ожидание 0 мс из 700 — успел: записей 0
+[interview] touch: 4 мс, полнота 4 мс, ожидание 0 мс из 700 — успел: записей 0
+[jobs] глава ff00fb2f/roots — → история раздела ещё в конвейере (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[voice-library] пачка 4: готово 0/1350, упало 0, осталось 1350; дублей +639, падений 0, лимит 0; running
+[interview] touch: 5 мс, полнота 4 мс, ожидание 1 мс из 700 — успел: записей 0
+[jobs] глава 421459f9/roots assemble → checking (next)
+[jobs] глава 421459f9/roots judge → checking (next)
+[jobs] глава 421459f9/roots polish → checking (next)
+[jobs] глава 421459f9/roots polish → ready (next)
+[jobs] глава 421459f9/roots link → связки нет — перед главой нет главы (next)
+[jobs] глава 421459f9/roots — → готово (done)
+[tick] расписание: —; выполнено 6/6 (chapter.refresh×6); повтор 0, dead 0
+[promo] кампания a7802934: campaign, pct 20
+[mail] console login_code h:f3ae1cac
+[mail] console owner_claimed h:f3ae1cac
+[voice-library] пачка 5: готово 396/1350, упало 0, осталось 954; дублей +778, падений 0, лимит 0; running
+[mail] console login_code h:8684460c
+[mail] console owner_claimed h:8684460c
+[mail] console login_code h:54ddd074
+[mail] console owner_claimed h:54ddd074
+[mail] console login_code h:10c297ab
+[mail] console owner_claimed h:10c297ab
+[voice-library] пачка 6: готово 1163/1350, упало 0, осталось 187; дублей +766, падений 0, лимит 0; running
+[voice-library] пачка 7: готово 1350/1350, упало 0, осталось 0; дублей +187, падений 0, лимит 0; done
+[voice] metric: [
+  {
+    "expected": "object",
+    "code": "invalid_type",
+    "path": [],
+    "message": "Invalid input: expected object, received null"
+  }
+]
+[voice] metric: [
+  {
+    "expected": "object",
+    "code": "invalid_type",
+    "path": [],
+    "message": "Invalid input: expected object, received null"
+  }
+]
+[mail] console lc_welcome h:8684460c
+[mail] console lc_book_ready h:10c297ab
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:f3ae1cac
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:54ddd074
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] глава c3725357/roots — → нет готовых историй (done)
+[tick] расписание: —; выполнено 5/6 (mail.lifecycle×4, chapter.refresh×1); повтор 0, dead 0
+[jobs] глава e5ae5bef/roots — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава e5ae5bef/roots assemble → rejected (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0

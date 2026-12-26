@@ -1,0 +1,25 @@
+{
+ "scenario": "правка руками: новое имя в тексте рассказа — в словаре",
+ "file": "b3-1-g11",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "01-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

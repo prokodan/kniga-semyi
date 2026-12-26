@@ -1,0 +1,190 @@
+{
+ "scenario": "передача владения целиком: соавтор → «Передать книгу» → ссылка из письма → «Принять книгу» → роли поменялись; удаление аккаунта: владельцу отказ, прежнему — удалён",
+ "file": "b3-1-g7",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "01-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-button-name.jpg",
+    "02-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /account/books/e5193ab6…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "03-ekran-pered-goto-account-books-e5193ab6.jpg",
+    "03-ekran-pered-goto-account-books-e5193ab6-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByTestId('invite-send')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/e5193ab6…",
+   "shots": [
+    "04-ekran-pered-click-getbytestid-invite-sen.jpg",
+    "04-ekran-pered-click-getbytestid-invite-sen-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/login",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('invite-accept')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/invite",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-invite-acc.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «goto» /account/books/e5193ab6…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/e5193ab6…",
+   "shots": [
+    "07-ekran-pered-goto-account-books-e5193ab6.jpg",
+    "07-ekran-pered-goto-account-books-e5193ab6-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/e5193ab6…",
+   "shots": [
+    "08-ekran-pered-reload-object-object.jpg",
+    "08-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» getByTestId('transfer-form').getByTestId('transfer-submit')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/e5193ab6…",
+   "shots": [
+    "09-ekran-pered-click-getbytestid-transfer-f.jpg",
+    "09-ekran-pered-click-getbytestid-transfer-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «goto» /account/books/e5193ab6…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/e5193ab6…",
+   "shots": [
+    "10-ekran-pered-goto-account-books-e5193ab6.jpg",
+    "10-ekran-pered-goto-account-books-e5193ab6-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/login",
+   "shots": [
+    "11-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «click» getByTestId('transfer-switch')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/transfer/<токен>",
+   "shots": [
+    "12-ekran-pered-click-getbytestid-transfer-s.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «goto» /account/transfer/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account",
+   "shots": [
+    "13-ekran-pered-goto-account-transfer.jpg",
+    "13-ekran-pered-goto-account-transfer-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «click» getByTestId('transfer-accept')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/transfer/<токен>",
+   "shots": [
+    "14-ekran-pered-click-getbytestid-transfer-a.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/login",
+   "shots": [
+    "15-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}

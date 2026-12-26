@@ -1,0 +1,37 @@
+{
+ "scenario": "древо: имя, «кем приходится» и «для кого», выбранные до гидрации, включают «Добавить»",
+ "file": "b3-1-g11",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «selectOption» locator('section').filter({ has: getByRole('heading', { name",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/tree",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.waitForLoadState: Timeout 10000ms exceeded."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/tree",
+   "shots": [
+    "02-konec-gotovogo-testa.jpg",
+    "02-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

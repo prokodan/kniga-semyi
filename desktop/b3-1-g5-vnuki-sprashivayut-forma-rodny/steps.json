@@ -1,0 +1,72 @@
+{
+ "scenario": "внуки спрашивают: форма родных, «Убрать», вопрос в интервью с подписью",
+ "file": "b3-1-g5",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» locator('[data-kin-form]').locator('button[type=\"submit\"]')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kin/<ссылка>",
+   "shots": [
+    "01-ekran-pered-click-locator-data-kin-form.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /f/…/kin",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kin/<ссылка>",
+   "shots": [
+    "02-ekran-pered-goto-f-kin.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» locator('[data-kin-row]').filter({ hasText: 'Какой у вас был",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/voices",
+   "shots": [
+    "03-ekran-pered-click-locator-data-kin-row-f.jpg",
+    "03-ekran-pered-click-locator-data-kin-row-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /record/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/voices",
+   "shots": [
+    "04-ekran-pered-goto-record.jpg",
+    "04-ekran-pered-goto-record-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "05-konec-gotovogo-testa.jpg",
+    "05-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

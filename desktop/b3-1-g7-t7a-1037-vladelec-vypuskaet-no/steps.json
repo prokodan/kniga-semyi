@@ -1,0 +1,121 @@
+{
+ "scenario": "Т7а (#1037): владелец выпускает новую ссылку — прежняя «устарела», новая открывает книгу",
+ "file": "b3-1-g7",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "01-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-button-name.jpg",
+    "02-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /account",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "03-ekran-pered-goto-account.jpg",
+    "03-ekran-pered-goto-account-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByTestId('account-books').locator('li').filter({ hasText:",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account",
+   "shots": [
+    "04-ekran-pered-click-getbytestid-account-bo.jpg",
+    "04-ekran-pered-click-getbytestid-account-bo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «check» getByTestId('owner-link-confirm')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/0805532d…",
+   "shots": [
+    "05-ekran-pered-check-getbytestid-owner-link.jpg",
+    "05-ekran-pered-check-getbytestid-owner-link-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /f/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "06-ekran-pered-goto-f.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «goto» /account",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/0805532d…",
+   "shots": [
+    "07-ekran-pered-goto-account.jpg",
+    "07-ekran-pered-goto-account-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByTestId('account-books').locator('li').filter({ hasText:",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account",
+   "shots": [
+    "08-ekran-pered-click-getbytestid-account-bo.jpg",
+    "08-ekran-pered-click-getbytestid-account-bo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "09-konec-gotovogo-testa.jpg",
+    "09-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

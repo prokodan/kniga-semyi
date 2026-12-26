@@ -1,0 +1,96 @@
+{
+ "scenario": "переозвучка → прежняя версия слушается → возврат до подтверждения → прежняя на месте, ссылка родных та же",
+ "file": "b3-1-g5",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «goto» /f/…/audiobook",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/audiobook",
+   "shots": [
+    "01-ekran-pered-goto-f-audiobook.jpg",
+    "01-ekran-pered-goto-f-audiobook-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /listen/audiobook/e2d4a97f…?s=OUq",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/audiobook",
+   "shots": [
+    "02-ekran-pered-goto-listen-audiobook-e2d4a9.jpg",
+    "02-ekran-pered-goto-listen-audiobook-e2d4a9-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "03-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /admin/families?source=family&lab=e2d4a97f",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "04-ekran-pered-goto-admin-families-source-f.jpg",
+    "04-ekran-pered-goto-admin-families-source-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» locator('[data-family=\"e2d4a97f…\"",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/families",
+   "shots": [
+    "05-ekran-pered-click-locator-data-family-e2.jpg",
+    "05-ekran-pered-click-locator-data-family-e2-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /f/…/audiobook",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/listen/audiobook/e2d4a97f…",
+   "shots": [
+    "06-ekran-pered-goto-f-audiobook.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/audiobook",
+   "shots": [
+    "07-konec-gotovogo-testa.jpg",
+    "07-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

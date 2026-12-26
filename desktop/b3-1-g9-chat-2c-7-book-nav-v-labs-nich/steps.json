@@ -1,0 +1,25 @@
+{
+ "scenario": "чат 2C-7: «!book_nav» в labs ничего не меняет — хаб и страницы модуля у всех",
+ "file": "b3-1-g9",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/",
+   "shots": [
+    "01-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,99 @@
+{
+ "scenario": "промокоды: кампания в админке → ссылка → код подставлен на оплате; чужой код — ошибка",
+ "file": "b3-1-g3",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /admin/promo",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-goto-admin-promo.jpg",
+    "02-ekran-pered-goto-admin-promo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('promo-create').getByRole('button', { name: 'Соз",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/promo",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-promo-crea.jpg",
+    "03-ekran-pered-click-getbytestid-promo-crea-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /checkout/promo/E2EMY3OQEG0",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/promo",
+   "shots": [
+    "04-ekran-pered-goto-checkout-promo-e2emy3oq.jpg",
+    "04-ekran-pered-goto-checkout-promo-e2emy3oq-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /checkout/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "05-ekran-pered-goto-checkout.jpg",
+    "05-ekran-pered-goto-checkout-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('promo-apply')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-promo-appl.jpg",
+    "06-ekran-pered-click-getbytestid-promo-appl-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "07-konec-gotovogo-testa.jpg",
+    "07-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}

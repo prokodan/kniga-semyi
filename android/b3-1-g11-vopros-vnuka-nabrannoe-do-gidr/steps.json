@@ -1,0 +1,36 @@
+{
+ "scenario": "вопрос внука: набранное до гидрации не уходит в адрес страницы и отправляется после загрузки",
+ "file": "b3-1-g11",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «press» Enter",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kin/<ссылка>",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.waitForLoadState: Timeout 10000ms exceeded."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kin/<ссылка>",
+   "shots": [
+    "02-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
