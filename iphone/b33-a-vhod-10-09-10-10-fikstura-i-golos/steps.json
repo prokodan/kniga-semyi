@@ -1,0 +1,127 @@
+{
+ "scenario": "10-09, 10-10 Фикстура и голос",
+ "file": "b33-a-vhod",
+ "role": "PIN-админки",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-09 «Настройки → Тестовые инструменты» → «Собрать заново»",
+   "status": "прошёл",
+   "ms": 2819,
+   "page": "/admin",
+   "shots": [
+    "01-10-09-nastroyki-testovye-instrumenty-sob.jpg",
+    "01-10-09-nastroyki-testovye-instrumenty-sob-ves.jpg"
+   ],
+   "remarks": [
+    "Тестовая семья собрана заново за 2.0 с: 7 глав, сказка, история киоска, книга 22 стр.. Голосов 0 из 8."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-09 Ссылки тестовой семьи открываются",
+   "status": "прошёл",
+   "ms": 930,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "Семья Ким — кабинет семьи: 200 text/html; charset=utf-8",
+    "Запись следующего ответа (интервью): 200 text/html; charset=utf-8",
+    "Глава «Откуда мы» RU | KR + QR: 200 text/html; charset=utf-8",
+    "Голос по QR (без токена): 200 text/html; charset=utf-8",
+    "Словарь имён семьи: 200 text/html; charset=utf-8",
+    "Книга — экран: 200 text/html; charset=utf-8",
+    "Книга — PDF: 200 application/pdf",
+    "Сказка для внуков: 200 text/html; charset=utf-8",
+    "Допы: 200 text/html; charset=utf-8",
+    "Оплата (демо): 200 text/html; charset=utf-8",
+    "История с киоска АКНЦ — глава: 200 text/html; charset=utf-8",
+    "Киоск «Ли Нина» — кабинет семьи: 200 text/html; charset=utf-8",
+    "Киоск «Ли Нина» — книга, экран: 200 text/html; charset=utf-8",
+    "Киоск «Ли Нина» — книга, PDF: 200 application/pdf",
+    "Киоск АКНЦ (KIOSK_PIN): 200 text/html; charset=utf-8",
+    "Кабинет центра — семьи (ADMIN_PIN): 200 text/html; charset=utf-8"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-10 Без галочки согласия",
+   "status": "прошёл",
+   "ms": 1249,
+   "page": "/admin",
+   "shots": [
+    "03-10-10-bez-galochki-soglasiya.jpg",
+    "03-10-10-bez-galochki-soglasiya-ves.jpg"
+   ],
+   "remarks": [
+    "Без согласия человека, чей это голос, загружать нельзя."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-10 Без файла",
+   "status": "прошёл",
+   "ms": 1311,
+   "page": "/admin",
+   "shots": [
+    "04-10-10-bez-fayla.jpg",
+    "04-10-10-bez-fayla-ves.jpg"
+   ],
+   "remarks": [
+    "Выберите файл с записью."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-10 Файл больше 1 МБ",
+   "status": "прошёл",
+   "ms": 1337,
+   "page": "/admin",
+   "shots": [
+    "05-10-10-fayl-bol-she-1-mb.jpg",
+    "05-10-10-fayl-bol-she-1-mb-ves.jpg"
+   ],
+   "remarks": [
+    "Файл больше 1 МБ — запишите покороче (до минуты)."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "10-10 Файл больше 2 МБ",
+   "status": "прошёл",
+   "ms": 1418,
+   "page": "/admin",
+   "shots": [
+    "06-10-10-fayl-bol-she-2-mb.jpg",
+    "06-10-10-fayl-bol-she-2-mb-ves.jpg"
+   ],
+   "remarks": [
+    "Не получилось сохранить. Ничего не потеряно, попробуйте ещё раз."
+   ]
+  },
+  {
+   "n": 7,
+   "title": "10-10 Голос загружен",
+   "status": "прошёл",
+   "ms": 76235,
+   "page": "/admin",
+   "shots": [
+    "07-10-10-golos-zagruzhen.jpg",
+    "07-10-10-golos-zagruzhen-ves.jpg"
+   ],
+   "remarks": [
+    "Голос «Ким · «Откуда мы»» загружен и привязан к тестовой семье."
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "ответ 500: POST /admin",
+  "консоль: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+ ]
+}

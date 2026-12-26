@@ -1,0 +1,87 @@
+{
+ "scenario": "10-02…10-04 PIN, чужая почта, выход",
+ "file": "b33-a-vhod",
+ "role": "PIN-админки, гость",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-02 Форма входа",
+   "status": "прошёл",
+   "ms": 730,
+   "page": "/admin",
+   "shots": [
+    "01-10-02-forma-vhoda.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "10-02 Неверный PIN",
+   "status": "прошёл",
+   "ms": 1973,
+   "page": "/admin",
+   "shots": [
+    "02-10-02-nevernyy-pin.jpg"
+   ],
+   "remarks": [
+    "Неверный PIN."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-02 Верный PIN: пульт",
+   "status": "прошёл",
+   "ms": 524,
+   "page": "/admin",
+   "shots": [
+    "03-10-02-vernyy-pin-pul-t.jpg",
+    "03-10-02-vernyy-pin-pul-t-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "10-04 «Выйти» после PIN",
+   "status": "прошёл",
+   "ms": 152,
+   "page": "/admin",
+   "shots": [
+    "04-10-04-vyyti-posle-pin.jpg"
+   ],
+   "remarks": [
+    "/admin/families: 200 → /admin"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-03 Почта не из команды",
+   "status": "прошёл",
+   "ms": 2819,
+   "page": "/admin",
+   "shots": [
+    "05-10-03-pochta-ne-iz-komandy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "10-04 «Выйти» после входа кодом",
+   "status": "прошёл",
+   "ms": 502,
+   "page": "/admin",
+   "shots": [
+    "06-10-04-vyyti-posle-vhoda-kodom.jpg"
+   ],
+   "remarks": [
+    "/admin/families: 200 → /admin; /account: 200 → /login"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

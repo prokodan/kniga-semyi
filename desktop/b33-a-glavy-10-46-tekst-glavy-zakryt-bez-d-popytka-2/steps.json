@@ -1,0 +1,41 @@
+{
+ "scenario": "10-46 Текст главы закрыт без доступа к семье",
+ "file": "b33-a-glavy",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Без «Показать данные семьи» текста нет нигде",
+   "status": "прошёл",
+   "ms": 293,
+   "page": "/admin/chapters",
+   "shots": [
+    "01-bez-pokazat-dannye-sem-i-teksta-net-nigd.jpg",
+    "01-bez-pokazat-dannye-sem-i-teksta-net-nigd-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "С доступом текст открывается",
+   "status": "упал",
+   "ms": 20158,
+   "page": "/admin/families",
+   "shots": [
+    "02-s-dostupom-tekst-otkryvaetsya-upal.jpg",
+    "02-s-dostupom-tekst-otkryvaetsya-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('[data-reveal=\"be1d82b3…\"]').locator('summary')\n"
+  }
+ ],
+ "books": [
+  "be1d82b3"
+ ],
+ "site": []
+}

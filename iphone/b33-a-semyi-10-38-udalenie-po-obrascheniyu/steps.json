@@ -1,0 +1,122 @@
+{
+ "scenario": "10-38 Удаление по обращению и отмена",
+ "file": "b33-a-semyi",
+ "role": "владелец, PIN-админки",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Неточная фраза: удалить код",
+   "status": "прошёл",
+   "ms": 2282,
+   "page": "/admin/families",
+   "shots": [
+    "01-netochnaya-fraza-udalit-kod.jpg",
+    "01-netochnaya-fraza-udalit-kod-ves.jpg"
+   ],
+   "remarks": [
+    "Для подтверждения введите «УДАЛИТЬ f8db9c66»."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Неточная фраза: УДАЛИТЬ",
+   "status": "прошёл",
+   "ms": 2351,
+   "page": "/admin/families",
+   "shots": [
+    "02-netochnaya-fraza-udalit.jpg",
+    "02-netochnaya-fraza-udalit-ves.jpg"
+   ],
+   "remarks": [
+    "Для подтверждения введите «УДАЛИТЬ f8db9c66»."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Неточная фраза: УДАЛИТЬ код (пробел в конце)",
+   "status": "прошёл",
+   "ms": 2423,
+   "page": "/admin/families",
+   "shots": [
+    "03-netochnaya-fraza-udalit-kod-probel-v-kon.jpg",
+    "03-netochnaya-fraza-udalit-kod-probel-v-kon-ves.jpg"
+   ],
+   "remarks": [
+    "Для подтверждения введите «УДАЛИТЬ f8db9c66»."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Точная фраза: удаление через 7 дней",
+   "status": "прошёл",
+   "ms": 2889,
+   "page": "/admin/families",
+   "shots": [
+    "04-tochnaya-fraza-udalenie-cherez-7-dney.jpg",
+    "04-tochnaya-fraza-udalenie-cherez-7-dney-ves.jpg"
+   ],
+   "remarks": [
+    "Семья f8db9c66: удаление запланировано на 2027-01-01 (7 дней на отмену; запись в журнале доступа).",
+    "семья f8db9c66 · запрошено 26.12, 04:57 (оператор) · удалим 02.01, 04:57\nОтменить удаление"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Книга по ссылке не открывается",
+   "status": "прошёл",
+   "ms": 63,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "05-kniga-po-ssylke-ne-otkryvaetsya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Кабинет владельца: удаление запланировано",
+   "status": "прошёл",
+   "ms": 87,
+   "page": "/account/books/f8db9c66…",
+   "shots": [
+    "06-kabinet-vladel-ca-udalenie-zaplanirovano.jpg",
+    "06-kabinet-vladel-ca-udalenie-zaplanirovano-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "«Отменить удаление»",
+   "status": "прошёл",
+   "ms": 1945,
+   "page": "/admin/families",
+   "shots": [
+    "07-otmenit-udalenie.jpg",
+    "07-otmenit-udalenie-ves.jpg"
+   ],
+   "remarks": [
+    "Семья f8db9c66: удаление отменено."
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Книга снова открывается",
+   "status": "прошёл",
+   "ms": 259,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "08-kniga-snova-otkryvaetsya.jpg",
+    "08-kniga-snova-otkryvaetsya-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "f8db9c66"
+ ],
+ "site": []
+}

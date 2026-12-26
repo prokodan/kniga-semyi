@@ -1,0 +1,63 @@
+{
+ "scenario": "Меню «Меню» на узком экране, прежние адреса, «Сегодня»",
+ "file": "n3-adminka",
+ "role": "суперадмин",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Меню на ширине телефона: открывается, ссылка видна и ведёт",
+   "status": "прошёл",
+   "ms": 1268,
+   "page": "/admin/families",
+   "shots": [
+    "01-menyu-na-shirine-telefona-otkryvaetsya-s.jpg",
+    "01-menyu-na-shirine-telefona-otkryvaetsya-s-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Меню открыто",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "02-menyu-otkryto.jpg",
+    "02-menyu-otkryto-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Прежние адреса ведут на новые страницы",
+   "status": "прошёл",
+   "ms": 1680,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "03-prezhnie-adresa-vedut-na-novye-stranicy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "«Сегодня»: у каждого дела есть число, и каждое открывается",
+   "status": "прошёл",
+   "ms": 1556,
+   "page": "/admin/quality/changes",
+   "shots": [
+    "04-segodnya-u-kazhdogo-dela-est-chislo-i-ka.jpg",
+    "04-segodnya-u-kazhdogo-dela-est-chislo-i-ka-ves.jpg"
+   ],
+   "remarks": [
+    "строк: 9; Сейчас ничего не ждёт ответа. Просят вернуть деньги 0 Печать: книги, которые ещё не отправлены 0 Просьбы родни «уберите меня» 0 Новые заявки центров 0 Обращения центров без ответа 0 Сообщения о проблемах за 7 дней 0 Книги, которые скоро удалим по просьбе семьи 0 Решения по языкам 0 Правки текстов готовы к выпуску 0"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,108 @@
+{
+ "scenario": "10-30 Данные семьи на 15 минут",
+ "file": "b33-a-semyi",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Без причины не открывается",
+   "status": "упал",
+   "ms": 21272,
+   "page": "/admin/families",
+   "shots": [
+    "01-bez-prichiny-ne-otkryvaetsya-upal.jpg",
+    "01-bez-prichiny-ne-otkryvaetsya-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('[data-reveal=\"617ca83c…\"]').locator('summary')\n"
+  },
+  {
+   "n": 2,
+   "title": "С причиной: имя и ссылки",
+   "status": "упал",
+   "ms": 20003,
+   "page": "/admin/families",
+   "shots": [
+    "02-s-prichinoy-imya-i-ssylki-upal.jpg",
+    "02-s-prichinoy-imya-i-ssylki-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.selectOption: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('[data-reveal=\"617ca83c…\"]').locator('select[name=reason]')\n"
+  },
+  {
+   "n": 3,
+   "title": "Ссылка Семья и главы",
+   "status": "упал",
+   "ms": 21283,
+   "page": "/admin/families",
+   "shots": [
+    "03-ssylka-sem-ya-i-glavy-upal.jpg",
+    "03-ssylka-sem-ya-i-glavy-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.getAttribute: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('[data-family=\"617ca83c…\"]').getByRole('link', { name: /Семья и главы/ }).first()\n"
+  },
+  {
+   "n": 4,
+   "title": "Ссылка ^Книга",
+   "status": "упал",
+   "ms": 21317,
+   "page": "/admin/families",
+   "shots": [
+    "04-ssylka-kniga-upal.jpg",
+    "04-ssylka-kniga-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.getAttribute: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('[data-family=\"617ca83c…\"]').getByRole('link', { name: /^Книга/ }).first()\n"
+  },
+  {
+   "n": 5,
+   "title": "Ссылка Словарь имён",
+   "status": "упал",
+   "ms": 21277,
+   "page": "/admin/families",
+   "shots": [
+    "05-ssylka-slovar-imen-upal.jpg",
+    "05-ssylka-slovar-imen-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.getAttribute: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('[data-family=\"617ca83c…\"]').getByRole('link', { name: /Словарь имён/ }).first()\n"
+  },
+  {
+   "n": 6,
+   "title": "«Скрыть сейчас»",
+   "status": "упал",
+   "ms": 21286,
+   "page": "/admin/families",
+   "shots": [
+    "06-skryt-seychas-upal.jpg",
+    "06-skryt-seychas-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText('🔓 Открыты данные семей: 1')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 7,
+   "title": "Семья видит просмотр в журнале",
+   "status": "прошёл",
+   "ms": 441,
+   "page": "/account/books/617ca83c…",
+   "shots": [
+    "07-sem-ya-vidit-prosmotr-v-zhurnale.jpg",
+    "07-sem-ya-vidit-prosmotr-v-zhurnale-ves.jpg"
+   ],
+   "remarks": [
+    "журнал: family:claim"
+   ]
+  }
+ ],
+ "books": [
+  "617ca83c"
+ ],
+ "site": []
+}

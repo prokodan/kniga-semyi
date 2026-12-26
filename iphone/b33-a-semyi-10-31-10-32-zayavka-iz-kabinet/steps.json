@@ -1,0 +1,110 @@
+{
+ "scenario": "10-31, 10-32 Заявка из кабинета, вторая попытка, удалённая книга",
+ "file": "b33-a-semyi",
+ "role": "владелец, PIN-админки",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Владелец просит вернуть деньги",
+   "status": "прошёл",
+   "ms": 586,
+   "page": "/account/books/3ea4ed85…",
+   "shots": [
+    "01-vladelec-prosit-vernut-den-gi.jpg",
+    "01-vladelec-prosit-vernut-den-gi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Заявка в очереди",
+   "status": "прошёл",
+   "ms": 144,
+   "page": "/admin/families",
+   "shots": [
+    "02-zayavka-v-ocheredi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "10-31 «Вернуть и снять права»",
+   "status": "прошёл",
+   "ms": 682,
+   "page": "/admin/families",
+   "shots": [
+    "03-10-31-vernut-i-snyat-prava.jpg"
+   ],
+   "remarks": [
+    "Заказ № 2: возврат проведён, права сняты",
+    "№ 2 refunded 14900/14900; права: прав нет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-31 Повторное нажатие в старой вкладке",
+   "status": "прошёл",
+   "ms": 587,
+   "page": "/admin/families",
+   "shots": [
+    "04-10-31-povtornoe-nazhatie-v-staroy-vkladk.jpg"
+   ],
+   "remarks": [
+    "Остаток заказа № 2 изменился, возврат не сделан. Проверьте сумму и нажмите ещё раз.",
+    "№ 2 refunded 14900/14900; права: прав нет"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-31 Кабинет семьи после возврата",
+   "status": "прошёл",
+   "ms": 149,
+   "page": "/account/books/3ea4ed85…",
+   "shots": [
+    "05-10-31-kabinet-sem-i-posle-vozvrata.jpg",
+    "05-10-31-kabinet-sem-i-posle-vozvrata-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 2\nденьги возвращены\n\nЦифровая · Стандарт\n\n14 900 ₸ · 26 декабря 2026 г.\n\nДемо-чек"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "10-32 Книгу удалили, прошло 7 дней",
+   "status": "прошёл",
+   "ms": 434,
+   "page": "/admin/families",
+   "shots": [
+    "06-10-32-knigu-udalili-proshlo-7-dney.jpg"
+   ],
+   "remarks": [
+    "задание: {\"due\":1,\"held\":0,\"deleted\":1,\"partial\":0,\"exportsCleared\":0}",
+    "Заказ № 3 · книга удалена — вернуть по № заказа · 14 900 ₸ (демо) · заявка 26.12, 04:55 · передумали\n\nПравило (черновик, юрист): 14 дней полностью, если книга не собрана; печать — до передачи в типографию.\n\nВернуть 14 900 ₸"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "10-32 Возврат по номеру заказа",
+   "status": "прошёл",
+   "ms": 1412,
+   "page": "/admin/families",
+   "shots": [
+    "07-10-32-vozvrat-po-nomeru-zakaza.jpg"
+   ],
+   "remarks": [
+    "Заказ № 3: возврат проведён, права сняты",
+    "refunded 14900/14900"
+   ]
+  }
+ ],
+ "books": [
+  "3ea4ed85",
+  "5fe7a70b"
+ ],
+ "site": []
+}

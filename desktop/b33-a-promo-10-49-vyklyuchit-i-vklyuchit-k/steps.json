@@ -1,0 +1,80 @@
+{
+ "scenario": "10-49 Выключить и включить кампанию и код (А-6)",
+ "file": "b33-a-promo",
+ "role": "оператор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Выключить» кампанию из списка",
+   "status": "прошёл",
+   "ms": 5002,
+   "page": "/admin/promo",
+   "shots": [
+    "01-vyklyuchit-kampaniyu-iz-spiska.jpg",
+    "01-vyklyuchit-kampaniyu-iz-spiska-ves.jpg"
+   ],
+   "remarks": [
+    "Кампания выключена — её коды больше не подходят.",
+    "на оплате: «Код не подошёл»; итог 12 900 ₸; кнопка «Оплатить (демо)»",
+    "Кампания включена.",
+    "снова на оплате: «Промокод −20 % → −2 580 ₸»; итог 10 320 ₸; кнопка «Оплатить (демо)»"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "А-6: «Выключить» с открытой кампанией, раз 1",
+   "status": "прошёл",
+   "ms": 2195,
+   "page": "/admin/promo",
+   "shots": [
+    "02-a-6-vyklyuchit-s-otkrytoy-kampaniey-raz.jpg",
+    "02-a-6-vyklyuchit-s-otkrytoy-kampaniey-raz-ves.jpg"
+   ],
+   "remarks": [
+    "подробности после нажатия: открыты; адрес с кампанией"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "А-6: «Выключить» с открытой кампанией, раз 2",
+   "status": "прошёл",
+   "ms": 2160,
+   "page": "/admin/promo",
+   "shots": [
+    "03-a-6-vyklyuchit-s-otkrytoy-kampaniey-raz.jpg",
+    "03-a-6-vyklyuchit-s-otkrytoy-kampaniey-raz-ves.jpg"
+   ],
+   "remarks": [
+    "подробности после нажатия: открыты; адрес с кампанией"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "«Выключить код» и «Включить код»",
+   "status": "прошёл",
+   "ms": 4947,
+   "page": "/admin/promo",
+   "shots": [
+    "04-vyklyuchit-kod-i-vklyuchit-kod.jpg",
+    "04-vyklyuchit-kod-i-vklyuchit-kod-ves.jpg"
+   ],
+   "remarks": [
+    "Код выключен.",
+    "код выключен: «Код не подошёл»; итог 12 900 ₸; кнопка «Оплатить (демо)»; подробности: Кампания «Б3-3 тумблер» Коды (личные — только хэш, сам код показывался один раз), активации и пометки устройств. Коды B33VJSXVW · 0 из 50 · выключен Включить код Активации Активаций пока нет.",
+    "Код включён.",
+    "код включён: «Промокод −20 % → −2 580 ₸»; итог 10 320 ₸; кнопка «Оплатить (демо)»"
+   ]
+  }
+ ],
+ "books": [
+  "d66eee73"
+ ],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}

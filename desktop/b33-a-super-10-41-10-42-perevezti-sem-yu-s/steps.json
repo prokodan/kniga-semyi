@@ -1,0 +1,113 @@
+{
+ "scenario": "10-41, 10-42 Перевезти семью: суперадмин, оператор, лаборатория, PIN, книга центра",
+ "file": "b33-a-super",
+ "role": "суперадмин",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Форма у суперадмина",
+   "status": "прошёл",
+   "ms": 667,
+   "page": "/admin/families",
+   "shots": [
+    "01-forma-u-superadmina.jpg",
+    "01-forma-u-superadmina-ves.jpg"
+   ],
+   "remarks": [
+    "куда: eu; ход: Переездов не было."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Вход старше 10 минут",
+   "status": "прошёл",
+   "ms": 546,
+   "page": "/admin/families",
+   "shots": [
+    "02-vhod-starshe-10-minut.jpg",
+    "02-vhod-starshe-10-minut-ves.jpg"
+   ],
+   "remarks": [
+    "Подтвердите вход: войдите кодом ещё раз (/login?next=/admin/families) — код действует 10 минут.; адрес /admin/families"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Со свежим кодом: единственный регион",
+   "status": "прошёл",
+   "ms": 1944,
+   "page": "/admin/families",
+   "shots": [
+    "03-so-svezhim-kodom-edinstvennyy-region.jpg",
+    "03-so-svezhim-kodom-edinstvennyy-region-ves.jpg"
+   ],
+   "remarks": [
+    "Книга уже хранится в этом регионе."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Книгу центра перевезти нельзя",
+   "status": "прошёл",
+   "ms": 1457,
+   "page": "/admin/families",
+   "shots": [
+    "04-knigu-centra-perevezti-nel-zya.jpg",
+    "04-knigu-centra-perevezti-nel-zya-ves.jpg"
+   ],
+   "remarks": [
+    "форма переезда у книги центра: 1",
+    "Книга уже хранится в этом регионе."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Роль support: переезда нет",
+   "status": "прошёл",
+   "ms": 397,
+   "page": "/admin/families",
+   "shots": [
+    "05-rol-support-pereezda-net.jpg",
+    "05-rol-support-pereezda-net-ves.jpg"
+   ],
+   "remarks": [
+    "адрес /admin/families; форм переезда 0"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Роль lab: переезда нет",
+   "status": "прошёл",
+   "ms": 119,
+   "page": "/admin",
+   "shots": [
+    "06-rol-lab-pereezda-net.jpg"
+   ],
+   "remarks": [
+    "адрес /admin; форм переезда 0"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "PIN: переезда нет",
+   "status": "прошёл",
+   "ms": 389,
+   "page": "/admin/families",
+   "shots": [
+    "07-pin-pereezda-net.jpg",
+    "07-pin-pereezda-net-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "bf2994bf",
+  "4268af6c"
+ ],
+ "site": []
+}

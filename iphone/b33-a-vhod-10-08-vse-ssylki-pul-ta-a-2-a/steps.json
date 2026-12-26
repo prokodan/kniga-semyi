@@ -1,0 +1,231 @@
+{
+ "scenario": "10-08 Все ссылки пульта, А-2, А-4",
+ "file": "b33-a-vhod",
+ "role": "суперадмин, оператор, лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Меню: superadmin",
+   "status": "прошёл",
+   "ms": 127,
+   "page": "/admin",
+   "shots": [
+    "01-menyu-superadmin.jpg",
+    "01-menyu-superadmin-ves.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ · АДМИНКА Сегодня Выйти Вы вошли кодом на почту · роль: суперадмин Сейчас ничего не ждёт ответа. Просят вернуть деньги 0 Печать: книги, которые ещё не отправлены 0 Просьбы родни «уберите меня» 0 Новые заявки центров 0 Обращения центров без ответа 0 Сообщения о проблемах за 7 дней 0 Книги, которые скоро удалим по просьбе семьи 0 Решения по языкам 0 Правки текстов готовы к выпуску 0 Смотреть сайт в v3: выключено Новый дизайн увидите только вы и только в этом браузере, 7 дней. Письма, PDF семей и другие устройства не меняются. Выключить можно здесь или кнопкой на плашке. Смотреть сайт в v3",
+    "разделы: Сегодня · Семьи · Деньги · Печать · Центры · Книги · Языки · Настройки"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Каждая ссылка открывается: superadmin",
+   "status": "прошёл",
+   "ms": 14937,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ссылок 29: все открылись, на каждой есть меню"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Закрытое по адресу: superadmin",
+   "status": "прошёл",
+   "ms": 950,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "/admin/quality: 200 → /admin/languages/decisions; /admin/tales: 200 → /admin/chapters; /admin/languages/sandbox: 200 → /admin/languages/ko/story_book"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Страница /admin/regions",
+   "status": "прошёл",
+   "ms": 179,
+   "page": "/admin/regions",
+   "shots": [
+    "04-stranica-admin-regions.jpg",
+    "04-stranica-admin-regions-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Страница /admin/tales",
+   "status": "прошёл",
+   "ms": 130,
+   "page": "/admin/chapters",
+   "shots": [
+    "05-stranica-admin-tales.jpg",
+    "05-stranica-admin-tales-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Страница /admin/feedback",
+   "status": "прошёл",
+   "ms": 86,
+   "page": "/admin/feedback",
+   "shots": [
+    "06-stranica-admin-feedback.jpg",
+    "06-stranica-admin-feedback-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Страница /admin/rod-requests",
+   "status": "прошёл",
+   "ms": 114,
+   "page": "/admin/rod-requests",
+   "shots": [
+    "07-stranica-admin-rod-requests.jpg",
+    "07-stranica-admin-rod-requests-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Страница /admin/reviews",
+   "status": "прошёл",
+   "ms": 135,
+   "page": "/admin/reviews",
+   "shots": [
+    "08-stranica-admin-reviews.jpg",
+    "08-stranica-admin-reviews-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Страница /admin/quality",
+   "status": "прошёл",
+   "ms": 87,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "09-stranica-admin-quality.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Страница /admin/chapters",
+   "status": "прошёл",
+   "ms": 192,
+   "page": "/admin/chapters",
+   "shots": [
+    "10-stranica-admin-chapters.jpg",
+    "10-stranica-admin-chapters-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Страница /admin/voice",
+   "status": "прошёл",
+   "ms": 7539,
+   "page": "/admin/voice",
+   "shots": [
+    "11-stranica-admin-voice.jpg",
+    "11-stranica-admin-voice-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Страница /admin/languages",
+   "status": "прошёл",
+   "ms": 190,
+   "page": "/admin/languages",
+   "shots": [
+    "12-stranica-admin-languages.jpg",
+    "12-stranica-admin-languages-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Меню: support",
+   "status": "прошёл",
+   "ms": 78,
+   "page": "/admin",
+   "shots": [
+    "13-menyu-support.jpg",
+    "13-menyu-support-ves.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ · АДМИНКА Сегодня Выйти Вы вошли кодом на почту · роль: поддержка Печать: книги, которые ещё не отправлены 1 Просят вернуть деньги 0 Просьбы родни «уберите меня» 0 Новые заявки центров 0 Обращения центров без ответа 0 Сообщения о проблемах за 7 дней 0 Книги, которые скоро удалим по просьбе семьи 0 Смотреть сайт в v3: выключено Новый дизайн увидите только вы и только в этом браузере, 7 дней. Письма, PDF семей и другие устройства не меняются. Выключить можно здесь или кнопкой на плашке. Смотреть сайт в v3",
+    "разделы: Сегодня · Семьи · Деньги · Печать · Центры · Настройки"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Каждая ссылка открывается: support",
+   "status": "прошёл",
+   "ms": 3213,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ссылок 16: все открылись, на каждой есть меню"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Закрытое по адресу: support",
+   "status": "прошёл",
+   "ms": 1343,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "/admin/quality: 200 → /admin; /admin/access: 200 → /admin; /admin/staff: 200 → /admin; /admin/providers: 200 → /admin; /admin/chapters: 200 → /admin; /admin/reviews: 200 → /admin; /admin/ai: 200 → /admin; /admin/voice: 200 → /admin; /admin/tales: 200 → /admin; /admin/languages/sandbox: 200 → /admin"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "Меню: lab",
+   "status": "прошёл",
+   "ms": 67,
+   "page": "/admin",
+   "shots": [
+    "16-menyu-lab.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ · АДМИНКА Сегодня Выйти Вы вошли кодом на почту · роль: лаборатория Откройте раздел в меню. Смотреть сайт в v3: выключено Новый дизайн увидите только вы и только в этом браузере, 7 дней. Письма, PDF семей и другие устройства не меняются. Выключить можно здесь или кнопкой на плашке. Смотреть сайт в v3",
+    "разделы: Сегодня · Книги · Языки · Настройки"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "Каждая ссылка открывается: lab",
+   "status": "прошёл",
+   "ms": 7906,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ссылок 12: все открылись, на каждой есть меню"
+   ]
+  },
+  {
+   "n": 18,
+   "title": "Закрытое по адресу: lab",
+   "status": "прошёл",
+   "ms": 1396,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "/admin/families: 200 → /admin; /admin/centers: 200 → /admin; /admin/quality: 200 → /admin/languages/decisions; /admin/access: 200 → /admin; /admin/staff: 200 → /admin; /admin/providers: 200 → /admin; /admin/promo: 200; /admin/feedback: 200 → /admin; /admin/rod-requests: 200; /admin/tales: 200 → /admin/chapters; /admin/languages/sandbox: 200 → /admin/languages/ko/story_book"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

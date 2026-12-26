@@ -1,0 +1,75 @@
+{
+ "scenario": "10-80 Находки: скрыть, вернуть, показать все · 10-81",
+ "file": "b33-a-kachestvo",
+ "role": "суперадмин, лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Находки по компонентам",
+   "status": "прошёл",
+   "ms": 267,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "01-nahodki-po-komponentam.jpg",
+    "01-nahodki-po-komponentam-ves.jpg"
+   ],
+   "remarks": [
+    "Новых 6 · в правках 0 · скрытых 1 · на разбор за сутки $0 из $3.00",
+    "кнопки: Принять | Отклонить | Спросить второго носителя | Вернуть к решению | Собрать правку RU → KZ: принятых 1 | Разобрать сейчас | Собрать правку | Скрыть | Завести задачу"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Скрыть» → «Показать все, со скрытыми» → «Вернуть»",
+   "status": "прошёл",
+   "ms": 3039,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "02-skryt-pokazat-vse-so-skrytymi-vernut.jpg",
+    "02-skryt-pokazat-vse-so-skrytymi-vernut-ves.jpg"
+   ],
+   "remarks": [
+    "скрыть: Замечание скрыто — в правки не попадёт. → dismissed",
+    "видна после скрытия: 0",
+    "со скрытыми: 1; вернуть: Замечание снова среди новых. → new"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Разобрать сейчас» и «Завести задачу» без ключа GitHub",
+   "status": "прошёл",
+   "ms": 971,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "03-razobrat-seychas-i-zavesti-zadachu-bez-k.jpg",
+    "03-razobrat-seychas-i-zavesti-zadachu-bez-k-ves.jpg"
+   ],
+   "remarks": [
+    "разбор: Разобрано текстов: 2 из 2. Новых замечаний: 0, слито с прежними: 0.",
+    "кнопок «Завести задачу»: 1",
+    "Правка не собралась: этот сайт не может запустить сборку. Попробуйте ещё раз или запустите её вручную по ссылке внизу страницы."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-81: где видна «Принять озвучку» (не нажимаем)",
+   "status": "прошёл",
+   "ms": 397,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "04-10-81-gde-vidna-prinyat-ozvuchku-ne-nazh.jpg",
+    "04-10-81-gde-vidna-prinyat-ozvuchku-ne-nazh-ves.jpg"
+   ],
+   "remarks": [
+    "суперадмин, «По одной»: «Принять озвучку» 0"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
