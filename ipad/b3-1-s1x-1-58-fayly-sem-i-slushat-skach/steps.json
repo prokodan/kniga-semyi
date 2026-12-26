@@ -1,0 +1,74 @@
+{
+ "scenario": "1-58 Файлы семьи: слушать, скачать, устаревшая ссылка",
+ "file": "b3-1-s1x",
+ "role": "система",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Записал рассказ, глава готова",
+   "status": "прошёл",
+   "ms": 1530,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-zapisal-rasskaz-glava-gotova.jpg",
+    "01-zapisal-rasskaz-glava-gotova-ves.jpg"
+   ],
+   "remarks": [
+    "files_enc включён"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Послушал рассказ: звук отдаётся, перемотка работает",
+   "status": "прошёл",
+   "ms": 731,
+   "page": "/listen/<ссылка>",
+   "shots": [
+    "02-poslushal-rasskaz-zvuk-otdaetsya-peremot.jpg"
+   ],
+   "remarks": [
+    "звук идёт через /api/media",
+    "ответы 200 и 206, audio/wav"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Собрал и скачал PDF",
+   "status": "прошёл",
+   "ms": 263,
+   "page": "",
+   "shots": [
+    "03-pdf-str-01.jpg",
+    "03-pdf-str-02.jpg",
+    "03-pdf-str-03.jpg",
+    "03-pdf-str-04.jpg",
+    "03-pdf-str-05.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 5"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Негодная ссылка на файл: «Ссылка устарела — обновите страницу.»",
+   "status": "прошёл",
+   "ms": 39,
+   "page": "/api/media/<скрыто>",
+   "shots": [
+    "04-negodnaya-ssylka-na-fayl-ssylka-ustarela.jpg"
+   ],
+   "remarks": [
+    "срок истечь не ждали: у просроченной и испорченной ссылки один ответ"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 403 (Forbidden)"
+ ]
+}

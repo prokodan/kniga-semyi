@@ -1,0 +1,84 @@
+{
+ "scenario": "2-12 Язык сайта uk: главная, старт, книга, запись без русских остатков",
+ "file": "b3-1-p8",
+ "role": "гость",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "главная: язык uk, русских слов нет",
+   "status": "прошёл",
+   "ms": 750,
+   "page": "/",
+   "shots": [
+    "01-glavnaya-yazyk-uk-russkih-slov-net.jpg",
+    "01-glavnaya-yazyk-uk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "цены: язык uk, русских слов нет",
+   "status": "прошёл",
+   "ms": 329,
+   "page": "/pricing",
+   "shots": [
+    "02-ceny-yazyk-uk-russkih-slov-net.jpg",
+    "02-ceny-yazyk-uk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "старт: язык uk, русских слов нет",
+   "status": "прошёл",
+   "ms": 331,
+   "page": "/start",
+   "shots": [
+    "03-start-yazyk-uk-russkih-slov-net.jpg",
+    "03-start-yazyk-uk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "книга: язык uk, русских слов нет",
+   "status": "прошёл",
+   "ms": 298,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-kniga-yazyk-uk-russkih-slov-net.jpg",
+    "04-kniga-yazyk-uk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "запись: язык uk, русских слов нет",
+   "status": "прошёл",
+   "ms": 349,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-zapis-yazyk-uk-russkih-slov-net.jpg",
+    "05-zapis-yazyk-uk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
