@@ -1,0 +1,39 @@
+{
+ "scenario": "1-58 Послушать рассказ при включённом files_enc: звук и перемотка · повтор 2",
+ "file": "b3-1-p4",
+ "role": "система",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Записал рассказ, глава готова",
+   "status": "прошёл",
+   "ms": 12121,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-zapisal-rasskaz-glava-gotova.jpg",
+    "01-zapisal-rasskaz-glava-gotova-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "В главе звук отдаётся, перемотка работает",
+   "status": "прошёл",
+   "ms": 1793,
+   "page": "/listen/<ссылка>",
+   "shots": [
+    "02-v-glave-zvuk-otdaetsya-peremotka-rabotae.jpg"
+   ],
+   "remarks": [
+    "звук через /api/media, ответы 200 и 206, audio/mp4"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,66 @@
+{
+ "scenario": "1-25 Вопрос вслух: начал запись — голос замолчал, следующий вопрос можно послушать",
+ "file": "b3-1-p8",
+ "role": "рассказчик",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыл запись, нажал «Прослушать вопрос»",
+   "status": "прошёл",
+   "ms": 455,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-otkryl-zapis-nazhal-proslushat-vopros.jpg",
+    "01-otkryl-zapis-nazhal-proslushat-vopros-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Начал запись посреди вопроса: голос замолчал",
+   "status": "прошёл",
+   "ms": 1072,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-nachal-zapis-posredi-voprosa-golos-zamol.jpg",
+    "02-nachal-zapis-posredi-voprosa-golos-zamol-ves.jpg"
+   ],
+   "remarks": [
+    "остановок звука было 1, стало 2"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Закончил и отправил",
+   "status": "прошёл",
+   "ms": 4999,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-zakonchil-i-otpravil.jpg",
+    "03-zakonchil-i-otpravil-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Следующий вопрос: звучит сам или есть кнопка",
+   "status": "прошёл",
+   "ms": 15011,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-sleduyuschiy-vopros-zvuchit-sam-ili-est.jpg",
+    "04-sleduyuschiy-vopros-zvuchit-sam-ili-est-ves.jpg"
+   ],
+   "remarks": [
+    "после отправки прозвучало файлов: 0; кнопка «Прослушать»: есть; экран: В Книга: Вымышленная Мария ▾ ← К книге Вопросы: русский ▾ Вопрос 2 из 8 в разделе «Корни» КОРНИ Спасибо, это очень ценно. Были ли у вас братья и сёстры? Сколько вас было, как их звали? 🔊 Прослушать в"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

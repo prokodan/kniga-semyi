@@ -1,0 +1,83 @@
+{
+ "scenario": "6-16 Читатель: сказку читает, но не пишет и не покупает",
+ "file": "b3-1-p6",
+ "role": "читатель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Читатель открыл сказку",
+   "status": "прошёл",
+   "ms": 3282,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "01-chitatel-otkryl-skazku.jpg",
+    "01-chitatel-otkryl-skazku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Кнопок «заново», «перерисовать», «оформить» нет",
+   "status": "прошёл",
+   "ms": 14,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "02-knopok-zanovo-pererisovat-oformit-net.jpg",
+    "02-knopok-zanovo-pererisovat-oformit-net-ves.jpg"
+   ],
+   "remarks": [
+    "ВКнига: Вымышленная Мария▾ | ← | → | Скачать PDF · A5 | Скачать PDF · A4 | ← Сказки и истории | К книге семьи"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Нажал «Нарисовать»: что увидел читатель",
+   "status": "прошёл",
+   "ms": 5,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "03-nazhal-narisovat-chto-uvidel-chitatel.jpg",
+    "03-nazhal-narisovat-chto-uvidel-chitatel-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки нет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Нажал «Написать заново» и подтвердил: что увидел читатель",
+   "status": "прошёл",
+   "ms": 5,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "04-nazhal-napisat-zanovo-i-podtverdil-chto.jpg",
+    "04-nazhal-napisat-zanovo-i-podtverdil-chto-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки нет"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Сервер: написать и купить — отказ, PDF — можно",
+   "status": "прошёл",
+   "ms": 223,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "05-server-napisat-i-kupit-otkaz-pdf-mozhno.jpg",
+    "05-server-napisat-i-kupit-otkaz-pdf-mozhno-ves.jpg"
+   ],
+   "remarks": [
+    "write: 403 {\"error\":\"forbidden\",\"message\":\"У вашей роли нет прав на это действие.\"}",
+    "buy: 403 {\"error\":\"need_owner\",\"message\":\"Это может сделать только владелец книги. Войдите в аккаунт владельца.\"}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

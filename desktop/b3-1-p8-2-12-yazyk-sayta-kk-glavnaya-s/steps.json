@@ -1,0 +1,84 @@
+{
+ "scenario": "2-12 Язык сайта kk: главная, старт, книга, запись без русских остатков",
+ "file": "b3-1-p8",
+ "role": "гость",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "главная: язык kk, русских слов нет",
+   "status": "прошёл",
+   "ms": 479,
+   "page": "/",
+   "shots": [
+    "01-glavnaya-yazyk-kk-russkih-slov-net.jpg",
+    "01-glavnaya-yazyk-kk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "цены: язык kk, русских слов нет",
+   "status": "прошёл",
+   "ms": 274,
+   "page": "/pricing",
+   "shots": [
+    "02-ceny-yazyk-kk-russkih-slov-net.jpg",
+    "02-ceny-yazyk-kk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "старт: язык kk, русских слов нет",
+   "status": "прошёл",
+   "ms": 197,
+   "page": "/start",
+   "shots": [
+    "03-start-yazyk-kk-russkih-slov-net.jpg",
+    "03-start-yazyk-kk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "книга: язык kk, русских слов нет",
+   "status": "прошёл",
+   "ms": 202,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-kniga-yazyk-kk-russkih-slov-net.jpg",
+    "04-kniga-yazyk-kk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "запись: язык kk, русских слов нет",
+   "status": "прошёл",
+   "ms": 243,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-zapis-yazyk-kk-russkih-slov-net.jpg",
+    "05-zapis-yazyk-kk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

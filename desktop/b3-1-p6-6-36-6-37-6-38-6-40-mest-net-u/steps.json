@@ -1,0 +1,136 @@
+{
+ "scenario": "6-36 6-37 6-38 6-40 Мест нет, удалить своё, убрать из книги, QR голоса",
+ "file": "b3-1-p6",
+ "role": "родные-голос",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Свободно 1 из 3",
+   "status": "прошёл",
+   "ms": 485,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "01-svobodno-1-iz-3.jpg",
+    "01-svobodno-1-iz-3-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "С этого телефона записала Дана",
+   "status": "прошёл",
+   "ms": 8978,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "02-s-etogo-telefona-zapisala-dana.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "6-36 Четвёртый: все места заняты",
+   "status": "прошёл",
+   "ms": 216,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "03-6-36-chetvertyy-vse-mesta-zanyaty.jpg"
+   ],
+   "remarks": [
+    "запрос: 409 {\"error\":\"limit\",\"message\":\"Все места в главе «Голоса семьи» уже заняты. Спасибо, что хотели рассказать!\"}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "6-37 Давняя запись: «Разрешить в аудиокниге»",
+   "status": "прошёл",
+   "ms": 2316,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "04-6-37-davnyaya-zapis-razreshit-v-audiokni.jpg"
+   ],
+   "remarks": [
+    "семья видит «ждёт согласия»: 0"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Чужую запись удалить нельзя",
+   "status": "прошёл",
+   "ms": 10,
+   "page": "/f/<скрыто>/voices",
+   "shots": [
+    "05-chuzhuyu-zapis-udalit-nel-zya.jpg",
+    "05-chuzhuyu-zapis-udalit-nel-zya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Удалила свою запись с телефона",
+   "status": "прошёл",
+   "ms": 1358,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "06-udalila-svoyu-zapis-s-telefona.jpg",
+    "06-udalila-svoyu-zapis-s-telefona-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "6-40 QR голоса: имя и только этот голос",
+   "status": "прошёл",
+   "ms": 178,
+   "page": "/listen/voice/9929cbd6…/ec7fda4a…",
+   "shots": [
+    "07-6-40-qr-golosa-imya-i-tol-ko-etot-golos.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Испорченный адрес: нет ни страницы, ни звука",
+   "status": "прошёл",
+   "ms": 91,
+   "page": "/listen/voice/9929cbd6…/ec7fda4a…",
+   "shots": [
+    "08-isporchennyy-adres-net-ni-stranicy-ni-zv.jpg"
+   ],
+   "remarks": [
+    "звук с испорченной подписью: 404, настоящий: 200"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "6-38 Семья: послушать и «Убрать из книги»",
+   "status": "прошёл",
+   "ms": 466,
+   "page": "/f/<скрыто>/voices",
+   "shots": [
+    "09-6-38-sem-ya-poslushat-i-ubrat-iz-knigi.jpg",
+    "09-6-38-sem-ya-poslushat-i-ubrat-iz-knigi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Убранный голос по QR не открывается, место свободно",
+   "status": "прошёл",
+   "ms": 102,
+   "page": "/listen/voice/9929cbd6…/ec7fda4a…",
+   "shots": [
+    "10-ubrannyy-golos-po-qr-ne-otkryvaetsya-mes.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

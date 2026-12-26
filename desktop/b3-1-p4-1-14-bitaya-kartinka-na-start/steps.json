@@ -1,0 +1,57 @@
+{
+ "scenario": "1-14 Битая картинка на /start: книга с ней",
+ "file": "b3-1-p4",
+ "role": "гость",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Заполнил форму, выбрал битую картинку",
+   "status": "прошёл",
+   "ms": 2354,
+   "page": "/start",
+   "shots": [
+    "01-zapolnil-formu-vybral-bituyu-kartinku.jpg",
+    "01-zapolnil-formu-vybral-bituyu-kartinku-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Подсказали по имени — можно изменить. Год и место рождения, фото, дата подарка (можно пропустить) Год рождения Где родились ☺ Добавить фото Это фото не получилось открыть. Можно выбрать другое или добавить позже. Когда хотите подарить книгу? (можно пропустить) Рассказчик (рассказчица) знает, что его"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Сказали, что фото не открылось, или показали снимок",
+   "status": "прошёл",
+   "ms": 8,
+   "page": "/start",
+   "shots": [
+    "02-skazali-chto-foto-ne-otkrylos-ili-pokaza.jpg",
+    "02-skazali-chto-foto-ne-otkrylos-ili-pokaza-ves.jpg"
+   ],
+   "remarks": [
+    "ширина снимка на экране: снимка нет"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Создал книгу",
+   "status": "прошёл",
+   "ms": 279,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-sozdal-knigu.jpg",
+    "03-sozdal-knigu-ves.jpg"
+   ],
+   "remarks": [
+    "книга создана",
+    "книг: 1, фото в книге нет"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

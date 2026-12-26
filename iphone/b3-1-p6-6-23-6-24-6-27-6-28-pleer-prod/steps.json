@@ -1,0 +1,147 @@
+{
+ "scenario": "6-23 6-24 6-27 6-28 Плеер, продолжение, скачать, ссылка родным, отзыв, один язык · повтор 2",
+ "file": "b3-1-p6",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Плеер с двумя дорожками",
+   "status": "прошёл",
+   "ms": 477,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "01-pleer-s-dvumya-dorozhkami.jpg",
+    "01-pleer-s-dvumya-dorozhkami-ves.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ Язык сайта: Русский ▾ Сохранить книгу ← К книге АУДИОКНИГА Аудиокнига Живой голос рассказчика и книга, прочитанная вслух, — по главам. Голос рассказчика · русский В очереди — скоро начнём Книга вслух · русский Ждёт вашей проверки Проверить и начать озвучку Страницу можно закрыть: главы появятся здесь по мере готовности. Голос рассказчика Книга вслух 1 0:00 0:40 Скорость 1× Главы 1 0:40 2 0:40 Скачать Голос рассказчика · английский MP3 по главам, .zip Книга вслух · английский MP3 по главам, .zip Поделиться с родными По этой ссылке можно только слушать: без скачивания, правок и покупок. Наведите камеру телефона — откроется аудиокнига. Скопировать ссылку Отозвать сс"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Сменил дорожку, язык и скорость",
+   "status": "прошёл",
+   "ms": 157,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "02-smenil-dorozhku-yazyk-i-skorost.jpg",
+    "02-smenil-dorozhku-yazyk-i-skorost-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Следующая глава идёт сама",
+   "status": "прошёл",
+   "ms": 7418,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "03-sleduyuschaya-glava-idet-sama.jpg",
+    "03-sleduyuschaya-glava-idet-sama-ves.jpg"
+   ],
+   "remarks": [
+    "звук: пауза false, место 3.7, длина 40, готов 4, ошибка нет",
+    "было «1», стало «2»"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Закрыл и вернулся: «Продолжаем с места»",
+   "status": "прошёл",
+   "ms": 7690,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "04-zakryl-i-vernulsya-prodolzhaem-s-mesta.jpg",
+    "04-zakryl-i-vernulsya-prodolzhaem-s-mesta-ves.jpg"
+   ],
+   "remarks": [
+    "после возврата: глава «2», дорожка Книга вслух, язык один"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "6-24 «Скачать»: zip со всеми главами по порядку, .m4b",
+   "status": "прошёл",
+   "ms": 108,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "05-6-24-skachat-zip-so-vsemi-glavami-po-por.jpg",
+    "05-6-24-skachat-zip-so-vsemi-glavami-po-por-ves.jpg"
+   ],
+   "remarks": [
+    "zip 200: 01 1.mp3, 02 2.mp3",
+    "блок «Скачать»: Скачать Голос рассказчика · английский MP3 по главам, .zip Книга вслух · английский MP3 по главам, .zip"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "6-27 Блок «Поделиться с родными»",
+   "status": "прошёл",
+   "ms": 570,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "06-6-27-blok-podelit-sya-s-rodnymi.jpg",
+    "06-6-27-blok-podelit-sya-s-rodnymi-ves.jpg"
+   ],
+   "remarks": [
+    "Поделиться с родными По этой ссылке можно только слушать: без скачивания, правок и покупок. Наведите камеру телефона — откроется аудиокнига. Ссылка скопирована Отозвать ссылку"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Гость по ссылке: только аудиокнига",
+   "status": "прошёл",
+   "ms": 451,
+   "page": "/listen/audiobook/6b9f7e81…",
+   "shots": [
+    "07-gost-po-ssylke-tol-ko-audiokniga.jpg",
+    "07-gost-po-ssylke-tol-ko-audiokniga-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "6-28 Испорченная подпись: такой страницы нет",
+   "status": "прошёл",
+   "ms": 47,
+   "page": "/listen/audiobook/6b9f7e81…",
+   "shots": [
+    "08-6-28-isporchennaya-podpis-takoy-stranicy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Отозвал ссылку",
+   "status": "прошёл",
+   "ms": 404,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "09-otozval-ssylku.jpg",
+    "09-otozval-ssylku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Старая ссылка не открывается, новая работает",
+   "status": "прошёл",
+   "ms": 263,
+   "page": "/listen/audiobook/6b9f7e81…",
+   "shots": [
+    "10-staraya-ssylka-ne-otkryvaetsya-novaya-ra.jpg",
+    "10-staraya-ssylka-ne-otkryvaetsya-novaya-ra-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}
