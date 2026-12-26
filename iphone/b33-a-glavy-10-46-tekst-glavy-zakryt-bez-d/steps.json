@@ -1,0 +1,45 @@
+{
+ "scenario": "10-46 Текст главы закрыт без доступа к семье",
+ "file": "b33-a-glavy",
+ "role": "PIN-админки",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Без «Показать данные семьи» текста нет нигде",
+   "status": "прошёл",
+   "ms": 376,
+   "page": "/admin/chapters",
+   "shots": [
+    "01-bez-pokazat-dannye-sem-i-teksta-net-nigd.jpg",
+    "01-bez-pokazat-dannye-sem-i-teksta-net-nigd-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "С доступом текст открывается",
+   "status": "прошёл",
+   "ms": 2323,
+   "page": "/admin/chapters",
+   "shots": [
+    "02-s-dostupom-tekst-otkryvaetsya.jpg",
+    "02-s-dostupom-tekst-otkryvaetsya-ves.jpg"
+   ],
+   "remarks": [
+    "показать данные: Данные семьи fam-h7fvw3 открыты на 15 мин · запись в журнале доступа · тревога в бот НЕ ушла: бот не настроен (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)",
+    "«Прочитать главу»: 2",
+    "«Сравнить: русский оригинал и обратный перевод»: 1",
+    "«Разделы рассказами: почему»: 1"
+   ]
+  }
+ ],
+ "books": [
+  "1e562259"
+ ],
+ "site": []
+}

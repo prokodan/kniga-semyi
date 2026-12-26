@@ -1,0 +1,134 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.61:3000
+[32m[1m✓[22m[39m Ready in 76ms
+[32m[1m✓[22m[39m Running next.config.ts took 32ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 561 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 467 мс
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[sql] область admin: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[assemble] 22ab49ba/roots assemble → assembling (дальше)
+[assemble] 22ab49ba/childhood assemble → assembling (дальше)
+[admin/chapters] собрать сейчас: 22ab49ba разделов 2
+[assemble] 22ab49ba/childhood retry → rejected
+[assemble] 22ab49ba/roots retry → rejected
+[mail] console login_code h:0370d6b5
+[mail] console owner_claimed h:0370d6b5
+[assemble] 22ab49ba/roots — → rejected
+[assemble] 22ab49ba/childhood — → rejected
+[admin/chapters] собрать сейчас: 22ab49ba разделов 2
+[assemble] 22ab49ba/roots assemble → assembling (дальше)
+[assemble] 22ab49ba/childhood assemble → assembling (дальше)
+[admin/chapters] собрать сейчас: 22ab49ba разделов 2, заново 2
+[assemble] 22ab49ba/roots retry → rejected
+[assemble] 22ab49ba/childhood retry → rejected
+[sql] область decisions: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[mail] console login_code h:c4cc39c3
+[mail] console owner_claimed h:c4cc39c3
+[sql] область move: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[assemble] 1a56dbbc/childhood assemble → assembling (дальше)
+[assemble] 1a56dbbc/love assemble → assembling (дальше)
+[assemble] 1a56dbbc/roots assemble → assembling (дальше)
+[admin/chapters] собрать сейчас: 1a56dbbc разделов 3
+[assemble] 1a56dbbc/roots retry → rejected
+[assemble] 1a56dbbc/childhood retry → rejected
+[assemble] 1a56dbbc/love retry → rejected
+[cabinet] заявка на возврат: семья a9b7a2f8, заказ № 1
+[mail] console login_code h:7fcb1f4e
+[mail] console owner_claimed h:7fcb1f4e
+[cabinet] заявка на возврат: семья 1008e623, заказ № 2
+[mail] console lc_welcome h:0370d6b5
+[mail] console lc_welcome h:c4cc39c3
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[cabinet] удаление 1008e623: удалена, ключей 1, файлов 2
+[jobs] удаление книг: к удалению 1, удалено 1, частично 0; архивов убрано 0
+[tick] расписание: —; выполнено 4/4 (mail.lifecycle×3, families.deletion_due×1); повтор 0, dead 0
+[admin/chapters] 1a56dbbc/roots: stories — Осмотр Б3-3
+[assemble] 1a56dbbc/roots link → связки нет — перед главой нет главы (дальше)
+[assemble] 1a56dbbc/roots — → готово
+[admin/chapters] 1a56dbbc/roots: reset
+[assemble] 1a56dbbc/roots — → готово
+[admin/chapters] 1a56dbbc/childhood: chapter — Осмотр Б3-3
+[assemble] 1a56dbbc/childhood translate:ko → checking (дальше)
+[assemble] 1a56dbbc/childhood back:ko → ready (дальше)
+[assemble] 1a56dbbc/childhood link → связка готова (дальше)
+[assemble] 1a56dbbc/childhood link:ko → связка переведена (дальше)
+[assemble] 1a56dbbc/childhood — → готово
+[admin/chapters] 1a56dbbc/roots: chapter — Осмотр Б3-3
+[assemble] 1a56dbbc/roots — → готово
+[mail] console login_code h:85bb3d8e
+[mail] console owner_claimed h:85bb3d8e
+[mail] console owner_claimed h:85bb3d8e
+[cabinet] заявка на возврат: семья e267d639, заказ № 5
+[mail] console login_code h:a04ac46a
+[mail] console owner_claimed h:a04ac46a
+[mail] console owner_claimed h:a04ac46a
+[mail] console login_code h:2d73eda6
+[mail] console owner_claimed h:2d73eda6
+[mail] console login_code h:9f26b7aa
+[mail] console owner_claimed h:9f26b7aa
+[mail] console deletion_scheduled h:9f26b7aa
+[cabinet] удаление 93205136 запланировано (оператор) на 2027-01-02
+[cabinet] удаление 93205136 отменено

@@ -1,0 +1,117 @@
+{
+ "scenario": "10-36, 10-37 Печать: отметки и возврат",
+ "file": "b33-a-semyi",
+ "role": "владелец, PIN-админки",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-36 Книга, зачтённая в печати",
+   "status": "прошёл",
+   "ms": 1440,
+   "page": "/admin/families",
+   "shots": [
+    "01-10-36-kniga-zachtennaya-v-pechati.jpg",
+    "01-10-36-kniga-zachtennaya-v-pechati-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки «Вернуть заказ № 9» в карточке нет; есть: Вернуть заказ № 10 | Вернуть часть заказа № 10 | Показать данные семьи | Перевыпустить ссылку | Удалить по обращению | Флаги семьи · включено 5 из 45",
+    "№ 9 paid 0/14900; № 10 paid 0/25000; права: book.print.standard, book.standard"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-37 «Передано в типографию»: спрашивает, потом отмечает",
+   "status": "прошёл",
+   "ms": 1372,
+   "page": "/admin/centers/print",
+   "shots": [
+    "02-10-37-peredano-v-tipografiyu-sprashivaet.jpg",
+    "02-10-37-peredano-v-tipografiyu-sprashivaet-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 10: печать — передана в типографию",
+    "обратной кнопки «вернуть отметку»: Показать адрес (запишем в журнал), Отправлено семье"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-37 Семья видит «в типографии», возврата нет",
+   "status": "прошёл",
+   "ms": 151,
+   "page": "/account/books/6cdba197…",
+   "shots": [
+    "03-10-37-sem-ya-vidit-v-tipografii-vozvrata.jpg",
+    "03-10-37-sem-ya-vidit-v-tipografii-vozvrata-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 10\nоплачен\n\nПечатная · Стандарт — с зачётом цифровой «Стандарт»\n\nПечать: передана в типографию\n\nАдрес доставки сохранён в зашифрованном виде. После вручения мы его сотрём.\n\n25 000 ₸ (скидка и зачёт 14 900 ₸) · 26 декабря 2026 г.\n\nДемо-чек\n\nЭта книга уже в типографии, поэтому вернуть деньги за печать нельзя. Если книга придёт с браком — напишите нам: перепечатаем или вернём деньги."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-36 Возврат печати из типографии: просьба семьи",
+   "status": "прошёл",
+   "ms": 2234,
+   "page": "/admin/families",
+   "shots": [
+    "04-10-36-vozvrat-pechati-iz-tipografii-pros.jpg",
+    "04-10-36-vozvrat-pechati-iz-tipografii-pros-ves.jpg"
+   ],
+   "remarks": [
+    "Эта книга уже в типографии, поэтому вернуть деньги за печать нельзя. Если книга придёт с браком — напишите нам: перепечатаем или вернём деньги."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-37 «Отправлено семье»",
+   "status": "прошёл",
+   "ms": 1441,
+   "page": "/admin/centers/print",
+   "shots": [
+    "05-10-37-otpravleno-sem-e.jpg",
+    "05-10-37-otpravleno-sem-e-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 10: печать — отправлена вам",
+    "строка в очереди: 1"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "10-37 Кабинет семьи: отправлено",
+   "status": "прошёл",
+   "ms": 75,
+   "page": "/account/books/6cdba197…",
+   "shots": [
+    "06-10-37-kabinet-sem-i-otpravleno.jpg",
+    "06-10-37-kabinet-sem-i-otpravleno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "10-36 Возврат печати: брак",
+   "status": "прошёл",
+   "ms": 3502,
+   "page": "/admin/families",
+   "shots": [
+    "07-10-36-vozvrat-pechati-brak.jpg",
+    "07-10-36-vozvrat-pechati-brak-ves.jpg"
+   ],
+   "remarks": [
+    "=причина возврата; family_request=просьба семьи; defect=брак или ошибка; duplicate=двойная оплата; test=проверка (staging)",
+    "Заказ № 10: возврат проведён, права сняты",
+    "№ 9 paid 0/14900; № 10 refunded 25000/25000; права: book.standard"
+   ]
+  }
+ ],
+ "books": [
+  "6cdba197"
+ ],
+ "site": []
+}
