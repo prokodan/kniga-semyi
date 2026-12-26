@@ -1,0 +1,26 @@
+{
+ "scenario": "#1709 books_nav выключен: на странице готовой книги «Кого запишем следующим?» не появляется",
+ "file": "b3-1-prod",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "01-konec-gotovogo-testa.jpg",
+    "01-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

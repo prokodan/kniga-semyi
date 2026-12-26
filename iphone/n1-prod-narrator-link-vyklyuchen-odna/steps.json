@@ -1,0 +1,26 @@
+{
+ "scenario": "narrator_link выключен: одна ссылка «Отправить семье»",
+ "file": "n1-prod",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "01-konec-gotovogo-testa.jpg",
+    "01-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
