@@ -19,7 +19,7 @@ import { getT } from "@/lib/i18n/server";
 import { makeT, type Key } from "@/lib/i18n/translate";
 import { faqJsonLd } from "../Faq";
 import { faqItems } from "../Landing";
-import { heroQuotes, HOW_SAMPLE, homeLangs } from "./home-v3";
+import { heroQuotes, homeLangCards, homeLangs, HOW_SAMPLE } from "./home-v3";
 import s from "./HomeV3.module.css";
 
 const STEPS = [1, 2, 3] as const;
@@ -239,7 +239,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
           </div>
         </section>
 
-        {/* ── Языки (Ф4): названия и «включён», больше ничего; на телефоне по два в ряд — все шесть на одном экране ── */}
+        {/* ── Языки (Ф4): названия и «включён» — на телефоне по два в ряд, все шесть на одном экране; под ними четыре короткие карточки ── */}
         <section id="langs" aria-labelledby="languages-title" className="scroll-mt-4 bg-linen py-12 text-walnut sm:py-16">
           <div className={`${WRAP} flex flex-col gap-6`}>
             <SectionHeading id="languages-title" className={s.reveal} title={t("v3home.langs.title")} />
@@ -253,6 +253,14 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
                     <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-jade" />
                     {t("v3home.langs.on")}
                   </span>
+                </li>
+              ))}
+            </ul>
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {homeLangCards(langs).map((c) => (
+                <li key={c.n} data-lang-card={c.n} className={cardCls("light", "none", `${s.reveal} flex min-w-0 flex-col gap-1 px-4 py-4 sm:gap-2 sm:px-6 sm:py-5`)}>
+                  <h3 className="font-display text-xl leading-tight font-bold break-words">{t(`v3home.langs.${c.n}.title`)}</h3>
+                  <p className="text-body-v3 text-ink-soft">{t(c.text)}</p>
                 </li>
               ))}
             </ul>

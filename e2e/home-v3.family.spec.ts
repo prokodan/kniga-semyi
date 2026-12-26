@@ -80,15 +80,15 @@ test("главная v3: разделы, цена — одна строка из
   await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1);
 });
 
-test("главная v3 (Ф4): «Языки» — шесть названий с «включён»; на 360 и 390 все видны сразу, без прокрутки внутри блока", async ({ page }) => {
+test("главная v3 (Ф4): «Языки» — шесть названий с «включён» и четыре карточки; на 360 и 390 все видны сразу, без прокрутки внутри блока", async ({ page }) => {
   const langs = homeLangs((f) => E2E_FLAGS_ON.split(",").includes(f));
   expect(langs).toHaveLength(6);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await expect(page.getByTestId("home-v3")).toBeVisible();
   const block = page.locator("section#langs");
-  await expect(block.getByRole("heading")).toHaveText(["Языки"]);
-  await expect(block.getByRole("listitem")).toHaveText(langs.map((l) => `${l.name} включён`));
+  await expect(block.getByRole("heading")).toHaveText(["Языки", "Обращения к родным", "Традиции в вопросах", "Слова нашей семьи", "Обратный перевод"]);
+  await expect(block.locator("[data-lang]")).toHaveText(langs.map((l) => `${l.name} включён`));
 
   for (const [width, height] of [[360, 640], [390, 664], [1440, 900]] as const) {
     await page.setViewportSize({ width, height });

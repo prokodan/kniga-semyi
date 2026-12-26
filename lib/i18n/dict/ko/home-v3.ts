@@ -33,6 +33,15 @@ export const homeV3: Partial<Record<keyof typeof RU, string>> = {
 
   "v3home.langs.title": "언어",
   "v3home.langs.on": "사용 가능",
+  "v3home.langs.1.title": "가족을 부르는 말",
+  "v3home.langs.1.text": "‘할매’는 ‘할매’ 그대로. 이야기에는 가족이 실제로 부르는 말이 남아요.",
+  "v3home.langs.2.title": "질문 속의 전통",
+  "v3home.langs.2.text": "여러 민족의 명절과 잔치에 관한 질문이 있어요: 토이, 돌잔치, 나우르즈.",
+  "v3home.langs.2.all": "여러 민족의 명절과 잔치에 관한 질문이 있어요: 토이와 돌잔치, 우크라이나의 성탄 전야와 바이람.",
+  "v3home.langs.3.title": "우리 가족의 낱말",
+  "v3home.langs.3.text": "이야기 속 특별한 낱말을 책의 작은 사전에 모아요. 뜻은 가족이 직접 적을 수 있어요.",
+  "v3home.langs.4.title": "역번역",
+  "v3home.langs.4.text": "러시아어에서 카자흐어와 한국어로 옮긴 장은 다시 러시아어로 옮겨 뜻을 비교해요. 뜻이 다르면 새로 번역해요.",
 
   "v3home.book.eyebrow": "책 속에는",
   "v3home.book.title": "뿌리에서 손주에게 남기는 말까지, 한 사람의 삶",
