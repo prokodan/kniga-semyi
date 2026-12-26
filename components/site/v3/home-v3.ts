@@ -23,6 +23,20 @@ export function homeLangs(on: FlagOn): HomeLang[] {
   return storyAndBookLangs(on).map((code) => ({ code, name: language(code).native }));
 }
 
+/**
+ * Четыре карточки под списком языков (просьба Данила 26.12): номер и ключ текста. Своих вопросов о традициях у английского
+ * нет, а украинские и турецкие называем, только когда оба языка в списке. Обратный перевод — только ru → kk и ru → ko (backWanted).
+ */
+export function homeLangCards(langs: readonly HomeLang[]) {
+  const wide = (["uk", "tr"] as const).every((c) => langs.some((l) => l.code === c));
+  return [
+    { n: 1, text: "v3home.langs.1.text" },
+    { n: 2, text: wide ? "v3home.langs.2.all" : "v3home.langs.2.text" },
+    { n: 3, text: "v3home.langs.3.text" },
+    { n: 4, text: "v3home.langs.4.text" },
+  ] as const;
+}
+
 /** Самая низкая цена книги (SKU вида book, который продаётся по прайсу), ₸; нет — null. */
 export function minBookKzt(book: PriceBook, at: Date = new Date()): number | null {
   const prices = SKUS.filter((s) => s.kind === "book" && sellable(book, s.id, at))

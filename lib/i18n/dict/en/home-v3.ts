@@ -33,6 +33,15 @@ export const homeV3: Record<keyof typeof RU, string> = {
 
   "v3home.langs.title": "Languages",
   "v3home.langs.on": "available",
+  "v3home.langs.1.title": "What you call your relatives",
+  "v3home.langs.1.text": "Äje, apa, halmoni: the story keeps the words your family uses for its own.",
+  "v3home.langs.2.title": "Traditions in the questions",
+  "v3home.langs.2.text": "Kazakh and Korean families get questions about their own holidays and customs.",
+  "v3home.langs.2.all": "Kazakh, Korean, Ukrainian and Turkish families get questions about their own holidays and customs.",
+  "v3home.langs.3.title": "Our family’s words",
+  "v3home.langs.3.text": "We gather special words from the stories into a small glossary in the book. You can write the meanings yourself.",
+  "v3home.langs.4.title": "Back translation",
+  "v3home.langs.4.text": "Chapters translated from Russian into Kazakh and Korean are translated back and compared. If the meaning differs, we translate again.",
 
   "v3home.book.eyebrow": "Inside the book",
   "v3home.book.title": "A whole life, from roots to words for the grandchildren",

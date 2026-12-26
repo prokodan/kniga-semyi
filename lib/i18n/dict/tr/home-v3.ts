@@ -34,6 +34,15 @@ export const homeV3: Partial<Record<keyof typeof RU, string>> = {
 
   "v3home.langs.title": "Diller",
   "v3home.langs.on": "kullanımda",
+  "v3home.langs.1.title": "Yakınlara hitap",
+  "v3home.langs.1.text": "Äje, apa, halmoni: hikâyede, ailenizin yakınlarına seslendiği sözler korunur.",
+  "v3home.langs.2.title": "Sorularda gelenekler",
+  "v3home.langs.2.text": "Kazak ve Koreli aileler için kendi bayramları ve gelenekleri hakkında sorular var.",
+  "v3home.langs.2.all": "Kazak, Koreli, Ukraynalı ve Türk aileler için kendi bayramları ve gelenekleri hakkında sorular var.",
+  "v3home.langs.3.title": "Ailemizin sözleri",
+  "v3home.langs.3.text": "Hikâyelerdeki özel sözleri kitabın küçük sözlüğünde topluyoruz. Anlamlarını siz de yazabilirsiniz.",
+  "v3home.langs.4.title": "Geri çeviri",
+  "v3home.langs.4.text": "Rusçadan Kazakçaya ve Koreceye çevrilen bölümleri geri çevirip anlamı karşılaştırıyoruz. Farklıysa yeniden çeviriyoruz.",
 
   "v3home.book.eyebrow": "Kitabın içinde neler var",
   "v3home.book.title": "Köklerden torunlara sözlere, koca bir hayat",
