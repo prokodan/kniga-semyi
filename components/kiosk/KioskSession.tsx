@@ -186,12 +186,12 @@ export function KioskSession(props: KioskSessionProps) {
   const local = useRef<{ done: Set<string> }>({ done: new Set(props.answeredQuestionIds) });
   const dontWait = useRef(false);
   const started = useRef(false);
-  // Ц4: нажали «Завершить», пока сервер подбирал следующий вопрос, — его ответ уже не возвращает экран к вопросам (только киоск центра)
+  // Ц4: нажали «Завершить», пока сервер подбирал следующий вопрос, — его ответ уже не возвращает экран к вопросам (#2147: и у АКНЦ по PIN)
   const era = useRef(0);
   const lateCheck = useCallback(() => {
     const at = era.current;
-    return () => Boolean(center) && era.current !== at;
-  }, [center]);
+    return () => era.current !== at;
+  }, []);
 
   const persist = useCallback(
     (c: Current | null) => {
