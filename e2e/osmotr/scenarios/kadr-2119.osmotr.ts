@@ -26,46 +26,38 @@ async function keepFrames(page: Page) {
   });
 }
 
-type Kak = "как было" | "с кадрами" | "снимок" | "без задержки";
-for (const kak of ["как было", "с кадрами", "снимок", "без задержки"] as Kak[])
+for (const kak of ["как было", "без анимации", "кадры и без анимации"])
   osmotr(`#2119 ${kak}`, { role: "семья", places: ["mock"] }, async ({ page, osm }) => {
-    const out: string[] = [];
+    const bad: string[] = [];
+    const N = kak === "как было" ? 6 : 20;
     await osm.step("открытия", async () => {
-      for (let i = 0; i < 4; i++) {
-        const p = i % 2 ? page : await page.context().newPage(); // чётные — новая вкладка, нечётные — вкладка сценария
-        const release = kak === "без задержки" ? () => {} : await holdScripts(p);
-        if (kak === "с кадрами" && i < 2) await keepFrames(p);
+      for (let i = 0; i < N; i++) {
+        const p = await page.context().newPage();
+        const release = await holdScripts(p);
+        if (kak !== "как было") await p.emulateMedia({ reducedMotion: "reduce" });
+        if (kak === "кадры и без анимации") await keepFrames(p);
         const code = p.locator("#community-code");
-        let ok = true;
-        let why = "";
+        let where = "видно";
         try {
           await p.goto(`/checkout/${FIXTURE_FAMILY.access_token}`, { waitUntil: "commit" });
           await expect(async () => {
             await openFold(p, "codes", { early: true });
-            if (kak === "снимок") await p.screenshot({ timeout: 2_000 }).catch((e: Error) => (why = `снимок: ${e.message.slice(0, 40)}`));
             await expect(code).toBeVisible({ timeout: 1_000 });
           }).toPass({ timeout: 6_000 });
+          where = "ввод";
+          await code.fill("РАННИЙ-КОД");
+          const apply = p.locator("#community-code + button");
+          await expect(apply).toBeDisabled();
+          release();
+          where = "кнопка";
+          await expect(apply).toBeEnabled({ timeout: 10_000 });
+          await expect(code).toHaveValue("РАННИЙ-КОД");
         } catch {
-          ok = false;
+          bad.push(`${i}:${where}`);
         }
-        const st = await p.evaluate(() => {
-          const w = window as unknown as Record<string, unknown>;
-          const el = document.querySelector("#community-code");
-          const chain: string[] = [];
-          for (let e: Element | null = el; e; e = e.parentElement) {
-            const r = e.getBoundingClientRect();
-            const c = getComputedStyle(e);
-            if (e === el || !r.width || !r.height || c.display === "none" || c.visibility !== "visible" || e.tagName === "DETAILS" || (e as HTMLElement).hidden)
-              chain.push(`${e.tagName}${(e as HTMLElement).hidden ? "[hidden]" : ""}${e.hasAttribute("open") ? "[open]" : ""}#${e.id.slice(0, 6)}:${c.display}/${c.visibility}/${Math.round(r.width)}x${Math.round(r.height)}`);
-          }
-          return `${document.readyState} скрыта=${document.hidden} $RB=${Array.isArray(w.$RB) ? (w.$RB as unknown[]).length : typeof w.$RB} $RT=${typeof w.$RT} vt=${typeof (document as unknown as Record<string, unknown>).startViewTransition} n=${document.querySelectorAll("#community-code").length} ${chain.join(" < ")}`;
-        });
-        const raf = await p.evaluate(() => Promise.race([new Promise((r) => requestAnimationFrame(() => r("да"))), new Promise((r) => setTimeout(() => r("нет"), 1_000))]));
-        out.push(`${i}${ok ? "✓" : "✗"} кадр=${String(raf)} ${why} ${st}`);
         release();
-        await p.unrouteAll({ behavior: "ignoreErrors" });
-        if (p !== page) await p.close();
+        await p.close();
       }
-      expect(out.join(" ;; "), "замер").toBe("");
+      expect(bad.join(" "), `не вышло ${bad.length} из ${N}`).toBe("");
     });
   });
