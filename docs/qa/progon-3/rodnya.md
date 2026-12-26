@@ -8,8 +8,8 @@
 
 | № | Было (прогон 2) | Что чинили с тех пор | Чем гнать | Устройства | Стало |
 | --- | --- | --- | --- | --- | --- |
-| 9-50 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК |  |
-| 9-17 | ✅ iPh, iPad, And, ПК |  | `b32-akkaunt`, `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 9-50 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК | — прогон шёл ночью: ночью не ушло ни одного письма ✅; отправку повторить днём, с 9 до 21 по Алматы |
+| 9-17 | ✅ iPh, iPad, And, ПК |  | `b32-akkaunt`, `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК; «отписавшемуся не пишем» прогнано ночью, повторить днём |
 
 ## 3. Несколько книг, древо, «Это один человек?»
 
@@ -133,26 +133,26 @@
 
 | № | Было (прогон 2) | Что чинили с тех пор | Чем гнать | Устройства | Стало |
 | --- | --- | --- | --- | --- | --- |
-| 9-01 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 9-01 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
 | 9-02 | — нужна настоящая почта: стенд писем наружу не шлёт |  | человек | iPh, And, ПК | — нужна настоящая почта: стенд писем наружу не шлёт |
-| 9-03 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-04 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 9-03 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
+| 9-04 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
 | 9-05 | ✅ iPh, iPad, And, ПК |  | `b32-podozreniya` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
 | 9-06 | ✅ iPh, And, ПК |  | `b32-prod` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-07 | — нужен живой аккаунт Google |  | человек | iPh, And, ПК | — нужен живой аккаунт Google |
-| 9-08 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 9-08 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
 | 9-09 | — на стенде и staging один регион, вход между адресами не вызвать |  | на стенде нельзя | iPh, And, ПК | — на стенде и staging один регион, вход между адресами не вызвать |
-| 9-10 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-11 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-12 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-13 | ✅ iPh, iPad, And, ПК; починено, #2103 |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-14 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-15 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 9-10 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
+| 9-11 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
+| 9-12 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
+| 9-13 | ✅ iPh, iPad, And, ПК; починено, #2103 |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
+| 9-14 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
+| 9-15 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
 | 9-16 | ✅ iPh, And, ПК |  | `b32-bez-menu` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-18 | ❌ iPh, And, ПК #1933 | #1933 (#2135) | `b32-akkaunt`, `b32-podozreniya` | iPh, And, ПК |  |
-| 9-19 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-20 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-21 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 9-18 | ❌ iPh, And, ПК #1933 | #1933 (#2135) | `b32-akkaunt`, `b32-podozreniya` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
+| 9-19 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
+| 9-20 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
+| 9-21 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
 | 9-22 | — нужны настоящие ящики: стенд писем наружу не шлёт |  | человек | iPh, And, ПК | — нужны настоящие ящики: стенд писем наружу не шлёт |
 | 9-23 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-24 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
@@ -170,23 +170,23 @@
 | 9-36 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-37 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-38 | ✅ iPh, And, ПК |  | `b32-bez-menu` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-39 | ✅ iPh, iPad, And, ПК |  | `b32-akkaunt`, `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 9-39 | ✅ iPh, iPad, And, ПК |  | `b32-akkaunt`, `b32-kabinet` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
 | 9-40 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-41 | ✅ iPh, iPad, And, ПК |  | `b32-podozreniya` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
 | 9-42 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-43 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-44 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-45 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-46 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 9-45 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
+| 9-46 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
 | 9-47 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 9-48 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 9-48 | ✅ iPh, And, ПК |  | `b32-akkaunt` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
 | 9-49 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-51 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-52 | ✅ iPh, And, ПК |  | `b32-bez-menu` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-53 | ✅ iPh, And, ПК |  | `b32-oplata` | ПК | ✅ iPh, And, ПК |
 | 9-54 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | ПК | ✅ iPh, And, ПК |
 | 9-55 | ✅ iPh, iPad, And, ПК |  | `b32-kabinet` | ПК | ✅ iPh, And, ПК |
-| 9-N01 | ✅ iPh, And, ПК |  | `n1-vpered` | iPh, And, ПК |  |
+| 9-N01 | ✅ iPh, And, ПК |  | `n1-vpered` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-N02 | ✅ iPh, And, ПК |  | `n2-svyaz` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-N03 | ✅ iPh, And, ПК |  | `n2-svyaz` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 9-N04 | ✅ iPh, And, ПК |  | `n2-svyaz` | iPh, And, ПК | ✅ iPh, And, ПК |
@@ -234,7 +234,7 @@
 | 11-32 | ✅ iPh, iPad, And, ПК |  | `b32-dannye` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 11-33 | ✅ iPh, iPad, And, ПК |  | `b32-podozreniya`, `b32-tsentr` | ПК, iPh | ✅ iPh, iPad, And, ПК |
 | 11-34 | ✅ iPh, iPad, And |  | `b32-planshet` | iPad, And | ✅ iPh, iPad, And |
-| 11-35 | ✅ iPh, iPad, And, ПК |  | `b32-akkaunt`, `b32-dannye` | iPh, And, ПК | ✅ iPh, And, ПК |
+| 11-35 | ✅ iPh, iPad, And, ПК |  | `b32-akkaunt`, `b32-dannye` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
 | 11-36 | ✅ iPh, iPad, ПК |  | `b32-admin` | ПК | ✅ iPh, iPad, ПК |
 | 11-37 | ✅ iPh, And, ПК |  | `b32-oplata` | iPh, And, ПК | ✅ iPh, And, ПК |
 | 11-38 | ✅ iPh, And, ПК |  | `b32-zapis` | iPh, And | ✅ iPh, And, ПК |
@@ -261,7 +261,7 @@
 | 11-59 | ✅ iPh, And, ПК |  | `b32-zapis` | iPh, And | ✅ iPh, And, ПК |
 | 11-60 | ✅ iPh, And, ПК |  | `b32-zapis` | iPh, And | ✅ iPh, And, ПК |
 | 11-61 | ✅ iPh, And, ПК |  | `b32-zapis` | iPh, And, ПК | ✅ iPh, And, ПК |
-| 11-N01 | ✅ iPh, iPad, And, ПК |  | `b3-1-g9` | iPh, And, ПК |  |
+| 11-N01 | ✅ iPh, iPad, And, ПК |  | `b3-1-g9` | iPh, And, ПК | ✅ iPh, iPad, And, ПК |
 | 11-N02 | — досмотр #2093 |  | своим шагом | iPh, And, ПК | — досмотр #2093 |
 | 11-N03 | — досмотр #2093 |  | своим шагом | iPh, And | — досмотр #2093 |
 | 11-N04 | ✅ iPh, And, ПК; починено, #2101 |  | `b32-tsentr` | iPh, And, ПК | ✅ iPh, And, ПК |
