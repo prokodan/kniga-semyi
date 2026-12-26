@@ -121,7 +121,7 @@ export interface EmailChangeStore {
   /** Занять попытку ДО сверки кода: параллельные запросы не проверят больше пяти кодов. false — попыток нет или заявка закрыта. */
   takeAttempt(id: string, confirmHmac: string): Promise<number | null>;
   codeOk(id: string, confirmHmac: string, at: string, log: ChangeLog): Promise<boolean>;
-  /** Условия на обоих сотрудников (права, SETTLED_HOURS) — и здесь, в самом UPDATE. */
+  /** Условия на обоих сотрудников (права, SETTLED_HOURS) — ещё раз здесь, в той же транзакции. */
   approve(id: string, o: { by: string; at: string }, log: ChangeLog): Promise<boolean>;
   close(id: string, o: { at: string; reason: ChangeClose }, log: ChangeLog): Promise<boolean>;
   /** Кого пора доделать: срок вышел или подтверждено и 24 часа прошли. */

@@ -2,7 +2,6 @@
 // EmailChangeStore (lib/staff/email-change.ts); тест — lib/db/staff/email-change.test.ts (PGlite со всеми миграциями).
 // Каждый шаг и его строка access_log — в одной транзакции: журнал не записался — шага не было. Условия шага стоят в самом
 // UPDATE (а не только в проверке до него): два одновременных нажатия не пройдут оба.
-import { sql } from "kysely";
 import { withTx, type DbOrTx, type Tx } from "@/lib/db/sql/core";
 import type { ChangeAccount, ChangeClose, ChangeLog, ChangeRow, EmailChangeStore, NewChange } from "@/lib/staff/email-change";
 import { EMAIL_CHANGE_ROLES, SETTLED_HOURS } from "@/lib/staff/email-change";
@@ -208,8 +207,21 @@ export class SqlEmailChangeStore implements EmailChangeStore {
   }
 
   approve(id: string, o: { by: string; at: string }, log: ChangeLog) {
-    return this.step(log, o.at, async (tx) =>
-      done(
+    return this.step(log, o.at, async (tx) => {
+      const r = await tx.selectFrom(T).select(["requested_by", "requested_at"]).where("id", "=", id).executeTakeFirst();
+      if (!r) return false;
+      // #2142: оба сотрудника — с этим правом и в списке не меньше суток до начала. Строки держим до конца шага: права не сменят посередине
+      const staff = await tx
+        .selectFrom("staff")
+        .select("id")
+        .where("id", "in", [r.requested_by, o.by])
+        .where("active", "=", true)
+        .where("role", "in", [...EMAIL_CHANGE_ROLES])
+        .where("updated_at", "<=", new Date(Date.parse(r.requested_at) - SETTLED_HOURS * 3600_000).toISOString())
+        .forShare()
+        .execute();
+      if (staff.length !== 2) return false;
+      return done(
         await tx
           .updateTable(T)
           .set({ approved_by: o.by, approved_at: o.at })
@@ -220,14 +232,9 @@ export class SqlEmailChangeStore implements EmailChangeStore {
           .where("code_ok_at", "is not", null)
           .where("requested_by", "<>", o.by)
           .where("expires_at", ">", o.at)
-          // #2142: оба сотрудника — с этим правом и в списке не меньше суток до начала заявки
-          .where(
-            sql<boolean>`(select count(*) from staff s where s.id in (${sql.ref(`${T}.requested_by`)}, ${o.by}::uuid) and s.active and s.role in (${sql.join([...EMAIL_CHANGE_ROLES])})
-              and s.updated_at <= ${sql.ref(`${T}.requested_at`)} - make_interval(hours => ${SETTLED_HOURS}::int)) = 2`,
-          )
           .executeTakeFirst(),
-      ),
-    );
+      );
+    });
   }
 
   close(id: string, o: { at: string; reason: ChangeClose }, log: ChangeLog) {
