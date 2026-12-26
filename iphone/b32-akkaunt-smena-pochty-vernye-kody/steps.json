@@ -1,0 +1,93 @@
+{
+ "scenario": "Смена почты: верные коды",
+ "file": "b32-akkaunt",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 753,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-20 Оба кода верные: почта новая",
+   "status": "прошёл",
+   "ms": 508,
+   "page": "/account/security",
+   "shots": [
+    "02-9-20-oba-koda-vernye-pochta-novaya.jpg",
+    "02-9-20-oba-koda-vernye-pochta-novaya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-20 Остальные устройства вышли",
+   "status": "прошёл",
+   "ms": 94,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-20 По старой почте книг не видно",
+   "status": "прошёл",
+   "ms": 995,
+   "page": "/account",
+   "shots": [
+    "04-9-20-po-staroy-pochte-knig-ne-vidno.jpg",
+    "04-9-20-po-staroy-pochte-knig-ne-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-21 Почта вернула письмо: «смените адрес»",
+   "status": "прошёл",
+   "ms": 116,
+   "page": "/account/security",
+   "shots": [
+    "05-9-21-pochta-vernula-pis-mo-smenite-adres.jpg",
+    "05-9-21-pochta-vernula-pis-mo-smenite-adres-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-19 «Да, выйти везде»: просит вход",
+   "status": "прошёл",
+   "ms": 108,
+   "page": "/login",
+   "shots": [
+    "06-9-19-da-vyyti-vezde-prosit-vhod.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-20 Вход по новой почте: книги на месте",
+   "status": "прошёл",
+   "ms": 886,
+   "page": "/account",
+   "shots": [
+    "07-9-20-vhod-po-novoy-pochte-knigi-na-meste.jpg",
+    "07-9-20-vhod-po-novoy-pochte-knigi-na-meste-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "1b085522"
+ ],
+ "site": []
+}

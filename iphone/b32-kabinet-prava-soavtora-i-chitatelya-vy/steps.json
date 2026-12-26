@@ -1,0 +1,263 @@
+{
+ "scenario": "Права соавтора и читателя, выход",
+ "file": "b32-kabinet",
+ "role": "соавтор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 1121,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-29 Соавтор: нет оплаты, возврата, удаления, журнала, «Снять доступ»",
+   "status": "прошёл",
+   "ms": 232,
+   "page": "/account/books/a5788f96…",
+   "shots": [
+    "02-9-29-soavtor-net-oplaty-vozvrata-udaleni.jpg",
+    "02-9-29-soavtor-net-oplaty-vozvrata-udaleni-ves.jpg"
+   ],
+   "remarks": [
+    "кнопок «убрать участника» у соавтора: 1 (Выйти из книги)"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "9-29 Соавтор: прямой запрос оплаты — отказ",
+   "status": "прошёл",
+   "ms": 30,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ответ 403: {\"error\":\"need_owner\",\"message\":\"Это может сделать только владелец книги. Войдите в аккаунт владельца.\"}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "9-29 Соавтор на странице оплаты",
+   "status": "прошёл",
+   "ms": 116,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "04-9-29-soavtor-na-stranice-oplaty.jpg"
+   ],
+   "remarks": [
+    "← К книге КНИГА СЕМЬИ · 우리 이야기 Книгу оформляет владелец ФК3 права iphone 51893813119 Оплату делает владелец книги — o•••@e•••.com. Вам ничего платить не нужно: всё, что он оформит, откроется и у вас. "
+   ]
+  },
+  {
+   "n": 5,
+   "title": "9-29 Соавтор может записать и править",
+   "status": "прошёл",
+   "ms": 179,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "05-9-29-soavtor-mozhet-zapisat-i-pravit.jpg",
+    "05-9-29-soavtor-mozhet-zapisat-i-pravit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-30 Читатель открывает книгу: записи нет",
+   "status": "прошёл",
+   "ms": 206,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "06-9-30-chitatel-otkryvaet-knigu-zapisi-net.jpg",
+    "06-9-30-chitatel-otkryvaet-knigu-zapisi-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-30 Читатель читает главу: править нельзя",
+   "status": "прошёл",
+   "ms": 135,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "07-9-30-chitatel-chitaet-glavu-pravit-nel-z.jpg",
+    "07-9-30-chitatel-chitaet-glavu-pravit-nel-z-ves.jpg"
+   ],
+   "remarks": [
+    "адрес: /chapter/…"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "9-30 Читатель: прямой запрос оплаты и записи — отказ",
+   "status": "прошёл",
+   "ms": 26,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "оплата 403, запись 403"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "9-30 Читатель на странице записи",
+   "status": "прошёл",
+   "ms": 120,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "09-9-30-chitatel-na-stranice-zapisi.jpg"
+   ],
+   "remarks": [
+    "Вы читатель этой книги Читатель смотрит и слушает книгу, а записывать рассказы и править главы могут рассказчик и соавторы. Если хотите записывать вместе, попросите владельца книги пригласить вас соав"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "9-36 Читателю кнопки «Собрать архив» нет",
+   "status": "прошёл",
+   "ms": 124,
+   "page": "/account/books/a5788f96…",
+   "shots": [
+    "10-9-36-chitatelyu-knopki-sobrat-arhiv-net.jpg",
+    "10-9-36-chitatelyu-knopki-sobrat-arhiv-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "9-47 Соавтор и читатель журнала не видят",
+   "status": "прошёл",
+   "ms": 92,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "9-27 «Сделать читателем»: права меняются сразу",
+   "status": "прошёл",
+   "ms": 402,
+   "page": "/account/books/a5788f96…",
+   "shots": [
+    "12-9-27-sdelat-chitatelem-prava-menyayutsya.jpg",
+    "12-9-27-sdelat-chitatelem-prava-menyayutsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "9-27 «Сделать соавтором»",
+   "status": "прошёл",
+   "ms": 106,
+   "page": "/account/books/a5788f96…",
+   "shots": [
+    "13-9-27-sdelat-soavtorom.jpg",
+    "13-9-27-sdelat-soavtorom-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "9-27 «Снять доступ»",
+   "status": "прошёл",
+   "ms": 57,
+   "page": "/account/books/a5788f96…",
+   "shots": [
+    "14-9-27-snyat-dostup.jpg",
+    "14-9-27-snyat-dostup-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "9-27 Личная ссылка снятого: «Эта ссылка устарела»",
+   "status": "прошёл",
+   "ms": 76,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "15-9-27-lichnaya-ssylka-snyatogo-eta-ssylka.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "9-28 «Выйти из книги»: книги в кабинете нет",
+   "status": "прошёл",
+   "ms": 471,
+   "page": "/account",
+   "shots": [
+    "16-9-28-vyyti-iz-knigi-knigi-v-kabinete-net.jpg",
+    "16-9-28-vyyti-iz-knigi-knigi-v-kabinete-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "9-28 Личная ссылка закрыта, книга владельца цела",
+   "status": "прошёл",
+   "ms": 307,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "17-9-28-lichnaya-ssylka-zakryta-kniga-vlade.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "9-47 Журнал: кто, когда и что",
+   "status": "прошёл",
+   "ms": 271,
+   "page": "/account/books/a5788f96…",
+   "shots": [
+    "18-9-47-zhurnal-kto-kogda-i-chto.jpg",
+    "18-9-47-zhurnal-kto-kogda-i-chto-ves.jpg"
+   ],
+   "remarks": [
+    "26 декабря в 09:05 Участник книги вышел из книги (соавтор) 26 декабря в 09:05 Участник книги снял доступ к книге (читатель) 26 декабря в 09:05 Участник книги сменил роль участника книги (читатель → соавтор) 26 декабря в 09:05 Участник книги сменил роль участника книги (соавтор → читатель)"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "9-31 Чужой вход: 404 без имени книги",
+   "status": "прошёл",
+   "ms": 105,
+   "page": "/account/books/a5788f96…",
+   "shots": [
+    "19-9-31-chuzhoy-vhod-404-bez-imeni-knigi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "9-31 Неверный адрес: 404",
+   "status": "прошёл",
+   "ms": 67,
+   "page": "/account/books/abc",
+   "shots": [
+    "20-9-31-nevernyy-adres-404.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "9-31 Без входа: «Вход» с возвратом обратно",
+   "status": "прошёл",
+   "ms": 453,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "a5788f96"
+ ],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}
