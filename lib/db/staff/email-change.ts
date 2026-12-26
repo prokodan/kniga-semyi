@@ -4,7 +4,7 @@
 // UPDATE (а не только в проверке до него): два одновременных нажатия не пройдут оба.
 import { withTx, type DbOrTx, type Tx } from "@/lib/db/sql/core";
 import type { ChangeAccount, ChangeClose, ChangeLog, ChangeRow, EmailChangeStore, NewChange } from "@/lib/staff/email-change";
-import { EMAIL_CHANGE_ROLES } from "@/lib/staff/email-change";
+import { EMAIL_CHANGE_ROLES, SETTLED_HOURS } from "@/lib/staff/email-change";
 
 const COLS = [
   "id",
@@ -143,6 +143,13 @@ export class SqlEmailChangeStore implements EmailChangeStore {
   byCancel(hmac: string) {
     return this.one("cancel_hmac", hmac);
   }
+  async openFor(accountId: string) {
+    if (!isUuid(accountId)) return null;
+    const r = await tagged(() =>
+      this.db.selectFrom(T).select(COLS).where("account_id", "=", accountId).where("closed_at", "is", null).where("applied_at", "is", null).orderBy("requested_at", "desc").limit(1).executeTakeFirst(),
+    );
+    return (r as ChangeRow | undefined) ?? null;
+  }
   async list(limit: number) {
     return (await tagged(() => this.db.selectFrom(T).select(COLS).orderBy("requested_at", "desc").limit(limit).execute())) as ChangeRow[];
   }
@@ -200,8 +207,21 @@ export class SqlEmailChangeStore implements EmailChangeStore {
   }
 
   approve(id: string, o: { by: string; at: string }, log: ChangeLog) {
-    return this.step(log, o.at, async (tx) =>
-      done(
+    return this.step(log, o.at, async (tx) => {
+      const r = await tx.selectFrom(T).select(["requested_by", "requested_at"]).where("id", "=", id).executeTakeFirst();
+      if (!r) return false;
+      // #2142: оба сотрудника — с этим правом и в списке не меньше суток до начала. Строки держим до конца шага: права не сменят посередине
+      const staff = await tx
+        .selectFrom("staff")
+        .select("id")
+        .where("id", "in", [r.requested_by, o.by])
+        .where("active", "=", true)
+        .where("role", "in", [...EMAIL_CHANGE_ROLES])
+        .where("updated_at", "<=", new Date(Date.parse(r.requested_at) - SETTLED_HOURS * 3600_000).toISOString())
+        .forShare()
+        .execute();
+      if (staff.length !== 2) return false;
+      return done(
         await tx
           .updateTable(T)
           .set({ approved_by: o.by, approved_at: o.at })
@@ -213,8 +233,8 @@ export class SqlEmailChangeStore implements EmailChangeStore {
           .where("requested_by", "<>", o.by)
           .where("expires_at", ">", o.at)
           .executeTakeFirst(),
-      ),
-    );
+      );
+    });
   }
 
   close(id: string, o: { at: string; reason: ChangeClose }, log: ChangeLog) {

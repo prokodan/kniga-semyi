@@ -6,6 +6,7 @@ import { deviceText, sessionLine } from "../_lib/sessions";
 import { ChangeEmailForm } from "./_ui/ChangeEmailForm";
 import { LogoutAllButton } from "./_ui/LogoutAllButton";
 import { SessionButton } from "./_ui/SessionButton";
+import { SupportEmailNotice } from "../_ui/SupportEmailNotice";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
@@ -52,7 +53,7 @@ const V3: typeof LEGACY = {
   danger: ENTRY_V3.dangerZone,
   dangerTitle: ENTRY_V3.dangerTitle,
 };
-export default async function SecurityPage() {
+export default async function SecurityPage({ searchParams }: { searchParams: Promise<{ sem?: string }> }) {
   if (!accountsOn()) notFound();
   const me = await requireAccount("/account/security");
   const [masked, sessions, bouncedAt] = await Promise.all([
@@ -60,12 +61,15 @@ export default async function SecurityPage() {
     me.service.sessions(me),
     me.service.emailBouncedAt(me.accountId).catch(() => null),
   ]);
+  const sp = await searchParams;
   const now = new Date();
   const v3 = await designV3();
   const { t, locale } = await getT();
   const c = v3 ? V3 : LEGACY;
   const body = (
     <>
+      <SupportEmailNotice accountId={me.accountId} back="security" done={sp.sem} />
+
       {bouncedAt && (
         // Т7а (#1036): почтовый сервер отклонил адрес насовсем — письма (кроме кодов) не шлём, пока почта не заработает
         <section role="alert" className={c.bounced} data-testid="email-bounced">

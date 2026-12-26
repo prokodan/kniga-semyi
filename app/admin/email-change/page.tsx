@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { Badge, fmtTime, Notice, Section } from "@/components/admin/ui";
 import { CODE_MAX_ATTEMPTS } from "@/lib/auth/core";
 import { staffStore } from "@/lib/db/staff";
-import { BASIS_RU, EMAIL_CHANGE_ROLES, isBasis, isOpen, type ChangeRow } from "@/lib/staff/email-change";
+import { BASIS_RU, EMAIL_CHANGE_ROLES, isBasis, isOpen, isSettled, type ChangeRow } from "@/lib/staff/email-change";
 import { emailChange, supportEmailOn } from "@/lib/staff/email-change-server";
 import { currentStaff, staffLabels } from "@/lib/staff/server";
 import { superPage } from "../_lib/super";
@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Сменить почту человеку · админка · Книга семьи", robots: { index: false, follow: false } };
 
 const CLOSE_RU: Record<string, string> = {
-  owner: "остановлена с прежней почты: «Это не я»",
+  owner: "остановлена хозяином аккаунта: «Это не я»",
   staff: "остановлена сотрудником",
   expired: "срок вышел",
   // занят ли адрес другим человеком, сотруднику не говорим
@@ -45,7 +45,7 @@ export default async function EmailChangePage({ searchParams }: { searchParams: 
     if (ec && store && me) {
       const staff = await store.listStaff();
       labels = await staffLabels(staff);
-      helpers = staff.filter((s) => s.active && s.id !== me.row.id && (EMAIL_CHANGE_ROLES as readonly string[]).includes(s.role)).length;
+      helpers = staff.filter((s) => s.active && s.id !== me.row.id && (EMAIL_CHANGE_ROLES as readonly string[]).includes(s.role) && isSettled(s, now)).length;
       rows = await ec.list(60);
       card = account ? await ec.card(account) : null;
     }
@@ -67,7 +67,8 @@ export default async function EmailChangePage({ searchParams }: { searchParams: 
       {!ec ? <Notice tone="err">Смена почты не настроена: нужны DATABASE_URL, AUTH_PEPPER и ACCOUNT_KEY.</Notice> : null}
       {loadErr ? <Notice tone="err">Не удалось прочитать заявки: {loadErr}</Notice> : null}
       {!me ? <Notice tone="err">Вы вошли по запасному PIN. Менять почту может только сотрудник, вошедший кодом на почту.</Notice> : null}
-      {me && helpers === 0 ? <Notice tone="err">Подтвердить заявку некому: нужен ещё один сотрудник с ролью «поддержка» или «суперадмин». Добавьте его до начала заявки.</Notice> : null}
+      {me && !isSettled(me.row, now) ? <Notice tone="err">Начать заявку пока нельзя: вас добавили или сменили вам роль меньше суток назад.</Notice> : null}
+      {me && helpers === 0 ? <Notice tone="err">Подтвердить заявку некому: нужен ещё один сотрудник с ролью «поддержка» или «суперадмин», добавленный не меньше суток назад.</Notice> : null}
       {me && stale ? (
         <Notice tone="info">
           Чтобы найти, начать или подтвердить, нужен свежий код (≤ 10 мин):{" "}

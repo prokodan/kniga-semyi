@@ -11,6 +11,7 @@ import { rodForMe } from "@/lib/rod/shown";
 import { lifecycleStore } from "@/lib/db/cabinet";
 import { setRemindersAction } from "./actions";
 import { LogoutButton } from "./_ui/LogoutButton";
+import { SupportEmailNotice } from "./_ui/SupportEmailNotice";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
@@ -31,7 +32,7 @@ export async function generateMetadata(): Promise<Metadata> {
 // Т9 (#1081): «Открыть книгу» — личная ссылка участника (family_tokens вида member: права — роль в книге, убрали из книги —
 // ссылка отозвана; выводится из id строки и перца, открытым текстом не хранится). #1079: «Создать ещё книгу» внизу списка —
 // /start?from=<личная ссылка книги, где вы владелец>: вторая книга −20 % по существующим правилам (payments_v2, связь плательщика).
-type Search = Promise<{ joined?: string; reminders?: string; claim?: string }>;
+type Search = Promise<{ joined?: string; reminders?: string; claim?: string; sem?: string }>;
 
 /** S1г: вход через Google прошёл, а книга (кнопка на /start) не привязалась — почему (правило Р8, как у кода). */
 // Т14 (#1172): other_region — книга в другом регионе, чем аккаунт (вход через Google / код на хосте региона)
@@ -138,6 +139,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const c = v3 ? V3 : LEGACY;
   const body = (
     <>
+      <SupportEmailNotice accountId={me.accountId} back="account" done={sp.sem} />
+
       {bouncedAt && (
         // Т7а (#1036): почта не принимает письма — тёплое предупреждение и путь к смене адреса
         <Link

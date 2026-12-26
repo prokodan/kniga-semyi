@@ -4,9 +4,11 @@
 //   1. сотрудник находит аккаунт по прежней почте (видит маску и число книг) и называет, как проверил человека;
 //   2. на прежний адрес сразу уходит «Поддержка меняет почту» со ссылкой «Это не я», на новый — код и одноразовая ссылка;
 //   3. код вводит сам человек на странице из письма — сотрудник кода не видит и не спрашивает;
-//   4. подтверждает ДРУГОЙ сотрудник, который был в списке до начала заявки;
+//   4. подтверждает ДРУГОЙ сотрудник. Оба, начавший и подтвердивший, — в списке не меньше суток до начала, и права им за это
+//      время не меняли (#2142): второго сотрудника нельзя завести под одну заявку;
 //   5. через 24 часа от начала задание auth.support_email меняет почту и закрывает вход на всех устройствах.
-// «Это не я» останавливает заявку в любой момент до шага 5. Все проверки — здесь и в базе (support_email_changes), экран
+// «Это не я» останавливает заявку в любой момент до шага 5 — по ссылке из письма или в кабинете (#2143: прежний ящик не открывается,
+// а вход на телефоне ещё есть). Все проверки — здесь и в базе (support_email_changes), экран
 // только показывает. Строка access_log пишется в одной транзакции с шагом: нет журнала — нет действия.
 // Чистый модуль: хранилище, письма, часы и адреса приходят параметрами (тесты — lib/db/staff/email-change.test.ts на PGlite).
 // Принцип приватности №1: адреса, коды и ссылки — в базе только HMAC и шифртекст; в журнале — короткий id аккаунта.
@@ -41,6 +43,11 @@ export const isBasis = (v: unknown): v is Basis => typeof v === "string" && Obje
 
 /** Кому доступна смена почты: поддержка и суперадмин. */
 export const EMAIL_CHANGE_ROLES = ["superadmin", "support"] as const;
+
+/** #2142: сколько часов до начала заявки сотрудник уже должен быть в списке с теми же правами. */
+export const SETTLED_HOURS = 24;
+/** updated_at меняют добавление, смена роли и включение — значит, с этого времени права те же. */
+export const isSettled = (s: Pick<StaffRow, "updated_at">, at: string | number) => Date.parse(s.updated_at) <= (typeof at === "number" ? at : Date.parse(at)) - SETTLED_HOURS * HOUR;
 
 export type ChangeClose = "owner" | "staff" | "expired" | "taken" | "changed" | "mail_failed";
 
@@ -106,12 +113,15 @@ export interface EmailChangeStore {
   byId(id: string): Promise<ChangeRow | null>;
   byConfirm(hmac: string): Promise<ChangeRow | null>;
   byCancel(hmac: string): Promise<ChangeRow | null>;
+  /** Незакрытая заявка аккаунта (открытая — не больше одной; срок проверяет вызывающий). */
+  openFor(accountId: string): Promise<ChangeRow | null>;
   list(limit: number): Promise<ChangeRow[]>;
   /** Новое письмо: прежние ссылка и код перестают подходить. false — заявка не ждёт кода, рано или писем уже MAX_SENDS. */
   newLetter(id: string, o: { confirmHmac: string; codeHmac: string; at: string; lastSentBefore: string; maxSends: number }, log: ChangeLog): Promise<boolean>;
   /** Занять попытку ДО сверки кода: параллельные запросы не проверят больше пяти кодов. false — попыток нет или заявка закрыта. */
   takeAttempt(id: string, confirmHmac: string): Promise<number | null>;
   codeOk(id: string, confirmHmac: string, at: string, log: ChangeLog): Promise<boolean>;
+  /** Условия на обоих сотрудников (права, SETTLED_HOURS) — ещё раз здесь, в той же транзакции. */
   approve(id: string, o: { by: string; at: string }, log: ChangeLog): Promise<boolean>;
   close(id: string, o: { at: string; reason: ChangeClose }, log: ChangeLog): Promise<boolean>;
   /** Кого пора доделать: срок вышел или подтверждено и 24 часа прошли. */
@@ -155,7 +165,7 @@ const STAFF_ERRORS = {
   too_soon: "Новое письмо можно отправить через минуту после прежнего, всего — не больше пяти.",
   no_code: "Сначала человек должен ввести код из письма.",
   need_other: "Свою заявку подтверждает другой сотрудник.",
-  too_new: "Подтвердить может только тот, кто был в списке сотрудников до начала этой заявки и чьи права с тех пор не меняли.",
+  too_new: "Начать и подтвердить смену почты могут только сотрудники, которые были в списке не меньше суток до начала заявки и чьи права с тех пор не меняли.",
 } as const;
 export type StaffError = keyof typeof STAFF_ERRORS;
 export type StaffOutcome<T> = { ok: true; value: T } | { ok: false; error: StaffError; message: string };
@@ -252,6 +262,7 @@ export function createEmailChange(d: EmailChangeDeps) {
     }): Promise<StaffOutcome<{ id: string; notBefore: string; oldRejected: boolean; shown: string[] }>> {
       const me = await staff(i.staffId);
       if (!me) return fail("not_staff");
+      if (!isSettled(me, now().getTime())) return fail("too_new");
       if (d.mailer.mode === "log" || !d.origin) return fail("mail_off");
       const email = normalizeEmail(i.newEmail ?? "");
       if (!isEmail(email)) return fail("bad_email");
@@ -348,7 +359,7 @@ export function createEmailChange(d: EmailChangeDeps) {
       }
     },
 
-    /** Подтверждает другой сотрудник, после кода человека. Кто начал — не может; кого добавили или правили позже — тоже. */
+    /** Подтверждает другой сотрудник, после кода человека. Кто начал — не может; кого добавили или правили позже чем за сутки до начала — тоже. */
     async approve(i: { staffId: string; id: string; ipHash: string | null }): Promise<StaffOutcome<{ notBefore: string }>> {
       const me = await staff(i.staffId);
       if (!me) return fail("not_staff");
@@ -356,7 +367,8 @@ export function createEmailChange(d: EmailChangeDeps) {
       const t = now();
       if (!r || !isOpen(r, t.getTime()) || r.approved_at) return fail("gone");
       if (r.requested_by === me.id) return fail("need_other");
-      if (Date.parse(me.updated_at) >= Date.parse(r.requested_at)) return fail("too_new");
+      const starter = await staff(r.requested_by);
+      if (!isSettled(me, r.requested_at) || !starter || !isSettled(starter, r.requested_at)) return fail("too_new");
       if (!r.code_ok_at) return fail("no_code");
       const ok = await d.store.approve(r.id, { by: me.id, at: t.toISOString() }, entry(staffWho(me, i.ipHash), "support_email_approve", r.account_id, r));
       return ok ? { ok: true, value: { notBefore: r.not_before } } : fail("gone");
@@ -436,6 +448,28 @@ export function createEmailChange(d: EmailChangeDeps) {
       if (state !== "can") return state;
       if (await d.store.close(r.id, { at, reason: "owner" }, entry({ kind: "family", id: r.account_id }, "support_email_cancel", r.account_id, r))) return "stopped";
       return cancelState(await d.store.byId(r.id), t.getTime());
+    },
+
+    // ── кабинет хозяина аккаунта (#2143): вход уже есть, секрет из письма не нужен ──
+
+    /** Идёт ли сейчас смена почты этого аккаунта. Только чтение. */
+    async openFor(accountId: string): Promise<{ id: string; notBefore: string } | null> {
+      const r = await d.store.openFor(accountId);
+      return r && isOpen(r, now().getTime()) ? { id: r.id, notBefore: r.not_before } : null;
+    },
+
+    /** «Это не я» из кабинета. accountId — из сессии, не из формы: чужую заявку остановить нельзя. */
+    async cancelByOwner(i: { accountId: string; id: string }): Promise<CancelState> {
+      const t = now();
+      const mine = async () => {
+        const r = await d.store.byId(i.id);
+        return r?.account_id === i.accountId ? r : null;
+      };
+      const r = await mine();
+      const state = cancelState(r, t.getTime());
+      if (!r || state !== "can") return state;
+      if (await d.store.close(r.id, { at: t.toISOString(), reason: "owner" }, entry({ kind: "family", id: r.account_id }, "support_email_cancel", r.account_id, r))) return "stopped";
+      return cancelState(await mine(), t.getTime());
     },
 
     // ── задание auth.support_email ──

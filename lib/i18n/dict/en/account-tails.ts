@@ -65,5 +65,6 @@ export const accountTails: Record<keyof typeof RU, string> = {
   "at.sem.stop.button": "This isn't me, stop",
   "at.sem.stop.done": "The change is stopped. Your account email stays the same.",
   "at.sem.stop.applied": "The email has already changed, so it can't be stopped from here. Write to support as soon as you can.",
+  "at.sem.cab.title": "Support is changing your account email",
   "at.sem.lost": "Can't open your old mailbox any more? Write to support: we'll check that the account is yours and send a code to the new email, which you enter yourself. A letter with an “This isn't me” button goes to the old one. The email changes no sooner than 24 hours later, and the log keeps a record.",
 };

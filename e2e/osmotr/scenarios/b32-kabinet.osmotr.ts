@@ -667,6 +667,15 @@ osmotr("Письма по пути семьи", { role: "владелец", time
     const bylo = (await ushlo(c.email)).filter((t) => t === "lc_inactive").length;
     expect((await pisma(c)).filter((t) => t === "lc_inactive")).toHaveLength(bylo);
   }, { shot: false });
+  await osm.check("9-50 «Глава «Корни» готова»: через час после стены оплаты, один раз, только днём", async () => {
+    await must("стена два часа назад", db().from("product_events").insert({ family_id: b.id, kind: "paywall_shown", created_at: proshlo(DEN / 12) }));
+    await must("глава два часа назад", db().from("book_chapters").update({ created_at: proshlo(DEN / 12), updated_at: proshlo(DEN / 12) }).eq("family_id", b.id));
+    const n = (await pisma(b)).filter((t) => t === "lc_roots_ready").length;
+    const chas = (new Date().getUTCHours() + 5) % 24;
+    osm.note(`в Алматы ${chas} ч, писем: ${n}`);
+    expect(n).toBe(chas >= 9 && chas < 21 ? 1 : 0);
+    expect((await pisma(b)).filter((t) => t === "lc_roots_ready")).toHaveLength(n);
+  }, { shot: false });
   await osm.check("9-51 «Книга собрана» — один раз", async () => {
     await oplacheno(b.id);
     await must("книга", db().from("books").insert({ family_id: b.id, title: osm.bookName("письма"), status: "ready", built_at: new Date().toISOString() }));

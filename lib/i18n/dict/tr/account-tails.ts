@@ -65,5 +65,6 @@ export const accountTails: Record<keyof typeof RU, string> = {
   "at.sem.stop.button": "Bu ben değilim, durdur",
   "at.sem.stop.done": "Değişiklik durduruldu. Hesap e-postanız aynı kaldı.",
   "at.sem.stop.applied": "E-posta zaten değişti, buradan durdurulamaz. En kısa sürede destek ekibimize yazın.",
+  "at.sem.cab.title": "Destek ekibi hesap e-postanızı değiştiriyor",
   "at.sem.lost": "Eski e-postanızı artık açamıyor musunuz? Destek ekibimize yazın: hesabın size ait olduğunu kontrol eder, yeni e-postanıza bir kod göndeririz; kodu siz girersiniz. Eski adrese “Bu ben değilim” düğmesi olan bir e-posta gider. E-posta en az 24 saat sonra değişir ve değişiklik kayda geçer.",
 };

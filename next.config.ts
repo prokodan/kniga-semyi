@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { ADMIN_MOVED } from "./app/admin/_lib/nav";
 import { canonicalHostRedirects } from "./lib/hosting";
+import { PROMO_BROKEN_LINK } from "./lib/payments/promo/broken-link";
 import { securityHeaders } from "./lib/security-headers";
 
 /** А4-4: бинарник ffmpeg-static (необязательная зависимость: не скачался — копии для iPhone не делаются, остальное работает). */
@@ -19,7 +20,8 @@ const nextConfig: NextConfig = {
   // Л1: страницы с *.vercel.app → домен (APP_ORIGIN), только Production и только если APP_ORIGIN задан; /api/* не трогаем.
   // Читается при сборке — смена APP_ORIGIN вступает в силу после Redeploy (docs/LAUNCH.md).
   // 3А: старые адреса админки — на новые; временный редирект, чтобы откат не держали кэши браузеров.
-  redirects: async () => [...canonicalHostRedirects(process.env), ...ADMIN_MOVED.map((m) => ({ ...m, has: m.has && [...m.has], permanent: false }))],
+  // #2149: ссылка с промокодом, у которой оборвана кодировка, — на главную, а не ошибка сервера.
+  redirects: async () => [...canonicalHostRedirects(process.env), PROMO_BROKEN_LINK, ...ADMIN_MOVED.map((m) => ({ ...m, has: m.has && [...m.has], permanent: false }))],
   // Промпты читаются с диска в серверных функциях — включаем их в бандл Vercel.
   outputFileTracingIncludes: {
     // #577: документы content/legal/*.md (политика и согласие) читаются с диска — страницы /legal/* и запись согласия.
