@@ -1,0 +1,109 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.97:3000
+[32m[1m✓[22m[39m Ready in 98ms
+[32m[1m✓[22m[39m Running next.config.ts took 165ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 842 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 765 мс
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[mail] console login_code h:0d4336ab
+[mail] console owner_claimed h:0d4336ab
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[sql] область move: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[mail] console owner_claimed h:0d4336ab
+[mail] console login_code h:5478b659
+[mail] console owner_claimed h:5478b659
+[mail] console lc_first_chapter h:0d4336ab
+[mail] console lc_welcome h:0d4336ab
+[mail] console lc_welcome h:5478b659
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[book.pdf] 6ce74c06: вёрстка, 4 стр., 42 КБ
+[tick] расписание: —; выполнено 6/6 (mail.lifecycle×3, book.pdf×3); повтор 0, dead 0
+[sql] область links: Kysely (unknown)
+[book] 6ce74c06…: 1 глав (рассказов 1), 4 стр., 42 КБ, 131 мс
+[mail] console login_code h:6b2ad5bd
+[mail] console owner_claimed h:6b2ad5bd
+[mail] console owner_claimed h:6b2ad5bd
+[mail] console login_code h:ff15335b
+[mail] console owner_claimed h:ff15335b
+[mail] console login_code h:64625c1a
+[mail] console owner_claimed h:64625c1a
+[mail] console invite h:9161ced3
+[mail] console login_code h:e843ff53
+[sql] область voices: Kysely (unknown)
+[mail] console owner_transfer_ask h:e843ff53
+[mail] console login_code h:9161ced3
+[mail] console link_reissued h:64625c1a
+[cabinet] ссылка ff99e5fe перевыпущена владельцем (старых отозвано: 1)
+[mail] console login_code h:8360e53f
+[mail] console login_code h:71ba5bb9
+[mail] console owner_claimed h:71ba5bb9
+[mail] console invite h:bfd037d9
+[mail] console login_code h:bfd037d9
+[mail] console owner_transfer_ask h:bfd037d9
+[mail] console owner_transferred h:71ba5bb9
+[mail] console owner_transferred h:bfd037d9
+[mail] console deletion_scheduled h:bfd037d9
+[cabinet] удаление 3277de00 запланировано (владелец) на 2027-01-02
+[mail] console login_code h:ef98c9e4
+[mail] console owner_claimed h:ef98c9e4
+[mail] console login_code h:ef98c9e4
+[mail] console login_code h:dda409b0
