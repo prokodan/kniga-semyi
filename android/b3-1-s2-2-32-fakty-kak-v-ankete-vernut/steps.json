@@ -1,0 +1,96 @@
+{
+ "scenario": "2-32 Факты: как в анкете, вернуть, как в рассказе, оставить как есть",
+ "file": "b3-1-s2",
+ "role": "соавтор",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Две карточки в «Фактах»",
+   "status": "прошёл",
+   "ms": 152,
+   "page": "/f/<скрыто>/decisions",
+   "shots": [
+    "01-dve-kartochki-v-faktah.jpg"
+   ],
+   "remarks": [
+    "счётчик: 2"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Год рождения: «Как в анкете» — карточка ушла, год прежний",
+   "status": "прошёл",
+   "ms": 270,
+   "page": "/f/<скрыто>/decisions",
+   "shots": [
+    "02-god-rozhdeniya-kak-v-ankete-kartochka-us.jpg"
+   ],
+   "remarks": [
+    "сообщение: «Готово — книга пересоберётся.»"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Вернуть вопрос»: снова ждёт ответа",
+   "status": "прошёл",
+   "ms": 596,
+   "page": "/f/<скрыто>/decisions",
+   "shots": [
+    "03-vernut-vopros-snova-zhdet-otveta.jpg"
+   ],
+   "remarks": [
+    "сообщение: «Готово — книга пересоберётся.»"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "«Как в рассказе»: в анкете 1941",
+   "status": "прошёл",
+   "ms": 588,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "04-kak-v-rasskaze-v-ankete-1941.jpg",
+    "04-kak-v-rasskaze-v-ankete-1941-ves.jpg"
+   ],
+   "remarks": [
+    "сообщение: «Готово — книга пересоберётся.»",
+    "на странице книги 1941: есть, 1940: нет"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Две главы спорят: «Исправить: …» открывает рассказ",
+   "status": "прошёл",
+   "ms": 517,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "05-dve-glavy-sporyat-ispravit-otkryvaet-ras.jpg",
+    "05-dve-glavy-sporyat-ispravit-otkryvaet-ras-ves.jpg"
+   ],
+   "remarks": [
+    "ссылки: "
+   ]
+  },
+  {
+   "n": 6,
+   "title": "«Оставить как есть», потом «Вернуть вопрос»",
+   "status": "прошёл",
+   "ms": 1105,
+   "page": "/f/<скрыто>/decisions",
+   "shots": [
+    "06-ostavit-kak-est-potom-vernut-vopros.jpg"
+   ],
+   "remarks": [
+    "сообщение: «Готово — книга пересоберётся.»",
+    "сообщение: «Готово — книга пересоберётся.»"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

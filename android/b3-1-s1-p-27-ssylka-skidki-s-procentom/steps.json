@@ -1,0 +1,73 @@
+{
+ "scenario": "П-27 Ссылка скидки с процентом в коде",
+ "file": "b3-1-s1",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Ссылка /checkout/promo/50%25: не падает",
+   "status": "прошёл",
+   "ms": 178,
+   "page": "/",
+   "shots": [
+    "01-ssylka-checkout-promo-50-25-ne-padaet.jpg",
+    "01-ssylka-checkout-promo-50-25-ne-padaet-ves.jpg"
+   ],
+   "remarks": [
+    "ответ 200, пришли на /"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Ссылка /checkout/promo/%2525: не падает",
+   "status": "прошёл",
+   "ms": 76,
+   "page": "/",
+   "shots": [
+    "02-ssylka-checkout-promo-2525-ne-padaet.jpg",
+    "02-ssylka-checkout-promo-2525-ne-padaet-ves.jpg"
+   ],
+   "remarks": [
+    "ответ 200, пришли на /"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Ссылка /checkout/promo/SALE%2550: не падает",
+   "status": "прошёл",
+   "ms": 105,
+   "page": "/",
+   "shots": [
+    "03-ssylka-checkout-promo-sale-2550-ne-padae.jpg",
+    "03-ssylka-checkout-promo-sale-2550-ne-padae-ves.jpg"
+   ],
+   "remarks": [
+    "ответ 200, пришли на /"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Ссылка /checkout/promo/%E0%A4%A: не падает",
+   "status": "упал",
+   "ms": 42,
+   "page": "/checkout/promo/%E0%A4%A",
+   "shots": [
+    "04-ssylka-checkout-promo-e0-a4-a-ne-padaet-upal.jpg"
+   ],
+   "remarks": [
+    "ответ 500, пришли на /checkout/promo/%E0%A4%A"
+   ],
+   "error": "expect(received).toBeLessThan(expected)\n\nExpected: < 500\nReceived:   500"
+  }
+ ],
+ "books": [],
+ "site": [
+  "ответ 500: GET /checkout/promo/%E0%A4%A",
+  "консоль: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+ ]
+}

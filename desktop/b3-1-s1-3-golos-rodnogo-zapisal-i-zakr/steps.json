@@ -1,0 +1,52 @@
+{
+ "scenario": "№3 Голос родного: записал и закрыл вкладку до отправки",
+ "file": "b3-1-s1",
+ "role": "родной",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Ссылка родных: согласие",
+   "status": "прошёл",
+   "ms": 792,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "01-ssylka-rodnyh-soglasie.jpg",
+    "01-ssylka-rodnyh-soglasie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Записал голос, остановил",
+   "status": "прошёл",
+   "ms": 6090,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "02-zapisal-golos-ostanovil.jpg",
+    "02-zapisal-golos-ostanovil-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Закрыл и открыл снова: запись на месте",
+   "status": "прошёл",
+   "ms": 741,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "03-zakryl-i-otkryl-snova-zapis-na-meste.jpg",
+    "03-zakryl-i-otkryl-snova-zapis-na-meste-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "ошибка страницы: Failed to read the 'localStorage' property from 'Window': Access is denied for this document."
+ ]
+}

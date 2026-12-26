@@ -1,0 +1,26 @@
+{
+ "scenario": "1-11 1-19 /start без новой карточки и без шага «Страна»",
+ "file": "b3-1-s1x",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Какие флаги включены",
+   "status": "прошёл",
+   "ms": 39,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "start_v3 вкл, country_gate_v1 вкл, family_region вкл",
+    "обе строки проверяются только в прогоне «как в проде»: эти флаги общие на сайт"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

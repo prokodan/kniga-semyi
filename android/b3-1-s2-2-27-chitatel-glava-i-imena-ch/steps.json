@@ -1,0 +1,42 @@
+{
+ "scenario": "2-27 Читатель: глава и имена — читает, но не правит",
+ "file": "b3-1-s2",
+ "role": "читатель",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Глава: читается, кнопок правки нет",
+   "status": "прошёл",
+   "ms": 152,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-glava-chitaetsya-knopok-pravki-net.jpg"
+   ],
+   "remarks": [
+    "ответ 200",
+    "кнопки правки: нет"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Словарь имён: читается, кнопок правки нет",
+   "status": "прошёл",
+   "ms": 104,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "02-slovar-imen-chitaetsya-knopok-pravki-net.jpg"
+   ],
+   "remarks": [
+    "ответ 200",
+    "кнопки правки: нет"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

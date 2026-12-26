@@ -1,0 +1,62 @@
+{
+ "scenario": "1-29 Загрузить картинку и файл больше 50 МБ",
+ "file": "b3-1-s1x",
+ "role": "рассказчик",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыл запись",
+   "status": "прошёл",
+   "ms": 322,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-otkryl-zapis.jpg",
+    "01-otkryl-zapis-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Выбрал картинку: «Это не похоже на аудиозапись»",
+   "status": "прошёл",
+   "ms": 16,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-vybral-kartinku-eto-ne-pohozhe-na-audioz.jpg",
+    "02-vybral-kartinku-eto-ne-pohozhe-na-audioz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Выбрал звук больше 50 МБ: «Файл больше 50 МБ»",
+   "status": "прошёл",
+   "ms": 95,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-vybral-zvuk-bol-she-50-mb-fayl-bol-she-5.jpg",
+    "03-vybral-zvuk-bol-she-50-mb-fayl-bol-she-5-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Выбрал хороший файл: отправился",
+   "status": "прошёл",
+   "ms": 1481,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-vybral-horoshiy-fayl-otpravilsya.jpg",
+    "04-vybral-horoshiy-fayl-otpravilsya-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

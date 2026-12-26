@@ -1,0 +1,62 @@
+{
+ "scenario": "№1 Хранилище не отдало запись: рассказ расшифровывается сам потом",
+ "file": "b3-1-s1",
+ "role": "рассказчик",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Рассказ отправлен",
+   "status": "прошёл",
+   "ms": 1881,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-rasskaz-otpravlen.jpg",
+    "01-rasskaz-otpravlen-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Хранилище не ответило: рассказ ждёт, а не «не получилось»",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "статус transcribing, отметка: storage-retry"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Экран рассказа после сбоя",
+   "status": "прошёл",
+   "ms": 123,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "03-ekran-rasskaza-posle-sboya.jpg"
+   ],
+   "remarks": [
+    "статус transcribing, ошибка: storage-retry"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Сторож сам взял рассказ снова",
+   "status": "прошёл",
+   "ms": 30457,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "04-storozh-sam-vzyal-rasskaz-snova.jpg",
+    "04-storozh-sam-vzyal-rasskaz-snova-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

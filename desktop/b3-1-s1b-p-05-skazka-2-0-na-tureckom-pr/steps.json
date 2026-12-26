@@ -1,0 +1,57 @@
+{
+ "scenario": "П-05 Сказка 2.0 на турецком: предложена и пишется",
+ "file": "b3-1-s1b",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Сказка написана",
+   "status": "прошёл",
+   "ms": 169,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "01-skazka-napisana.jpg",
+    "01-skazka-napisana-ves.jpg"
+   ],
+   "remarks": [
+    "покупка 200 {\"kind\":\"tale2\",\"threshold\":{\"sections\":7,\"needSections\":4,\"stories\":12,\"needStories\":12,\"open\":true},\"access\":{\"open\":true,\"source\":\"purchase\",\"rewritesLeft\":1; письмо 200 {\"kind\":\"tale2\",\"threshold\":{\"sections\":7,\"needSections\":4,\"stories\":12,\"needStories\":12,\"open\":true},\"access\":{\"open\":true,\"source\":\"purchase\",\"rewritesLeft\":1"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Türkçe: сказка открылась на турецком",
+   "status": "прошёл",
+   "ms": 1560,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "02-t-rk-e-skazka-otkrylas-na-tureckom.jpg",
+    "02-t-rk-e-skazka-otkrylas-na-tureckom-ves.jpg"
+   ],
+   "remarks": [
+    "вкладка Türkçe есть: true",
+    "ответ 200: {\"title\":\"(deneme çeviri) Журавлёнок, который умел ждать\",\"pages\":[\"(deneme çeviri) Давным-давно у тихой реки жила журавлиная семья. Самым маленьким в ней был Журавлёнок в синем шарфике. Он любил слуш"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "PDF сказки на турецком отдаётся",
+   "status": "прошёл",
+   "ms": 143,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "03-pdf-skazki-na-tureckom-otdaetsya.jpg",
+    "03-pdf-skazki-na-tureckom-otdaetsya-ves.jpg"
+   ],
+   "remarks": [
+    "PDF tr: 200"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

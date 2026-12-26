@@ -1,0 +1,80 @@
+{
+ "scenario": "П-03 Печать: спрашивают ли, куда и кому везти книгу",
+ "file": "b3-1-s1",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Печатная версия: экран оплаты",
+   "status": "прошёл",
+   "ms": 141,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "01-pechatnaya-versiya-ekran-oplaty.jpg",
+    "01-pechatnaya-versiya-ekran-oplaty-ves.jpg"
+   ],
+   "remarks": [
+    "оплата: полей 8; про адрес: «в зашифрованном виде и стираем после вручения. Кому Телефон получателя Адрес Страна, город, улица, дом, квартира, индекс Код общины или пром»"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Без адреса не платит: просит указать, куда отправить",
+   "status": "прошёл",
+   "ms": 192,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "02-bez-adresa-ne-platit-prosit-ukazat-kuda.jpg",
+    "02-bez-adresa-ne-platit-prosit-ukazat-kuda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Оплатил (демо)",
+   "status": "прошёл",
+   "ms": 168,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-oplatil-demo.jpg",
+    "03-oplatil-demo-ves.jpg"
+   ],
+   "remarks": [
+    "после оплаты: полей 0; про адрес: ни слова"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Настройки книги в кабинете",
+   "status": "прошёл",
+   "ms": 137,
+   "page": "/account/books/8caa9dd4…",
+   "shots": [
+    "04-nastroyki-knigi-v-kabinete.jpg",
+    "04-nastroyki-knigi-v-kabinete-ves.jpg"
+   ],
+   "remarks": [
+    "кабинет: полей 5; про адрес: «ачен Печатная · Стандарт Печать: оплачена, готовим к печати Адрес доставки сохранён в зашифрованном виде. После вручения мы его сотрём. Изме»"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Адрес доставки где-то спросили",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/8caa9dd4…",
+   "shots": [
+    "05-adres-dostavki-gde-to-sprosili.jpg",
+    "05-adres-dostavki-gde-to-sprosili-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

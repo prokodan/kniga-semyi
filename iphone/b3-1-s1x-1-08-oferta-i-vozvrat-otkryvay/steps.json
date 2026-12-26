@@ -1,0 +1,38 @@
+{
+ "scenario": "1-08 Оферта и возврат: открываются, ждут юриста, закрыты от поиска",
+ "file": "b3-1-s1x",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Документ /legal/offer",
+   "status": "прошёл",
+   "ms": 309,
+   "page": "/legal/offer",
+   "shots": [
+    "01-dokument-legal-offer.jpg",
+    "01-dokument-legal-offer-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Документ /legal/refund",
+   "status": "прошёл",
+   "ms": 91,
+   "page": "/legal/refund",
+   "shots": [
+    "02-dokument-legal-refund.jpg",
+    "02-dokument-legal-refund-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,83 @@
+{
+ "scenario": "2-24 Один рассказ правят с двух устройств, без сети и уходят не сохранив",
+ "file": "b3-1-s2",
+ "role": "соавтор",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыли на двух устройствах, первое сохранило",
+   "status": "прошёл",
+   "ms": 591,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "01-otkryli-na-dvuh-ustroystvah-pervoe-sohra.jpg",
+    "01-otkryli-na-dvuh-ustroystvah-pervoe-sohra-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Второе сохраняет поверх: экран говорит, что текст изменился",
+   "status": "прошёл",
+   "ms": 175,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "02-vtoroe-sohranyaet-poverh-ekran-govorit-c.jpg",
+    "02-vtoroe-sohranyaet-poverh-ekran-govorit-c-ves.jpg"
+   ],
+   "remarks": [
+    "в книге теперь «Правка первого»; экран второго: Пока вы правили, этот рассказ изменили на другом устройстве. Ваш текст не потерялся — выберите, какой оставить.\n\nСейчас в книге так:\n\nПравка первого\n\nОтец говорил: корень у нас там, а жить нам здесь.\n\nМои родители родились на Дальнем Востоке, под Владивостоком. В тридцать седьмом году их посадили в товарный вагон и повезли в Казахстан. Ехали больше месяца, мама рассказывала, что в дороге умер её младший брат.\nПривезли их в Уштобе, осенью, в голую степь. Первую зиму жили в землянках, которые вырыли сами. Местные казахи приносили им молоко и лепёшки — отец до конца жизни это помнил и нам наказывал помнить.\nОтец говорил: корень у нас там, а жить нам здесь.\n\nСохранить мой текст\nОставить тот, что в книге"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Без сети: понятная ошибка, правка на экране, потом сохраняется",
+   "status": "прошёл",
+   "ms": 701,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "03-bez-seti-ponyatnaya-oshibka-pravka-na-ek.jpg",
+    "03-bez-seti-ponyatnaya-oshibka-pravka-na-ek-ves.jpg"
+   ],
+   "remarks": [
+    "сообщение: «Нет связи. Правки не потерялись — нажмите «Сохранить» ещё раз.»"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Сеть вернулась: сохранилось",
+   "status": "прошёл",
+   "ms": 188,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "04-set-vernulas-sohranilos.jpg",
+    "04-set-vernulas-sohranilos-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Ушёл с несохранённой правкой: спросили или правка сохранилась",
+   "status": "прошёл",
+   "ms": 541,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "05-ushel-s-nesohranennoy-pravkoy-sprosili-i.jpg",
+    "05-ushel-s-nesohranennoy-pravkoy-sprosili-i-ves.jpg"
+   ],
+   "remarks": [
+    "вопрос перед уходом: был; после возврата в поле «Правка без сети»"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 409 (Conflict)",
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}

@@ -1,0 +1,55 @@
+{
+ "scenario": "П-20 «Собрать без ответа»: сервер отказал",
+ "file": "b3-1-s1b",
+ "role": "рассказчик",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Короткий ответ, пришло уточнение",
+   "status": "прошёл",
+   "ms": 1255,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-korotkiy-otvet-prishlo-utochnenie.jpg",
+    "01-korotkiy-otvet-prishlo-utochnenie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран главы ждёт ответа",
+   "status": "прошёл",
+   "ms": 307,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "02-ekran-glavy-zhdet-otveta.jpg",
+    "02-ekran-glavy-zhdet-otveta-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Отказ сервера: на экране об этом сказано",
+   "status": "прошёл",
+   "ms": 1560,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "03-otkaz-servera-na-ekrane-ob-etom-skazano.jpg",
+    "03-otkaz-servera-na-ekrane-ob-etom-skazano-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Д Книга: Дедушка Борис ▾ Сохранить книгу ← Глава «Корни» Д Дедушка Борис Глава готовится Ждём ответ на уточнение — соберём главу через ~6 минут Уточнение, на которое ещё нет ответа: «А сколько вам тогда было лет и где это было?» Ничего не зависло: глава подождёт ответа, чтобы рассказ был полнее. Если отвечать не хочется — глава соберётся сама. Ответить Собрать без ответа Не получилось начать сборк"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "ответ 500: POST /api/stories/b63533d9…/followup",
+  "консоль: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+ ]
+}
