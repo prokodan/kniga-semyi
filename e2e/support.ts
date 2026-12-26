@@ -415,6 +415,9 @@ export async function checkEarly(box: Locator) {
  * проверить, что кнопка выключена (серверная разметка), отпустить скрипты — после гидрации кнопка должна включиться.
  */
 export async function typedEarly(page: Page, url: string, button: Locator, type: () => Promise<void>, wait: { timeout?: number } = {}) {
+  // #2119: блоки раскрываются анимацией (app/globals.css, details::details-content), а WebKit в CI при придержанных скриптах
+  // кадров не рисует (#1220) — поле оставалось невидимым все 10 с. Проверяем гидрацию, не движение: экран без анимации.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const release = await holdScripts(page);
   try {
     await page.goto(url, { waitUntil: "commit" });
