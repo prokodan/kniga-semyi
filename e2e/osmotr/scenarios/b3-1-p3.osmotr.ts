@@ -243,6 +243,11 @@ osmotr("1-36 Вернулся позже: слова о продолжении �
   const f = await newBook(osm, page, { what: "продолжить позже", welcome: true });
   await readyStories(f, 1, { block: "roots" });
   let q = "";
+  // «Вернулся» — это когда интервью уже открывали: рассказы заведены в базе, а сессию создаёт только первое открытие.
+  await osm.step("Открыл ссылку в первый раз и ушёл", async () => {
+    await openRecord(page, f.token);
+    await page.goto(`/f/${f.token}`);
+  });
   await osm.check("Открыл ссылку снова: сказано, что продолжаем", async () => {
     await openRecord(page, f.token);
     await page.waitForTimeout(3_000);

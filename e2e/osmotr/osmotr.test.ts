@@ -186,6 +186,19 @@ describe("повторный прогон (ПР0): docs/qa/progon-2", () => {
       expect(compare(t.old, t.fresh).bad.filter((x) => /непонятно/.test(x))).toEqual([]);
     }
   });
+  it("прогон 3: те же строки, что в прогоне 2, и «было» — его итог; сценарии есть, у ❌ — номер issue", () => {
+    for (const c of chats) {
+      const a = readChat(c), b = readChat(c, "progon-3");
+      expect([...b.old.keys()].sort()).toEqual([...a.old.keys()].sort());
+      expect([...a.fresh.keys()].filter((id) => !b.fresh.has(id))).toEqual([]);
+      for (const [id, r] of b.old) expect(mark(r.was), id).toBe(mark(a.old.get(id)!.now));
+      for (const [id, r] of [...b.old, ...b.fresh]) {
+        for (const m of (r.run ?? "").matchAll(/`((?:b3|b32|b33|b5|b7|n1|n2|n3|a1|f10)-[\w-]+)`/g)) expect(files, `${id}: ${m[1]}`).toContain(m[1]);
+        expect(["✅", "❌", "—", "не пройдено"], id).toContain(mark(r.now));
+        if (mark(r.now) === "❌") expect(r.now, `${id}: нужен номер issue`).toMatch(/#\d+/);
+      }
+    }
+  });
   it("«упало»: только непрошедшие шаги; пустой запуск назван пустым", () => {
     const head = (n: string) => `# Осмотр\n\n- **Сценарий × устройство:** ${n}\n`;
     const bad = `${head("2, прошло 1, не прошло 1")}\n## Не прошло\n\n| Сценарий | Устройство | Шаг | Что случилось | Снимок |\n| --- | --- | --- | --- | --- |\n| 1-01 Старт | iphone | 2. Имя | нет кнопки | iphone/a.jpg |\n\n## Все шаги\n\n| 1 | Прошёл | ✅ | |\n`;
