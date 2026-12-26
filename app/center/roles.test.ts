@@ -306,6 +306,9 @@ describe("А2: общий код АКНЦ — только по отдельно
     const html = await open(page);
     expect(html).toContain("PIN центра");
     expect(html).toMatch(/noindex|Войти/);
+    // #2144: до кода — без названия: страницу может открыть любой
+    expect(html).toContain("Войти по общему коду центра");
+    expect(centerNameIn(html.replaceAll("/center/aknc", ""))).toBeNull();
     jar.set(CENTER_COOKIE, makeCenterToken(ENV.CENTER_PIN));
     expect(await open(page)).toBe("→ /center");
     expect(await open(await home())).toContain("<h1");

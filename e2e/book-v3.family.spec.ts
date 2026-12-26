@@ -190,5 +190,14 @@ test.describe("Д3b: книга и глава v3", () => {
       expect(out, `${size.width}: имя за краем карточки`).toBe(0);
     }
     await shot(page, "book-long-name");
+    // #2146: и на странице книги семьи: одно слово длиннее экрана переносится, вбок ничего не прокручивается
+    expect((await db.from("storytellers").update({ name: "Константинопольскаяпреображенская Александра" }).eq("id", TELLER)).error).toBeNull();
+    for (const size of WIDTHS) {
+      await page.setViewportSize(size);
+      await page.goto(`/f/${TOKEN}`);
+      await expect(page.getByText("Константинопольскаяпреображенская Александра").first()).toBeVisible();
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(over, `${size.width}: прокрутка вбок на странице книги`).toBeLessThanOrEqual(0);
+    }
   });
 });
