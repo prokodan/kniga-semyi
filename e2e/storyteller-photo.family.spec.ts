@@ -1,7 +1,7 @@
 // #415 / #414 п. 1–2 (в e2e все флаги включены): на /start — «Укажите пол рассказчика»; на странице семьи фото
 // рассказчика нажимается (тот же выбор фото, что на древе), и фото с древа видно на странице семьи.
 import { expect, test, type Page } from "@playwright/test";
-import { agreeConsent } from "./support";
+import { agreeConsent, openStartMore } from "./support";
 
 /** JPEG 640 × 480 из canvas браузера (как в tree-screens) */
 async function testPhoto(page: Page): Promise<Buffer> {
@@ -27,6 +27,7 @@ test("пол рассказчика на /start, фото рассказчика
   expect((await woman.boundingBox())!.height).toBeGreaterThanOrEqual(47.5); // кнопки ≥ 48 px
   await woman.click();
   await expect(page.locator('input[name="storytellerGender"][value="f"]')).toBeChecked();
+  await openStartMore(page); // короткая форма (start_v3 + start_short, стенд осмотра): фото под «Подробнее»
   // #1966: файл с расширением картинки, который не открывается, не принимаем: просим другой
   await page.locator('input[name="photoFile"]').setInputFiles({ name: "babushka.jpg", mimeType: "image/jpeg", buffer: Buffer.from("это не снимок") });
   await expect(page.getByText("Это фото не получилось открыть")).toBeVisible();
