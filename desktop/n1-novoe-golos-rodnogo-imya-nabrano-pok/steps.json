@@ -1,0 +1,38 @@
+{
+ "scenario": "Голос родного: имя набрано, пока страница ещё грузится",
+ "file": "n1-novoe",
+ "role": "родной",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Медленная сеть: имя и «кем приходитесь» заполнены до загрузки скриптов",
+   "status": "прошёл",
+   "ms": 79,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "01-medlennaya-set-imya-i-kem-prihodites-zap.jpg",
+    "01-medlennaya-set-imya-i-kem-prihodites-zap-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Согласие отмечено, поля заполнены: кнопка записи открыта",
+   "status": "прошёл",
+   "ms": 157,
+   "page": "/voices/<скрыто>",
+   "shots": [
+    "02-soglasie-otmecheno-polya-zapolneny-knopk.jpg",
+    "02-soglasie-otmecheno-polya-zapolneny-knopk-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

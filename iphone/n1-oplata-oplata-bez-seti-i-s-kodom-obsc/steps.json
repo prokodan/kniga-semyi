@@ -1,0 +1,112 @@
+{
+ "scenario": "оплата без сети и с кодом общины; после оплаты — сразу в книгу",
+ "file": "n1-oplata",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('checkout-pay')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-checkout-p.jpg",
+    "01-ekran-pered-click-getbytestid-checkout-p-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('checkout-pay')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-checkout-p.jpg",
+    "02-ekran-pered-click-getbytestid-checkout-p-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('hub-paid-more')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-hub-paid-m.jpg",
+    "03-ekran-pered-click-getbytestid-hub-paid-m-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /checkout/…?plan=digital-2",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/checkout/<ссылка>/plan",
+   "shots": [
+    "04-ekran-pered-goto-checkout-plan-digital-2.jpg",
+    "04-ekran-pered-goto-checkout-plan-digital-2-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /checkout/…?plan=digital-2",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "05-ekran-pered-goto-checkout-plan-digital-2.jpg",
+    "05-ekran-pered-goto-checkout-plan-digital-2-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('checkout-fold-codes').locator('summary')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-checkout-f.jpg",
+    "06-ekran-pered-click-getbytestid-checkout-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» locator('#community-code + button')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "07-ekran-pered-click-locator-community-code.jpg",
+    "07-ekran-pered-click-locator-community-code-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "08-konec-gotovogo-testa.jpg",
+    "08-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}

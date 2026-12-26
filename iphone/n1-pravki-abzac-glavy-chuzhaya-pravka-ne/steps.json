@@ -1,0 +1,110 @@
+{
+ "scenario": "абзац главы: чужая правка, нет связи, слишком длинный — текст остаётся в поле",
+ "file": "n1-pravki",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('chapter-edit').locator('summary')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-chapter-ed.jpg",
+    "01-ekran-pered-click-getbytestid-chapter-ed-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('chapter-edit').getByTestId('chapter-edit-save')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-chapter-ed.jpg",
+    "02-ekran-pered-click-getbytestid-chapter-ed-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «close» [object Object]",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "03-ekran-pered-close-object-object.jpg",
+    "03-ekran-pered-close-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByTestId('chapter-edit').getByTestId('chapter-edit-save')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "04-ekran-pered-click-getbytestid-chapter-ed.jpg",
+    "04-ekran-pered-click-getbytestid-chapter-ed-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('chapter-edit').getByRole('button', { name: 'Отм",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-chapter-ed.jpg",
+    "05-ekran-pered-click-getbytestid-chapter-ed-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('chapter-edit').getByTestId('chapter-edit-elsewh",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-chapter-ed.jpg",
+    "06-ekran-pered-click-getbytestid-chapter-ed-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "07-ekran-pered-reload-object-object.jpg",
+    "07-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "08-konec-gotovogo-testa.jpg",
+    "08-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,25 @@
+{
+ "scenario": "Кончился бюджет ИИ: «Соберём чуть позже»",
+ "file": "n1-novoe",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран ожидания говорит, что нажимать ничего не нужно, и кнопки перезапуска нет",
+   "status": "прошёл",
+   "ms": 25372,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "01-ekran-ozhidaniya-govorit-chto-nazhimat-n.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

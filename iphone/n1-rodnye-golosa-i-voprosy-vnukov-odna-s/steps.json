@@ -1,0 +1,38 @@
+{
+ "scenario": "«Голоса и вопросы внуков»: одна строка, один экран с обеими ссылками",
+ "file": "n1-rodnye",
+ "role": "рассказчик и родные",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «goto» /f/…/kin",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "01-ekran-pered-goto-f-kin.jpg",
+    "01-ekran-pered-goto-f-kin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/voices",
+   "shots": [
+    "02-konec-gotovogo-testa.jpg",
+    "02-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

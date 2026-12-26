@@ -1,0 +1,50 @@
+{
+ "scenario": "Рассказчик и читатель: ни цен, ни чужих кнопок",
+ "file": "n1-novoe",
+ "role": "рассказчик, читатель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Рассказчик на экране оплаты: «Книгу оформляет владелец», цен нет",
+   "status": "прошёл",
+   "ms": 685,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "01-rasskazchik-na-ekrane-oplaty-knigu-oform.jpg",
+    "01-rasskazchik-na-ekrane-oplaty-knigu-oform-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Рассказчик на странице книги: цен нет",
+   "status": "прошёл",
+   "ms": 216,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-rasskazchik-na-stranice-knigi-cen-net.jpg",
+    "02-rasskazchik-na-stranice-knigi-cen-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Читатель: адрес правки открывает рассказ, кнопок правки нет",
+   "status": "прошёл",
+   "ms": 256,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "03-chitatel-adres-pravki-otkryvaet-rasskaz.jpg",
+    "03-chitatel-adres-pravki-otkryvaet-rasskaz-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
