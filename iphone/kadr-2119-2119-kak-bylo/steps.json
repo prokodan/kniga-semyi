@@ -1,0 +1,26 @@
+{
+ "scenario": "#2119 как было",
+ "file": "kadr-2119",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "открытия",
+   "status": "упал",
+   "ms": 32083,
+   "page": "/",
+   "shots": [
+    "01-otkrytiya-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "не вышло 6 из 6\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"\"\nReceived: \"0:видно 1:видно 2:видно 3:видно 4:видно 5:видно\""
+  }
+ ],
+ "books": [],
+ "site": []
+}
