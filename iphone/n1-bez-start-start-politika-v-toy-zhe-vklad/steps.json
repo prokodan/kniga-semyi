@@ -1,0 +1,134 @@
+{
+ "scenario": "/start: политика в той же вкладке → «Назад» → поля на месте; после создания книги — чисто",
+ "file": "n1-bez-start",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «check» getByRole('checkbox', { name: 'Казахская' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "01-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /Рассказчи.* знает/ })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "02-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» locator('footer').getByRole('link', { name: 'Политика конфид",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "03-ekran-pered-click-locator-footer-getbyro.jpg",
+    "03-ekran-pered-click-locator-footer-getbyro-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByRole('button', { name: '← Назад' }).first()",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/legal/privacy",
+   "shots": [
+    "04-ekran-pered-click-getbyrole-button-name.jpg",
+    "04-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('consent-check').getByRole('link', { name: 'обра",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-consent-ch.jpg",
+    "05-ekran-pered-click-getbytestid-consent-ch-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByRole('button', { name: '← Назад' }).first()",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/legal/consent",
+   "shots": [
+    "06-ekran-pered-click-getbyrole-button-name.jpg",
+    "06-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «goto» /start?country=KZ&pack=koryo",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "07-ekran-pered-goto-start-country-kz-pack-k.jpg",
+    "07-ekran-pered-goto-start-country-kz-pack-k-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "08-ekran-pered-click-getbyrole-button-name.jpg",
+    "08-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «goto» /start?country=KZ&pack=koryo",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "09-ekran-pered-goto-start-country-kz-pack-k.jpg",
+    "09-ekran-pered-goto-start-country-kz-pack-k-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "10-konec-gotovogo-testa.jpg",
+    "10-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

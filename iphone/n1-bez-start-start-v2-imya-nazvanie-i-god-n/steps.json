@@ -1,0 +1,61 @@
+{
+ "scenario": "/start v2: имя, название и год, набранные до гидрации, остаются; книга создаётся с ними",
+ "file": "n1-bez-start",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «check» getByRole('checkbox', { name: 'Казахская' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.waitForLoadState: Timeout 10000ms exceeded."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('start-email-later')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-start-emai.jpg",
+    "02-ekran-pered-click-getbytestid-start-emai-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "03-ekran-pered-click-getbyrole-button-name.jpg",
+    "03-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "04-konec-gotovogo-testa.jpg",
+    "04-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

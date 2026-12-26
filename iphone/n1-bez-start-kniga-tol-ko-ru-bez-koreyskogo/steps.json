@@ -1,0 +1,266 @@
+{
+ "scenario": "книга только RU: без корейского в интерфейсе",
+ "file": "n1-bez-start",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «uncheck» getByRole('checkbox', { name: 'Корё-сарам' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-uncheck-getbyrole-checkbox-n.jpg",
+    "01-ekran-pered-uncheck-getbyrole-checkbox-n-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «check» getByRole('radio', { name: /^Только русский/ })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-check-getbyrole-radio-name-t.jpg",
+    "02-ekran-pered-check-getbyrole-radio-name-t-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "03-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "03-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByTestId('start-email-later')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "04-ekran-pered-click-getbytestid-start-emai.jpg",
+    "04-ekran-pered-click-getbytestid-start-emai-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "05-ekran-pered-click-getbyrole-button-name.jpg",
+    "05-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /consent/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "06-ekran-pered-goto-consent.jpg",
+    "06-ekran-pered-goto-consent-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «goto» /f/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/consent/<ссылка>",
+   "shots": [
+    "07-ekran-pered-goto-f.jpg",
+    "07-ekran-pered-goto-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "08-ekran-pered-reload-object-object.jpg",
+    "08-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» getByRole('button', { name: 'Отправить рассказ' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "09-ekran-pered-click-getbyrole-button-name.jpg",
+    "09-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «setInputFiles» locator('input[type=\"file\"]')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "10-ekran-pered-setinputfiles-locator-input.jpg",
+    "10-ekran-pered-setinputfiles-locator-input-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «click» getByRole('button', { name: 'Отправить рассказ' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "11-ekran-pered-click-getbyrole-button-name.jpg",
+    "11-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «goto» /f/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "12-ekran-pered-goto-f.jpg",
+    "12-ekran-pered-goto-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "13-ekran-pered-reload-object-object.jpg",
+    "13-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «click» getByTestId('toc').locator('li:not([data-status=\"none\"]) a')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "14-ekran-pered-click-getbytestid-toc-locato.jpg",
+    "14-ekran-pered-click-getbytestid-toc-locato-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "15-ekran-pered-reload-object-object.jpg",
+    "15-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Экран перед «goto» /chapter/<ссылка>?token=…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "16-ekran-pered-goto-chapter-ssylka-token.jpg",
+    "16-ekran-pered-goto-chapter-ssylka-token-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Экран перед «goto» http://localhost:3000/listen/<ссылка>",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "17-ekran-pered-goto-http-localhost-3000-lis.jpg",
+    "17-ekran-pered-goto-http-localhost-3000-lis-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Экран перед «goto» /draft/<ссылка>?token=…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/listen/<ссылка>",
+   "shots": [
+    "18-ekran-pered-goto-draft-ssylka-token.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "Экран перед «goto» /f/…/names",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "19-ekran-pered-goto-f-names.jpg",
+    "19-ekran-pered-goto-f-names-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "Экран перед «goto» /book/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/names",
+   "shots": [
+    "20-ekran-pered-goto-book.jpg",
+    "20-ekran-pered-goto-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/book/<ссылка>",
+   "shots": [
+    "21-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "ошибка страницы: ResizeObserver loop completed with undelivered notifications."
+ ]
+}
