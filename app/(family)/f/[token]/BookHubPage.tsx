@@ -199,7 +199,8 @@ export async function BookHubPage({
       {st && storyteller ? (
         <section className="flex items-center gap-4">
           <StorytellerPhoto token={token} name={st.name} photo={photo} editable={!readOnly} />
-          <div className="flex flex-col">
+          {/* #2146: слово длиннее экрана переносится, а не растягивает страницу */}
+          <div className="flex min-w-0 flex-col wrap-anywhere">
             <p className={c.name}>{st.name}</p>
             {view.ko && st.nameKo && (
               <p className={c.nameKo} lang="ko">

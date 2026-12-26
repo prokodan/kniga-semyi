@@ -238,6 +238,13 @@ test("суперадминка: сотрудники, break-glass до журн�
 
     await test.step("смена недоступной почты (#2042): код вводит сам человек, «Это не я» останавливает даже подтверждённую заявку", async () => {
       await staffLogin(page, EMAILS.a, "/admin/email-change");
+      // #2142: сотрудников только что добавили — ни начать, ни подтвердить; дальше проверяем, как будто они в списке два дня
+      await expect(page.getByText("Начать заявку пока нельзя")).toBeVisible();
+      await expect(page.getByText("Подтвердить заявку некому")).toBeVisible();
+      const ago = await db().from("staff").update({ updated_at: new Date(Date.now() - 48 * 3600_000).toISOString() }).not("id", "is", null);
+      expect(ago.error).toBeNull();
+      await page.reload();
+      await expect(page.getByText("Подтвердить заявку некому")).toHaveCount(0);
       await page.getByTestId("email-change-find").locator('input[name="email"]').fill(EMAILS.owner);
       await page.getByTestId("email-change-find").getByRole("button").click();
       await expect(page.getByTestId("email-change-card")).toBeVisible();
@@ -279,6 +286,32 @@ test("суперадминка: сотрудники, break-glass до журн�
       await page.reload();
       await expect(page.getByTestId("email-change-open").locator("[data-change]")).toHaveCount(0);
       await expect(page.getByTestId("email-change-closed").locator("li")).toHaveCount(1);
+    });
+
+    await test.step("смена почты видна хозяину в кабинете, и он останавливает её оттуда, без письма (#2143)", async () => {
+      const o = ownerCtx!.pages()[0]!;
+      await o.goto("/account");
+      await expect(o.getByTestId("account-email")).toBeVisible();
+      await expect(o.getByTestId("support-email-notice")).toHaveCount(0);
+      await staffLogin(page, EMAILS.a, "/admin/email-change");
+      await page.getByTestId("email-change-find").locator('input[name="email"]').fill(EMAILS.owner);
+      await page.getByTestId("email-change-find").getByRole("button").click();
+      const start = page.getByTestId("email-change-start");
+      await start.locator('input[name="email"]').fill(EMAILS.fresh);
+      await start.locator('select[name="basis"]').selectOption({ index: 1 });
+      await start.getByRole("button").click();
+      await expect(page.getByTestId("email-change-open").locator("[data-change]")).toHaveCount(1);
+      await o.reload();
+      await expect(o.getByTestId("support-email-notice")).toContainText("Поддержка меняет почту аккаунта");
+      await o.goto("/account/security");
+      const stop = o.getByTestId("support-email-stop");
+      expect((await stop.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+      await stop.click();
+      await expect(o.getByTestId("support-email-done")).toHaveAttribute("data-state", "stopped");
+      await expect(o.getByTestId("support-email-notice")).toHaveCount(0);
+      await page.reload();
+      await expect(page.getByTestId("email-change-open").locator("[data-change]")).toHaveCount(0);
+      await expect(page.getByTestId("email-change-closed")).toContainText("остановлена хозяином аккаунта");
     });
 
     await test.step("провайдеры: «задано / не задано», значений секретов на экране нет", async () => {

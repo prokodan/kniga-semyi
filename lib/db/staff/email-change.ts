@@ -2,9 +2,10 @@
 // EmailChangeStore (lib/staff/email-change.ts); тест — lib/db/staff/email-change.test.ts (PGlite со всеми миграциями).
 // Каждый шаг и его строка access_log — в одной транзакции: журнал не записался — шага не было. Условия шага стоят в самом
 // UPDATE (а не только в проверке до него): два одновременных нажатия не пройдут оба.
+import { sql } from "kysely";
 import { withTx, type DbOrTx, type Tx } from "@/lib/db/sql/core";
 import type { ChangeAccount, ChangeClose, ChangeLog, ChangeRow, EmailChangeStore, NewChange } from "@/lib/staff/email-change";
-import { EMAIL_CHANGE_ROLES } from "@/lib/staff/email-change";
+import { EMAIL_CHANGE_ROLES, SETTLED_HOURS } from "@/lib/staff/email-change";
 
 const COLS = [
   "id",
@@ -143,6 +144,13 @@ export class SqlEmailChangeStore implements EmailChangeStore {
   byCancel(hmac: string) {
     return this.one("cancel_hmac", hmac);
   }
+  async openFor(accountId: string) {
+    if (!isUuid(accountId)) return null;
+    const r = await tagged(() =>
+      this.db.selectFrom(T).select(COLS).where("account_id", "=", accountId).where("closed_at", "is", null).where("applied_at", "is", null).orderBy("requested_at", "desc").limit(1).executeTakeFirst(),
+    );
+    return (r as ChangeRow | undefined) ?? null;
+  }
   async list(limit: number) {
     return (await tagged(() => this.db.selectFrom(T).select(COLS).orderBy("requested_at", "desc").limit(limit).execute())) as ChangeRow[];
   }
@@ -212,6 +220,11 @@ export class SqlEmailChangeStore implements EmailChangeStore {
           .where("code_ok_at", "is not", null)
           .where("requested_by", "<>", o.by)
           .where("expires_at", ">", o.at)
+          // #2142: оба сотрудника — с этим правом и в списке не меньше суток до начала заявки
+          .where(
+            sql<boolean>`(select count(*) from staff s where s.id in (${sql.ref(`${T}.requested_by`)}, ${o.by}::uuid) and s.active and s.role in (${sql.join([...EMAIL_CHANGE_ROLES])})
+              and s.updated_at <= ${sql.ref(`${T}.requested_at`)} - make_interval(hours => ${SETTLED_HOURS}::int)) = 2`,
+          )
           .executeTakeFirst(),
       ),
     );
