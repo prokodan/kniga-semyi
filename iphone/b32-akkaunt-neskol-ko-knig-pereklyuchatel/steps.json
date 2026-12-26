@@ -1,0 +1,71 @@
+{
+ "scenario": "Несколько книг: переключатель",
+ "file": "b32-akkaunt",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Первая книга",
+   "status": "прошёл",
+   "ms": 764,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Вторая книга",
+   "status": "прошёл",
+   "ms": 84,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-48 «Мои книги»: обе",
+   "status": "прошёл",
+   "ms": 114,
+   "page": "/account",
+   "shots": [
+    "03-9-48-moi-knigi-obe.jpg",
+    "03-9-48-moi-knigi-obe-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-48 Переключатель книг",
+   "status": "прошёл",
+   "ms": 243,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-9-48-pereklyuchatel-knig.jpg",
+    "04-9-48-pereklyuchatel-knig-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-48 Открылась другая книга, запись — в неё",
+   "status": "прошёл",
+   "ms": 266,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "05-9-48-otkrylas-drugaya-kniga-zapis-v-nee.jpg",
+    "05-9-48-otkrylas-drugaya-kniga-zapis-v-nee-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "5d12ef8e",
+  "520e66ac"
+ ],
+ "site": []
+}

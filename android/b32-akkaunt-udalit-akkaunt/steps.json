@@ -1,0 +1,121 @@
+{
+ "scenario": "Удалить аккаунт",
+ "file": "b32-akkaunt",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 578,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-45 Владельцу: сначала передать или удалить книгу",
+   "status": "прошёл",
+   "ms": 355,
+   "page": "/account/settings",
+   "shots": [
+    "02-9-45-vladel-cu-snachala-peredat-ili-udal.jpg",
+    "02-9-45-vladel-cu-snachala-peredat-ili-udal-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-45 Ссылка «передать» ведёт к передаче книги",
+   "status": "прошёл",
+   "ms": 88,
+   "page": "/account/books/c9a97291…",
+   "shots": [
+    "03-9-45-ssylka-peredat-vedet-k-peredache-kn.jpg",
+    "03-9-45-ssylka-peredat-vedet-k-peredache-kn-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-39 Книга передана соавтору",
+   "status": "прошёл",
+   "ms": 862,
+   "page": "/account/books/c9a97291…",
+   "shots": [
+    "04-9-39-kniga-peredana-soavtoru.jpg",
+    "04-9-39-kniga-peredana-soavtoru-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-45 Без галочки не удаляет",
+   "status": "прошёл",
+   "ms": 1336,
+   "page": "/account/settings",
+   "shots": [
+    "05-9-45-bez-galochki-ne-udalyaet.jpg",
+    "05-9-45-bez-galochki-ne-udalyaet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-45 Вход давно: сначала код",
+   "status": "прошёл",
+   "ms": 133,
+   "page": "/account/settings",
+   "shots": [
+    "06-9-45-vhod-davno-snachala-kod.jpg",
+    "06-9-45-vhod-davno-snachala-kod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-45 Аккаунт удалён",
+   "status": "прошёл",
+   "ms": 2014,
+   "page": "/",
+   "shots": [
+    "07-9-45-akkaunt-udalen.jpg",
+    "07-9-45-akkaunt-udalen-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "9-45 Кабинет закрыт, книга у нового владельца цела",
+   "status": "прошёл",
+   "ms": 188,
+   "page": "/account",
+   "shots": [
+    "08-9-45-kabinet-zakryt-kniga-u-novogo-vlade.jpg",
+    "08-9-45-kabinet-zakryt-kniga-u-novogo-vlade-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "9-46 Вход той же почтой: пустой аккаунт",
+   "status": "прошёл",
+   "ms": 968,
+   "page": "/account",
+   "shots": [
+    "09-9-46-vhod-toy-zhe-pochtoy-pustoy-akkaunt.jpg",
+    "09-9-46-vhod-toy-zhe-pochtoy-pustoy-akkaunt-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "c9a97291"
+ ],
+ "site": []
+}

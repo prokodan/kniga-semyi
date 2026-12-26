@@ -1,0 +1,180 @@
+{
+ "scenario": "Настройки: имя, язык, напоминания, меню",
+ "file": "b32-akkaunt",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 774,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-14 Меню с кружком",
+   "status": "прошёл",
+   "ms": 219,
+   "page": "/account",
+   "shots": [
+    "02-9-14-menyu-s-kruzhkom.jpg",
+    "02-9-14-menyu-s-kruzhkom-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-14 «Настройки»",
+   "status": "прошёл",
+   "ms": 76,
+   "page": "/account/settings",
+   "shots": [
+    "03-9-14-nastroyki.jpg",
+    "03-9-14-nastroyki-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-14 Имя сохранено, буква в кружке новая",
+   "status": "прошёл",
+   "ms": 462,
+   "page": "/account/settings",
+   "shots": [
+    "04-9-14-imya-sohraneno-bukva-v-kruzhke-nova.jpg",
+    "04-9-14-imya-sohraneno-bukva-v-kruzhke-nova-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-14 Слишком длинное имя: понятная ошибка",
+   "status": "прошёл",
+   "ms": 394,
+   "page": "/account/settings",
+   "shots": [
+    "05-9-14-slishkom-dlinnoe-imya-ponyatnaya-os.jpg",
+    "05-9-14-slishkom-dlinnoe-imya-ponyatnaya-os-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-14 Запрещённые знаки: понятная ошибка",
+   "status": "прошёл",
+   "ms": 406,
+   "page": "/account/settings",
+   "shots": [
+    "06-9-14-zapreschennye-znaki-ponyatnaya-oshi.jpg",
+    "06-9-14-zapreschennye-znaki-ponyatnaya-oshi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-14 После ошибок имя прежнее",
+   "status": "прошёл",
+   "ms": 78,
+   "page": "/account/settings",
+   "shots": [
+    "07-9-14-posle-oshibok-imya-prezhnee.jpg",
+    "07-9-14-posle-oshibok-imya-prezhnee-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "9-17 «Отключить напоминания»",
+   "status": "прошёл",
+   "ms": 347,
+   "page": "/account/settings",
+   "shots": [
+    "08-9-17-otklyuchit-napominaniya.jpg",
+    "08-9-17-otklyuchit-napominaniya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "9-17 На другом устройстве тоже отключены",
+   "status": "прошёл",
+   "ms": 1333,
+   "page": "/account/settings",
+   "shots": [
+    "09-9-17-na-drugom-ustroystve-tozhe-otklyuch.jpg",
+    "09-9-17-na-drugom-ustroystve-tozhe-otklyuch-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "9-17 «Включить напоминания»",
+   "status": "прошёл",
+   "ms": 85,
+   "page": "/account/settings",
+   "shots": [
+    "10-9-17-vklyuchit-napominaniya.jpg",
+    "10-9-17-vklyuchit-napominaniya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "9-15 Язык интерфейса: қазақша",
+   "status": "прошёл",
+   "ms": 832,
+   "page": "/account/settings",
+   "shots": [
+    "11-9-15-yazyk-interfeysa-aza-sha.jpg",
+    "11-9-15-yazyk-interfeysa-aza-sha-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "9-15 Кабинет на казахском",
+   "status": "прошёл",
+   "ms": 97,
+   "page": "/account",
+   "shots": [
+    "12-9-15-kabinet-na-kazahskom.jpg",
+    "12-9-15-kabinet-na-kazahskom-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "9-15 После выхода и входа язык тот же",
+   "status": "прошёл",
+   "ms": 1112,
+   "page": "/account",
+   "shots": [
+    "13-9-15-posle-vyhoda-i-vhoda-yazyk-tot-zhe.jpg",
+    "13-9-15-posle-vyhoda-i-vhoda-yazyk-tot-zhe-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "9-15 Язык рассказа в книге не изменился",
+   "status": "прошёл",
+   "ms": 13,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "языки книги: ru"
+   ]
+  }
+ ],
+ "books": [
+  "2130ca8f"
+ ],
+ "site": []
+}
