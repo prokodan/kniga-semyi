@@ -1,6 +1,6 @@
 // П4 (#2164): проба экранов печати на ветках П1 и П5. В main не идёт: путь держит e2e/print-family.family.spec.ts.
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import path from "node:path";
 import type { Page } from "@playwright/test";
 import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { db, must } from "../../centers-support";
@@ -9,7 +9,7 @@ import { familyIdByToken } from "../../support";
 import { expect, osmotr } from "../stand";
 
 const kzt = (n: number) => new RegExp(`${n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "\\s")}\\s₸`);
-const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const AXE = readFileSync(path.join(process.cwd(), "node_modules/axe-core/axe.min.js"), "utf8");
 async function axe(page: Page) {
   await page.evaluate(AXE);
   const bad = await page.evaluate(async () => {
