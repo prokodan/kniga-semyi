@@ -5,7 +5,8 @@ import { randomUUID } from "node:crypto";
 import type { Selectable } from "kysely";
 import type { DB } from "../sql/schema";
 
-type PrintTable = Extract<keyof DB, `print_${string}` | "book_photos">;
+// print_deliveries — старая таблица адресов: у неё своё хранилище в lib/db/payments
+type PrintTable = Exclude<Extract<keyof DB, `print_${string}` | "book_photos">, "print_deliveries">;
 export type Row<T extends PrintTable> = Selectable<DB[T]>;
 export type PrintMemory = { [T in PrintTable]: Row<T>[] } & {
   /** Следующий номер для bigint identity */
