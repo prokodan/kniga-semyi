@@ -14,7 +14,21 @@ import { COPIES_MAX, type PrintKind } from "@/lib/print/types";
 import { PrintPay } from "./PrintPay";
 import type { EstimateWhy, PrintBookView } from "./types";
 
-const LEGACY = {
+export interface PrintCls {
+  section: string;
+  h2: string;
+  price: string;
+  note: string;
+  primary: string;
+  secondary: string;
+  field: string;
+  apply: string;
+  label: string;
+  choice: (on: boolean) => string;
+  radio: (on: boolean) => string;
+  soft: (on: boolean) => string;
+}
+const LEGACY: PrintCls = {
   section: cardCls("paper", "md", "flex flex-col gap-4"),
   h2: "font-serif text-2xl",
   price: "font-serif text-4xl",
@@ -28,7 +42,7 @@ const LEGACY = {
   radio: () => "mt-1 size-5 shrink-0 accent-seal",
   soft: () => "text-ink-soft",
 };
-const V3: typeof LEGACY = {
+const V3: PrintCls = {
   section: SHOP_V3.card,
   h2: SHOP_V3.h2,
   price: `text-5xl ${SHOP_V3.price}`,
@@ -42,7 +56,6 @@ const V3: typeof LEGACY = {
   radio: SHOP_V3.radio,
   soft: SHOP_V3.choiceSoft,
 };
-export type PrintCls = typeof LEGACY;
 
 /** Пока макет собирается, спрашиваем сервер сами. */
 const POLL_MS = 4_000;
