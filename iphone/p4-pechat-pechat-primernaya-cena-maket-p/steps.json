@@ -1,0 +1,69 @@
+{
+ "scenario": "Печать: примерная цена, макет, подтверждение, доставка",
+ "file": "p4-pechat",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Создать книгу",
+   "status": "прошёл",
+   "ms": 1979,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-sozdat-knigu.jpg",
+    "01-sozdat-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Примерная цена, тираж две книги",
+   "status": "прошёл",
+   "ms": 362,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "02-primernaya-cena-tirazh-dve-knigi.jpg",
+    "02-primernaya-cena-tirazh-dve-knigi-ves.jpg"
+   ],
+   "remarks": [
+    "прокрутка вбок на 36 px: "
+   ]
+  },
+  {
+   "n": 3,
+   "title": "axe: примерная цена",
+   "status": "прошёл",
+   "ms": 238,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "03-axe-primernaya-cena.jpg",
+    "03-axe-primernaya-cena-ves.jpg"
+   ],
+   "remarks": [
+    "прокрутка вбок на 36 px: "
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Вход со страницы книги",
+   "status": "упал",
+   "ms": 20159,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-vhod-so-stranicy-knigi-upal.jpg",
+    "04-vhod-so-stranicy-knigi-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByTestId('print-entry').first()\nExpected substring: \"₸\"\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [
+  "2d3e304d"
+ ],
+ "site": []
+}

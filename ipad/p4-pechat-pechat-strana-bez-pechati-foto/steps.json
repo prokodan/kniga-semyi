@@ -1,0 +1,125 @@
+{
+ "scenario": "Печать: страна без печати, фотоальбом, цены на сайте",
+ "file": "p4-pechat",
+ "role": "семья",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Создать книгу",
+   "status": "прошёл",
+   "ms": 2180,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-sozdat-knigu.jpg",
+    "01-sozdat-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Страна без печати",
+   "status": "прошёл",
+   "ms": 578,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "02-strana-bez-pechati.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "axe: страна",
+   "status": "прошёл",
+   "ms": 233,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "03-axe-strana.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Сообщить мне",
+   "status": "прошёл",
+   "ms": 156,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "04-soobschit-mne.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Тариф и покупки",
+   "status": "прошёл",
+   "ms": 379,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "05-tarif-i-pokupki.jpg",
+    "05-tarif-i-pokupki-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "axe: покупки",
+   "status": "упал",
+   "ms": 178,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "06-axe-pokupki-upal.jpg",
+    "06-axe-pokupki-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "axe\n\nexpect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 4\n\n- Array []"
+  },
+  {
+   "n": 7,
+   "title": "Цены на сайте",
+   "status": "прошёл",
+   "ms": 430,
+   "page": "/pricing",
+   "shots": [
+    "07-ceny-na-sayte.jpg",
+    "07-ceny-na-sayte-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "axe: цены",
+   "status": "прошёл",
+   "ms": 149,
+   "page": "/pricing",
+   "shots": [
+    "08-axe-ceny.jpg",
+    "08-axe-ceny-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Заказ отправлен: шаги и трек-номер",
+   "status": "упал",
+   "ms": 316,
+   "page": "/pricing",
+   "shots": [
+    "09-zakaz-otpravlen-shagi-i-trek-nomer-upal.jpg",
+    "09-zakaz-otpravlen-shagi-i-trek-nomer-upal-ves.jpg"
+   ],
+   "remarks": [
+    "заказов: 0; адрес вымышленный"
+   ],
+   "error": "{\"orderId\":\"c6130937…\",\"number\":1,\"status\":\"paid\",\"amountKzt\":39900,\"discountKzt\":0,\"plan\":\"print-1\",\"demo\":true,\"repeated\":false,\"redirectUrl\":null}\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: 200\nReceived: 201"
+  }
+ ],
+ "books": [
+  "2da34154"
+ ],
+ "site": []
+}
