@@ -62,6 +62,7 @@ export const printFamily = {
   "pf.order": "Ваша печатная книга",
   "pf.order.more": "Нужны ещё экземпляры? Закажите их ниже.",
   "pf.tracking": "Трек-номер:",
+  "pf.photos.upTo": "Фото к главам: до {n}",
   "pf.photobook": "Отдельный фотоальбом",
   "pf.photobook.later": "Доступно позже",
 } as const;

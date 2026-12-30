@@ -7,8 +7,9 @@ import { printFiles } from "../file";
 import { printPartnersOn } from "../on";
 import type { PrintAssignee } from "../orders";
 import { fromCache } from "./from-cache";
-import { createPricing } from "./pricing";
+import { createPricing, type PayPricing } from "./pricing";
 import type { PriceRule, TariffTerms } from "./settings";
+import type { PriceStore } from "./store";
 import type { PriceMode, PriceScope, PrintKind, PrintPages } from "../types";
 
 /** Из чего сложилась цена, целые тенге. Семье и партнёру не показываем: экран П3, снимок заказа. */
@@ -84,10 +85,13 @@ export interface PrintPricing {
   profitAt(o: { scope: PriceScope; country: string; kind: PrintKind; zone?: string; pages: PrintPages; familyKzt: number; rule?: PriceRule; terms?: TariffTerms }): Promise<number | null>;
 }
 
-export function printPricing(): PrintPricing | null {
+export const printPricing = (): PrintPricing | null => printDesk()?.pricing ?? null;
+
+/** Расчёт вместе с хранилищем — только для оплаты: ей нужны снимок и состояние расчёта. Экранам — printPricing(). */
+export function printDesk(): { pricing: PayPricing; store: PriceStore } | null {
   const store = printPartnersOn() ? priceStore() : null;
   if (!store) return null;
-  return createPricing({
+  const pricing = createPricing({
     store,
     files: printFiles,
     // память — тесты и локальная работа: там помнить незачем
@@ -97,6 +101,7 @@ export function printPricing(): PrintPricing | null {
       await sendAccessAlert(`Печать: уточняем цену. Вид — ${q.kind === "full" ? "«Полная»" : "«Стандарт»"}, страна — ${q.country}, причина — ${REVIEW_TEXT[q.reason]}. Раздел: Админка → Печать → Цены.`);
     },
   });
+  return { pricing, store };
 }
 
 const REVIEW_TEXT: Readonly<Record<PriceReview, string>> = {
@@ -113,4 +118,11 @@ export interface PrintPayments {
   cancel(o: { printOrderId: string; reason: string; by: string; key: string }): Promise<{ ok: true; refundKzt: number } | { ok: false; code: "not_found" | "not_allowed" | "refund_failed" }>;
 }
 
-export const printPayments = (): PrintPayments | null => (printPartnersOn() ? { cancel: async () => ({ ok: false, code: "not_found" }) } : null); // проба П4: оплата П1 ещё не готова
+export function printPayments(): PrintPayments | null {
+  return {
+    async cancel(o) {
+      const { cancelPrintOrder } = await import("@/lib/payments/server");
+      return cancelPrintOrder(o);
+    },
+  };
+}

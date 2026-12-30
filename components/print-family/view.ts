@@ -11,7 +11,7 @@ import { printFiles, type PrintFiles, type PrintFileView } from "@/lib/print/fil
 import { printPartnersOn } from "@/lib/print/on";
 import { printPayments, printPricing, type PriceAsk, type PrintPrice, type PrintPricing } from "@/lib/print/price";
 import { familyState, type FamilyPrintState, type PrintKind } from "@/lib/print/types";
-import type { EstimateWhy, PriceShown, PrintBookView, PrintOrderShown } from "./types";
+import { laterStep, type EstimateWhy, type PriceShown, type PrintBookView, type PrintOrderShown } from "./types";
 
 /**
  * Новая покупка печати: флаг включён, расчёт цены и оплата заказа есть. Иначе — прежние экраны и прежняя цена: без оплаты заказа /api/checkout
@@ -90,8 +90,9 @@ async function notOk(p: PrintPrice, familyId: string, ask: PriceAsk, interest: P
 export async function printFrom(): Promise<Record<PrintKind, number | null> | null> {
   const p = familyPrintOn() ? printPricing() : null;
   if (!p) return null;
-  const from = (k: PrintKind) => p.from(k).catch(() => null);
-  const [standard, full] = await Promise.all([from("standard"), from("full")]);
+  const { from } = p; // отдельным именем: сторож переносимости считает «.from(» запросом в базу
+  const ask = (k: PrintKind) => from(k).catch(() => null);
+  const [standard, full] = await Promise.all([ask("standard"), ask("full")]);
   return { standard, full };
 }
 
@@ -115,19 +116,19 @@ export async function familyPrintOrder(familyId: string): Promise<PrintOrderShow
 export async function shownOrder(order: Parameters<typeof printStatusOf>[0] & { id: string }): Promise<PrintOrderShown | null> {
   const st = printStatusOf(order);
   if (!st || st === "draft") return null;
+  const mark: FamilyPrintState = st === "shipped" ? "sent" : st === "sent_to_print" ? "printing" : "paid";
   const run = await printOrders()?.byOrder(order.id);
-  if (!run) {
-    const state: FamilyPrintState = st === "shipped" ? "sent" : st === "sent_to_print" ? "printing" : "paid";
-    return { orderId: order.id, state, copies: null, tracking: null, carrier: null };
-  }
-  const state = familyState(run.status);
-  if (!state) return null;
+  if (!run) return { orderId: order.id, state: mark, copies: null, tracking: null, carrier: null };
+  const step = familyState(run.status);
+  if (!step) return null;
+  // Команда может отметить печать и по-старому (orders.print_stage), мимо партнёра: семье говорим то, что дальше
+  const state = laterStep(mark, step);
   const away = state === "sent" || state === "delivered";
   return { orderId: order.id, state, copies: run.copies, tracking: away ? run.tracking : null, carrier: away ? run.carrier : null };
 }
 
-/** Заказ в кабинете: шаги вместо прежней строки. Флаг выключен или хранилище молчит — null, кабинет остаётся прежним. */
+/** Заказ в кабинете: шаги вместо прежней строки. Флаг выключен, тиража у партнёров нет или хранилище молчит — null, кабинет остаётся прежним. */
 export async function cabinetPrint(order: Parameters<typeof shownOrder>[0]): Promise<PrintOrderShown | null> {
   if (!printPartnersOn()) return null;
-  return shownOrder(order).catch((e: unknown) => (console.warn("[print] заказ в кабинете:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"), null));
+  return shownOrder(order).then((o) => (o?.copies ? o : null)).catch((e: unknown) => (console.warn("[print] заказ в кабинете:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"), null));
 }

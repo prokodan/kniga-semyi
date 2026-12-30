@@ -6,7 +6,7 @@ import { PLANS } from "@/lib/payments/plans";
 import { photoSlots } from "@/lib/photos/slots";
 import { withLivePrint } from "./offers";
 import { lowestFrom } from "./PrintEntry";
-import { digitalOnly, kindOfPlan, PLAN_OF_KIND, printBookPath } from "./types";
+import { digitalOnly, kindOfPlan, laterStep, PLAN_OF_KIND, printBookPath } from "./types";
 
 const offer = (id: string, priceKzt: number) => ({ id, title: id, note: "", priceKzt });
 
@@ -38,6 +38,12 @@ it("вид ↔ тариф и адрес экрана: чужой вид в ад�
   expect(printBookPath("t k", { kind: "full", failed: true, promo: "ABC" })).toBe("/print-book/t%20k?kind=full&pay=failed&promo=ABC");
   expect(printBookPath("t", { kind: "gold" })).toBe("/print-book/t");
   expect(digitalOnly(PLANS).every((p) => p.product === "digital")).toBe(true);
+});
+
+it("команда отметила печать и по-старому, и у партнёра — семье говорим то, что дальше", () => {
+  expect(laterStep("printing", "paid")).toBe("printing");
+  expect(laterStep("paid", "delivered")).toBe("delivered");
+  expect(laterStep("sent", "sent")).toBe("sent");
 });
 
 it("«Полная» обещает больше фото — мест под фото в ней и правда больше", () => {

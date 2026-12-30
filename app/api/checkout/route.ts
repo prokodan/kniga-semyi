@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { findPlan, planExtras } from "@/lib/payments/plans";
 import { AccessError } from "@/lib/db/access";
@@ -13,6 +14,10 @@ import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_fam
 import { getDemoOrderStore, normalizeExtras } from "./orders";
 import { orderWithPromo, promoView, startPromo, type PromoView } from "@/lib/payments/promo/checkout";
 import { apiT } from "@/app/api/_lib/t";
+import { paymentText } from "@/lib/i18n/api";
+import { isPrintSku } from "@/lib/payments/books";
+import { printPartnersOn } from "@/lib/print/on";
+import { COPIES_MAX, MAIN_ZONE } from "@/lib/print/types";
 import { paymentErrorResponse } from "@/app/api/_lib/pay-error";
 import type { T } from "@/lib/i18n/translate";
 import { checkDelivery, needsDelivery } from "@/lib/payments/delivery";
@@ -48,7 +53,17 @@ const Body = z.object({
   expectKzt: z.number().int().min(0).optional(),
   /** 2А (#1910), payments_v2: кому и куда отправить печатную книгу — без этого печать не продаём */
   delivery: DeliveryInput,
+  /**
+   * П1 (флаг print_partners_v1): что печатаем. Только страна, зона, тираж и подтверждённый макет: страницы, цену и скидку считает сервер, лишнее
+   * поле здесь — отказ.
+   */
+  print: z
+    .strictObject({ country: z.string().regex(/^[A-Z]{2}$/), zone: z.string().regex(/^[a-z][a-z0-9_-]{0,29}$/).default(MAIN_ZONE), copies: z.number().int().min(1).max(COPIES_MAX), fileId: z.uuid() })
+    .optional(),
 });
+
+/** П1: печать — часть ключа повтора: другой тираж или макет — другой заказ. */
+const printSig = (p: z.infer<typeof Body>["print"]) => (p ? `${p.country}.${p.zone}.${p.copies}.${p.fileId}` : "");
 
 // POST /api/checkout — оплата книги по ссылке семьи: { token, plan: "digital-2", extras: [...] }.
 // Без флага payments_v2 — старый путь: заказ сразу «оплачено (демо)» в demo_orders. С флагом — заказ в orders → платёж
@@ -62,7 +77,7 @@ export async function POST(req: Request) {
     const body = Body.parse(raw ?? {});
     if (paymentsV2()) {
       // Двойной тап в одном процессе: второй запрос ждёт первый (на разных экземплярах — ключ идемпотентности в базе).
-      const key = `v2|${view.family.id}|${body.plan}|${[...body.extras].sort().join(",")}|${body.code ?? ""}|${body.promo ?? ""}|${body.preview ? "p" : ""}`;
+      const key = `v2|${view.family.id}|${body.plan}|${[...body.extras].sort().join(",")}|${body.code ?? ""}|${body.promo ?? ""}|${body.preview ? "p" : ""}|${printSig(body.print)}`;
       const prev = inFlight.get(key);
       if (prev) await prev.catch(() => undefined);
       const run = checkoutV2(req, token!, view.family, body, t);
@@ -74,6 +89,7 @@ export async function POST(req: Request) {
       }
     }
 
+    if (body.print) throw PaymentError.of("print_closed", "pf.closed");
     const plan = findPlan(body.plan);
     if (!plan) throw new AccessError("bad_request", t("api.pay.noPlan"));
     // Семья выбирает только обычные допы; уровни (plan:*) добавляет сервер по выбранному варианту.
@@ -94,6 +110,8 @@ export async function POST(req: Request) {
       if (inFlight.get(key) === run) inFlight.delete(key);
     }
   } catch (e) {
+    // П1: экран печати решает по коду — перечитать макет, сказать «уточняем» или «сейчас не печатаем»
+    if (e instanceof PaymentError && e.code.startsWith("print_")) return ok({ error: e.code, message: paymentText(t, e) }, 400);
     if (e instanceof PaymentError) return paymentErrorResponse(t, e);
     if (e instanceof PricingError) return errorResponse(new AccessError("bad_request", t("api.pay.noVariant")));
     return errorResponse(e);
@@ -111,7 +129,13 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
   const p = serverPayments({ payPage: (id) => `/checkout/${enc}/pay?order=${id}${back}` });
   // В1c (флаг book_editions): цифровой тариф — версия книги (book.short…), у книги версия ниже — апгрейд upgrade.<сейчас>.<до>
   // (разница цен каталога). Книга без версии (оплачена до флага) — тариф как сейчас, байт в байт.
-  const items = [{ sku: await editionBookSku(family, sku, p) }, ...extras.map((e) => ({ sku: e }))];
+  // П1: печать с макетом — позиция помнит, что именно печатаем. Сумму с экрана ждём обязательно: по ней видно, что семья согласилась с этой ценой.
+  const print = body.print;
+  if (print && !isPrintSku(sku)) throw new AccessError("bad_request", t("api.pay.noPlan"));
+  if (print && !printPartnersOn()) throw PaymentError.of("print_closed", "pf.closed");
+  if (print && !body.preview && body.expectKzt === undefined) throw new AccessError("bad_request", t("api.pay.busy"));
+  const meta = print ? { meta: { country: print.country, zone: print.zone, copies: String(print.copies), file: print.fileId } } : {};
+  const items = [{ sku: await editionBookSku(family, sku, p), ...meta }, ...extras.map((e) => ({ sku: e }))];
   const community = body.code?.trim() ? await communityForCheckout(familyId, body.code) : null;
   if (body.code?.trim() && !community) throw new AccessError("bad_request", t("pay.community.bad"));
 
@@ -129,7 +153,7 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
   const delivery = needsDelivery(sku) ? checkDelivery(body.delivery) : null;
   if (delivery?.bad.length) throw new AccessError("bad_request", t("api.pay.needDelivery"));
 
-  const cart = { familyId, items, community, payerBooks, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, `${body.code ?? ""}${body.promo ?? ""}`), ...(body.expectKzt !== undefined ? { expectKzt: body.expectKzt } : {}) };
+  const cart = { familyId, items, community, payerBooks, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, `${body.code ?? ""}${body.promo ?? ""}`, print ? `${printSig(print)}:${body.expectKzt}` : ""), ...(body.expectKzt !== undefined ? { expectKzt: body.expectKzt } : {}) };
   const r = promo ? await orderWithPromo(p, promo, cart) : await p.createOrder(cart);
   if (r.legacy) {
     // Книга этого тарифа уже оплачена по старому пути (demo_orders) — второй заказ не создаём.
@@ -161,7 +185,8 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
 }
 
 /** Без ключа от страницы (старый клиент, скрипт): одна корзина семьи в одну минуту — один заказ. */
-function autoKey(familyId: string, items: { sku: string }[], code: string | undefined): string {
+function autoKey(familyId: string, items: { sku: string }[], code: string | undefined, print: string): string {
   const minute = Math.floor(Date.now() / 60_000);
-  return `auto:${familyId}:${items.map((i) => i.sku).sort().join("+")}:${code?.trim().length ? "c" : ""}:${minute}`.slice(0, 120);
+  const what = print ? `:p${createHash("sha256").update(print).digest("hex").slice(0, 12)}` : "";
+  return `auto:${familyId}:${items.map((i) => i.sku).sort().join("+")}:${code?.trim().length ? "c" : ""}${what}:${minute}`.slice(0, 120);
 }

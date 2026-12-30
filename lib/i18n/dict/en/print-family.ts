@@ -64,6 +64,7 @@ export const printFamily: Record<keyof typeof RU, string> = {
   "pf.order": "Your printed book",
   "pf.order.more": "Need more copies? Order them below.",
   "pf.tracking": "Tracking number:",
+  "pf.photos.upTo": "Photos for chapters: up to {n}",
   "pf.photobook": "A separate photo album",
   "pf.photobook.later": "Available later",
 };
