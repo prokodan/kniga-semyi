@@ -38,6 +38,7 @@ import { piecesBody } from "@/lib/book/layout";
 import { meaningIn } from "@/lib/book/level/words";
 import type { Family } from "@/lib/types";
 import { designV3For } from "@/lib/flags/preview";
+import { ChapterPhoto } from "./ChapterPhoto";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -80,7 +81,7 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
     return (
       <BookShellV3 nav={<AccountNav family={fv.family} token={token} />}>
         <ClientFamily id={shortFamilyId(fv.family.id)} />
-        <SectionPageV3 view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} words={words} any={any} extra={extra} choose={choose} tx={tx} />
+        <SectionPageV3 view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} words={words} any={any} extra={extra} choose={choose} tx={tx} photo={<ChapterPhoto family={fv.family} token={token} view={view} section={section} canWrite={canWrite} />} />
       </BookShellV3>
     );
   }
