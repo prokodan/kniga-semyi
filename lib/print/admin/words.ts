@@ -113,29 +113,34 @@ const LOG: Readonly<Record<string, string>> = {
   partner_saved: "Изменили карточку и требования к файлу",
   partner_status: "Состояние",
   partner_country: "Страна и приоритет",
-  partner_invited: "Пригласили в кабинет",
   cabinet_opened: "Открыли кабинет партнёра для просмотра",
   cabinet_left: "Вышли из кабинета партнёра",
   price_rule: "Новая настройка цены",
   price_revert: "Вернули прежний режим",
   price_recalc: "Пересчитали цену семьи",
-  rate_set: "Поставили курс",
+  rate: "Поставили курс",
   tariff_proposed: "Предложили тариф",
   tariff_accepted: "Согласились с тарифом",
   tariff_declined: "Отклонили тариф",
   tariff_countered: "Ответили своим тарифом",
   tariff_withdrawn: "Отозвали тариф",
+  // пишет кабинет типографии (П2)
+  member_invited: "Пригласили в кабинет",
+  invite_revoked: "Отозвали приглашение",
+  member_joined: "Человек вошёл в кабинет",
+  member_role: "Сменили роль в кабинете",
+  member_removed: "Закрыли человеку кабинет",
 };
 /** Чужое действие в журнале (кабинет, задания) показываем его кодом, а не прячем. */
 export const logWord = (a: string): string => LOG[a] ?? a.replaceAll("_", " ");
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export function logRef(action: string, ref: string | null): string {
-  if (!ref) return "";
+  if (!ref || UUID.test(ref)) return ""; // id приглашения или человека читателю ничего не говорит
   if (action === "partner_status") return PARTNER_STATUS[ref as PartnerStatus] ?? ref;
-  if (action === "partner_invited") return ref === "manager" ? "руководитель" : ref === "staff" ? "сотрудник" : ref;
   return ref
-    .split(" ")
-    .map((w) => (/^[A-Z]{2}$/.test(w) ? country(w) : (KIND[w as PrintKind] ?? SCOPE[w as PriceScope] ?? MODE[w as PriceMode] ?? (w === "off" ? "выключена" : w))))
+    .split(/[ :]/)
+    .map((w) => (/^[A-Z]{2}$/.test(w) ? country(w) : (KIND[w as PrintKind] ?? SCOPE[w as PriceScope] ?? MODE[w as PriceMode] ?? (w === "off" ? "выключена" : /^v\d+$/.test(w) ? `версия ${w.slice(1)}` : /^\d{4}-\d{2}-\d{2}$/.test(w) ? w.split("-").reverse().join(".") : w))))
     .join(" · ");
 }
 

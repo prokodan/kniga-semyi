@@ -85,7 +85,7 @@ const INVITE_NO = {
 } as const;
 
 export async function inviteAction(fd: FormData): Promise<void> {
-  const { id, path, by, store } = await onPartner(fd);
+  const { id, path, by } = await onPartner(fd);
   const invites = printInvites();
   if (!invites) backWith(path, "err", "Приглашения ещё не работают. Письмо не ушло.", "cabinet");
   const email = text(fd, "email");
@@ -93,7 +93,6 @@ export async function inviteAction(fd: FormData): Promise<void> {
   const r = await quiet("приглашение", () => invites.invite({ partnerId: id, email, role: "manager", by }));
   if (!r) backWith(path, "err", "Письмо не ушло. Попробуйте ещё раз.", "cabinet");
   if (!r.ok) backWith(path, "err", INVITE_NO[r.code], "cabinet");
-  await quiet("журнал приглашения", () => store.log({ partnerId: id, actor: by, action: "partner_invited", ref: "manager" }));
   backWith(path, "ok", "Письмо со ссылкой ушло. Она действует 7 дней; новое письмо на ту же почту отменит прежнюю.", "cabinet");
 }
 

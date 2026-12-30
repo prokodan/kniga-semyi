@@ -243,7 +243,9 @@ describe("слова", () => {
   });
   it("журнал читается словами, чужая запись видна кодом", () => {
     expect(logRef("partner_country", "KZ standard off")).toBe("Казахстан · Стандарт · выключена");
-    expect(logRef("price_rule", "KZ family full tariff")).toBe("Казахстан · Семьи · Полная · По тарифу партнёра");
+    expect(logRef("rate", "USD:2026-12-31")).toBe("USD · 31.12.2026");
+    expect(logRef("member_invited", "6f0e0a52-1111-4222-8333-444455556666")).toBe("");
+    expect(logRef("price_rule", "family:KZ:full:v2:tariff")).toBe("Семьи · Казахстан · Полная · версия 2 · По тарифу партнёра");
     expect(logWord("payout_paid")).toBe("payout paid");
   });
   it("тип тарифа подходит словам", () => {

@@ -1,6 +1,6 @@
 "use server";
 // П3 (#2163): действия экранов цены. Смотреть и считать — print_money, менять что угодно — print_prices: суперадмин со свежим кодом. Правила и
-// версии держит П1 (printRules, printTariffs): отказ любого из портов — словами, введённое остаётся на экране.
+// версии держит П1 (printRules, printTariffs), режим и курс он же пишет в журнал: отказ любого из портов — словами, введённое остаётся на экране.
 import { revalidatePath } from "next/cache";
 import { ASK_FIRST, confirmed } from "@/app/admin/_lib/confirm";
 import { backWith } from "@/app/admin/_lib/super";
@@ -64,8 +64,7 @@ export async function publishRuleAction(_was: Answer, fd: FormData): Promise<Ans
   if (who.error !== null) return no(who.error);
   const ref = refOf(fd);
   const rules = printRules();
-  const store = printAdmin();
-  if (!ref || !rules || !store) return no(SOON);
+  if (!ref || !rules) return no(SOON);
   if (!confirmed(fd)) return no(ASK_FIRST);
   const now = new Date();
   const base = await quiet("настройка цены", () => currentRule(ref));
@@ -88,7 +87,6 @@ export async function publishRuleAction(_was: Answer, fd: FormData): Promise<Ans
           : "Эти числа не проходят проверку. Посмотрите границы цены и округление.",
     );
   }
-  await quiet("журнал цены", () => store.log({ partnerId: null, actor: who.by, action: reverts ? "price_revert" : "price_rule", ref: `${ref.country} ${ref.scope} ${ref.kind} ${rule.mode}` }));
   revalidatePath(PRICES);
   const when = from > now ? `с ${dateOf(from.toISOString())}` : "с этой минуты";
   backWith(ruleHref(ref), "ok", `Режим «${MODE[rule.mode]}» действует ${when}. Записали в журнал; вернуть прежний можно в истории ниже.`);
@@ -202,14 +200,13 @@ export async function withdrawAction(fd: FormData): Promise<void> {
 // ── курс и задачи «уточняем цену» ──
 
 export async function setRateAction(fd: FormData): Promise<void> {
-  const { by, store } = await printAction(PRICES, "print_prices");
+  const { by } = await printAction(PRICES, "print_prices");
   const rules = printRules();
   if (!rules) backWith(PRICES, "err", SOON, "rates");
   const v = parsed(() => rateForm(fd, new Date()));
   if (!v.ok) backWith(PRICES, "err", v.error, "rates");
   const ok = await quiet("курс", async () => (await rules.setRate({ ...v.value, author: by }), true));
   if (!ok) backWith(PRICES, "err", BROKEN, "rates");
-  await quiet("журнал курса", () => store.log({ partnerId: null, actor: by, action: "rate_set", ref: `${v.value.currency} ${v.value.kztPerUnit}` }));
   backWith(PRICES, "ok", `Курс ${v.value.currency} на ${v.value.asOf.split("-").reverse().join(".")}: ${String(v.value.kztPerUnit).replace(".", ",")} ₸. Оплаченные заказы не меняются.`, "rates");
 }
 
