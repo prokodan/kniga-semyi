@@ -101,6 +101,7 @@ const LETTERS: Record<string, RegExp> = {
 const TYPED: Record<string, string> = {
   "lib/centers/people.ts": "приглашение сотрудника",
   "lib/centers/handover.ts": "ссылка «забрать книгу» на адрес, который назвала семья",
+  "lib/print/partner/invites.ts": "приглашение в типографию: письмо не о центре, вход закрыт флагом print_partners_v1, адрес набрал её руководитель или наша команда",
 };
 
 const JOBS: Record<string, string> = {
