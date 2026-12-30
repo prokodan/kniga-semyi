@@ -232,8 +232,12 @@ export async function onlyThisCenter(db: DbOrTx, orgId: string, ids: readonly st
                where r.${sql.id(r.column)}::text = any(${list(ids)}) and f.moved_to is null`,
   );
   const centers = ACCOUNT_KEEP.map(
-    (r) => sql`select r.${sql.id(r.column)}::text as id from ${T(r.table)} r join public.orgs on orgs.id = r.org_id
-               where r.${sql.id(r.column)}::text = any(${list(ids)}) and r.org_id <> ${orgId} and not ${centerAwaySql}`,
+    (r) =>
+      r.table === "org_members"
+        ? sql`select r.${sql.id(r.column)}::text as id from ${T(r.table)} r join public.orgs on orgs.id = r.org_id
+               where r.${sql.id(r.column)}::text = any(${list(ids)}) and r.org_id <> ${orgId} and not ${centerAwaySql}`
+        : // П0: человек типографии остаётся со своим партнёром в этом регионе
+          sql`select r.${sql.id(r.column)}::text as id from ${T(r.table)} r where r.${sql.id(r.column)}::text = any(${list(ids)})`,
   );
   const used = await sql<{ id: string }>`${sql.join([...books, ...centers], sql` union `)}`.execute(db);
   const busy = new Set(used.rows.map((x) => x.id));

@@ -134,6 +134,16 @@ export const SQL_AREAS = {
    * только шифртекст. Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом centers_v1.
    */
   centers: { prod: true, chat: "Ц1" },
+  /**
+   * П0 (30.12): печать через партнёров — print_* (docs/v3/PRINT.md §4): партнёры, тарифы, правила цены, заказы, расчёты. Имён, адресов и
+   * текстов в них нет. Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом print_partners_v1.
+   */
+  print: { prod: true, chat: "П0" },
+  /**
+   * П0 (30.12): фото у глав — book_photos (docs/v3/PRINT.md §9): файл лежит в хранилище семьи под её ключом, здесь подпись и место.
+   * Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагами book_photos_v1 и photo_story_v1.
+   */
+  bookPhotos: { prod: true, chat: "П0" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

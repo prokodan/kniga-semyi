@@ -13,6 +13,8 @@ import { heavyOn } from "./client";
 import { indexCopyOn, runIndexCopy } from "@/lib/db/region-index";
 import { filesEncState } from "@/lib/db/storage/files-enc";
 import { MAIL_JOB, MAIL_JOB_ATTEMPTS, MAIL_JOB_BACKOFF } from "@/lib/mail/retry";
+import { photoJobs } from "@/lib/photos/jobs";
+import { printJobs } from "@/lib/print/jobs";
 import { DEFAULT_KEEP_DONE_MS, JobRegistry, KEEP_DEAD_MS } from "./queue";
 import type { JobDef, JobStore } from "./types";
 
@@ -46,6 +48,8 @@ export function jobDefs(store: () => JobStore): JobDef[] {
     },
     ...chapterJobs(),
     ...centerJobs(), // Ц2 (флаг centers_v1): задания центров — lib/centers/jobs/*
+    ...printJobs(), // П0 (флаг print_partners_v1): задания печати — lib/print/jobs/*
+    ...photoJobs(), // П0 (флаг book_photos_v1): задания фото у глав — lib/photos/jobs.ts
     {
       name: "tales.due",
       description: "«Сказки 2.0», остановившиеся между шагами (вкладку закрыли), — по заданию tale.step на семью",

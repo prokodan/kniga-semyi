@@ -7,6 +7,7 @@ import audiobook_v1 from "./audiobook_v1";
 import book_any_lang from "./book_any_lang";
 import book_editions from "./book_editions";
 import book_native_lang from "./book_native_lang";
+import book_photos_v1 from "./book_photos_v1";
 import books_nav from "./books_nav";
 import bot_v2 from "./bot_v2";
 import careful_talk from "./careful_talk";
@@ -38,8 +39,10 @@ import mail_lifecycle from "./mail_lifecycle";
 import narrator_link from "./narrator_link";
 import pay_one_screen from "./pay_one_screen";
 import payments_v2 from "./payments_v2";
+import photo_story_v1 from "./photo_story_v1";
 import poll_backoff from "./poll_backoff";
 import price_recheck from "./price_recheck";
+import print_partners_v1 from "./print_partners_v1";
 import promo_v1 from "./promo_v1";
 import quality_loop from "./quality_loop";
 import refund_second_book from "./refund_second_book";
@@ -74,6 +77,7 @@ export const DEFS = {
   book_any_lang,
   book_editions,
   book_native_lang,
+  book_photos_v1,
   books_nav,
   bot_v2,
   careful_talk,
@@ -105,8 +109,10 @@ export const DEFS = {
   narrator_link,
   pay_one_screen,
   payments_v2,
+  photo_story_v1,
   poll_backoff,
   price_recheck,
+  print_partners_v1,
   promo_v1,
   quality_loop,
   refund_second_book,

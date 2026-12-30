@@ -19,7 +19,10 @@ import { centerStore } from "@/lib/db/centers";
 import { linkStore } from "@/lib/db/links";
 import type { OrgRow } from "@/lib/types";
 import { env } from "@/lib/env";
+import { printPeople } from "@/lib/db/print/people";
 import { flag } from "@/lib/flags";
+import { printPartnersOn } from "@/lib/print/on";
+import type { PrintPartner } from "@/lib/print/partners";
 import { rodForMe } from "@/lib/rod/shown";
 import { REVEAL_COOKIE } from "@/lib/privacy/reveal";
 import { assertFamilyWritable } from "@/lib/regions/move/lock";
@@ -28,14 +31,15 @@ import { staffActor, staffCenterActor } from "@/lib/staff/types";
 import { centerActorFrom, kioskActorFrom, pinActorUnderStaff, staffActorFrom } from "./actor";
 import { can, VERDICT_MESSAGE } from "./can";
 import { centerRealmActor, kioskRealmActor } from "./center-actor";
-import { CENTER_ORG, type Actor, type FamilyAction, type FamilyRef, type Need, type OrgAction, type Verdict } from "./types";
+import { printRealmActor } from "./print-actor";
+import { CENTER_ORG, type Actor, type FamilyAction, type FamilyRef, type Need, type OrgAction, type PartnerAction, type Verdict } from "./types";
 
-export type Realm = "staff" | "center" | "kiosk";
+export type Realm = "staff" | "center" | "kiosk" | "print";
 
 /** Отказ authz: no_actor — никто не вошёл в этот раздел; остальное — вердикт can(). */
 export class AuthzError extends Error {
   constructor(
-    /** no_actor — никто не вошёл; off — центров ещё нет (флаг centers_v1 выключен), как несуществующая страница */
+    /** no_actor — никто не вошёл; off — раздела ещё нет (выключен centers_v1 или print_partners_v1), как несуществующая страница */
     readonly verdict: Exclude<Verdict, "ok"> | "no_actor" | "off",
     message: string = verdict === "no_actor" ? "Нужно войти." : verdict === "off" ? "Такой страницы нет." : VERDICT_MESSAGE[verdict],
   ) {
@@ -81,6 +85,7 @@ export async function actorFor(realm: Realm): Promise<Actor | null> {
     const st = await currentStaff();
     return st ? staffCenterActor(st.row) : null;
   }
+  if (realm === "print") return printPartnersOn() ? printRealmActor(jar, () => actorFor("staff")) : null;
   if (centersOn()) return kioskRealmActor(jar);
   return kioskActorFrom({ kioskPin: env.kioskPin(), session: jar.get(KIOSK_COOKIE)?.value, volunteerId: jar.get(KIOSK_VOLUNTEER_COOKIE)?.value });
 }
@@ -158,6 +163,38 @@ export const requireTablet = (action: OrgAction): Promise<OrgEntry> => orgEntry(
 /** Команда: админка центров. orgs_paid — только со свежим кодом. */
 export async function requireOrgsStaff(action: "orgs_view" | "orgs_manage" | "orgs_help" | "orgs_paid"): Promise<Extract<Actor, { staffId: string }>> {
   if (!centersOn()) throw new AuthzError("off");
+  return (await requireActor("staff", { action })) as Extract<Actor, { staffId: string }>;
+}
+
+// ── типография (П0, флаг print_partners_v1, docs/v3/PRINT.md §5) ──
+
+export interface PartnerEntry {
+  actor: Extract<Actor, { kind: "partner" }>;
+  partner: PrintPartner;
+}
+
+/** Кто пришёл в кабинет типографии и пускают ли его. Партнёр — всегда тот, где человек работает; чужого id здесь передать некуда. */
+export async function printVisit(action: PartnerAction): Promise<{ entry: PartnerEntry | null; verdict: Verdict | "no_actor" | "off" }> {
+  if (!printPartnersOn()) return { entry: null, verdict: "off" };
+  const actor = await actorFor("print");
+  if (actor?.kind !== "partner") return { entry: null, verdict: "no_actor" };
+  const partner = await printPeople()?.partner(actor.partnerId);
+  if (!partner) return { entry: null, verdict: "forbidden" };
+  return { entry: { actor, partner }, verdict: can(actor, { action, partner: { id: partner.id, status: partner.status } }) };
+}
+
+/** Кабинет типографии: действие или ручка. Заказ дальше читают только с entry.partner.id — чужой вернёт null, ответ 404. */
+export async function requirePartner(action: PartnerAction): Promise<PartnerEntry> {
+  const { entry, verdict } = await printVisit(action);
+  if (verdict !== "ok") throw new AuthzError(verdict);
+  return entry!;
+}
+
+export type PrintStaffAction = "print_orders" | "print_partners" | "print_money" | "print_prices";
+
+/** Команда: админка печати. print_prices — только суперадмин со свежим кодом. */
+export async function requirePrintStaff(action: PrintStaffAction): Promise<Extract<Actor, { staffId: string }>> {
+  if (!printPartnersOn()) throw new AuthzError("off");
   return (await requireActor("staff", { action })) as Extract<Actor, { staffId: string }>;
 }
 

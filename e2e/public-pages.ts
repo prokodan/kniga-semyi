@@ -13,4 +13,6 @@ export const PUBLIC_PAGES: readonly string[] = [
   "/gift", "/take",
   // центр и планшет — без входа
   "/center", "/center/aknc", "/center/books", `/center/join/${TOKEN}`, "/kiosk", "/kiosk/connect", "/kiosk/queue",
+  // печать: кабинет типографии (П0, П2) и заказ печати у семьи (П4) — без входа
+  "/print", `/print/join/${TOKEN}`, `/print-book/${TOKEN}`,
 ];

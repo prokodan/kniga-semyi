@@ -5,12 +5,12 @@ import { describe, expect, it } from "vitest";
 import { can, type Actor } from "@/lib/authz";
 import { ADMIN_MOVED, activeItem, adminNav, labOnSite, labVisible, type NavRights } from "./nav";
 
-const ALL: NavRights = { manage: true, lab: true, ai: true, staff: true, access: true, platform: true, centers: true, rod: true, messages: true, review: true, quality: true, emailChange: true, tools: true };
+const ALL: NavRights = { manage: true, lab: true, ai: true, staff: true, access: true, platform: true, centers: true, rod: true, messages: true, review: true, quality: true, emailChange: true, print: true, printPartners: true, printMoney: true, tools: true };
 const rights = (o: Partial<NavRights>): NavRights => ({ ...ALL, ...o });
 /** Права роли — из lib/authz, как в nav-server */
 const roleRights = (actor: Actor): NavRights => {
   const may = (action: string) => can(actor, { action } as never) === "ok";
-  return rights({ manage: may("service_manage"), lab: may("lab"), ai: may("lab"), staff: may("staff_manage"), access: may("open_grant"), platform: may("platform_manage") });
+  return rights({ manage: may("service_manage"), lab: may("lab"), ai: may("lab"), staff: may("staff_manage"), access: may("open_grant"), platform: may("platform_manage"), print: may("print_orders"), printPartners: may("print_partners"), printMoney: may("print_money") });
 };
 const hrefs = (r: NavRights) => adminNav(r).flatMap((s) => s.items.map((i) => i.href));
 const file = (href: string) => path.join(process.cwd(), "app", href.split(/[?#]/)[0]!.replace(/^\//, ""), "page.tsx");
@@ -31,7 +31,7 @@ describe("меню админки", () => {
     const nav = adminNav(roleRights(OPERATOR));
     expect(nav.map((s) => s.key)).toEqual(["today", "families", "money", "print", "centers", "settings"]);
     const all = hrefs(roleRights(OPERATOR));
-    for (const h of ["/admin/access", "/admin/staff", "/admin/providers", "/admin/show", "/admin/ai", "/admin/voice", "/admin?view=tools"]) expect(all).not.toContain(h);
+    for (const h of ["/admin/access", "/admin/staff", "/admin/providers", "/admin/show", "/admin/ai", "/admin/voice", "/admin/print/partners", "/admin/print/prices", "/admin/print/money", "/admin?view=tools"]) expect(all).not.toContain(h);
   });
 
   it("#1948: лаборатория не видит сообщений семей, семей, денег и печати", () => {
@@ -42,8 +42,8 @@ describe("меню админки", () => {
   });
 
   it("пункт за выключенным флагом не показываем", () => {
-    const all = hrefs(rights({ centers: false, rod: false, messages: false, review: false, quality: false, emailChange: false, tools: false }));
-    for (const h of ["/admin/centers", "/admin/rod-requests", "/admin/email-change", "/admin/feedback", "/admin/languages", "/admin/languages/decisions", "/admin/quality/bank", "/admin/quality/changes", "/admin?view=tools"]) {
+    const all = hrefs(rights({ centers: false, rod: false, messages: false, review: false, quality: false, emailChange: false, print: false, printPartners: false, printMoney: false, tools: false }));
+    for (const h of ["/admin/centers", "/admin/rod-requests", "/admin/email-change", "/admin/feedback", "/admin/languages", "/admin/languages/decisions", "/admin/quality/bank", "/admin/quality/changes", "/admin/print", "/admin/print/partners", "/admin/print/prices", "/admin/print/money", "/admin?view=tools"]) {
       expect(all, h).not.toContain(h);
     }
     expect(all).toContain("/admin/reviews");
@@ -57,6 +57,8 @@ describe("меню админки", () => {
     expect(at("/admin/families")).toBe("Все семьи");
     expect(at("/admin/families", "money")).toBe("Оплаты и возвраты");
     expect(at("/admin/centers/print")).toBe("Печать");
+    expect(at("/admin/print")).toBe("Заказы партнёрам");
+    expect(at("/admin/print/partners/abc")).toBe("Партнёры");
     expect(at("/admin/centers/help/7")).toBe("Обращения");
     expect(at("/admin/centers/abc")).toBe("Все центры");
     expect(at("/admin/languages/ko/story_book", "compare")).toBe("Готовность");

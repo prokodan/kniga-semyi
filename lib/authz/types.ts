@@ -15,8 +15,11 @@
 //                 (relative_actions); к книге, историям, оплате и всему остальному семьи — нет;
 //   system      — фоновые задачи (CRON_SECRET, служебный токен) — в таблице прав, ручки пока проверяют секрет сами;
 //   kin         — В2a (#1487, флаг book_editions): ссылка для родных (kin_links, свой токен хэшем). scope ask — только
-//                 «задать вопрос рассказчику» (kin_ask): ни рассказов, ни книги, ни оплаты.
+//                 «задать вопрос рассказчику» (kin_ask): ни рассказов, ни книги, ни оплаты;
+//   partner     — П0 (docs/v3/PRINT.md §5, флаг print_partners_v1): человек типографии (print_members) — только заказы печати своего
+//                 партнёра; к семьям, книгам, центрам и админке — ничего. print_view — наш сотрудник смотрит кабинет без кнопок.
 
+import type { PartnerStatus } from "@/lib/print/types";
 import type { CenterRef, OrgStatus } from "@/lib/types";
 
 export type FamilyRole = "owner" | "editor" | "viewer";
@@ -57,7 +60,20 @@ export type Actor =
   | { kind: "superadmin"; staffId: string; via: "pin" | "staff"; grants: readonly string[]; /** Ц1: вошёл кодом не раньше 10 минут назад */ fresh?: boolean }
   | { kind: "relative"; familyId: string; linkId: string }
   | { kind: "system"; job: string }
-  | { kind: "kin"; familyId: string; scope: KinScope };
+  | { kind: "kin"; familyId: string; scope: KinScope }
+  | {
+      kind: "partner";
+      partnerId: string;
+      role: PartnerActorRole;
+      accountId?: string;
+      /** Код на почту не старше 10 минут */
+      fresh?: boolean;
+      /** Сотрудник команды в «Открыть кабинет партнёра». Не staffId: по полю staffId админка узнаёт своих сотрудников */
+      viewerId?: string;
+    };
+
+/** Руководитель и сотрудник типографии (print_members.role) и просмотр командой. */
+export type PartnerActorRole = "print_manager" | "print_staff" | "print_view";
 
 /** В2a: что даёт ссылка родных. ask — задать вопрос рассказчику. */
 export type KinScope = "ask";
@@ -123,6 +139,11 @@ export const SERVICE_ACTIONS = [
   "orgs_manage", // подтвердить, отклонить, настроить центр, админский режим, выключить общий PIN
   "orgs_paid", // «Оплачено», исправление баланса: суперадмин, вошедший свежим кодом; запасной PIN не подходит
   "orgs_help", // ответить на обращение, статус печати
+  // П0 (docs/v3/PRINT.md §5)
+  "print_orders", // заказы печати: очередь, передать, отменить, перепечатать — без цен и денег
+  "print_partners", // партнёры: завести, позвать, страны, приоритет, пауза, требования к файлу; просмотр их кабинета
+  "print_money", // видеть тарифы, цены, прибыль, выручку и долг партнёру
+  "print_prices", // менять их: режим, тариф, прибыль, курс, доплаты, выплаты — суперадмин, вошедший свежим кодом; запасной PIN не подходит
 ] as const;
 export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
 
@@ -135,7 +156,22 @@ export const RELATIVE_ACTIONS = [
 ] as const;
 export type RelativeAction = (typeof RELATIVE_ACTIONS)[number];
 
-export type Action = FamilyAction | OrgAction | ServiceAction | RelativeAction;
+/** П0: действия в кабинете типографии (/print). Своего партнёра определяет вход, чужого id передать некуда. */
+export const PARTNER_ACTIONS = [
+  "print_view", // заказы: список и карточка (номер, вид, страницы, тираж, срок, своя сумма)
+  "print_accept", // принять новый заказ (на паузе — нельзя)
+  "print_work", // остальные шаги: отказ, файл, печать, готово, отправлен, брак
+  "print_file", // открыть файл книги (когда — решает fileOpen, каждое открытие в журнал)
+  "print_delivery", // имя, телефон и адрес получателя (с «Готов», каждое открытие в журнал)
+  "print_chat", // переписка с нами по заказу, просьба о доплате
+  "print_tariff", // смотреть свой тариф и историю
+  "print_offer", // предложить тариф, ответить на наш
+  "print_settle", // взаиморасчёты: напечатано, к выплате
+  "print_people", // сотрудники типографии (опасное: свежий код)
+] as const;
+export type PartnerAction = (typeof PARTNER_ACTIONS)[number];
+
+export type Action = FamilyAction | OrgAction | ServiceAction | RelativeAction | PartnerAction;
 
 /**
  * Семья как ресурс. center — центр книги (lib/centers/books.ts → centerOf); нет — книга ни одного центра, любой центр получит отказ.
@@ -151,6 +187,7 @@ export type Need =
   | { action: FamilyAction; family: FamilyRef }
   | { action: RelativeAction; family: FamilyRef }
   | { action: OrgAction; org: OrgNeed }
+  | { action: PartnerAction; partner: { id: string; status: PartnerStatus } }
   | { action: ServiceAction };
 
 /**

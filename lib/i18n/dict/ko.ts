@@ -48,5 +48,10 @@ import { centersMoney } from "./ko/centers-money";
 import { centersDesk } from "./ko/centers-desk";
 import { centersExtras } from "./ko/centers-extras";
 import { feedback } from "./ko/feedback";
+import { printPartner } from "./ko/print-partner";
+import { printFamily } from "./ko/print-family";
+import { printCenter } from "./ko/print-center";
+import { photos } from "./ko/photos";
+import { photoStory } from "./ko/photo-story";
 
-export const ko: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names, ...voices, ...kin, ...edition, ...audiobookSale, ...audiobookUi, ...tails, ...accountNav, ...accountTails, ...booksNav, ...familyTree, ...rod, ...rodTree, ...centersCommon, ...centersSite, ...centersKiosk, ...centersBooks, ...centersHandover, ...centersMoney, ...centersDesk, ...centersExtras, ...feedback };
+export const ko: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names, ...voices, ...kin, ...edition, ...audiobookSale, ...audiobookUi, ...tails, ...accountNav, ...accountTails, ...booksNav, ...familyTree, ...rod, ...rodTree, ...centersCommon, ...centersSite, ...centersKiosk, ...centersBooks, ...centersHandover, ...centersMoney, ...centersDesk, ...centersExtras, ...feedback, ...printPartner, ...printFamily, ...printCenter, ...photos, ...photoStory };

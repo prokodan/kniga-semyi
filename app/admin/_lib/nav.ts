@@ -29,6 +29,10 @@ export interface NavRights {
   quality: boolean;
   /** Ф9: смена недоступной почты (support_email_change) */
   emailChange: boolean;
+  /** П0 (флаг print_partners_v1): заказы печати — оператор и суперадмин; партнёры — суперадмин; цены и деньги — суперадмин */
+  print: boolean;
+  printPartners: boolean;
+  printMoney: boolean;
   /** Тестовые инструменты: только не на проде */
   tools: boolean;
 }
@@ -54,7 +58,17 @@ export function adminNav(r: NavRights): NavSection[] {
       label: "Деньги",
       items: [...item(r.manage, "/admin/families?view=money", "Оплаты и возвраты"), ...item(r.manage, "/admin/promo", "Промокоды")],
     },
-    { key: "print", label: "Печать", items: item(r.manage, "/admin/centers/print", "Печать") },
+    {
+      key: "print",
+      label: "Печать",
+      items: [
+        ...item(r.manage, "/admin/centers/print", "Печать"),
+        ...item(r.print, "/admin/print", "Заказы партнёрам"),
+        ...item(r.printPartners, "/admin/print/partners", "Партнёры"),
+        ...item(r.printMoney, "/admin/print/prices", "Цены печати"),
+        ...item(r.printMoney, "/admin/print/money", "Деньги печати"),
+      ],
+    },
     {
       key: "centers",
       label: "Центры",

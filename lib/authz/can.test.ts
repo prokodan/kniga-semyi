@@ -1,8 +1,9 @@
 // S1в: таблица «роль × действие» — все комбинации AUTH.md §7 / §10 п. 1 (и ADR 0003 §2). Меняешь права — меняешь строку здесь
 // и docs/AUTHZ.md §3 в том же PR. Коды: + можно · O нужен владелец · R нужен код ещё раз · G нужен break-glass · F нельзя.
 import { describe, expect, it } from "vitest";
-import { can, familyVerdict, ORG_STATUS_ALLOWS } from "./can";
-import { CENTER_ORG, FAMILY_ACTIONS, ORG_ACTIONS, RELATIVE_ACTIONS, SERVICE_ACTIONS, type Actor, type ActorKind, type FamilyRef, type OrgAction, type Verdict } from "./types";
+import { can, familyVerdict, ORG_STATUS_ALLOWS, PARTNER_STATUS_ALLOWS } from "./can";
+import { CENTER_ORG, FAMILY_ACTIONS, ORG_ACTIONS, PARTNER_ACTIONS, RELATIVE_ACTIONS, SERVICE_ACTIONS, type Actor, type ActorKind, type FamilyRef, type OrgAction, type Verdict } from "./types";
+import { PARTNER_STATUSES, type PartnerStatus } from "@/lib/print/types";
 import { ORG_STATUSES, type CenterRef, type OrgStatus } from "@/lib/types";
 
 const CODE: Record<string, Verdict> = { "+": "ok", O: "need_owner", R: "need_reauth", G: "need_grant", F: "forbidden" };
@@ -31,6 +32,9 @@ const superadmin = (grants: string[]): Actor => ({ kind: "superadmin", staffId: 
 const system: Actor = { kind: "system", job: "pipeline" };
 const kin: Actor = { kind: "kin", familyId: FAM, scope: "ask" };
 const relative: Actor = { kind: "relative", familyId: FAM, linkId: "vl-1" };
+/** П0 (docs/v3/PRINT.md §5): люди типографии */
+const PRINTER = "99999999-9999-4999-8999-999999999999";
+const printer = (role: "print_manager" | "print_staff" | "print_view" = "print_manager", fresh = true): Actor => ({ kind: "partner", partnerId: PRINTER, role, accountId: "acc-p", fresh });
 // А5-1 (staff_v1): роли сотрудников из staff — superadmin / support (= оператор) / lab / center (= администратор центра)
 const lab: Actor = { kind: "lab", staffId: "staff-2", via: "staff" };
 const staffSuperadmin = (grants: string[]): Actor => ({ kind: "superadmin", staffId: "staff-3", via: "staff", grants });
@@ -77,6 +81,7 @@ const FAMILY_TABLE: [string, Actor, FamilyRef, string][] = [
   ["ссылка родных другой семьи", { ...kin, familyId: OTHER } as Actor, family, "F F F F F F F F F F F F F F F F F"],
   // В2b: родной по ссылке «Расскажите о…» — к семье ничего: ни книги, ни записи историй, ни оплаты, ни вопросов родных
   ["родной по ссылке «Расскажите о…» (В2b)", relative, family, "F F F F F F F F F F F F F F F F F"],
+  ["типография: руководитель (П0) — книга семьи закрыта", printer(), family, "F F F F F F F F F F F F F F F F F"],
 ];
 
 // Столбцы — ORG_ACTIONS по порядку:
@@ -94,25 +99,28 @@ const ORG_TABLE: [string, Actor, string, string][] = [
   ["суперадмин (ADMIN_PIN не открывает центр, А1е)", superadmin([FAM]), CENTER_ORG, "F F F F F F F F F F F F F F F F"],
   ["system", system, CENTER_ORG, "F F F F F F F F F F F F F F F F"],
   ["ссылка родных", kin, CENTER_ORG, "F F F F F F F F F F F F F F F F"],
+  ["типография: руководитель", printer(), CENTER_ORG, "F F F F F F F F F F F F F F F F"],
 ];
 
-//                                     view manage refund open_grant lab approve staff platform orgs_view orgs_manage orgs_paid orgs_help
+//                                     view manage refund open_grant lab approve staff platform orgs_view orgs_manage orgs_paid orgs_help print_orders partners money prices
 const SERVICE_TABLE: [string, Actor, string][] = [
-  ["суперадмин (ADMIN_PIN)", superadmin([]), "+ + + + + + + + + + F +"],
-  ["суперадмин staff", staffSuperadmin([]), "+ + + + + + + + + + R +"],
-  ["суперадмин staff, код свежий", { ...staffSuperadmin([]), fresh: true } as Actor, "+ + + + + + + + + + + +"],
-  ["суперадмин (ADMIN_PIN) со «свежим» — «Оплачено» всё равно нельзя", { ...superadmin([]), fresh: true } as Actor, "+ + + + + + + + + + F +"],
+  ["суперадмин (ADMIN_PIN)", superadmin([]), "+ + + + + + + + + + F + + + + F"],
+  ["суперадмин staff", staffSuperadmin([]), "+ + + + + + + + + + R + + + + R"],
+  ["суперадмин staff, код свежий", { ...staffSuperadmin([]), fresh: true } as Actor, "+ + + + + + + + + + + + + + + +"],
+  ["суперадмин (ADMIN_PIN) со «свежим» — «Оплачено» всё равно нельзя", { ...superadmin([]), fresh: true } as Actor, "+ + + + + + + + + + F + + + + F"],
   // Ф2: «Лаборатория» — инструменты команды, оператору поддержки не нужна; А5-1: сотрудники, провайдеры, break-glass — нет
-  ["оператор (staff support)", operator, "+ + + F F F F F + + F +"],
+  ["оператор (staff support)", operator, "+ + + F F F F F + + F + + F F F"],
   // А5-1: лаборатория — обезличенные панели и «Лаборатория», без денег, семей и break-glass
-  ["лаборатория (staff lab)", lab, "+ F F F + F F F F F F F"],
-  ["ссылка семьи", link, "F F F F F F F F F F F F"],
-  ["владелец", owner(true), "F F F F F F F F F F F F"],
-  ["центр: администратор (CENTER_PIN не открывает админку)", orgAdmin, "F F F F F F F F F F F F"],
-  ["центр: администратор через staff (админку не открывает)", staffCenter, "F F F F F F F F F F F F"],
-  ["центр: волонтёр", volunteer, "F F F F F F F F F F F F"],
-  ["system", system, "F F F F F F F F F F F F"],
-  ["ссылка родных", kin, "F F F F F F F F F F F F"],
+  ["лаборатория (staff lab)", lab, "+ F F F + F F F F F F F F F F F"],
+  ["ссылка семьи", link, "F F F F F F F F F F F F F F F F"],
+  ["владелец", owner(true), "F F F F F F F F F F F F F F F F"],
+  ["центр: администратор (CENTER_PIN не открывает админку)", orgAdmin, "F F F F F F F F F F F F F F F F"],
+  ["центр: администратор через staff (админку не открывает)", staffCenter, "F F F F F F F F F F F F F F F F"],
+  ["центр: волонтёр", volunteer, "F F F F F F F F F F F F F F F F"],
+  ["system", system, "F F F F F F F F F F F F F F F F"],
+  ["ссылка родных", kin, "F F F F F F F F F F F F F F F F"],
+  // П0: человек типографии админку не открывает
+  ["типография: руководитель", printer(), "F F F F F F F F F F F F F F F F"],
 ];
 
 describe("can(): семья — роль × действие", () => {
@@ -147,7 +155,7 @@ describe("таблица полная", () => {
   });
   it("в таблице есть все виды Actor", () => {
     const kinds = new Set<ActorKind>([...FAMILY_TABLE, ...ORG_TABLE, ...SERVICE_TABLE].map((r) => r[1].kind));
-    expect([...kinds].sort()).toEqual(["center", "kin", "lab", "link", "member", "operator", "relative", "superadmin", "system"]);
+    expect([...kinds].sort()).toEqual(["center", "kin", "lab", "link", "member", "operator", "partner", "relative", "superadmin", "system"]);
   });
 });
 
@@ -329,5 +337,44 @@ describe("Ц1: состояние центра (§5.5)", () => {
   it("таблица знает все состояния и открывает только известные действия", () => {
     expect(Object.keys(ORG_STATUS_ALLOWS).sort()).toEqual([...ORG_STATUSES].sort());
     for (const set of Object.values(ORG_STATUS_ALLOWS)) for (const a of set) expect(ORG_ACTIONS).toContain(a);
+  });
+});
+
+// ── П0 (docs/v3/PRINT.md §5): кабинет типографии ────────────────────────────────────────────────────────────────────
+
+//                                view accept work file delivery chat tariff offer settle people
+const PARTNER_TABLE: [string, Actor, string][] = [
+  ["руководитель, код свежий", printer(), "+ + + + + + + + + +"],
+  ["руководитель, код старше 10 мин", printer("print_manager", false), "+ + + + + + + + + R"],
+  ["сотрудник", printer("print_staff"), "+ + + + + + F F F F"],
+  ["наш сотрудник смотрит кабинет", printer("print_view"), "+ F F F F F + F + F"],
+  ["суперадмин (без «Открыть кабинет партнёра»)", { ...staffSuperadmin([]), fresh: true } as Actor, "F F F F F F F F F F"],
+  ["оператор", operator, "F F F F F F F F F F"],
+  ["ссылка семьи", link, "F F F F F F F F F F"],
+  ["владелец", owner(true), "F F F F F F F F F F"],
+  ["руководитель центра", manager(), "F F F F F F F F F F"],
+  ["system", system, "F F F F F F F F F F"],
+];
+
+describe("П0: типография — роль × действие", () => {
+  const at = (status: PartnerStatus, id = PRINTER) => ({ id, status });
+  for (const [name, actor, row] of PARTNER_TABLE) {
+    it(name, () => {
+      expect(decode(row)).toHaveLength(PARTNER_ACTIONS.length);
+      expect(PARTNER_ACTIONS.map((action) => can(actor, { action, partner: at("active") }))).toEqual(decode(row));
+      for (const action of PARTNER_ACTIONS) expect(can(actor, { action, partner: at("active", OTHER) }), "чужая типография").toBe("forbidden");
+    });
+  }
+  it("состояние партнёра: на паузе новых не берут, закрыт — только посмотреть и сверить деньги", () => {
+    const allowed = (status: PartnerStatus) => PARTNER_ACTIONS.filter((action) => can(printer(), { action, partner: at(status) }) === "ok");
+    expect(Object.keys(PARTNER_STATUS_ALLOWS).sort()).toEqual([...PARTNER_STATUSES].sort());
+    expect(allowed("draft")).toEqual(["print_view", "print_tariff", "print_offer", "print_people"]);
+    expect(allowed("paused")).toEqual(PARTNER_ACTIONS.filter((a) => a !== "print_accept"));
+    expect(allowed("closed")).toEqual(["print_view", "print_settle"]);
+  });
+  it("действие типографии — не действие сервиса и не центра", () => {
+    expect(can(printer(), { action: "print_view" } as never)).toBe("forbidden");
+    expect(can(staffSuperadmin([]), { action: "print_orders", partner: at("active") } as never)).toBe("forbidden");
+    expect(can({ ...printer(), partnerId: "" } as Actor, { action: "print_view", partner: at("active", "") })).toBe("forbidden");
   });
 });

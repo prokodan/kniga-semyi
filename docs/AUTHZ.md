@@ -171,6 +171,23 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 - Книга центра по ссылке семьи: дверь `lib/authz/center-door.ts` (сотрудник — при «да» на показ сотрудникам, планшет — только своя книга, общий PIN — пока включён).
 - Флаг выключен — таблицы `org_*` не читаются, вход только по общему PIN, как раньше.
 
+**Печать (П0-печать, `docs/v3/PRINT.md` §5, флаг `print_partners_v1`).** Актор `partner` — человек типографии (`print_members`): только заказы печати своего
+партнёра, к семьям, книгам, центрам и админке — ничего. Страница — `partnerPage(право)`, ручка — `requirePartner(право)`; команда —
+`printStaffPage` / `requirePrintStaff`. Чужому — 404. Все комбинации — `print-actor.test.ts`.
+
+| Роль | `print_view` | `print_accept` | `print_work`, `print_chat` | `print_file`, `print_delivery` | `print_tariff` | `print_offer` | `print_settle` | `print_people` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| руководитель (`print_manager`), код свежий | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| руководитель, код старше 10 мин | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | R |
+| сотрудник (`print_staff`) | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
+| наш сотрудник смотрит кабинет (`print_view`) | ✓ | — | — | — | ✓ | — | ✓ | — |
+
+Состояние партнёра режет дальше: `draft` — смотреть, тариф, предложение, люди; `paused` — всё, кроме `print_accept`; `closed` — `print_view` и `print_settle`.
+Файл и адрес открываются ещё и по шагу заказа (`fileOpen`, `deliveryOpen`), каждое открытие — в `print_access`.
+
+Команда: `print_orders` — поддержка и суперадмин; `print_partners`, `print_money` — суперадмин; `print_prices` — только вошедший сотрудник-суперадмин со свежим кодом,
+по PIN нельзя.
+
 **Сервис:** суперадмин — всё (А5-1: ещё `approve_grant` — подтвердить break-glass, `staff_manage` — сотрудники, `platform_manage` —
 провайдеры и регион по стране); оператор — `service_view`, `service_manage`, `refund` (без `lab` — «Лаборатория» админки, Ф2);
 лаборатория (А5-1) — `service_view`, `lab`; остальные — нет. Центр через staff (роль `center`) — как администратор центра по `CENTER_PIN`.

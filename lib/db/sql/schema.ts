@@ -212,6 +212,29 @@ export interface BookLangConsents {
   agreed_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface BookPhotos {
+  id: Generated<string>;
+  family_id: string;
+  slot: string | null;
+  in_print: Generated<boolean>;
+  story_id: string | null;
+  session_id: string | null;
+  storyteller_id: string | null;
+  screen_path: string;
+  print_path: string;
+  width: number;
+  height: number;
+  bytes: number;
+  sha256: string;
+  caption: string | null;
+  caption_lang: string | null;
+  captions: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  removed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
 export interface Books {
   id: Generated<string>;
   family_id: string;
@@ -1032,12 +1055,324 @@ export interface Prices {
   note: string | null;
 }
 
+export interface PrintAccess {
+  id: GeneratedAlways<number>;
+  print_order_id: string;
+  partner_id: string | null;
+  side: string;
+  actor: string;
+  what: string;
+  at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface PrintDeliveries {
   order_id: string;
   family_id: string;
   delivery_enc: string;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  country: string | null;
+  zone: string | null;
+}
+
+export interface PrintFiles {
+  id: Generated<string>;
+  family_id: string;
+  kind: string;
+  lang: string;
+  book_hash: string;
+  spec: Json;
+  status: Generated<string>;
+  block_path: string | null;
+  cover_path: string | null;
+  pages: number | null;
+  pages_bw: number | null;
+  pages_color: number | null;
+  pages_photo: number | null;
+  pages_blank: number | null;
+  photos: Generated<number>;
+  photos_small: Generated<number>;
+  spine_mm: ColumnType<string | null, string | number | null, string | number | null>;
+  bytes: number | null;
+  sha256: string | null;
+  attempts: Generated<number>;
+  error: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  ready_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  confirmed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  confirmed_by: string | null;
+  used_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface PrintInterest {
+  country: string;
+  family_id: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  notified_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface PrintInvites {
+  id: Generated<string>;
+  partner_id: string;
+  email_hmac: string;
+  email_enc: string;
+  role: string;
+  token_hmac: string;
+  expires_at: Timestamp;
+  accepted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintLog {
+  id: GeneratedAlways<number>;
+  partner_id: string | null;
+  side: string;
+  actor: string | null;
+  action: string;
+  ref: string | null;
+  at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintMembers {
+  partner_id: string;
+  account_id: string;
+  role: string;
+  added_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  removed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface PrintMessages {
+  id: Generated<string>;
+  print_order_id: string;
+  partner_id: string;
+  side: string;
+  actor: string | null;
+  body: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintOrderEvents {
+  id: GeneratedAlways<number>;
+  print_order_id: string;
+  action: string;
+  from_status: string | null;
+  to_status: string;
+  side: string;
+  actor: string | null;
+  partner_id: string | null;
+  reason: string | null;
+  key: string;
+  at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintOrderMoney {
+  print_order_id: string;
+  quote_id: string | null;
+  tariff_id: string | null;
+  rule_id: string | null;
+  price_kzt: number;
+  discount_kzt: Generated<number>;
+  credit_kzt: Generated<number>;
+  paid_kzt: number;
+  cost_kzt: number;
+  profit_kzt: number;
+  snapshot: Json;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintOrders {
+  id: Generated<string>;
+  number: GeneratedAlways<number>;
+  source: string;
+  order_id: string | null;
+  org_print_id: string | null;
+  family_id: string | null;
+  org_ref: string | null;
+  demo: Generated<boolean>;
+  country: string;
+  zone: Generated<string>;
+  kind: string;
+  copies: number;
+  file_id: string | null;
+  pages: number | null;
+  pages_bw: number | null;
+  pages_color: number | null;
+  pages_photo: number | null;
+  partner_id: string | null;
+  tariff_id: string | null;
+  partner_sum: ColumnType<string | null, string | number | null, string | number | null>;
+  partner_currency: string | null;
+  lead_days: number | null;
+  status: Generated<string>;
+  rev: Generated<number>;
+  reprints: Generated<number>;
+  over_package: Generated<boolean>;
+  tracking: string | null;
+  carrier: string | null;
+  due_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  assigned_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  accepted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  printing_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  ready_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  sent_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  delivered_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  changed_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintPartnerCountries {
+  partner_id: string;
+  country: string;
+  kind: string;
+  priority: Generated<number>;
+  active: Generated<boolean>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintPartners {
+  id: Generated<string>;
+  name: string;
+  status: Generated<string>;
+  pause_reason: string | null;
+  currency: Generated<string>;
+  page_multiple: Generated<number>;
+  bleed_mm: ColumnType<string, string | number | undefined, string | number>;
+  trim_width_mm: Generated<number>;
+  trim_height_mm: Generated<number>;
+  sheet_um: Generated<number>;
+  cover_um: Generated<number>;
+  image_dpi: Generated<number>;
+  file_note: string | null;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintPayouts {
+  partner_id: string;
+  month: string;
+  currency: string;
+  orders: Generated<number>;
+  copies: Generated<number>;
+  sum: ColumnType<string, string | number | undefined, string | number>;
+  surcharges: ColumnType<string, string | number | undefined, string | number>;
+  status: Generated<string>;
+  closed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  paid_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  paid_by: string | null;
+  note: string | null;
+}
+
+export interface PrintPriceRules {
+  id: Generated<string>;
+  scope: string;
+  country: string;
+  kind: string;
+  version: number;
+  mode: string;
+  fixed_kzt: number | null;
+  fixed_copy_kzt: number | null;
+  profit_kzt: number;
+  copy_profit_kzt: number;
+  digital_cost_kzt: number;
+  acquiring_bp: Generated<number>;
+  turnover_bp: Generated<number>;
+  vat_mode: Generated<string>;
+  vat_bp: Generated<number>;
+  round_step: Generated<number>;
+  round_tail: Generated<number>;
+  min_price_kzt: number;
+  max_price_kzt: number;
+  min_profit_kzt: number;
+  package_pages: number | null;
+  set_extra_kzt: number | null;
+  quote_days: Generated<number>;
+  rate_days: Generated<number>;
+  valid_from: ColumnType<string, string | Date | undefined, string | Date>;
+  author: string | null;
+  note: string | null;
+  reverts: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintQuotes {
+  id: Generated<string>;
+  family_id: string;
+  country: string;
+  zone: Generated<string>;
+  kind: string;
+  copies: Generated<number>;
+  file_id: string | null;
+  status: Generated<string>;
+  review_reason: string | null;
+  first_kzt: number | null;
+  copy_kzt: number | null;
+  total_kzt: number | null;
+  partner_id: string | null;
+  tariff_id: string | null;
+  rule_id: string;
+  snapshot: Json;
+  expires_at: Timestamp;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintRates {
+  id: GeneratedAlways<number>;
+  currency: string;
+  kzt_per_unit: Numeric;
+  as_of: string;
+  author: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintSurcharges {
+  id: Generated<string>;
+  print_order_id: string;
+  partner_id: string;
+  amount: Numeric;
+  currency: string;
+  amount_kzt: number | null;
+  reason: string;
+  status: Generated<string>;
+  asked_by: string | null;
+  decided_by: string | null;
+  decided_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintTariffs {
+  id: Generated<string>;
+  partner_id: string;
+  country: string;
+  kind: string;
+  version: number;
+  status: Generated<string>;
+  proposed_by: string;
+  author: string | null;
+  reply_to: string | null;
+  currency: Generated<string>;
+  vat_included: Generated<boolean>;
+  vat_bp: Generated<number>;
+  lead_days: number;
+  min_pages: number;
+  max_pages: number;
+  body: Json;
+  comment: string | null;
+  valid_from: ColumnType<string | null, string | Date | null, string | Date | null>;
+  valid_to: ColumnType<string | null, string | Date | null, string | Date | null>;
+  decided_by: string | null;
+  decided_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PrintWarnings {
+  print_order_id: string;
+  kind: string;
+  due_at: Timestamp;
+  sent_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
 export interface ProductEvents {
@@ -1708,6 +2043,7 @@ export interface DB {
   auth_sessions: AuthSessions;
   book_chapters: BookChapters;
   book_lang_consents: BookLangConsents;
+  book_photos: BookPhotos;
   books: Books;
   bot_settings: BotSettings;
   bot_users: BotUsers;
@@ -1771,7 +2107,26 @@ export interface DB {
   person_requests: PersonRequests;
   pin_attempts: PinAttempts;
   prices: Prices;
+  print_access: PrintAccess;
   print_deliveries: PrintDeliveries;
+  print_files: PrintFiles;
+  print_interest: PrintInterest;
+  print_invites: PrintInvites;
+  print_log: PrintLog;
+  print_members: PrintMembers;
+  print_messages: PrintMessages;
+  print_order_events: PrintOrderEvents;
+  print_order_money: PrintOrderMoney;
+  print_orders: PrintOrders;
+  print_partner_countries: PrintPartnerCountries;
+  print_partners: PrintPartners;
+  print_payouts: PrintPayouts;
+  print_price_rules: PrintPriceRules;
+  print_quotes: PrintQuotes;
+  print_rates: PrintRates;
+  print_surcharges: PrintSurcharges;
+  print_tariffs: PrintTariffs;
+  print_warnings: PrintWarnings;
   product_events: ProductEvents;
   promo_attempts: PromoAttempts;
   promo_campaigns: PromoCampaigns;

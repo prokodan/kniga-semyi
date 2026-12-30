@@ -110,6 +110,10 @@ export const MOVE_TABLES: readonly MoveTable[] = [
   { name: "person_requests", key: ["id"], select: { kind: "family", column: "family_id" } },
   // Р5е: где остался Род книги — объяснение владельцу и слова родства до возвращения
   { name: "rod_away", key: ["family_id", "home_region"], select: { kind: "family", column: "family_id" } },
+  // П0 (docs/v3/PRINT.md §4, §9): файлы печати, «Сообщить мне» и фото у глав
+  { name: "print_files", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "print_interest", key: ["country", "family_id"], select: { kind: "family", column: "family_id" } },
+  { name: "book_photos", key: ["id"], select: { kind: "family", column: "family_id" } },
 ];
 
 /**
@@ -165,6 +169,10 @@ export const EXCLUDED: Readonly<Record<string, { why: string; purge: boolean }>>
   org_tickets: { why: "обращения центра", purge: false },
   org_ticket_messages: { why: "сообщения обращений центра", purge: false },
   org_events: { why: "журнал центра", purge: false },
+  // П0 (docs/v3/PRINT.md §4)
+  print_quotes: { why: "расчёт цены печати на 7 дней: в новом регионе считается заново", purge: true },
+  print_orders: { why: "тираж у партнёра остаётся в регионе, где его печатают: номер, суммы и сроки без имён; семью узнают только по id", purge: false },
+  print_members: { why: "люди типографии — данные партнёра, а не семьи", purge: false },
 };
 
 /**
@@ -191,10 +199,13 @@ export const ACCOUNT_REFS: readonly { table: string; column: string }[] = [
 ];
 
 /**
- * Ц1: аккаунт нужен не только семьям — сотрудник центра (org_members). Такой аккаунт не «сирота»: переезд или очистка книги его не
+ * Ц1: аккаунт нужен не только семьям — сотрудник центра (org_members) или типографии (print_members). Такой аккаунт не «сирота»: переезд или очистка книги его не
  * удаляет, иначе вместе с последней личной книгой у центра пропал бы руководитель.
  */
-export const ACCOUNT_KEEP: readonly { table: string; column: string }[] = [{ table: "org_members", column: "account_id" }];
+export const ACCOUNT_KEEP: readonly { table: string; column: string }[] = [
+  { table: "org_members", column: "account_id" },
+  { table: "print_members", column: "account_id" }, // П0: сотрудник типографии
+];
 
 /** Пачка строк за один запрос (таблицы без single / dropId). */
 export const ROW_BATCH = 500;
