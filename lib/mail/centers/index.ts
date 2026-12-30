@@ -8,11 +8,12 @@ import { DESK } from "./desk";
 import { HANDOVER } from "./handover";
 import { MONEY } from "./money";
 import { TEAM } from "./team";
+import { PRINT_INVITE } from "../print/invite";
 import type { CenterText, Six } from "./types";
 
 export type { CenterText, Six } from "./types";
 
-export const CENTER_MAIL = { ...TEAM, ...APPLY, ...BOOKS, ...HANDOVER, ...MONEY, ...DESK } as const satisfies Record<string, CenterText>;
+export const CENTER_MAIL = { ...TEAM, ...APPLY, ...BOOKS, ...HANDOVER, ...MONEY, ...DESK, ...PRINT_INVITE } as const satisfies Record<string, CenterText>;
 export type CenterMailKind = keyof typeof CENTER_MAIL;
 export const CENTER_MAIL_KINDS = Object.keys(CENTER_MAIL) as CenterMailKind[];
 
