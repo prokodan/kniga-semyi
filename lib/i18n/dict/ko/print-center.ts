@@ -3,5 +3,5 @@
 import type { printCenter as RU } from "../ru/print-center";
 
 export const printCenter: Record<keyof typeof RU, string> = {
-  "pc.long": "패키지보다 긴 책입니다. 추가로 결제하지 않으셔도 됩니다.",
+  "pc.long": "패키지보다 긴 책이에요. 추가로 결제하지 않으셔도 돼요.",
 };

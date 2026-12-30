@@ -319,6 +319,7 @@ proposed ── accept (другая сторона) ─→ accepted, дейст
 | Реестр флагов | три флага | — |
 | Словарь: `lib/i18n/dict/index*` и чужие файлы | пять новых файлов подключены | каждый — в своём (§10) |
 | `lib/jobs/registry.ts` | `printJobs()`, `photoJobs()` подключены | П5 — `lib/print/jobs/file.ts`, П7 — `due.ts`, Ф1 — `lib/photos/jobs.ts` |
+| Списки сторожей: `lib/authz/routes.test.ts`, `e2e/public-pages.ts`, `lib/security-headers.ts`, `lib/regions/pages.test.ts` | разделы `/print` и `/print-book` внесены | сторож просит строку — добавь **одну свою** сам и назови её в PR |
 | Меню админки `app/admin/_lib/nav*.ts` | четыре раздела «Печать» | — |
 | `lib/print/{types,flow,orders,partners,on,gate,cookies,view-pass}.ts`, `lib/db/print/{memory,orders,people}` | готово | читают |
 | `lib/photos/{slots,types,on}.ts` | готово | Ф1 меняет, если нашла ошибку, и предупреждает Ф2, Ф3 |
@@ -329,6 +330,7 @@ proposed ── accept (другая сторона) ─→ accepted, дейст
 | Подписи цен у семьи (`lib/payments/{plans,screen,shop,paid-card,delivery*}`, `components/pay`) | **П4** | — |
 | Письма `lib/mail/print` | **П7**; `invite.ts` — П2 | П3 писем не шлёт |
 | Вёрстка глав `lib/book/pdf` | волна 1 — никто, волна 2 — **Ф3** | П5 вызывает, свою обёртку держит в `lib/book/pdf/print` |
+| Адреса: `/print/**` — кабинет типографии (**П2**), `/print-book/[token]/**` — заказ печати у семьи (**П4**) | — | не смешивать: у них разные входы |
 | Страницы глав | **Ф1** | П4 — только страница книги и карточка «Оплачено» |
 | Очередь печати на прежних страницах | волна 1 — никто, волна 2 — **П6** | — |
 | Выгрузка и удаление книги `lib/jobs/cabinet`, `lib/db/family-delete` | **Ф1** | П5 проверяет тестом, что файлы печати уходят с папкой семьи |

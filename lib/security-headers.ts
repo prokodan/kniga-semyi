@@ -29,6 +29,7 @@ export const TOKEN_ROUTES = [
   "/email-change/:path*",
   // П0 (docs/v3/PRINT.md §5): кабинет типографии и приглашение в него
   "/print/:path*",
+  "/print-book/:path*",
 ] as const;
 
 /**

@@ -12,6 +12,7 @@ import { regionInfo } from "@/lib/regions/registry";
 import { repeatId } from "@/lib/repeat-key";
 import type { ElderStatus, OrgElderRow } from "@/lib/types";
 import { CENTER } from "./settings";
+import { addDays } from "./workdays";
 
 const DAY = 86_400_000;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -30,7 +31,7 @@ export async function centerDay(orgId: string, now: Date = new Date()): Promise<
   return orgDay((await centerStore()?.org(orgId))?.tz ?? "UTC", now);
 }
 
-export const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+export { addDays };
 
 /** Настоящая дата, а не «2026-02-31». */
 export const isDay = (v: string): boolean => DAY_RE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && addDays(v, 0) === v;
