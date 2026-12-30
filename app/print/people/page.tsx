@@ -96,7 +96,7 @@ export default async function PrintPeoplePage({ searchParams }: { searchParams: 
                       </SubmitButton>
                     </ActionForm>
                     <details>
-                      <summary className="flex min-h-12 cursor-pointer items-center px-2 text-danger underline underline-offset-4">{t("pp.people.remove")}</summary>
+                      <summary className="flex min-h-12 cursor-pointer items-center text-danger sm:px-2 underline underline-offset-4">{t("pp.people.remove")}</summary>
                       <ActionForm action={removeAction} className="flex max-w-md flex-col gap-3 pt-2">
                         <input type="hidden" name="id" value={p.accountId} />
                         <p className="text-walnut">{t("pp.people.remove.text", { who: nameOf(p.accountId) })}</p>
