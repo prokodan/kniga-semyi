@@ -23,8 +23,8 @@ import { FAMILY_V3, FAMILY_V3_KO, FAMILY_V3_SMALL } from "./fonts-v3";
 import { COLOR, PAGE, TYPE } from "./theme";
 import { COLOR_V3, TYPE_V3 } from "./theme-v3";
 import type { RecipeTr } from "../level/recipe";
-import { ChapterPhoto } from "./photo-view";
-import { quoteRoom, textHeight, type PagePhoto, type PhotoPages } from "./photos";
+import { ChapterPhoto, wholeQuote } from "./photo-view";
+import { QR_ROW, quoteRoom, textHeight, type PagePhoto, type PhotoPages } from "./photos";
 
 export interface AnyDocumentProps {
   book: AnyBookModel;
@@ -388,8 +388,8 @@ function Body({ b, voiceUrl, first, number, photo, th, s }: { b: AnyBody; photo?
       <Text style={s.kicker}>{upperIn(b.label, b.lang)}</Text>
       <Text style={s.h1}>{b.heading}</Text>
       {b.title ? <Text style={s.sub}>{b.title}</Text> : null}
-      {first ? <ChapterPhoto photo={photo} head={chapterHead(b)} next={quoteRoom(b.epigraph, th.body, th.leading)} top={8} /> : null}
-      {b.epigraph ? <Text style={s.epigraph}>{b.epigraph}</Text> : null}
+      {first ? <ChapterPhoto photo={photo} head={chapterHead(b)} next={[quoteRoom(b.epigraph, th.body, th.leading)]} top={8} /> : null}
+      {b.epigraph ? <Text {...wholeQuote(first ? photo : undefined, b.epigraph)} style={s.epigraph}>{b.epigraph}</Text> : null}
       {first && voiceUrl ? (
         <View wrap={false} style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 }}>
           <QrMark text={voiceUrl} size={54} color={th.ink} />
@@ -615,7 +615,7 @@ function KinPages({ book, collect, photo, size, s }: { book: AnyBookModel; photo
           {i === 0 ? <Text style={s.kicker}>{book.storyteller.name}</Text> : null}
           {i === 0 ? <InsertHead th={th} s={s} titles={titlesOf(book, ANY_INSERT_TITLE.kin)} /> : null}
           {i === 0 ? <Text style={{ color: th.inkSoft, marginBottom: 10 }}>{KIN_LEAD[book.main]}</Text> : null}
-          {i === 0 ? <ChapterPhoto photo={photo} head={insertHead(titlesOf(book, ANY_INSERT_TITLE.kin), KIN_LEAD[book.main], th.body, th.leading)} next={quoteRoom(`«${k.question}»`, th.body, th.leading) + 2 + th.note * th.leading} /> : null}
+          {i === 0 ? <ChapterPhoto photo={photo} head={insertHead(titlesOf(book, ANY_INSERT_TITLE.kin), KIN_LEAD[book.main], th.body, th.leading)} next={[quoteRoom(`«${k.question}»`, th.body, th.leading) + 2 + th.note * th.leading]} /> : null}
           <Text style={{ marginBottom: 2 }}>{`«${k.question}»`}</Text>
           <Text style={{ fontSize: th.note, color: th.inkSoft, marginBottom: 10 }}>{`— ${kinAsker(k.by, k.age, book.main)}`}</Text>
           <Text style={{ marginBottom: 10 }}>{k.answer}</Text>
@@ -637,12 +637,13 @@ function FamilyVoicesPage({ book, collect, photo, size, s }: { book: AnyBookMode
       <Text style={s.kicker}>{book.storyteller.name}</Text>
       <InsertHead th={th} s={s} titles={[{ lang: book.main, text: fv.title }]} />
       <Text style={{ ...s.small, color: th.inkSoft, marginBottom: 12 }}>{fv.lead}</Text>
-      <ChapterPhoto photo={photo} head={insertHead([{ lang: book.main, text: fv.title }], fv.lead, th.note, 1.4)} next={quoteRoom(fv.voices[0]!.text, 13, 1.45)} />
-      {fv.voices.map((v) => {
+      <ChapterPhoto photo={photo} head={insertHead([{ lang: book.main, text: fv.title }], fv.lead, th.note, 1.4)} next={[QR_ROW, 0].map((qr) => quoteRoom(fv.voices[0]!.text, 13, 1.45) + qr)} />
+      {fv.voices.map((v, i) => {
         const lang = (v.lang ?? book.main) as BookLang;
+        const last = photo && i === fv.voices.length - 1; // отступ после последней цитаты не должен увести её от фото
         return (
-          <View key={v.id} style={{ marginBottom: 14 }}>
-            <View style={{ borderLeftWidth: 2, borderLeftColor: th.gold, paddingLeft: 10 }}>
+          <View key={v.id} style={{ marginBottom: last ? 0 : 14 }}>
+            <View {...wholeQuote(photo, v.text)} style={{ borderLeftWidth: 2, borderLeftColor: th.gold, paddingLeft: 10 }}>
               <Text style={{ fontFamily: fontOf(th, lang), fontStyle: "italic", fontSize: 13, lineHeight: 1.45 }}>«{v.text}»</Text>
             </View>
             <View wrap={false} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
