@@ -3,14 +3,13 @@ import "server-only";
 // тираж и файл; страницы, цену и сколько можно уступить считает сервер. Зовёт сервис оплаты (deps.print) — и для экрана, и для заказа, и перед
 // самой оплатой, поэтому «показали» и «списали» считает одно и то же место.
 import { sendAccessAlert } from "@/lib/privacy/server";
-import { printFiles } from "@/lib/print/file";
+import { payCheck, printFiles, type PrintFiles } from "@/lib/print/file";
 import { printDesk } from "@/lib/print/price";
 import { profitOf, type Cost } from "@/lib/print/price/formula";
 import { PrintAskError, type PayPricing } from "@/lib/print/price/pricing";
 import type { PriceRuleVersion } from "@/lib/print/price/settings";
 import type { PriceStore } from "@/lib/print/price/store";
 import { HOME_COUNTRY, kindOfSku, MAIN_ZONE, type PrintKind } from "@/lib/print/types";
-import type { PrintFiles } from "@/lib/print/file";
 import type { PrintOffer } from "./pricing";
 import { PaymentError } from "./service";
 
@@ -51,7 +50,7 @@ export function maxDiscount(o: { firstKzt: number; totalKzt: number; costFirst: 
   return lo;
 }
 
-const confirmed = (f: Awaited<ReturnType<PrintFiles["byId"]>>, kind: PrintKind) => (f && f.kind === kind && f.status === "ready" && f.confirmedAt !== null && !f.stale ? f.id : null);
+const confirmed = (f: Awaited<ReturnType<PrintFiles["byId"]>>, kind: PrintKind) => (f && f.kind === kind && payCheck(f, null).stop === null ? f.id : null);
 const noFile = () => PaymentError.of("print_file", "api.pay.notSellable");
 
 export async function printCart(i: PrintCartAsk, d: PrintAskDeps = { desk: printDesk(), files: printFiles() }): Promise<PrintCartAnswer> {
@@ -79,6 +78,7 @@ export async function printCart(i: PrintCartAsk, d: PrintAskDeps = { desk: print
     meta: { country: ask.country, zone: ask.zone, copies: String(ask.copies), quote: q.id, ...(fileId ? { file: fileId } : {}) },
     offer: {
       unitKzt: q.price.totalKzt,
+      firstKzt: q.price.firstKzt,
       maxDiscountKzt: maxDiscount({ firstKzt: q.price.firstKzt, totalKzt: q.price.totalKzt, costFirst: cost.first, rule: row.snapshot.rule as PriceRuleVersion }),
       ...(m.file ? { repeat: true as const } : {}),
     },

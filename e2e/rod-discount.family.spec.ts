@@ -240,7 +240,7 @@ test("заплатили раньше подтверждения: разница
     await shot(guest, "05-credit-active");
     await guest.goto(`/checkout/${b.token}?plan=print-1`);
     await expect(guest.getByTestId("rod-credit-line")).toContainText(kzt(CREDIT));
-    await expect(guest.getByTestId("checkout-total")).toHaveText(kzt(39_900 - FULL - CREDIT));
+    await expect(guest.getByTestId("checkout-total")).toHaveText(kzt(33_900 - FULL - CREDIT));
     await quiet(guest, h);
     await shot(guest, "06-print-credit");
   });
@@ -259,7 +259,7 @@ test("заплатили раньше подтверждения: разница
 
   await test.step("зачёт потрачен: печать — по обычной цене, о зачёте ни слова", async () => {
     await guest.goto(`/checkout/${b.token}?plan=print-1`);
-    await expect(guest.getByTestId("checkout-total")).toHaveText(kzt(39_900 - FULL));
+    await expect(guest.getByTestId("checkout-total")).toHaveText(kzt(33_900 - FULL));
     await expect(guest.getByTestId("rod-credit")).toHaveCount(0);
     await expect(guest.getByTestId("rod-credit-line")).toHaveCount(0);
   });

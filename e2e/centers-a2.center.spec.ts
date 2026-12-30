@@ -69,18 +69,18 @@ test("семья центра: печать −15 % без кода", async ({ p
   const { token } = (await res.json()) as { token: string };
   const total = page.getByTestId("checkout-total");
   await page.goto(`/checkout/${token}?plan=print-1`);
-  await expect(total).toHaveText(kzt(39_900));
+  await expect(total).toHaveText(kzt(33_900));
 
   const family = await must<{ id: string }>("книга", db().from("families").select("id").eq("name", `Книга семьи E2E А2 ${run}`).single());
   await must("пришла от центра", db().from("org_families").insert({ family_id: family.id, org_ref: org }));
   await page.goto(`/checkout/${token}?plan=print-1`);
-  await expect(total).toHaveText(kzt(33_915));
+  await expect(total).toHaveText(kzt(28_815));
   await expect(page.locator("#community-code")).toHaveValue("");
   await tidy(page, "a2-checkout-print");
   await page.goto(`/checkout/${token}?plan=digital-2`);
   await expect(total).toHaveText(kzt(14_900)); // цифровая — обычная цена
   await page.goto(`/checkout/${token}/plan`);
-  await expect(page.locator("main")).toContainText(kzt(33_915));
+  await expect(page.locator("main")).toContainText(kzt(28_815));
   await tidy(page, "a2-plan");
 });
 

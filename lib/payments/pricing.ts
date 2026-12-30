@@ -100,7 +100,10 @@ export interface QuoteInput {
 }
 
 export interface PrintOffer {
+  /** Цена всего тиража */
   unitKzt: number;
+  /** Цена первого экземпляра: 100 % по коду — это подаренная книга, а не весь тираж */
+  firstKzt: number;
   maxDiscountKzt: number;
   repeat?: true;
 }
@@ -168,6 +171,8 @@ export function quote(input: QuoteInput): Quote {
     const checkCap = (discount: number, promo: boolean) => {
       if (discount > cap && !(promo && fullPromo)) printLow = true;
     };
+    const more = offer ? offer.unitKzt - offer.firstKzt : 0;
+    const promoOn = (price: number) => Math.min(takePromo(it.sku, price), fullPromo ? Math.max(0, price - more) : price);
     const found = isBookSku(it.sku) && input.owned ? bookRelation(input.owned, it.sku, it.meta?.storyteller ?? null) : ({ kind: "new" } as const);
     const again = found.kind === "owned" && offer?.repeat === true;
     const rel = again ? ({ kind: "new" } as const) : found;
@@ -181,7 +186,7 @@ export function quote(input: QuoteInput): Quote {
       const credit = Math.min(unit, rel.kind === "upgrade" ? (input.book.amounts[rel.from] ?? 0) : rel.creditKzt);
       const rest = unit - credit;
       const communityKzt = input.community ? Math.min(pct(rest, input.community.pct), rest) : 0;
-      const promoKzt = takePromo(it.sku, rest);
+      const promoKzt = promoOn(rest);
       const rodCreditKzt = rodCreditFits(it.sku) ? Math.min(rodCreditLeft, rest, cap) : 0;
       // код общины при равной скидке главнее: строка с кодом такая же, как до А2
       const centerKzt = input.centerPrint && isPrintSku(it.sku) ? Math.min(pct(rest, input.centerPrint.pct), rest) : 0;
@@ -206,7 +211,7 @@ export function quote(input: QuoteInput): Quote {
     if (rodLeft && isDigitalSku(it.sku)) candidates.push({ rule: "rod", discount: pct(unit, input.rod!.pct) });
     if (input.community) candidates.push({ rule: `community:${input.community.ref}`, discount: pct(unit, input.community.pct) });
     if (input.centerPrint && isPrintSku(it.sku)) candidates.push({ rule: centerPrintRule(input.centerPrint.ref), discount: pct(unit, input.centerPrint.pct) });
-    const promoKzt = takePromo(it.sku, unit);
+    const promoKzt = promoOn(unit);
     if (promoKzt > 0) candidates.push({ rule: promoRule(input.promo!.codeId), discount: promoKzt });
     if (rodCreditLeft > 0 && rodCreditFits(it.sku)) candidates.push({ rule: "rod_credit", discount: Math.min(rodCreditLeft, unit, cap) });
     const best = candidates.reduce<{ rule: string; discount: number } | null>((b, c) => (!b || c.discount > b.discount ? c : b), null);
