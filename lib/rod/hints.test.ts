@@ -100,7 +100,9 @@ describe.each([
     expect(await h.list(a)).toEqual([]);
     expect(await code(h.list({ accountId: a.accountId, familyId: b.familyId }))).toBe("not_owner");
     expect((await s.events(b.familyId))[0]).toMatchObject({ type: "hint", about_family: a.familyId, people: null });
-    expect(JSON.stringify(await s.events(b.familyId))).not.toContain("1931");
+    // id случайные, и «1931» изредка попадает внутрь: ищем год без них
+    const events = JSON.stringify(await s.events(b.familyId)).replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, "id");
+    expect(events).not.toContain("1931");
   });
 
   it("в базе — шифртекст ключом получателя: ключом отправителя не прочитать, другой книге и строке не подставить", async () => {
