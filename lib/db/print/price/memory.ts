@@ -92,7 +92,7 @@ export class MemoryPriceStore implements PriceStore {
 
   async lastQuote(a: QuoteAsk) {
     const r = this.m.print_quotes
-      .filter((q) => q.family_id === a.familyId && q.country === a.country && q.zone === a.zone && q.kind === a.kind && q.copies === a.copies && (q.status === "ok" || q.status === "review"))
+      .filter((q) => q.family_id === a.familyId && q.country === a.country && q.zone === a.zone && q.kind === a.kind && q.copies === a.copies && (q.status === "ok" || q.status === "review") && (q.file_id === null) === (a.typical ?? false))
       .sort((x, y) => byText(y.created_at, x.created_at))[0];
     return r ? asQuote(structuredClone(r)) : null;
   }
