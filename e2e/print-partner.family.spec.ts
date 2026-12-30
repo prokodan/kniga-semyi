@@ -47,6 +47,12 @@ async function order(partner: string, status: string, o: Record<string, unknown>
   return row;
 }
 
+const payment = () =>
+  must<{ id: string }>(
+    "оплата",
+    db().from("orders").insert({ family_id: FAMILY, status: "paid", amount_kzt: OURS.price_kzt, price_version: "e2e", provider: "demo", idempotency_key: `print-${randomUUID()}` }).select("id").single(),
+  );
+
 /** Телефон и планшет проверяет tidy; компьютер — снимок и нет ли прокрутки вбок. */
 async function look(page: Page, name: string) {
   await tidy(page, `print-${name}`);
@@ -64,7 +70,7 @@ const main = (page: Page) => page.getByTestId("order-main");
 test("кабинет типографии: люди, список, карточка, адрес, чужое", async ({ page, browser, baseURL }) => {
   test.setTimeout(420_000);
   const partner = async (name: string) =>
-    (await must<{ id: string }>("типография", db().from("print_partners").insert({ name, status: "active", file_note: "Имя файла начинайте с номера заказа." }).select("id").single())).id;
+    (await must<{ id: string }>("типография", db().from("print_partners").insert({ name, status: "active", file_note: "Шрифты в кривых, корешок считаем по бумаге 80 г." }).select("id").single())).id;
   const [mine, other] = [await partner(`Тестовая типография ${run}`), await partner(`Другая типография ${run}`)];
   await must("семья", db().from("families").insert({ id: FAMILY, name: `Семья ${run}`, access_token: TOKEN, book_langs: ["ru"] }));
 
@@ -109,11 +115,8 @@ test("кабинет типографии: люди, список, карточ�
 
   const late = await order(mine, "accepted", { due_at: day(-2), accepted_at: day(-9) });
   const soon = await order(mine, "printing", { due_at: day(1), accepted_at: day(-5), printing_at: day(-1), kind: "full" });
-  const news = [await order(mine, "new"), await order(mine, "new"), await order(mine, "new", { copies: 1, file_id: null, pages: null, pages_bw: null, pages_color: null, pages_photo: null })];
-  const paid = await must<{ id: string }>(
-    "оплата",
-    db().from("orders").insert({ family_id: FAMILY, status: "paid", amount_kzt: OURS.price_kzt, price_version: "e2e", provider: "demo", idempotency_key: `print-${run}` }).select("id").single(),
-  );
+  const [first, paid] = [await payment(), await payment()]; // печатать можно, только пока деньги за заказ у нас
+  const news = [await order(mine, "new", { order_id: first.id }), await order(mine, "new"), await order(mine, "new", { copies: 1, file_id: null, pages: null, pages_bw: null, pages_color: null, pages_photo: null })];
   const ready = await order(mine, "ready", { order_id: paid.id, due_at: day(2), ready_at: day(0) });
   const broken = await order(mine, "defect", { due_at: day(3), sent_at: day(-1) });
   const foreign = await order(other, "accepted");
@@ -145,8 +148,8 @@ test("кабинет типографии: люди, список, карточ�
   });
 
   await test.step("два человека сразу и двойное нажатие — один шаг", async () => {
-    const first = `/print/orders/${news[0]!.id}`;
-    await Promise.all([page.goto(first), staff.goto(first)]);
+    const card = `/print/orders/${news[0]!.id}`;
+    await Promise.all([page.goto(card), staff.goto(card)]);
     await look(staff, "07-card-new");
     await main(page).dblclick();
     await expect(note(page)).toHaveAttribute("data-note", "ok");
