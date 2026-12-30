@@ -16,7 +16,8 @@ import { familyPhotos, photoBytes, photosForBook, printPhoto, removePhoto, saveP
 
 const family = { id: "11111111-1111-4111-8111-111111111111", source: "family" as const, labs: null, book_langs: ["ru", "ko"] };
 const stranger = { ...family, id: "22222222-2222-4222-8222-222222222222" };
-const jpeg = async (tone: number, side = 400) => new Uint8Array(await sharp({ create: { width: side, height: side, channels: 3, background: { r: tone, g: 90, b: 60 } } }).jpeg().toBuffer());
+// шаг 20: соседние оттенки JPEG округляет в одни и те же байты
+const jpeg = async (tone: number, side = 400) => new Uint8Array(await sharp({ create: { width: side, height: side, channels: 3, background: { r: tone * 20, g: 90, b: 60 } } }).jpeg().toBuffer());
 const code = (c: string) => expect.objectContaining({ code: c });
 
 beforeEach(() => {
@@ -31,7 +32,7 @@ describe("фото у глав", () => {
     const b = await savePhoto({ family, bytes, slot: "roots" });
     expect([a.repeated, b.repeated, b.photo.id === a.photo.id]).toEqual([false, true, true]);
     expect(await familyPhotos(family.id)).toHaveLength(1);
-    for (const size of ["screen", "print"] as const) expect((await sharp(await photoBytes(family.id, a.photo.id, size)).metadata()).format).toBe("jpeg");
+    for (const size of ["screen", "print"] as const) expect((await sharp((await photoBytes(family.id, a.photo.id, size))!).metadata()).format).toBe("jpeg");
     expect(await photoBytes(stranger.id, a.photo.id, "print")).toBeNull();
     await expect(removePhoto(stranger.id, a.photo.id)).rejects.toEqual(code("not_found"));
   });
