@@ -3,10 +3,14 @@ import { stageOf } from "@/lib/print/flow";
 import type { NewPrintOrder, PrintMoveInput, PrintMoveResult, PrintOrderFilter, PrintOrderMoney, PrintOrderRow, PrintOrderStore } from "@/lib/print/orders";
 import type { PrintOrderStatus, PrintSide } from "@/lib/print/types";
 import type { PrintMemory, Row } from "../memory";
-import { byDue, planMove } from "./rules";
+import type { CenterActor } from "../../centers/types";
+import { byDue, centerActor, centerRefusal, centerStep, planFile, planMove } from "./rules";
 
 /** Заказ оплаты живёт в другом хранилище: память зовёт его через эту связку (в базе — та же транзакция). */
 export type StageHook = (orderId: string, to: "sent_to_print" | "shipped", at: string) => Promise<boolean>;
+
+/** П6: заявка центра — тоже в другом хранилище. false — печатать или отменять её нельзя. */
+export type CenterHook = (orgPrintId: string, to: "printing" | "sent" | "handed" | "cancelled", actor: CenterActor) => Promise<boolean>;
 
 type Raw = Row<"print_orders">;
 const asOrder = (r: Raw): PrintOrderRow => ({ ...r, partner_sum: r.partner_sum === null ? null : Number(r.partner_sum) }) as PrintOrderRow;
@@ -16,6 +20,7 @@ export class MemoryPrintOrders implements PrintOrderStore {
   constructor(
     private readonly m: PrintMemory,
     private readonly stage: StageHook = async () => true,
+    private readonly center: CenterHook = async () => true,
   ) {}
 
   async create(o: NewPrintOrder, now: Date = new Date()) {
@@ -113,6 +118,11 @@ export class MemoryPrintOrders implements PrintOrderStore {
     const rev = row.rev;
     const stage = stageOf(i.move);
     if (stage && row.order_id && !(await this.stage(row.order_id, stage, now.toISOString())) && stage === "sent_to_print") return { ok: false, code: "order_closed" };
+    const center = row.org_print_id ? centerStep(i.move) : null;
+    if (center && !(await this.center(row.org_print_id!, center, centerActor(i)))) {
+      const code = centerRefusal(center);
+      if (code) return { ok: false, code };
+    }
     // пока ждали другое хранилище, кто-то успел раньше: в базе его остановил бы замок строки — начинаем заново с тем же ключом
     if (row.rev !== rev) return this.move(i);
     const from = row.status as PrintOrderStatus;
@@ -120,6 +130,13 @@ export class MemoryPrintOrders implements PrintOrderStore {
     Object.assign(row, rest, partner_sum === undefined ? {} : { partner_sum: partner_sum === null ? null : String(partner_sum) });
     this.event(row, { action: i.move, from, to: row.status as PrintOrderStatus, side: i.side, key: i.key, at: now.toISOString(), actor: i.actor, reason: plan.reason });
     return { ok: true, order: asOrder(structuredClone(row)), repeated: false };
+  }
+
+  async attachFile(id: string, file: NonNullable<NewPrintOrder["file"]>, overPackage: boolean, now: Date = new Date()) {
+    const row = this.m.print_orders.find((x) => x.id === id);
+    const patch = row ? planFile(asOrder(row), file, overPackage, now) : null;
+    if (row && patch) Object.assign(row, patch);
+    return patch !== null;
   }
 
   async events(id: string) {

@@ -7,6 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { LIFE_BLOCKS } from "../lib/types";
 import { bookFromTablet, pairTablet } from "./centers-books-support";
 import { addMember, CENTERS_ON, db, enterByEmail, must, newCenter, tidy } from "./centers-support";
+import { printOurselves } from "./print-center-support";
 import { adminLogin } from "./support";
 
 test.use({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-forwarded-for": "198.51.100.93" } });
@@ -115,10 +116,11 @@ test("центр: обращение, заявка на печать, стати
     await expect(card(admin)).toContainText("Примерная");
     await expect(card(admin)).not.toContainText(elder);
     await tidy(admin, "93-admin-print");
-    for (const [button, status] of [["Отдать в печать", "printing"], ["Отметить «Отправлена»", "sent"], ["Отметить «Вручена»", "handed"]] as const) {
-      await card(admin).getByRole("button", { name: button }).click();
-      await expect(card(admin)).toHaveAttribute("data-print", status);
-    }
+    // П6: шаги заявки — в заказе общей очереди, заявка идёт за ним
+    await card(admin).getByRole("link", { name: /Открыть заказ №/ }).click();
+    await printOurselves(admin);
+    await admin.goto("/admin/centers/print");
+    await expect(card(admin)).toHaveAttribute("data-print", "handed");
     await expect(card(admin)).not.toContainText("Примерная"); // адрес стёрт
     expect(await units()).toEqual([1, 0]);
     await page.goto("/center/print");

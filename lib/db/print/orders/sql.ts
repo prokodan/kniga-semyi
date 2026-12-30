@@ -1,5 +1,5 @@
 // П0 (docs/v3/PRINT.md §6): заказы печати на Kysely. Переход — одна транзакция: строка под замком, ключ повтора, правила (rules.ts), запись,
-// история и отметка заказа оплаты. Порядок замков всегда один: print_orders → orders.
+// история и отметка заказа оплаты. Порядок замков всегда один: print_orders → orders; у заявки центра — print_orders → orgs → org_prints.
 import { stageOf } from "@/lib/print/flow";
 import type { NewPrintOrder, PrintMoveInput, PrintMoveResult, PrintOrderFilter, PrintOrderMoney, PrintOrderRow, PrintOrderStore } from "@/lib/print/orders";
 import type { PrintOrderStatus, PrintSide } from "@/lib/print/types";
@@ -7,7 +7,8 @@ import { NO_PRINT_REASONS, PAID_STATUSES } from "@/lib/payments/store";
 import type { Selectable } from "kysely";
 import type { DB } from "../../sql/schema";
 import { json, withTx, type DbOrTx, type Tx } from "../../sql/core";
-import { planMove } from "./rules";
+import { followPrint } from "../../centers/care/sql";
+import { centerActor, centerRefusal, centerStep, planFile, planMove } from "./rules";
 
 const asOrder = (r: Selectable<DB["print_orders"]>): PrintOrderRow => ({ ...r, partner_sum: r.partner_sum === null ? null : Number(r.partner_sum) }) as PrintOrderRow;
 
@@ -144,12 +145,26 @@ export class SqlPrintOrders implements PrintOrderStore {
       const stage = stageOf(i.move);
       // отказ — до записи: транзакция закончится, ничего не изменив
       if (stage && o.order_id && !(await markPayment(tx, o.order_id, stage, at)) && stage === "sent_to_print") return { ok: false, code: "order_closed" };
+      const center = o.org_print_id ? centerStep(i.move) : null;
+      if (center && !(await followPrint(tx, o.org_print_id!, center, centerActor(i)))) {
+        const code = centerRefusal(center);
+        if (code) return { ok: false, code };
+      }
       const row = await tx.updateTable("print_orders").set(plan.patch).where("id", "=", i.id).where("rev", "=", o.rev).returningAll().executeTakeFirstOrThrow();
       await tx
         .insertInto("print_order_events")
         .values({ print_order_id: i.id, action: i.move, from_status: o.status, to_status: row.status, side: i.side, actor: i.actor ?? null, partner_id: row.partner_id, reason: plan.reason, key: i.key, at })
         .execute();
       return { ok: true, order: asOrder(row), repeated: false };
+    });
+  }
+
+  async attachFile(id: string, file: NonNullable<NewPrintOrder["file"]>, overPackage: boolean, now: Date = new Date()) {
+    return withTx(this.db, async (tx) => {
+      const raw = await tx.selectFrom("print_orders").selectAll().where("id", "=", id).forUpdate().executeTakeFirst();
+      const patch = raw ? planFile(asOrder(raw), file, overPackage, now) : null;
+      if (patch) await tx.updateTable("print_orders").set(patch).where("id", "=", id).execute();
+      return patch !== null;
     });
   }
 

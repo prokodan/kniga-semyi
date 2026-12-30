@@ -8,7 +8,7 @@ import { withTx, type DbOrTx, type Tx } from "../../sql/core";
 import { ofCenter } from "../query";
 import { writeEvent } from "../sql";
 import type { CenterActor } from "../types";
-import { askedAt, onlyCounted, PRINT_NEXT, readyAt, type DatedStory } from "./rules";
+import { askedAt, onlyCounted, PRINT_NEXT, printPath, readyAt, type DatedStory } from "./rules";
 import {
   authorRef, ownTicket, MESSAGE_COLS, PRINT_COLS, printable, TICKET_COLS, UUID,
   type BookMark, type CareStore, type CenterPrint, type NewMessage, type NewPrint, type NewTicket, type TeamPrint, type TeamTicket, type TicketMessage,
@@ -292,4 +292,18 @@ async function step(tx: Tx, id: string, to: PrintStatus, actor: CenterActor, org
   await tx.updateTable("org_prints").set({ status: to, changed_at: now(), ...(to === "handed" || to === "cancelled" ? { delivery_enc: "" } : {}) }).where("id", "=", id).execute();
   await writeEvent(tx, of.org_id, actor, `print_${to}`, `print:${id}`);
   return "ok";
+}
+
+/**
+ * П6: заказ печати (print_orders) перешёл — заявка идёт за ним в ТОЙ ЖЕ транзакции: «В печати» тратит единицы, отмена возвращает, «Доставлен»
+ * стирает адрес. Зовёт только lib/db/print/orders/sql.ts, строка print_orders уже под замком. false — печатать или отменять эту заявку нельзя.
+ */
+export async function followPrint(tx: Tx, id: string, to: PrintStatus, actor: CenterActor): Promise<boolean> {
+  // без замка: его в своём порядке (центр → заявка) берёт step и там же проверяет статус ещё раз
+  const p = await tx.selectFrom("org_prints").select("status").where("id", "=", id).executeTakeFirst();
+  if (!p) return to !== "printing"; // центр удалён вместе с заявками: печатать нечего, закончить можно
+  const path = printPath(p.status as PrintStatus, to);
+  if (!path) return false;
+  for (const next of path) if ((await step(tx, id, next, actor)) !== "ok") return false;
+  return true;
 }

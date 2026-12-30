@@ -9,6 +9,7 @@ import { orgAudit } from "@/lib/centers/events";
 import { issuePrintAdd } from "@/lib/centers/invoices";
 import { mailManagers } from "@/lib/centers/money-mail";
 import { orderPrint } from "@/lib/centers/print";
+import { closeCenterPrint } from "@/lib/centers/print-orders";
 import { requireCareStore, UUID } from "@/lib/db/centers/care";
 import { getT } from "@/lib/i18n/server";
 import type { PrintNote } from "./notes";
@@ -66,7 +67,9 @@ export async function cancelPrintAction(fd: FormData): Promise<void> {
       if (!UUID.test(id)) return "gone";
       const actor = await orgAudit(e, "print_cancelled", { stored: true });
       const r = await requireCareStore().cancelPrint(e.org.id, id, actor);
-      return r === "ok" ? "cancelled" : r;
+      if (r !== "ok") return r;
+      await closeCenterPrint(id, "center"); // П6: и из общей очереди; единицы уже вернулись
+      return "cancelled";
     },
     (r) => `${PAGE}?r=${r}`,
   );

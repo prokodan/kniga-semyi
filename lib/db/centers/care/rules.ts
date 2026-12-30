@@ -30,6 +30,17 @@ export const PRINT_NEXT: Readonly<Record<PrintStatus, readonly PrintStatus[]>> =
   cancelled: [],
 };
 
+/**
+ * П6: какие шаги заявке осталось пройти, чтобы догнать заказ печати (print_orders). [] — уже там или дальше: повтор и перепечатка единиц не
+ * трогают. null — догнать нельзя: заявку отменили, а книгу собрались печатать, или наоборот.
+ */
+export function printPath(from: PrintStatus, to: PrintStatus): PrintStatus[] | null {
+  if (from === to) return [];
+  if (to === "cancelled" || from === "cancelled") return PRINT_NEXT[from].includes(to) ? [to] : null;
+  const line: readonly PrintStatus[] = ["new", "printing", "sent", "handed"];
+  return line.slice(line.indexOf(from) + 1, line.indexOf(to) + 1);
+}
+
 /** С какого времени центр ждёт ответа: первое сообщение после последнего ответа команды. Второе «ну что там?» срок не отодвигает. */
 export function askedAt(messages: readonly { author: string; at: string }[], createdAt: string): string {
   const answered = messages.reduce((at, m) => (m.author === "team" && m.at > at ? m.at : at), "");

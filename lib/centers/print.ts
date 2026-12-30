@@ -6,6 +6,7 @@ import { printable, requireCareStore, type CenterPrint } from "@/lib/db/centers/
 import type { OrgBookRow, OrgRow } from "@/lib/types";
 import { eraseOn } from "./erase";
 import { loadBook } from "./list";
+import { queueCenterPrint } from "./print-orders";
 import { openText, sealText } from "./secret";
 
 export const COPIES_MAX = 20;
@@ -40,7 +41,9 @@ export async function orderPrint(org: Pick<OrgRow, "id">, i: { id: string; bookI
   const deliveryEnc = sealText("org_prints", i.id, JSON.stringify(to));
   if (!deliveryEnc) return "err";
   const r = await requireCareStore().createPrint(org.id, { id: i.id, bookId: i.bookId, copies, deliveryEnc, by }, actor);
-  return r === "ok" ? "ordered" : r;
+  if (r !== "ok") return r;
+  await queueCenterPrint(i.id); // П6: сразу в общую очередь; флаг выключен — ничего
+  return "ordered";
 }
 
 /** null — заявка закончена, адрес стёрт (или нет ключа). */
