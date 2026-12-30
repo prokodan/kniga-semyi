@@ -109,6 +109,6 @@ export async function sayAction(fd: FormData): Promise<void> {
   if (!chat || !order.partner_id) backWith(path, "err", "Написать сейчас некому: у заказа нет партнёра.", "chat");
   if (!words || words.length > 2000) backWith(path, "err", "Сообщение — до 2000 знаков.", "chat");
   const partnerId = order.partner_id;
-  const ok = await quiet("сообщение партнёру", () => chat.send({ orderId: id, partnerId, side: "us", author: by, text: words }));
+  const ok = await quiet("сообщение партнёру", () => chat.send({ orderId: id, partnerId, side: "us", author: by, text: words, id: text(fd, "key") }));
   backWith(path, ok ? "ok" : "err", ok ? "Отправили партнёру." : "Не отправилось. Скопируйте текст и попробуйте ещё раз.", "chat");
 }

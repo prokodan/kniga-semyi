@@ -131,6 +131,17 @@ test("админка печати: партнёр, заказ по шагам, �
     await shot(page, "03-partner");
   });
 
+  await test.step("руководителю уходит приглашение; с первого раза неверная почта — подсказка", async () => {
+    await page.getByTestId("invite-email").fill("rukovoditel@tipografiya");
+    await page.getByTestId("invite-send").click();
+    await expect(page.getByText("Проверьте почту")).toBeVisible();
+    await page.getByTestId("invite-email").fill(`print-lead-${run}@e2e.test`);
+    await page.getByTestId("invite-send").click();
+    await expect(page.getByText("Письмо со ссылкой ушло")).toBeVisible();
+    await expect(page.getByTestId("partner-invites")).toHaveText("1");
+    expect(await page.content()).not.toContain(`print-lead-${run}`);
+  });
+
   await test.step("пауза спрашивает причину и показывает её; снять можно сразу", async () => {
     await page.getByTestId("partner-pause").locator("summary").click();
     await page.getByTestId("partner-pause").getByLabel("Причина").fill("Меняют станок");
@@ -184,6 +195,16 @@ test("админка печати: партнёр, заказ по шагам, �
     await shot(page, "10-otpravlen");
   });
 
+  await test.step("переписка: партнёр написал, мы ответили", async () => {
+    await pgQuery("insert into public.print_messages (id, print_order_id, partner_id, side, body) values (gen_random_uuid(), $1, $2, 'partner', $3)", [order.id, partnerId, "Отправили сегодня, трек в заказе."]);
+    await page.reload();
+    await expect(page.getByTestId("print-chat")).toContainText("Отправили сегодня");
+    await page.getByLabel("Сообщение").fill("Спасибо, видим.");
+    await page.getByRole("button", { name: "Отправить партнёру" }).click();
+    await expect(page.getByTestId("print-chat").getByText("Спасибо, видим.")).toHaveCount(1);
+    await expect(page.getByLabel("Сообщение")).toHaveValue("");
+  });
+
   await test.step("старая вкладка не проводит шаг второй раз", async () => {
     const old = await page.context().newPage();
     await old.setViewportSize(page.viewportSize()!);
@@ -201,6 +222,7 @@ test("админка печати: партнёр, заказ по шагам, �
     await page.goto(`/admin/print/partners/${partnerId}`);
     await page.getByTestId("open-cabinet").click();
     await expect(page).toHaveURL(/\/print$/);
+    await expect(page.getByTestId("print-view-band")).toBeVisible();
     await shot(page, "11-kabinet");
     await page.goto(`/admin/print/partners/${partnerId}`);
     await expect(page.getByTestId("print-viewing")).toBeVisible();

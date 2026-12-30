@@ -238,7 +238,9 @@ export default async function AdminPrintPartnerPage({ params, searchParams }: { 
         <dl>
           <Fact name="Руководителей">{me.members.manager}</Fact>
           <Fact name="Сотрудников">{me.members.staff}</Fact>
-          <Fact name="Приглашений без ответа">{me.invites}</Fact>
+          <Fact name="Приглашений без ответа">
+            <span data-testid="partner-invites">{me.invites}</span>
+          </Fact>
         </dl>
         {p.status === "closed" ? null : printInvites() ? (
           <ActionForm action={inviteAction} className="flex flex-col gap-3">

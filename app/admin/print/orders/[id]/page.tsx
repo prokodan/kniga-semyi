@@ -309,6 +309,7 @@ export default async function AdminPrintOrderPage({ params, searchParams }: { pa
             )}
             <ActionForm action={sayAction} className="flex flex-col gap-3">
               <input type="hidden" name="id" value={o.id} />
+              <input type="hidden" name="key" value={randomUUID()} />
               <Field label="Сообщение" hint="Партнёр не знает, чья это книга: имён и телефонов сюда не пишите.">
                 <textarea name="text" required rows={3} maxLength={2000} className={`${inputCls} py-3`} />
               </Field>
