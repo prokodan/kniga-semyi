@@ -7,6 +7,7 @@ import { phrase } from "@/lib/i18n/phrases";
 import { getT } from "@/lib/i18n/server";
 import { DEFAULT_PLAN_ID, formatKzt } from "@/lib/payments/plans";
 import { PhotobookLater } from "@/components/print-family/PrintEntry";
+import { kindOfPlan } from "@/components/print-family/types";
 import type { OfferView } from "./OfferCard";
 import type { SiteOffers } from "./offers";
 import styles from "./PricingV3.module.css";
@@ -20,6 +21,8 @@ export async function PricingV3({ offers, livePrint = false }: { offers: SiteOff
   const { locale, t } = await getT();
   const say = (s: string) => phrase(locale, s);
   const price = (o: OfferView) => (o.priceKzt > 0 ? `${formatKzt(o.priceKzt)}${phrase(locale, o.per) ?? ""}` : t("offer.gift"));
+  // Те же названия, что семья увидит на экране «Печатная книга»
+  const kindOf = (o: OfferView) => (livePrint ? kindOfPlan(o.id) : null);
   // payments_v2: повышение тарифа и печать после цифры — доплатой; без него этого не обещаем
   const topUp = offers.printTopUp;
   const credit = topUp !== null || livePrint;
@@ -74,8 +77,8 @@ export async function PricingV3({ offers, livePrint = false }: { offers: SiteOff
               {offers.print.map((o) => (
                 <li key={o.id} data-offer={o.id} className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line pt-4 ${styles.rise}`}>
                   <div className="min-w-0 flex-[1_1_12rem]">
-                    <h3 className="font-display text-2xl font-bold">{say(o.title)}</h3>
-                    <p className="text-base text-ink-soft">{say(o.note)}</p>
+                    <h3 className="font-display text-2xl font-bold">{kindOf(o) ? t(`pf.kind.${kindOf(o)!}`) : say(o.title)}</h3>
+                    <p className="text-base text-ink-soft">{kindOf(o) ? t(`pf.kind.${kindOf(o)!}Note`) : say(o.note)}</p>
                   </div>
                   <p data-testid="pricing-price" className={`text-4xl ${PRICE}`}>{livePrint ? t("pf.from", { price: price(o) }) : price(o)}</p>
                 </li>

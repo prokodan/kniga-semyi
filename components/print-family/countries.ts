@@ -9,8 +9,13 @@ export const COUNTRY_CODES: readonly string[] = CODES.split(" ");
 const KNOWN = new Set(COUNTRY_CODES);
 export const isCountry = (v: unknown): v is string => typeof v === "string" && KNOWN.has(v);
 
+/** Как у нас в остальных списках (lib/family-region.ts): в Intl по-русски — «Киргизия». */
+const OWN: Readonly<Record<string, string>> = { "ru:KG": "Кыргызстан" };
+
 /** Название страны на языке экрана; нет в Intl — код. */
 export function countryName(code: string, locale: string): string {
+  const own = OWN[`${locale}:${code}`];
+  if (own) return own;
   try {
     return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
   } catch {

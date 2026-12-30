@@ -108,7 +108,7 @@ test("от «примерно» до трек-номера: макет, подт
 
   await test.step("электронная книга оплачена, рассказы есть — просим макет и ждём его", async () => {
     const paid = await page.request.post("/api/checkout", { headers: { "x-family-token": f.token, origin: new URL(page.url()).origin }, data: { plan: "digital-2" } });
-    expect(paid.status(), await paid.text()).toBe(200);
+    expect(paid.status(), await paid.text()).toBe(201);
     await tell(f.id);
     await page.reload();
     await expect(page.getByTestId("print-digital-first")).toHaveCount(0);
@@ -156,7 +156,7 @@ test("от «примерно» до трек-номера: макет, подт
     const sent = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/checkout");
     await page.getByTestId("print-pay-button").click();
     const res = await sent;
-    expect(res.status(), await res.text()).toBe(200);
+    expect(res.status(), await res.text()).toBe(201);
     expect(res.request().postDataJSON(), "цену считает сервер").not.toHaveProperty("amountKzt");
     await expect(page).toHaveURL(new RegExp(`/f/${f.token}`));
     expect(await orderRow(f.id)).toMatchObject({ copies: 2, country: "KZ", kind: "standard" });
@@ -183,7 +183,7 @@ test("книгу поправили после макета: прежний ма
   await page.setViewportSize(PHONE);
   const f = await newFamily(page);
   const paid = await page.request.post("/api/checkout", { headers: { "x-family-token": f.token, origin: new URL(test.info().project.use.baseURL!).origin }, data: { plan: "digital-2" } });
-  expect(paid.status(), await paid.text()).toBe(200);
+  expect(paid.status(), await paid.text()).toBe(201);
   await tell(f.id);
   await page.goto(`/print-book/${f.token}`);
   await expect(async () => {
@@ -233,6 +233,7 @@ test("страна без печати: «скоро» и «Сообщить м�
 test("все входы к печати говорят одну цену «от», фотоальбом — «позже»", async ({ page }) => {
   await page.setViewportSize(PHONE);
   const f = await newFamily(page);
+  await tell(f.id); // вход на странице книги — когда есть что печатать
   const entry = page.getByTestId("print-entry").first();
   const prices: string[] = [];
   for (const [at, shot] of [
