@@ -4,7 +4,7 @@ import { AccountNav } from "@/components/account-nav/AccountNav";
 import { countryOptions } from "@/components/print-family/countries";
 import { PrintBook } from "@/components/print-family/PrintBook";
 import { PrintSteps } from "@/components/print-family/PrintSteps";
-import { familyPrintOn, familyPrintOrder, hasDigital, printBookPorts, printBookView } from "@/components/print-family/view";
+import { familyPrintOn, familyPrintOrder, paidDigital, printBookPorts, printBookView } from "@/components/print-family/view";
 import { cardCls } from "@/components/ui/Card";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
@@ -89,7 +89,7 @@ export default async function PrintBookPage({ params, searchParams }: { params: 
           initial={initial}
           noChapters={!book?.progress.bookCount}
           partial={Boolean(book?.progress.bookCount && book.loop && !book.loop.complete)}
-          credit={hasDigital(owned)}
+          credit={paidDigital(owned)}
           code={promoFromInput(sp.promo) ?? cookie ?? org?.code ?? null}
         />
       </>

@@ -18,6 +18,8 @@ export interface PrintCls {
   section: string;
   h2: string;
   price: string;
+  /** «Примерно N ₸»: на телефоне слово и сумма могут встать в две строки, сама сумма не рвётся */
+  about: string;
   note: string;
   primary: string;
   secondary: string;
@@ -32,6 +34,7 @@ const LEGACY: PrintCls = {
   section: cardCls("paper", "md", "flex flex-col gap-4"),
   h2: "font-serif text-2xl",
   price: "font-serif text-4xl",
+  about: "font-serif text-3xl sm:text-4xl",
   note: cardCls("deep", "md", "text-ink"),
   primary: buttonCls("primary", "lg", `button w-full ${MAIN}`),
   secondary: buttonCls("secondary", "md", "w-full"),
@@ -46,6 +49,7 @@ const V3: PrintCls = {
   section: SHOP_V3.card,
   h2: SHOP_V3.h2,
   price: `text-5xl ${SHOP_V3.price}`,
+  about: "font-display text-4xl font-semibold sm:text-5xl",
   note: SHOP_V3.note,
   primary: SHOP_V3.primary,
   secondary: SHOP_V3.secondary,
@@ -220,7 +224,7 @@ export function PrintBook({ token, v3, kinds, countries, start, initial, noChapt
         <div aria-live="polite" aria-busy={loading || undefined} className={`flex flex-col gap-2 ${loading ? "opacity-60" : ""}`}>
           {price ? (
             <>
-              <p className={c.price} data-testid="print-price" data-exact={view.state === "exact" ? "yes" : "no"}>
+              <p className={`${view.state === "exact" ? c.price : c.about} pt-2`} data-testid="print-price" data-exact={view.state === "exact" ? "yes" : "no"}>
                 {view.state === "exact" ? formatKzt(price.totalKzt) : t("pf.about", { price: formatKzt(price.totalKzt) })}
               </p>
               {price.copies > 1 ? <p className="text-ink-soft">{t("pf.copies.split", { first: formatKzt(price.firstKzt), next: formatKzt(price.copyKzt) })}</p> : null}

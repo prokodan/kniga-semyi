@@ -2,7 +2,7 @@ import "server-only";
 // П4 (docs/v3/PRINT.md §3.1): что показать семье — «примерно», точную цену, «уточняем», «закрыто» или «скоро в вашей стране». Цену считает П1,
 // макет собирает П5; здесь только порядок. Портов ещё нет или хранилище молчит — «сейчас не принимаем», а не ошибка.
 import type { Edition } from "@/content/editions";
-import { isDigitalSku, isPrintSku, type OwnedBook } from "@/lib/payments/books";
+import { bookRelation, isDigitalSku, isPrintSku, type OwnedBook } from "@/lib/payments/books";
 import { familyEdition, ownedBooks, serverPayments } from "@/lib/payments/server";
 import { printStatusOf } from "@/lib/payments/print";
 import { printInterest, type PrintInterestStore } from "@/lib/db/print/interest";
@@ -34,6 +34,12 @@ const shown = (p: Extract<PrintPrice, { state: "ok" }>): PriceShown => ({ kind: 
 
 /** Электронная книга оплачена (или подарена): есть что печатать. */
 export const hasDigital = (owned: readonly OwnedBook[]): boolean => owned.some((b) => b.book === null && (isDigitalSku(b.sku) || isPrintSku(b.sku)));
+
+/** За электронную книгу платили, а печати этой книги ещё не было: уплаченное зачтём. Подарок и второй тираж — без зачёта, и обещать его нельзя. */
+export const paidDigital = (owned: readonly OwnedBook[]): boolean => {
+  const rel = bookRelation(owned, "book.print.standard");
+  return rel.kind === "print_after_digital" && rel.creditKzt > 0;
+};
 
 const whyOf = (files: PrintFiles | null, f: PrintFileView | null): EstimateWhy => {
   if (!files) return "files_off";
