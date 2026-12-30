@@ -7,7 +7,8 @@ import { enterCode } from "./auth-code";
 import { pgQuery } from "./plain-db";
 import { adminLogin } from "./support";
 
-const run = Date.now().toString(36);
+const started = Date.now();
+const run = started.toString(36);
 const BOSS = `print-boss-${run}@e2e.test`;
 const HELP = `print-help-${run}@e2e.test`;
 const NAME = `Тестовая типография ${run}`;
@@ -20,7 +21,17 @@ const cleanStaff = async () => {
   await pgQuery("delete from public.staff");
 };
 test.beforeAll(cleanStaff);
-test.afterAll(cleanStaff);
+test.afterAll(async () => {
+  await cleanStaff();
+  // Своё убираем целиком: живой тариф и чужая цена сбили бы спеки семьи и типографии на той же базе.
+  const mine = `(select id from public.print_partners where name = $1)`;
+  for (const t of ["print_order_events", "print_messages", "print_access", "print_warnings"]) await pgQuery(`delete from public.${t} where print_order_id in (select id from public.print_orders where partner_id in ${mine})`, [NAME]);
+  await pgQuery(`update public.print_tariffs set reply_to = null where partner_id in ${mine}`, [NAME]);
+  for (const t of ["print_orders", "print_tariffs", "print_invites", "print_partner_countries", "print_log"]) await pgQuery(`delete from public.${t} where partner_id in ${mine}`, [NAME]);
+  await pgQuery("delete from public.print_partners where name = $1", [NAME]);
+  await pgQuery("update public.print_price_rules set reverts = null where created_at >= to_timestamp($1)", [started / 1000]);
+  await pgQuery("delete from public.print_price_rules where created_at >= to_timestamp($1)", [started / 1000]);
+});
 
 let phone = true;
 test.beforeEach(async ({ page }, info) => {
@@ -80,7 +91,7 @@ async function markFor(page: Page, move: string, o: { reason?: string; fill?: Re
 }
 
 test("админка печати: партнёр, цены, заказ по шагам, поддержка без цен", async ({ page }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   let partnerId = "";
 
   await test.step("сотрудники: суперадмин и поддержка", async () => {
@@ -184,17 +195,107 @@ test("админка печати: партнёр, цены, заказ по ш�
     await old.close();
   });
 
-  await test.step("цены: раздел открыт суперадмину", async () => {
+  const row = page.locator('[data-rule="family-KZ-standard"]');
+  const rulePage = "/admin/print/prices/rule?scope=family&country=KZ&kind=standard";
+
+  await test.step("цены: «По тарифу» без тарифа не включить, экран ведёт к согласованию", async () => {
     await page.goto("/admin/print/prices");
-    await expect(page.getByRole("heading", { name: "Цены печати", level: 1 })).toBeVisible();
+    await expect(row).toContainText(/33\s900/);
+    await expect(row).toContainText("Фиксированная");
     await shot(page, "11-ceny");
+    await row.getByRole("link").click();
+    await expect(page.getByRole("radio", { name: /По тарифу партнёра/ })).toBeDisabled();
+    await expect(page.getByTestId("tariff-missing")).toContainText("ещё не согласован тариф");
+    await shot(page, "12-cena-bez-tarifa");
+    await page.getByTestId("tariff-missing").getByRole("link", { name: "Открыть тариф" }).click();
+    await expect(page.getByTestId("no-tariff")).toBeVisible();
+  });
+
+  await test.step("тариф: предложили своё, отозвали; на предложение партнёра видим цену семьи и соглашаемся", async () => {
+    const form = page.getByTestId("tariff-form");
+    await form.locator('[name="shape"]').selectOption("steps");
+    for (const [name, value] of Object.entries({ "upTo-0": "100", "stepPrice-0": "9000", "upTo-1": "160", "stepPrice-1": "12000", "upTo-2": "400", "stepPrice-2": "19000", packaging: "1200", delivery: "2200" })) {
+      await form.locator(`[name="${name}"]`).fill(value);
+    }
+    await expect(page.getByTestId("terms-preview")).toContainText(/33\s900/);
+    await shot(page, "13-tarif-predlozhit");
+    await page.getByTestId("tariff-send").click();
+    await expect(page.getByRole("heading", { name: "Ждём ответа партнёра" })).toBeVisible();
+    await page.getByTestId("tariff-withdraw").click();
+    await expect(page.getByTestId("no-tariff")).toBeVisible();
+
+    // те же цифры предлагает партнёр: свой экран у него делает П2
+    await pgQuery(
+      `insert into public.print_tariffs (partner_id, country, kind, version, proposed_by, author, lead_days, min_pages, max_pages, body)
+       select partner_id, country, kind, version + 1, 'partner', 'Руководитель', lead_days, min_pages, max_pages, body from public.print_tariffs where partner_id = $1`,
+      [partnerId],
+    );
+    await page.goto("/admin/print/prices");
+    await page.getByTestId("tariffs-waiting").getByRole("link").click();
+    await expect(page.getByRole("heading", { name: "Партнёр предложил цену" })).toBeVisible();
+    await expect(page.getByTestId("price-table")).toContainText(/33\s900/);
+    await page.getByTestId("tariff-accept").locator("summary").click();
+    await shot(page, "14-tarif-soglasie");
+    await page.getByRole("button", { name: "Да, согласны" }).click();
+    await expect(page.getByTestId("no-tariff")).toHaveCount(0);
+  });
+
+  await test.step("прибыль ↔ цена, «сейчас / станет», включить; вторая вкладка не перезапишет", async () => {
+    await page.goto(rulePage);
+    const old = await page.context().newPage();
+    await old.setViewportSize(page.viewportSize()!);
+    await old.goto(rulePage);
+    await expect(old.getByTestId("rule-check")).toBeEnabled();
+
+    await page.getByTestId("profit").fill("22000");
+    await expect(page.getByTestId("profit-says")).toContainText(/41\s900/);
+    await page.getByTestId("wish").fill("29900");
+    await expect(page.getByTestId("wish-says")).toContainText(/11\s105/);
+    await page.getByRole("button", { name: "Поставить эту прибыль" }).click();
+    await expect(page.getByTestId("profit-says")).toContainText(/29\s900/);
+    await page.getByTestId("profit").fill("22000");
+    await page.getByRole("radio", { name: /По тарифу партнёра/ }).check();
+    await expect(page.getByTestId("rule-check")).toBeEnabled();
+    await page.getByTestId("rule-check").click();
+    await expect(page.getByTestId("price-diff")).toContainText(/33\s900/);
+    await expect(page.getByTestId("price-diff")).toContainText(/41\s900/);
+    await expect(page.getByTestId("carts")).toBeVisible();
+    await shot(page, "15-seychas-stanet");
+    await page.getByTestId("rule-publish").click();
+    await expect(page.getByText("Режим «По тарифу партнёра» действует с этой минуты")).toBeVisible();
+
+    await old.getByTestId("rule-check").click();
+    await old.getByTestId("rule-publish").click();
+    await expect(old.getByText("настройку изменил кто-то ещё")).toBeVisible();
+    await old.close();
+    await page.goto("/admin/print/prices");
+    await expect(row).toContainText("По тарифу партнёра");
+    await expect(page.getByTestId("print-journal").locator('[data-log="price_rule"]')).toHaveCount(1);
+  });
+
+  await test.step("партнёр на паузе — оплата закрыта и сказано почему; прежний режим возвращается одной кнопкой с вопросом", async () => {
+    await pgQuery("update public.print_partners set status = 'paused', pause_reason = 'Меняют станок' where id = $1", [partnerId]);
+    await page.reload();
+    await expect(row).toContainText("Оплата закрыта");
+    await shot(page, "16-oplata-zakryta");
+    await pgQuery("update public.print_partners set status = 'active', pause_reason = null where id = $1", [partnerId]);
+    await page.goto(rulePage);
+    await page.getByTestId("rule-revert").click();
+    await expect(page.getByTestId("rule-check")).toBeEnabled();
+    await page.getByTestId("rule-check").click();
+    await page.getByTestId("rule-publish").click();
+    await expect(page.getByText("Режим «Фиксированная» действует с этой минуты")).toBeVisible();
+    await expect(page.getByTestId("rule-history").locator("> li")).toHaveCount(3);
+    await shot(page, "17-istoriya");
+    await page.goto("/admin/print/prices");
+    await expect(row).toContainText(/33\s900/);
   });
 
   await test.step("кабинет партнёра глазами команды: смотрим и выходим", async () => {
     await page.goto(`/admin/print/partners/${partnerId}`);
     await page.getByTestId("open-cabinet").click();
     await expect(page).toHaveURL(/\/print$/);
-    await shot(page, "12-kabinet");
+    await shot(page, "18-kabinet");
     await page.goto(`/admin/print/partners/${partnerId}`);
     await expect(page.getByTestId("print-viewing")).toBeVisible();
     await page.getByRole("button", { name: "Выйти из просмотра" }).click();
@@ -207,7 +308,7 @@ test("админка печати: партнёр, цены, заказ по ш�
     await expect(status(page)).toBeVisible();
     await expect(page.getByTestId("order-money")).toHaveCount(0);
     expect((await page.content()).replace(/\s/g, "")).not.toContain("27400");
-    await shot(page, "13-zakaz-podderzhka");
+    await shot(page, "19-zakaz-podderzhka");
     for (const path of ["/admin/print/partners", `/admin/print/partners/${partnerId}`, "/admin/print/prices"]) expect((await page.goto(path))?.status(), path).toBe(404);
   });
 });

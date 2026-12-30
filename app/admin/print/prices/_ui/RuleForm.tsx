@@ -103,7 +103,7 @@ export function RuleForm({ rule, liveMode, after, reverts, missing, carts, today
           })}
           {missing.length ? (
             <div className="flex flex-col gap-2 rounded-card border border-line bg-paper-deep p-3" data-testid="tariff-missing">
-              <p className="font-medium text-ink">«По тарифу партнёра» пока не включить. Не хватает:</p>
+              <p className="font-medium text-ink">{liveMode === "tariff" ? "Семьи сейчас не могут заплатить за печать, а фиксированная цена сама не включится. Не хватает:" : "«По тарифу партнёра» пока не включить. Не хватает:"}</p>
               <ul className="flex flex-col gap-1">
                 {missing.map((x) => (
                   <li key={x.text} className="text-ink-soft">

@@ -7,14 +7,14 @@ import { one, SuperShell, type Search } from "@/app/admin/_ui/SuperShell";
 import { printAdmin } from "@/lib/db/print/admin";
 import { formatKzt } from "@/lib/payments/plans";
 import { isFresh, quiet } from "@/lib/print/admin/gate";
-import { tariffHref } from "@/lib/print/admin/missing";
+import { missingForTariff, tariffHref } from "@/lib/print/admin/missing";
 import { freshRates, ruleHref } from "@/lib/print/admin/rules-page";
 import { tariffStates } from "@/lib/print/admin/tariff-state";
 import { whoWas } from "@/lib/print/admin/who";
 import { count, country, dateOf, KIND, MODE, reviewWord, SCOPE } from "@/lib/print/admin/words";
 import { printStaffPage } from "@/lib/print/gate";
 import { printRules, type PriceRuleVersion } from "@/lib/print/price/settings";
-import { HOME_COUNTRY, PRICE_SCOPES, PRINT_KINDS } from "@/lib/print/types";
+import { HOME_COUNTRY, PRICE_SCOPES, PRINT_KINDS, type PrintKind } from "@/lib/print/types";
 import { recalcAction, setRateAction } from "./actions";
 import { Field, FreshNote, Journal, NumberField } from "./_ui/parts";
 
@@ -52,6 +52,9 @@ export default async function AdminPrintPricesPage({ searchParams }: { searchPar
   const currencies = [...new Set(cards.map((c) => c.partner.currency).filter((c) => c !== "KZT"))];
   const live = rates ? freshRates(rates, RATE_DAYS) : [];
   const today = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
+  /** «По тарифу», а считать не по чему: семья платить не может, фиксированная цена сама не включится — говорим сразу, на списке */
+  const stuck = (r: { country: string; kind: PrintKind; live: PriceRuleVersion | null }) =>
+    r.live?.mode === "tariff" && tariffs ? missingForTariff({ ...r, cards, tariffs: tariffs.filter((t) => t.country === r.country && t.kind === r.kind), freshRates: live })[0] : undefined;
   const centerNote = rows?.some((r) => r.scope === "center" && r.live);
   return (
     <SuperShell title="Цены печати" ok={one(sp.ok)} err={one(sp.err)}>
@@ -82,16 +85,17 @@ export default async function AdminPrintPricesPage({ searchParams }: { searchPar
           <Notice tone="err">Цены сейчас не прочитать. Обновите страницу через минуту.</Notice>
         ) : (
           <ul className="flex flex-col gap-3" data-testid="price-rules">
-            {rows.map((r) => (
+            {rows.map((r) => ({ ...r, why: stuck(r) })).map((r) => (
               <li key={`${r.scope}-${r.country}-${r.kind}`} data-rule={`${r.scope}-${r.country}-${r.kind}`}>
                 <Link href={ruleHref(r)} className="flex min-h-16 flex-col gap-1 rounded-card border border-line p-4">
                   <span className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-ink">
                       {SCOPE[r.scope]}, {country(r.country)}, «{KIND[r.kind]}»
                     </span>
-                    <Badge tone={r.live?.mode === "closed" || !r.live ? "off" : r.live.mode === "tariff" ? "info" : "ok"}>{r.live ? MODE[r.live.mode] : "Закрыта"}</Badge>
+                    <Badge tone={r.why ? "over" : r.live?.mode === "closed" || !r.live ? "off" : r.live.mode === "tariff" ? "info" : "ok"}>{r.why ? "Оплата закрыта" : r.live ? MODE[r.live.mode] : "Закрыта"}</Badge>
                   </span>
                   <span className="text-ink-soft">{says(r.live)}</span>
+                  {r.why ? <span className="text-danger">{r.why.text}</span> : null}
                 </Link>
               </li>
             ))}
