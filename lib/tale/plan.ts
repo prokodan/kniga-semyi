@@ -17,6 +17,7 @@ import type { AiRouter, RunOptions } from "@/lib/ai/router";
 import type { AiInput, AiOutput } from "@/lib/ai/types";
 import { LIFE_BLOCKS, type BookLang, type LifeBlock } from "@/lib/types";
 import { brokenWords, DIDACTIC_RETRY_MIN, didacticOutsideMoral, latinKnown, latinWords, moralPageIndex, shortKnown } from "./didactic";
+import { oddKnown, oddWords } from "./word-shape";
 import type { TaleStory } from "./pick";
 import { TALE2_PAGES } from "./types";
 
@@ -200,7 +201,7 @@ export const TALE_HARD = /(?<![\p{L}])(?:войн|депортац|пересе�
 
 /** Настоящие страны, края, города и народы — в сказочном мире их нет («широкая степь», «далёкий берег») */
 export const REAL_WORLD =
-  /(?<![\p{L}])(?:казахстан|росси[яиюей]|ссср|советск|коре[яиюей](?![\p{L}])|корейск|кор[её]\s+сарам|япони|кита[йяюе](?![\p{L}])|китайск|узбекистан|узбекск|киргиз|кыргыз|сибир|урал(?:[аеу]|ом)?(?![\p{L}])|москв|алма-?ат|алмат|караганд|ташкент|владивосток|хабаровск|сахалин|дальн\p{L}+\s+восток|уштобе|кзыл-?орд|кызылорд|украин|германи|немецк|русск|казахск|европ|ази[яиюей](?![\p{L}])|амур(?:[аеу]|ом)?(?![\p{L}])|волг[аиеу](?![\p{L}])|иртыш|балхаш|арал|каспи)/iu;
+  /(?<![\p{L}])(?:казахстан|росси[яиюей]|ссср|советск|коре[яиюей](?![\p{L}])|корейск|кор[её]\s+сарам|япони|кита[йяюе](?![\p{L}])|китайск|узбекистан|узбекск|киргиз|кыргыз|сибир|алта[йяюе]|урал(?:[аеу]|ом)?(?![\p{L}])|москв|алма-?ат|алмат|караганд|ташкент|владивосток|хабаровск|сахалин|дальн\p{L}+\s+восток|уштобе|кзыл-?орд|кызылорд|украин|германи|немецк|русск|казахск|европ|ази[яиюей](?![\p{L}])|амур(?:[аеу]|ом)?(?![\p{L}])|волг[аиеу](?![\p{L}])|иртыш|балхаш|арал|каспи)/iu;
 
 const MONTHS = "январ|феврал|март|апрел|ма[яйе]|июн|июл|август|сентябр|октябр|ноябр|декабр";
 /** Даты: год четырьмя цифрами, «45-го года», «9 мая», «в мае 37-го» */
@@ -275,6 +276,24 @@ export function properNouns(text: string): string[] {
     });
   }
   return out;
+}
+
+/** Прилагательное от названия места: «Алтайском», «Покровская» */
+const PLACE_ADJ = /^[А-ЯЁ][а-яё-]*ск(?:ий|ого|ому|им|ом|ая|ой|ую|ою|ое|ие|их|ими)$/u;
+
+/**
+ * #674: прилагательные от мест из историй — «на широком Алтайском лугу», когда в истории «с Алтая». По первым пяти буквам
+ * (stem) они не совпадают. Сверяем основу места без окончания, от четырёх букв: «Покровка» → «Покровская», «Караганда» → «Карагандинская».
+ */
+function placeAdjectives(words: readonly string[], stories: readonly { title: string; text_ru: string }[]): string[] {
+  const adjectives = words.filter((w) => PLACE_ADJ.test(w));
+  if (!adjectives.length) return [];
+  const low = (w: string) => w.toLowerCase().replace(/ё/g, "е");
+  const bases = stories
+    .flatMap((s) => properNouns(`${s.title}. ${s.text_ru}`))
+    .map((w) => low(w).replace(/[аеиоуыэюяйь]+$/u, "").replace(/([бвгджзлмнпрстфхцчшщ])к$/u, "$1"))
+    .filter((b) => b.length >= 4);
+  return adjectives.filter((w) => bases.some((b) => low(w).startsWith(b)));
 }
 
 // ---------------- имена и сроки историй на другом языке (Л8b, #1388) ----------------
@@ -703,9 +722,9 @@ export function storedPlan(attempts: readonly (PlanAttempt & { model?: string | 
 
 export interface TextViolation {
   // #652: didactic — назидательные фразы вне страницы морали (от порога DIDACTIC_RETRY_MIN), latin — слово латиницей (опечатка модели)
-  // #674: broken — обрывок слова («ле птицами»)
+  // #674: broken — обрывок («ле птицами») или сломанное слово («Тогд», «ухвапился»: lib/tale/word-shape.ts)
   code: "life_number" | "date" | "real" | "hard" | "didactic" | "latin" | "broken";
-  /** Страница (с 1) */
+  /** Страница (с 1); 0 — название сказки */
   page: number;
   message: string;
 }
@@ -723,7 +742,7 @@ export interface TextViolation {
  */
 export function checkText(
   pages: readonly string[],
-  ctx: { stories: readonly { title: string; text_ru: string }[]; heroes: readonly { name: string }[]; allowed?: readonly string[]; lang?: BookLang },
+  ctx: { stories: readonly { title: string; text_ru: string }[]; heroes: readonly { name: string }[]; allowed?: readonly string[]; lang?: BookLang; title?: string },
 ): TextViolation[] {
   const v: TextViolation[] = [];
   const lang = ctx.lang ?? "ru";
@@ -733,6 +752,16 @@ export function checkText(
   const allowed = names(ctx.allowed ?? []);
   const isReal = realNameFor(lang, ctx.stories, [...ctx.heroes.map((h) => h.name), ...(ctx.allowed ?? [])]);
   const storyNames = lang === "ko" ? storyProperNouns(ctx.stories) : [];
+  // #674: непривычные слова самой семьи (из историй, имён героев и внуков) — не сломанные
+  const odd = lang === "ru" ? oddKnown([...ctx.stories.flatMap((s) => [s.title, s.text_ru]), ...ctx.heroes.map((h) => h.name), ...(ctx.allowed ?? [])]) : new Set<string>();
+  const brokenIn = (text: string) => (lang === "ru" ? [...brokenWords(text, shortKnown(ctx.stories)), ...oddWords(text, odd)] : []);
+  // #674: и название — «Праздничный пирог на Алтае»; страница 0, при повторе модель называет сказку заново
+  if (ctx.title) {
+    const world = realWorldIn(ctx.title, lang);
+    if (world) v.push({ code: "real", page: 0, message: `название: настоящее место или народ — «${world}». Назови сказку иначе, мир сказочный` });
+    const broken = brokenIn(ctx.title);
+    if (broken.length) v.push({ code: "broken", page: 0, message: `название: сломанное слово — «${broken.join("», «")}». Назови сказку иначе` });
+  }
   pages.forEach((text, i) => {
     const page = i + 1;
     const last = i === pages.length - 1;
@@ -741,6 +770,7 @@ export function checkText(
     if (date) v.push({ code: "date", page, message: `стр. ${page}: дата «${date}» — в сказке дат нет («давным-давно», «однажды весной»)` });
     const world = realWorldIn(text, lang);
     const found = [...new Set(nounsIn(text, lang).filter((w) => isReal(w) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w)) && !(last && allowed.has(stem(w)))))];
+    if (lang === "ru" && !world) found.push(...placeAdjectives(nounsIn(text), ctx.stories).filter((w) => !found.includes(w) && !heroStems.has(stem(w))));
     // Л11b (#1439): у корейской сказки больших букв нет — имена из историй ищем хангылем («빅토르», «안나»)
     if (lang === "ko") found.push(...hangulNamesIn(text, storyNames, [...ctx.heroes.map((h) => h.name), ...(last ? (ctx.allowed ?? []).map((a) => hangulOf(a.split(/\s+/)[0] ?? "") ?? a) : [])]));
     if (world || found.length) {
@@ -752,8 +782,8 @@ export function checkText(
     const latin = lang === "en" || lang === "tr" ? [] : latinWords(text, latinKnown(ctx.stories));
     if (latin.length) v.push({ code: "latin", page, message: `стр. ${page}: слово латиницей — «${latin.join("», «")}». Это опечатка: напиши его по-русски` });
     // #674: обрывок слова — только у русской сказки (список коротких слов — русский)
-    const broken = lang === "ru" ? brokenWords(text, shortKnown(ctx.stories)) : [];
-    if (broken.length) v.push({ code: "broken", page, message: `стр. ${page}: обрывок слова — «${broken.join("», «")}». Это опечатка: напиши слово целиком или убери его` });
+    const broken = brokenIn(text);
+    if (broken.length) v.push({ code: "broken", page, message: `стр. ${page}: сломанное слово — «${broken.join("», «")}». Это опечатка: напиши слово правильно или замени другим` });
   });
   const didactic = didacticOutsideMoral(pages, lang);
   if (didactic.reduce((a, p) => a + p.hits.length, 0) >= DIDACTIC_RETRY_MIN) {
