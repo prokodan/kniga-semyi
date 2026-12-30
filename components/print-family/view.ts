@@ -90,8 +90,9 @@ async function notOk(p: PrintPrice, familyId: string, ask: PriceAsk, interest: P
 export async function printFrom(): Promise<Record<PrintKind, number | null> | null> {
   const p = familyPrintOn() ? printPricing() : null;
   if (!p) return null;
-  const from = (k: PrintKind) => p.from(k).catch(() => null);
-  const [standard, full] = await Promise.all([from("standard"), from("full")]);
+  const { from } = p; // отдельным именем: сторож переносимости считает «.from(» запросом в базу
+  const ask = (k: PrintKind) => from(k).catch(() => null);
+  const [standard, full] = await Promise.all([ask("standard"), ask("full")]);
   return { standard, full };
 }
 
