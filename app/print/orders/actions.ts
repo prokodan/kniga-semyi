@@ -103,7 +103,7 @@ export async function sayAction(fd: FormData): Promise<void> {
     if (!text) return "text";
     const chat = printChat();
     if (!chat) return "err";
-    const sent = await chat.send({ orderId, partnerId: e.partner.id, side: "partner", author: e.actor.accountId, text, id: str(fd, "key") });
+    const sent = await chat.send({ orderId, partnerId: e.partner.id, side: "partner", author: e.actor.accountId ?? null, text, id: str(fd, "key") });
     return sent ? "said" : MISSING;
   });
 }
