@@ -47,7 +47,7 @@ async function shot(page: Page, name: string) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(wide, `${name}: горизонтальная прокрутка`).toBeLessThanOrEqual(0);
   mkdirSync("e2e-screens/print-admin", { recursive: true });
-  await page.screenshot({ path: `e2e-screens/print-admin/${phone ? "390" : "1280"}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true });
+  await page.screenshot({ path: `e2e-screens/print-admin/${phone ? "390" : "1280"}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true, animations: "disabled" });
 }
 
 async function staffLogin(page: Page, email: string, next: string) {

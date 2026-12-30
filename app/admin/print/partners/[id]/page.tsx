@@ -7,12 +7,13 @@ import { Badge, btnCls, btnGhostCls, Card, inputCls, Notice, Section } from "@/c
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { one, SuperShell, type Search } from "@/app/admin/_ui/SuperShell";
 import { printAdmin } from "@/lib/db/print/admin";
+import { GATE_REGION_OPTIONS } from "@/lib/family-region";
 import { quiet } from "@/lib/print/admin/gate";
 import { tariffHref } from "@/lib/print/admin/missing";
 import type { PartnerCard } from "@/lib/print/admin/store";
 import { viewedPartner } from "@/lib/print/admin/view-cabinet";
 import { tariffStates } from "@/lib/print/admin/tariff-state";
-import { count, country, KIND, PARTNER_STATUS, PARTNER_STATUS_HINT } from "@/lib/print/admin/words";
+import { count, country, isCountry, KIND, PARTNER_STATUS, PARTNER_STATUS_HINT } from "@/lib/print/admin/words";
 import { whoWas } from "@/lib/print/admin/who";
 import { printStaffPage } from "@/lib/print/gate";
 import { printInvites } from "@/lib/print/partner/invites";
@@ -187,8 +188,15 @@ export default async function AdminPrintPartnerPage({ params, searchParams }: { 
         <ActionForm action={countryAction} className="flex flex-col gap-3 border-t border-line pt-4" data-testid="country-add">
           <input type="hidden" name="partner" value={p.id} />
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Страна" hint="Две буквы: KZ, KG, UZ">
-              <input name="country" defaultValue={me.countries.length ? "" : HOME_COUNTRY} required minLength={2} maxLength={2} autoCapitalize="characters" autoComplete="off" className={inputCls} />
+            <Field label="Страна" hint="Код из двух букв: KZ, KG, UZ. Начните писать — подскажем.">
+              <input name="country" defaultValue={me.countries.length ? "" : HOME_COUNTRY} required minLength={2} maxLength={2} autoCapitalize="characters" autoComplete="off" list="print-countries" className={inputCls} />
+              <datalist id="print-countries">
+                {GATE_REGION_OPTIONS.filter((r) => isCountry(r.id)).map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {country(r.id)}
+                  </option>
+                ))}
+              </datalist>
             </Field>
             <Field label="Вид книги">
               <select name="kind" className={inputCls} defaultValue={me.countries.some((c) => c.kind === "standard") ? "full" : "standard"}>
