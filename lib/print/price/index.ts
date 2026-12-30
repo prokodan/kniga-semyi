@@ -1,7 +1,13 @@
 import "server-only";
-// Порт цены печати (docs/v3/PRINT.md §3). Владелец — П1. П0 оставил договор: по нему П3 (админка), П4 (семья) и П6 (центры) пишут экраны, не
-// дожидаясь расчёта. printPricing() = null — расчёта или хранилища нет: оплата печати закрыта, экран говорит спокойное «сейчас не принимаем».
+// Порт цены печати (docs/v3/PRINT.md §3). Владелец — П1. Формула — formula.ts, сценарии — pricing.ts. printPricing() = null — флаг выключен или
+// хранилища нет: оплата печати через партнёров закрыта, экран говорит спокойное «сейчас не принимаем».
+import type { Edition } from "@/content/editions";
+import { priceStore } from "@/lib/db/print/price";
+import { printFiles } from "../file";
+import { printPartnersOn } from "../on";
 import type { PrintAssignee } from "../orders";
+import { fromCache } from "./from-cache";
+import { createPricing } from "./pricing";
 import type { PriceRule, TariffTerms } from "./settings";
 import type { PriceMode, PriceScope, PrintKind, PrintPages } from "../types";
 
@@ -51,6 +57,8 @@ export interface PriceAsk {
   zone?: string;
   kind: PrintKind;
   copies: number;
+  /** Версия книги — для «примерно»: «Короткая» тоньше «Стандарта», хотя печатаются одним видом. Точную цену не меняет. */
+  edition?: Edition;
 }
 
 export interface PrintPricing {
@@ -58,14 +66,17 @@ export interface PrintPricing {
   from(kind: PrintKind): Promise<number | null>;
   /** «Примерно N ₸» — по типовой книге версии, пока вёрстки нет. */
   estimate(ask: PriceAsk): Promise<PrintPrice>;
-  /** Точная цена по собранному файлу; держится quote_days дней. Цену клиент не присылает — только страну, зону, вид и тираж. */
+  /**
+   * Точная цена по собранному файлу; держится quote_days дней: тариф вырос — цена прежняя, упал — сразу новая. Цену клиент не присылает — только
+   * страну, зону, вид и тираж. Чужой, не собранный или устаревший файл, тираж вне 1–20 — PrintAskError (pricing.ts). closed и soon — id пустой.
+   */
   quote(familyId: string, ask: PriceAsk, fileId: string): Promise<PrintQuote>;
   /** Кому уйдёт заказ страны и вида: первый по приоритету активный партнёр с действующим тарифом. null — печатаем сами или ещё не печатаем. */
   route(country: string, kind: PrintKind): Promise<string | null>;
   /** Кому можно отдать или передать этот заказ печати и на каких условиях (П3). */
   assignees(printOrderId: string): Promise<(PrintAssignee & { name: string })[]>;
   /**
-   * Калькулятор и предпросмотр П3: цена и разбор для разных страниц. rule — настройки с экрана, ещё не сохранённые; terms — предложенный тариф;
+   * Калькулятор и предпросмотр П3: цена и разбор (на весь тираж) для разных страниц. При «уточняем» разбор тоже есть: видно, что вышло за границы. rule — настройки с экрана, ещё не сохранённые; terms — предложенный тариф;
    * без них — действующие.
    */
   preview(o: { scope: PriceScope; country: string; kind: PrintKind; zone?: string; copies: number; pages: readonly PrintPages[]; rule?: PriceRule; terms?: TariffTerms }): Promise<{ price: PrintPrice; parts: PriceParts | null }[]>;
@@ -73,7 +84,28 @@ export interface PrintPricing {
   profitAt(o: { scope: PriceScope; country: string; kind: PrintKind; zone?: string; pages: PrintPages; familyKzt: number; rule?: PriceRule; terms?: TariffTerms }): Promise<number | null>;
 }
 
-export const printPricing = (): PrintPricing | null => null;
+export function printPricing(): PrintPricing | null {
+  const store = printPartnersOn() ? priceStore() : null;
+  if (!store) return null;
+  return createPricing({
+    store,
+    files: printFiles,
+    // память — тесты и локальная работа: там помнить незачем
+    ...(store.kind === "sql" ? { cache: fromCache } : {}),
+    async onReview(q) {
+      const { sendAccessAlert } = await import("@/lib/privacy/server");
+      await sendAccessAlert(`Печать: уточняем цену. Вид — ${q.kind === "full" ? "«Полная»" : "«Стандарт»"}, страна — ${q.country}, причина — ${REVIEW_TEXT[q.reason]}. Раздел: Админка → Печать → Цены.`);
+    },
+  });
+}
+
+const REVIEW_TEXT: Readonly<Record<PriceReview, string>> = {
+  below_min: "цена ниже нашей границы",
+  above_max: "цена выше нашей границы",
+  low_profit: "прибыль ниже минимальной",
+  pages: "страниц нет в тарифе",
+  other: "зоны доставки нет в тарифе или настройки не сходятся",
+};
 
 /** Деньги заказа печати. П3 зовёт отсюда, сам в lib/payments не ходит. */
 export interface PrintPayments {

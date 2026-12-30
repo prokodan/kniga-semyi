@@ -1,7 +1,12 @@
 import "server-only";
 // Порт тарифов и настроек цены (docs/v3/PRINT.md §3). Владелец — П1: хранилище и правила. Экраны: кабинет типографии (П2) — только PrintTariffs,
-// админка (П3) — оба. Всё версиями: строка после решения не меняется, видно, кто и когда. null — ещё нет.
+// админка (П3) — оба. Всё версиями: строка после решения не меняется, видно, кто и когда. null — флаг выключен или хранилища нет.
+import { priceStore } from "@/lib/db/print/price";
+import { printPartnersOn } from "../on";
 import type { PriceMode, PriceScope, PrintKind, PrintPages, PrintSide, PrintTariffBody, TariffStatus } from "../types";
+import { dropFrom } from "./from-cache";
+import { createRules } from "./rules";
+import { createTariffs } from "./tariffs";
 
 export interface TariffTerms {
   currency: string;
@@ -40,12 +45,12 @@ export interface PrintTariffs {
   live(ref: Ref, at?: Date): Promise<TariffVersion | null>;
   history(partnerId: string, f?: { country?: string; kind?: PrintKind }): Promise<TariffVersion[]>;
   propose(o: Ref & { side: Side; author: string | null; terms: TariffTerms; comment?: string }): Promise<{ ok: true; tariff: TariffVersion } | { ok: false; code: TariffRefusal }>;
-  /** Ответ другой стороны. accept — новая цена с validFrom; counter — встречное предложение (terms). partnerId — чей это тариф: чужой — not_found. */
+  /** Ответ другой стороны. accept — новая цена с validFrom (в прошлом — с этой минуты) до validTo, если назвали срок; counter — встречное предложение (terms). partnerId — чей это тариф: чужой — not_found. */
   answer(
-    o: { id: string; partnerId: string; side: Side; author: string | null; comment?: string } & ({ answer: "accept"; validFrom: Date } | { answer: "decline" } | { answer: "counter"; terms: TariffTerms }),
+    o: { id: string; partnerId: string; side: Side; author: string | null; comment?: string } & ({ answer: "accept"; validFrom: Date; validTo?: Date | null } | { answer: "decline" } | { answer: "counter"; terms: TariffTerms }),
   ): Promise<{ ok: true; tariff: TariffVersion } | { ok: false; code: TariffRefusal }>;
   withdraw(o: { id: string; partnerId: string; side: Side }): Promise<boolean>;
-  /** Сумма партнёру за тираж по этим условиям — без наших денег: калькулятор кабинета. null — вне страниц или нет зоны. */
+  /** Сумма партнёру за тираж к выплате (цена «без НДС» — вместе с НДС), без наших денег: калькулятор кабинета. null — вне страниц или нет зоны. */
   sum(terms: TariffTerms, o: { pages: PrintPages; copies: number; zone?: string }): number | null;
 }
 
@@ -88,8 +93,17 @@ export interface PrintRules {
   /** Новая версия. no_tariff — «По тарифу» без действующего тарифа; stale — пока смотрели, вышла другая версия (after). */
   publish(o: { rule: PriceRule; validFrom: Date; author: string; note?: string; reverts?: string; after: number }): Promise<{ ok: true; rule: PriceRuleVersion } | { ok: false; code: "no_tariff" | "stale" | "bad" }>;
   rates(): Promise<{ currency: string; kztPerUnit: number; asOf: string; author: string | null }[]>;
+  /** Новый курс. Неверная валюта, число или дата из будущего — ошибка print_rate_bad. */
   setRate(o: { currency: string; kztPerUnit: number; asOf: string; author: string }): Promise<void>;
 }
 
-export const printTariffs = (): PrintTariffs | null => null;
-export const printRules = (): PrintRules | null => null;
+const now = () => new Date();
+
+export function printTariffs(): PrintTariffs | null {
+  const store = printPartnersOn() ? priceStore() : null;
+  return store && createTariffs(store, now, dropFrom);
+}
+export function printRules(): PrintRules | null {
+  const store = printPartnersOn() ? priceStore() : null;
+  return store && createRules(store, now, dropFrom);
+}
