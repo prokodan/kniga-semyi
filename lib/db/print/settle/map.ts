@@ -6,9 +6,10 @@ import type { DB } from "../../sql/schema";
 
 export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export const asSurcharge = (r: Selectable<DB["print_surcharges"]>): Surcharge => ({
+export const asSurcharge = (r: Selectable<DB["print_surcharges"]> & { number: number | null }): Surcharge => ({
   id: r.id,
   printOrderId: r.print_order_id,
+  ...(r.number === null ? {} : { number: r.number }),
   partnerId: r.partner_id,
   amount: Number(r.amount),
   currency: r.currency,

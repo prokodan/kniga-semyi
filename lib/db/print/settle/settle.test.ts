@@ -175,7 +175,7 @@ describe.each(kits)("расчёты печати: %s", (_name, make) => {
     expect(await ask(o.id, a)).toBe("ok");
     expect(await ask(o.id, a)).toBe("not_allowed");
     expect(await k.s.surcharges({ partnerId: b })).toEqual([]);
-    expect(await k.s.surcharges({ partnerId: a, printOrderId: o.id })).toMatchObject([{ amount: 2_000, currency: "KZT", status: "asked", amountKzt: 2_000 }]);
+    expect(await k.s.surcharges({ partnerId: a, printOrderId: o.id })).toMatchObject([{ number: o.number, amount: 2_000, currency: "KZT", status: "asked", amountKzt: 2_000 }]);
     const printing = await order(a, "start_print");
     expect(await ask(printing.id, a)).toBe("not_allowed");
   });
@@ -193,6 +193,21 @@ describe.each(kits)("расчёты печати: %s", (_name, make) => {
     expect(await mine(p)).toMatchObject([{ sum: 15_400, surcharges: 2_000 }]);
     expect((await k.s.sales()).find((x) => x.id === o.id)?.money).toMatchObject({ priceKzt: 33_900 });
     expect((await k.s.decided(new Date(AT.getTime() - 1000))).find((x) => x.id === s!.id)).toMatchObject({ number: o.number, status: "accepted" });
+  });
+
+  it("наши деньги: принятая доплата уменьшает прибыль; партнёру пересчёт в тенге не отдаём", async () => {
+    const p = await k.partner();
+    const o = await order(p, "file_ok");
+    await ask(o.id, p);
+    const settle = createSettle(k.s, () => LATER);
+    const [s] = await settle.surcharges({ partnerId: p });
+    expect(s).toMatchObject({ number: o.number, amount: 2_000 });
+    expect(s!.amountKzt).toBeUndefined();
+    const profit = async () => (await settle.money()).find((l) => l.id === o.id)?.profitKzt;
+    expect(await profit()).toBe(14_886);
+    expect(await settle.decide({ id: s!.id, accept: true, by: "staff:x" })).toBe("ok");
+    expect(await profit()).toBe(12_886);
+    expect((await settle.names()).get(p)).toBe("Тестовая типография");
   });
 
   it("просьбу без ответа — сначала решить, потом «оплачено»", async () => {

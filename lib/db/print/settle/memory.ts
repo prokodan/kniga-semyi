@@ -68,7 +68,7 @@ export class MemorySettleStore implements SettleStore {
   async surcharges(f: Parameters<SettleStore["surcharges"]>[0]) {
     return this.m.print_surcharges
       .filter((s) => (f.partnerId === undefined || s.partner_id === f.partnerId) && (f.printOrderId === undefined || s.print_order_id === f.printOrderId) && (f.status === undefined || s.status === f.status))
-      .map(asSurcharge)
+      .map((s) => asSurcharge({ ...s, number: this.order(s.print_order_id)?.number ?? null }))
       .reverse();
   }
 
@@ -143,6 +143,10 @@ export class MemorySettleStore implements SettleStore {
           };
         }),
     );
+  }
+
+  async partners() {
+    return this.m.print_partners.map((p) => ({ id: p.id, name: p.name }));
   }
 
   async due() {

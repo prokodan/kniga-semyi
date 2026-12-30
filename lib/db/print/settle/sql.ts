@@ -71,11 +71,11 @@ export class SqlSettleStore implements SettleStore {
 
   async surcharges(f: Parameters<SettleStore["surcharges"]>[0]) {
     if ([f.partnerId, f.printOrderId].some((v) => v !== undefined && !UUID.test(v))) return [];
-    let q = this.db.selectFrom("print_surcharges").selectAll();
-    if (f.partnerId !== undefined) q = q.where("partner_id", "=", f.partnerId);
-    if (f.printOrderId !== undefined) q = q.where("print_order_id", "=", f.printOrderId);
-    if (f.status !== undefined) q = q.where("status", "=", f.status);
-    return (await q.orderBy("created_at", "desc").orderBy("id").execute()).map(asSurcharge);
+    let q = this.db.selectFrom("print_surcharges as s").innerJoin("print_orders as o", "o.id", "s.print_order_id").selectAll("s").select("o.number");
+    if (f.partnerId !== undefined) q = q.where("s.partner_id", "=", f.partnerId);
+    if (f.printOrderId !== undefined) q = q.where("s.print_order_id", "=", f.printOrderId);
+    if (f.status !== undefined) q = q.where("s.status", "=", f.status);
+    return (await q.orderBy("s.created_at", "desc").orderBy("s.id").execute()).map(asSurcharge);
   }
 
   async ask(i: Parameters<SettleStore["ask"]>[0]) {
@@ -178,6 +178,10 @@ export class SqlSettleStore implements SettleStore {
         refundKzt: has ? refundOf(paid_kzt, r.pay_status === null ? null : { status: r.pay_status, kzt: r.refunded_kzt ?? 0 }) : 0,
       };
     });
+  }
+
+  partners() {
+    return this.db.selectFrom("print_partners").select(["id", "name"]).orderBy("name").execute();
   }
 
   async due() {

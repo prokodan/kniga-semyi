@@ -87,6 +87,7 @@ export interface SettleStore {
   /** Просьбы по заказам, которые отменили, вернули нам или отдали другому. Сколько сняли. */
   withdrawStale(now: Date): Promise<number>;
   sales(): Promise<SaleLine[]>;
+  partners(): Promise<{ id: string; name: string }[]>;
   /** Заказы, у которых ещё идёт какой-то срок. */
   due(): Promise<DueOrder[]>;
   /** Запомнить предупреждение. false — об этом уже предупредили. */
@@ -112,4 +113,10 @@ export function askInput(amount: number, reason: string, currency: string): { am
   const text = reason.trim().slice(0, REASON_MAX);
   const sum = currency === "KZT" ? Math.round(amount) : Math.round(amount * 100) / 100;
   return text && Number.isFinite(sum) && sum > 0 && sum <= AMOUNT_MAX ? { amount: sum, reason: text } : null;
+}
+
+/** «2 000», «12,50» → число. Буквы, минус и пустое — null. */
+export function parseAmount(v: string): number | null {
+  const s = v.replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
+  return /^\d{1,9}(\.\d{1,2})?$/.test(s) ? Number(s) : null;
 }

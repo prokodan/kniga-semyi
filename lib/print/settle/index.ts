@@ -3,8 +3,8 @@ import "server-only";
 // меняется никогда. null — флаг выключен или хранилища нет: раздел показывает «пусто». Правила месяца — month.ts, сроки — terms.ts.
 import { settleStore } from "@/lib/db/print/settle";
 import { printPartnersOn } from "../on";
-import { settleMonths } from "./month";
-import type { SettleStore } from "./store";
+import { moneyLines, settleMonths, type MoneyLine } from "./month";
+import type { SettleLine, SettleStore } from "./store";
 
 export interface SettleMonth {
   partnerId: string;
@@ -28,6 +28,8 @@ export interface SettleMonth {
 export interface Surcharge {
   id: string;
   printOrderId: string;
+  /** Номер заказа — для экранов и CSV */
+  number?: number;
   /** Чья просьба: заказ с тех пор могли отдать другому */
   partnerId?: string;
   amount: number;
@@ -47,6 +49,12 @@ export interface PrintSettle {
   surcharges(f: { partnerId?: string; printOrderId?: string }): Promise<Surcharge[]>;
   ask(o: { printOrderId: string; partnerId: string; amount: number; reason: string; by: string }): Promise<"ok" | "not_allowed">;
   decide(o: { id: string; accept: boolean; by: string }): Promise<"ok" | "not_allowed">;
+  /** Тиражи партнёра по заказам — для CSV. Без наших денег */
+  lines(partnerId: string): Promise<SettleLine[]>;
+  /** Наши деньги по заказам — только команде с print_money */
+  money(): Promise<MoneyLine[]>;
+  /** Имена партнёров по id — только команде */
+  names(): Promise<Map<string, string>>;
 }
 
 export function createSettle(s: SettleStore, now: () => Date = () => new Date()): PrintSettle {
@@ -60,6 +68,12 @@ export function createSettle(s: SettleStore, now: () => Date = () => new Date())
     surcharges: async (f) => (await s.surcharges(f)).map((c) => (f.partnerId === undefined ? c : { ...c, amountKzt: undefined })),
     ask: (o) => s.ask({ ...o, now: now() }),
     decide: async (o) => ((await s.decide({ ...o, now: now() })) ? "ok" : "not_allowed"),
+    lines: (partnerId) => s.lines(partnerId),
+    async money() {
+      const [sales, charges] = await Promise.all([s.sales(), s.surcharges({ status: "accepted" })]);
+      return moneyLines(sales, charges);
+    },
+    names: async () => new Map((await s.partners()).map((p) => [p.id, p.name])),
   };
 }
 
