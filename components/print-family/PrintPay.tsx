@@ -38,6 +38,9 @@ class QuoteError extends Error {
 /** Эти отказы — про макет или цену, а не про код: экран выше перечитает их сам. */
 const STALE = new Set(["print_file", "print_closed", "print_soon"]);
 
+/** Имя полей доставки: по нему и рисуем их, и ведём к первому пустому */
+const FIELDS = "print-to";
+
 export function PrintPay({
   c,
   v3,
@@ -176,7 +179,7 @@ export function PrintPay({
     setBad(to.bad);
     if (to.bad.length) {
       setError(t("api.pay.needDelivery"));
-      focusDelivery(to.bad);
+      focusDelivery(to.bad, FIELDS);
       return;
     }
     sending.current = true;
@@ -233,7 +236,7 @@ export function PrintPay({
       <h2 id="pf-pay" className={c.h2}>
         {t("pf.pay")}
       </h2>
-      <DeliveryFields value={delivery} onChange={setDelivery} bad={bad} v3={v3} id="print-to" />
+      <DeliveryFields value={delivery} onChange={setDelivery} bad={bad} v3={v3} id={FIELDS} />
 
       <div className="flex flex-col gap-2">
         <label htmlFor="print-code" className={c.label}>
