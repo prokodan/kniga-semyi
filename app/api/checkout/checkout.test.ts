@@ -163,7 +163,7 @@ describe("POST /api/checkout — флаг payments_v2", () => {
     const [r1, r2] = await Promise.all([pay(token, { plan: "print-2", delivery: DELIVERY }), pay(token, { plan: "print-2", delivery: DELIVERY })]);
     const [a, b] = [await r1.json(), await r2.json()];
     expect(a.orderId).toBe(b.orderId);
-    expect(a.amountKzt).toBe(59_900);
+    expect(a.amountKzt).toBe(42_900);
   });
 
   it("повышение тарифа — доплата разницы, печать после цифры — зачёт (не вторая книга); код общины −15 %, чужой код — 400", async () => {
@@ -175,7 +175,7 @@ describe("POST /api/checkout — флаг payments_v2", () => {
     const second = await (await pay(token, { plan: "digital-2", idempotencyKey: crypto.randomUUID() })).json();
     expect(second).toMatchObject({ amountKzt: 2_000, discountKzt: 12_900, status: "paid" });
     const print = await (await pay(token, { plan: "print-1", delivery: DELIVERY, idempotencyKey: crypto.randomUUID() })).json();
-    expect(print).toMatchObject({ amountKzt: 25_000, discountKzt: 14_900, status: "paid" });
+    expect(print).toMatchObject({ amountKzt: 19_000, discountKzt: 14_900, status: "paid" });
 
     const other = (await newFamily()).token;
     const pv = await (await pay(other, { plan: "digital-2", code: " акнц ", preview: true })).json();

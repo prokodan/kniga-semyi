@@ -207,3 +207,53 @@ describe("печать семье центра", () => {
     expect(cartOfLines(q(["book.print.standard"]).lines)!.community).toBeNull();
   });
 });
+
+// П1 (#2161, docs/v3/PRINT.md §3.4): цена тиража из расчёта печати; скидка по-прежнему одна и не опускает прибыль ниже минимальной
+describe("печать по расчёту", () => {
+  const STD = "book.print.standard";
+  const offer = { unitKzt: 33_900, firstKzt: 33_900, maxDiscountKzt: 7_800 };
+  const promo = (o: object = {}) => ({ codeId: "abcdef12-0000-4000-8000-000000000000", campaignId: "c", kind: "pct" as const, value: 20, skus: [], allowFreePrint: false, ...o });
+  const run = (o: object = {}, sku = STD) => quote({ items: [{ sku }], book, paidBooks: 0, print: offer, ...o });
+  const digital = [{ sku: "book.digital.standard", book: null, paidKzt: 14_900 }];
+
+  it("цена — из расчёта, а не из прайса; цифровую книгу расчёт печати не трогает", () => {
+    expect(run().lines[0]).toMatchObject({ unitKzt: 33_900, totalKzt: 33_900, rule: null });
+    expect(run({}, "book.digital.standard").amountKzt).toBe(14_900);
+    expect(quote({ items: [{ sku: STD }], book, paidBooks: 0 }).amountKzt).toBe(39_900);
+  });
+
+  it("контрольные суммы: −20 % — 27 120, код −15 % — 28 815; скидки не складываются", () => {
+    expect(run({ paidBooks: 1 }).amountKzt).toBe(27_120);
+    expect(run({ community: { ref: "akcc", pct: 15 } }).amountKzt).toBe(28_815);
+    expect(run({ paidBooks: 1, community: { ref: "akcc", pct: 15 } })).toMatchObject({ amountKzt: 27_120, rule: "second_book" });
+    expect(run({ paidBooks: 1 }).printLow).toBeUndefined();
+  });
+
+  it("после цифры: зачёт 14 900, семье центра −15 % с остатка — к оплате 16 150", () => {
+    const l = run({ owned: digital, paidBooks: 1, centerPrint: { ref: "c", pct: 15 } }).lines[0]!;
+    expect(l).toMatchObject({ creditKzt: 14_900, discountKzt: 17_750, totalKzt: 16_150, rule: "print_credit", centerPrint: true });
+  });
+
+  it("скидка больше допустимой — printLow; зачёт Рода урезается до допустимого", () => {
+    expect(run({ promo: promo({ value: 50 }) }).printLow).toBe(true);
+    expect(run({ rodCredit: { kzt: 20_000 } })).toMatchObject({ amountKzt: 26_100, lines: [{ rodCreditKzt: 7_800 }] });
+    expect(run({ rodCredit: { kzt: 20_000 } }).printLow).toBeUndefined();
+  });
+
+  it("100 % на печать: с галочкой — подарок, но только первый экземпляр; без галочки — код печать не трогает", () => {
+    const gift = promo({ kind: "free", value: 0, allowFreePrint: true });
+    expect(run({ promo: gift })).toMatchObject({ amountKzt: 0 });
+    const three = run({ promo: gift, print: { ...offer, unitKzt: 69_700 } });
+    expect(three.amountKzt).toBe(35_800);
+    expect(three.printLow).toBeUndefined();
+    expect(run({ promo: promo({ kind: "free", value: 0 }) })).toMatchObject({ amountKzt: 33_900, promo: { applied: false } });
+  });
+
+  it("ещё один тираж купленной книги (repeat) — полная цена: ни зачёта, ни «второй книги»; код действует", () => {
+    const owned = [{ sku: STD, book: null, paidKzt: 33_900 }];
+    expect(run({ owned }).lines[0]!.rule).toBe("owned");
+    const again = { ...offer, repeat: true as const };
+    expect(run({ owned, paidBooks: 1, print: again })).toMatchObject({ amountKzt: 33_900, rule: null });
+    expect(run({ owned, print: again, community: { ref: "akcc", pct: 15 } }).amountKzt).toBe(28_815);
+  });
+});

@@ -25,13 +25,15 @@
 //   возврат «сначала позднейший»); editionOfRights / editionOf — версия книги семьи по действующим правам.
 //   А4 (флаг audiobook_v1): аудиокнига — extra.audiobook (основной язык), extra.audiobook.lang / .redo (meta.lang) с правом
 //   на язык; «уже есть», «сначала основной язык», «переозвучка — после первичной» — правила lib/payments/audiobook.ts.
+//   П1 (флаг print_partners_v1, #2161): печать продаётся по расчёту печати (deps.print → lib/payments/print-ask.ts), строка заказа помнит страну,
+//   тираж, файл и номер расчёта; оплачено → заказ печати со снимком (print-paid.ts); возврат денег сначала отменяет заказ печати.
 import { createHash } from "node:crypto";
 import { AUDIOBOOK_SKU, audiobookBlock, audiobookRightsOf, isAudiobookSku } from "./audiobook";
 import { translate, type Key, type Vars } from "@/lib/i18n/translate";
 import { bookRelation, digitalRank, distinctBooks, isPrintSku, upgradeRelation, type OwnedBook } from "./books";
 import { editionOfSku, findSku, grantSkuOf, isBookLineSku, isBookSku, isUpgradeSku, planOfSku, rightsOf, sellable, skuTitle, type Edition, type PriceBook, type Right } from "./catalog";
 import type { PaymentProvider } from "./port";
-import { PricingError, quote, type CenterPrintOffer, type Quote, type QuoteInput, type QuoteLine } from "./pricing";
+import { PricingError, quote, type CenterPrintOffer, type PrintOffer, type Quote, type QuoteInput, type QuoteLine } from "./pricing";
 import type { PromoOffer } from "./promo/rules";
 import type { RodHook } from "./rod/service";
 import { formatKzt } from "./plans";
@@ -60,7 +62,12 @@ export class PaymentError extends Error {
       | "not_print"
       | "bad_stage"
       | "bad_amount"
-      | "price_changed",
+      | "price_changed"
+      // П1 (#2161): печать через партнёров — макет не подтверждён или устарел, приём закрыт, в страну ещё не печатаем, «уточняем цену»
+      | "print_file"
+      | "print_closed"
+      | "print_soon"
+      | "print_review",
     message: string,
     /** Л8e (#1177): ключ словаря api.pay.* — ручки семьи отвечают на языке интерфейса (paymentText); message — по-русски (журнал, админка) */
     readonly i18n?: { key: Key; vars?: Vars },
@@ -113,6 +120,15 @@ export interface PaymentsDeps {
   rod?: RodHook;
   /** А2 (centers_v1): печать семье центра −15 %. Нет — цены как раньше */
   centerPrint?(familyId: string): Promise<CenterPrintOffer | null>;
+  /**
+   * П1 (#2161, флаг print_partners_v1): цена печати из расчёта, а не из прайса. meta — что запомнит строка заказа (страна, тираж, файл, номер
+   * расчёта). Нельзя продать — PaymentError print_*. Нет — печать по прайсу, как раньше.
+   */
+  print?(i: { familyId: string; sku: string; meta?: Record<string, string>; gift: boolean }): Promise<{ meta: Record<string, string>; offer: PrintOffer }>;
+  /** П1: обычная скидка (не код) опустила прибыль ниже минимальной — задача команде */
+  printLow?(sku: string): Promise<void>;
+  /** П1: перед возвратом денег отменить заказ печати. refused — уже печатают */
+  printCancel?(order: OrderRow, o: { reason: string; by: string }): Promise<"done" | "none" | "refused">;
   /** П2 (#1762, флаг price_recheck): сверять цену перед оплатой. Нет — заказ оплачивается по цене, с которой создан, как раньше */
   priceRecheck?: boolean;
   /**
@@ -268,6 +284,9 @@ export function editionOfRights(rows: readonly EntitlementRow[], at: Date): Edit
   return best ? editionOfSku(best) : null;
 }
 
+/** П1: вторая вкладка с той же суммой в эти минуты — то же нажатие, а не ещё один тираж. */
+const PRINT_TWICE_MS = 10 * 60_000;
+
 /** 2А: заказ закрыт, и денег по нему нет — повтор покупки его не возвращает. */
 const CLOSED_UNPAID: ReadonlySet<OrderStatus> = new Set(["failed", "cancelled", "expired"]);
 
@@ -344,6 +363,44 @@ export function createPayments(deps: PaymentsDeps) {
   }
 
   /**
+   * П1 (#2161): печать в корзине — цена тиража, и строка запоминает, что именно продали. Продано по расчёту, а расчёта больше нет (флаг
+   * выключили) — печать закрыта: прежний прайс такой строке не цена.
+   */
+  async function printFor(i: Pick<CartInput, "familyId" | "items" | "orgRef" | "promo">): Promise<{ items: CartInput["items"]; print?: PrintOffer }> {
+    const lines = i.items.filter((it) => isPrintSku(it.sku));
+    if (lines.length === 0 || i.orgRef) return { items: i.items };
+    if (!deps.print) {
+      if (lines.some((l) => l.meta?.copies)) throw PaymentError.of("print_closed", "pf.closed");
+      return { items: i.items };
+    }
+    if (lines.length > 1) throw PaymentError.of("not_sellable", "api.pay.notSellable");
+    const one = lines[0]!;
+    const a = await deps.print({ familyId: i.familyId, sku: one.sku, ...(one.meta ? { meta: one.meta } : {}), gift: i.promo?.allowFreePrint === true });
+    // чего в ответе нет, того и нет: устаревший файл прежнего расчёта в строке не остаётся
+    const { country: _c, zone: _z, copies: _n, file: _f, quote: _q, ...rest } = one.meta ?? {};
+    return { items: i.items.map((it) => (it === one ? { ...it, meta: { ...rest, ...a.meta } } : it)), print: a.offer };
+  }
+
+  /** П1: скидка съела минимальную прибыль — не продаём. Из-за кода — семья заплатит без него; из-за своей скидки — «уточняем», команде задача. */
+  async function printFits(q: Quote, i: Pick<CartInput, "items" | "promo" | "community">): Promise<void> {
+    if (!q.printLow) return;
+    if (!i.promo && !i.community) await deps.printLow?.(i.items.find((it) => isPrintSku(it.sku))!.sku).catch(() => undefined);
+    throw PaymentError.of("print_review", "pf.review");
+  }
+
+  /**
+   * П1: этот тираж уже оплачен — повтор того же нажатия (ключ) или вторая вкладка с той же суммой на экране. Без этого второе нажатие стало бы
+   * «ещё одним тиражом»: печатать одну книгу повторно можно.
+   */
+  async function printPaidAlready(i: CartInput): Promise<OrderRow | null> {
+    const it = deps.print ? i.items.find((x) => isPrintSku(x.sku) && x.meta?.file) : undefined;
+    if (!it) return null;
+    const since = now().getTime() - PRINT_TWICE_MS;
+    const same = (o: OrderRow) => o.amount_kzt === i.expectKzt && o.items.some((l) => l.sku === it.sku && (["file", "copies", "country", "zone"] as const).every((k) => l.meta?.[k] === it.meta![k]));
+    return (await store.ordersOf(i.familyId)).find((o) => isPaidStatus(o.status) && (o.idempotency_key === i.idempotencyKey || (ms(o.paid_at) > since && same(o)))) ?? null;
+  }
+
+  /**
    * Р6а: заказ с ценой Рода оплачивать можно, только пока место или зачёт за ним. Перехватили (две оплаты в один миг) — заказ закрываем:
    * экран обновится и покажет нынешнюю цену. Заказ без скидки Рода проходит как раньше.
    */
@@ -365,8 +422,10 @@ export function createPayments(deps: PaymentsDeps) {
     const [book, ents, legacy] = await Promise.all([deps.priceBook(at), store.entitlementsOf(i.familyId), store.legacyOrders(i.familyId)]);
     const owned = await ownedBooks(i.familyId, ents, legacy, book);
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
-    const input = { items: i.items, book, paidBooks: (await countBooks(i.familyId, owned)) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i, strict)), ...(await centerPrintFor(i, strict)) };
-    return { input, q: quote(input) };
+    const input = { ...(await printFor(i)), book, paidBooks: (await countBooks(i.familyId, owned)) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i, strict)), ...(await centerPrintFor(i, strict)) };
+    const q = quote(input);
+    await printFits(q, i);
+    return { input, q };
   }
 
   /** Расчёт без записи — для экрана (тот же код, что у заказа). */
@@ -382,6 +441,8 @@ export function createPayments(deps: PaymentsDeps) {
   async function recheck(order: OrderRow, o: { payerBooks?: number } = {}): Promise<Recheck | null> {
     if (!deps.priceRecheck || isPaidStatus(order.status) || order.status === "refunded" || order.status === "cancelled") return null;
     const cart = order.mode === "promo" ? null : cartOfLines(order.items);
+    // П1: с кодом цену не пересматриваем, но закрытую печать и устаревший макет не продаём и с ним
+    if (!cart && order.mode !== "promo") await printFor({ familyId: order.family_id, items: order.items, orgRef: order.org_ref });
     if (!cart) return null;
     const { input, q } = await priced({ familyId: order.family_id, ...cart, payerBooks: o.payerBooks ?? 0, orgRef: order.org_ref }, true).catch((e: unknown) => {
       if (e instanceof PricingError && e.code === "bad_upgrade") throw PaymentError.of("not_sellable", "api.pay.upgradeStale");
@@ -405,8 +466,11 @@ export function createPayments(deps: PaymentsDeps) {
     if (i.items.length === 0) throw PaymentError.of("empty", "api.pay.empty");
     const at = now();
     const book = await deps.priceBook(at);
+    const paidPrint = await printPaidAlready(i);
+    if (paidPrint) return { order: paidPrint, created: false };
     for (const it of i.items) {
       if (!findSku(it.sku)) throw PaymentError.of("unknown_sku", "api.pay.noVariant");
+      if (deps.print && isPrintSku(it.sku) && !i.orgRef) continue; // П1: открыта ли печать, решает её расчёт — он же скажет, почему нет
       if (!sellable(book, it.sku, at)) throw PaymentError.of("not_sellable", "api.pay.notSellable");
     }
     // Тот же ключ — тот же заказ (двойной тап, повтор запроса), без пересчёта.
@@ -421,7 +485,8 @@ export function createPayments(deps: PaymentsDeps) {
       }
     }
     const rels = i.items.map((it) =>
-      isBookSku(it.sku) ? bookRelation(owned, it.sku, it.meta?.storyteller ?? null) : isUpgradeSku(it.sku) ? upgradeRelation(owned, it.sku, it.meta?.storyteller ?? null) : null,
+      // П1: напечатать готовый макет ещё раз — новый тираж, а не повтор покупки
+      deps.print && isPrintSku(it.sku) && it.meta?.file ? null : isBookSku(it.sku) ? bookRelation(owned, it.sku, it.meta?.storyteller ?? null) : isUpgradeSku(it.sku) ? upgradeRelation(owned, it.sku, it.meta?.storyteller ?? null) : null,
     );
     const dup = rels.flatMap((r) => (r?.kind === "owned" ? [r.sku] : []));
     if (dup.length > 0) {
@@ -469,8 +534,9 @@ export function createPayments(deps: PaymentsDeps) {
       }
     }
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
-    const input = { items: i.items, book, paidBooks: (await countBooks(i.familyId, owned)) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i)), ...(await centerPrintFor(i)) };
+    const input = { ...(await printFor(i)), book, paidBooks: (await countBooks(i.familyId, owned)) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i)), ...(await centerPrintFor(i)) };
     const q = quote(input);
+    await printFits(q, i);
     if (i.expectKzt !== undefined && i.expectKzt !== q.amountKzt) throw deps.priceRecheck ? changed(input, q, i.expectKzt) : PaymentError.of("not_sellable", "api.pay.busy");
     // Л1f: промокод (Р6а: или зачёт Рода) закрыл всю сумму — заказ на 0 ₸ без провайдера (режим promo); оплачивается сразу (createPayment)
     const free = q.amountKzt === 0 && (Boolean(q.promo?.applied) || q.lines.some((l) => l.rodCreditKzt));
@@ -833,6 +899,8 @@ export function createPayments(deps: PaymentsDeps) {
     if ((ps === "sent_to_print" || ps === "shipped") && reason !== "defect") throw new PaymentError("not_refundable", IN_PRINT_REFUND_RU);
     const audio = deps.audiobookRefund && order.items.some((l) => l.sku.startsWith("extra.audiobook"));
     if (audio && (await deps.audiobookRefund!.blocked(order))) throw PaymentError.of("not_refundable", "api.pay.refundAudiobook");
+    // П1: деньги за печать целиком — сначала заказ печати «Отменён», чтобы типография не взялась за возвращённую книгу
+    if (full && (await deps.printCancel?.(order, { reason, by: by ?? "operator:-" })) === "refused" && reason !== "defect") throw new PaymentError("not_refundable", IN_PRINT_REFUND_RU);
     const done = await providerRefund(order, reason, want, by, code);
     if (audio && full) await deps.audiobookRefund!.stopped(order).catch((e: unknown) => console.error("[payments] аудиокнига после возврата:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
     return done;
