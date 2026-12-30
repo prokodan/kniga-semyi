@@ -57,6 +57,19 @@ export async function priceColumns(pricing: Pick<PrintPricing, "preview">, o: { 
   });
 }
 
+/**
+ * Прибыль, с которой цена и правда будет желаемой. profitAt округляет до тенге: 11 105,5 → 11 106, а с 11 106 цена 29 900 перескочила бы на
+ * 30 900. Поэтому пробуем и на тенге меньше. Ни одна не подошла (цена не на «…900» или вне границ) — отдаём как посчитали.
+ */
+export async function profitForPrice(pricing: Pick<PrintPricing, "preview">, o: { rule: PriceRule; pages: number; priceKzt: number; profitKzt: number }): Promise<number> {
+  for (const profitKzt of [o.profitKzt, o.profitKzt - 1]) {
+    if (profitKzt < 0) break;
+    const at = (await priceColumns(pricing, { rule: { ...o.rule, profitKzt } })).find((c) => c.pages === o.pages);
+    if (at?.firstKzt === o.priceKzt) return profitKzt;
+  }
+  return o.profitKzt;
+}
+
 /** Ответ калькулятора настроек экрану: «сейчас / станет», расчёт по тарифу и обратный расчёт. */
 export interface RulePreview {
   now: PriceColumn[] | null;

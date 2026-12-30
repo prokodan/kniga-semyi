@@ -27,6 +27,7 @@ test.afterAll(async () => {
   await pgQuery(`update public.print_tariffs set reply_to = null where partner_id in ${mine}`, [NAME]);
   for (const t of ["print_orders", "print_tariffs", "print_invites", "print_partner_countries", "print_log"]) await pgQuery(`delete from public.${t} where partner_id in ${mine}`, [NAME]);
   await pgQuery("delete from public.print_partners where name = $1", [NAME]);
+  for (const t of ["refunds", "payment_events"]) await pgQuery(`delete from public.${t} where order_id in (select id from public.orders where idempotency_key like $1)`, [`print-admin-${run}-%`]);
   await pgQuery("delete from public.orders where idempotency_key like $1", [`print-admin-${run}-%`]);
   await pgQuery("delete from public.print_log where at >= to_timestamp($1)", [started / 1000]);
   await pgQuery("update public.print_price_rules set reverts = null where created_at >= to_timestamp($1)", [started / 1000]);
@@ -72,9 +73,10 @@ async function addStaff(page: Page, email: string, role: string) {
 async function newOrder(partnerId: string, late = false): Promise<{ id: string; number: number }> {
   const at = new Date(Date.now() - (late ? 30 : 0) * 86_400_000).toISOString();
   // «В печати» возможно, только пока деньги семьи у нас: нужен оплаченный заказ
+  const line = { sku: "book.print.standard", title: "Печатная книга", unitKzt: 33_900, discountKzt: 0, totalKzt: 33_900, rule: null, meta: { copies: "2" } };
   const [paid] = await pgQuery<{ id: string }>(
-    `insert into public.orders (family_id, status, amount_kzt, price_version, provider, idempotency_key, paid_at) values (gen_random_uuid(), 'paid', 33900, 'e2e', 'mock', $1, now()) returning id`,
-    [`print-admin-${run}-${late}`],
+    `insert into public.orders (family_id, status, items, amount_kzt, price_version, provider, idempotency_key, paid_at) values (gen_random_uuid(), 'paid', $2::jsonb, 33900, 'e2e', 'demo', $1, now()) returning id`,
+    [`print-admin-${run}-${late}`, JSON.stringify([line])],
   );
   const rows = await pgQuery<{ id: string; number: string }>(
     `insert into public.print_orders (source, order_id, demo, country, kind, copies, pages, pages_bw, pages_color, pages_photo, partner_id, partner_sum, partner_currency, lead_days, status, assigned_at, created_at)
@@ -229,6 +231,18 @@ test("админка печати: партнёр, заказ по шагам, �
     await expect(status(old)).toHaveAttribute("data-status", "accepted");
     await expect(old.getByRole("alert").first()).toBeVisible();
     await old.close();
+  });
+
+  await test.step("отмена до печати: спросили, вернули деньги семье, второй раз отменить нечего", async () => {
+    const cancel = page.getByTestId("order-cancel");
+    await unfold(cancel);
+    await cancel.getByLabel("Причина").fill("Семья передумала");
+    await cancel.locator('button[type="submit"]').click();
+    await expect(page.getByText(/Заказ отменён, семье возвращаем 33\s900/)).toBeVisible();
+    await expect(status(page)).toHaveAttribute("data-status", "cancelled");
+    await expect(cancel).toHaveCount(0);
+    expect(await pgQuery("select o.status, o.refunded_kzt from public.orders o join public.print_orders p on p.order_id = o.id where p.id = $1", [late.id])).toEqual([{ status: "refunded", refunded_kzt: 33_900 }]);
+    await shot(page, "10b-otmenen");
   });
 
   await test.step("кабинет партнёра глазами команды: смотрим и выходим", async () => {

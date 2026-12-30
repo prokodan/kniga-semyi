@@ -85,7 +85,7 @@ export async function moveAction(fd: FormData): Promise<void> {
 const CANCEL_NO = {
   not_found: REFUSAL.not_found,
   not_allowed: "Книга уже в печати или заказ закрыт: вернуть деньги за печать нельзя.",
-  refund_failed: "Печать отменена, а деньги не вернулись. Верните их вручную: раздел «Возвраты».",
+  refund_failed: "Печать отменена, а деньги не вернулись. Верните их в карточке семьи: Админка → Семьи.",
 } as const;
 
 export async function cancelAction(fd: FormData): Promise<void> {
@@ -99,7 +99,7 @@ export async function cancelAction(fd: FormData): Promise<void> {
   const r = await quiet("отмена с возвратом", () => payments.cancel({ printOrderId: id, reason, by, key }));
   if (!r) backWith(path, "err", "Не получилось. Обновите страницу: если заказ уже отменён, проверьте возврат.");
   if (!r.ok) backWith(path, "err", CANCEL_NO[r.code]);
-  backWith(path, "ok", `Заказ отменён, семье возвращаем ${formatKzt(r.refundKzt)}.`);
+  backWith(path, "ok", r.refundKzt > 0 ? `Заказ отменён, семье возвращаем ${formatKzt(r.refundKzt)}.` : "Заказ отменён. Возвращать нечего: за печать не платили или деньги уже вернули.");
 }
 
 export async function sayAction(fd: FormData): Promise<void> {

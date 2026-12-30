@@ -4,13 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import type { PriceParts, PrintPrice } from "../price";
+import { calc, KZT_RATE, profitOf } from "../price/formula";
 import type { PriceRule, TariffTerms } from "../price/settings";
 import type { PrintOrderRow } from "../orders";
 import { partnerSpec, priceRule, rateForm, startDate, parsed, numberOf, tariffTerms } from "./forms";
 import { fitsTail, nextTail, profitAfter, splitFees } from "./math";
 import { missingForTariff } from "./missing";
 import { lateBy } from "./overdue";
-import { middle, priceColumns } from "./preview";
+import { middle, priceColumns, profitForPrice } from "./preview";
 import { SAMPLES, samplePages } from "./samples";
 import type { PartnerCard } from "./store";
 import { termsDiff } from "./tariff-words";
@@ -188,6 +189,29 @@ describe("столбцы предпросмотра", () => {
     const cols = await ask({ state: "review", reason: "low_profit" }, PARTS);
     expect(cols[0]).toMatchObject({ firstKzt: null, why: "уточняем цену: прибыль ниже минимальной", parts: { profitKzt: 14_886 } });
     expect((await ask({ state: "closed", reason: "no_tariff" }, null))[0]).toMatchObject({ parts: null, why: "оплата закрыта: нет действующего тарифа" });
+  });
+});
+
+describe("обратный расчёт: прибыль, с которой цена и правда будет желаемой", () => {
+  const TERMS: TariffTerms = {
+    currency: "KZT", vatIncluded: false, vatBp: 0, leadDays: 7, minPages: 40, maxPages: 400,
+    body: { shape: "steps", steps: [{ upTo: 100, price: 9_000 }, { upTo: 160, price: 12_000 }, { upTo: 400, price: 19_000 }], runDiscounts: [], packaging: 1_200, delivery: [{ zone: "main", price: 2_200 }] },
+  };
+  const real = { preview: async (o: { pages: readonly (typeof SAMPLES)[number][]; rule?: PriceRule }) => o.pages.map((pages) => {
+    const { price, sheet } = calc({ rule: o.rule!, terms: TERMS, rate: KZT_RATE, pages, copies: 1, zone: "main" });
+    return { price, parts: sheet?.first ?? null };
+  }) };
+  const rule: PriceRule = { ...RULE, mode: "tariff" };
+  const { sheet } = calc({ rule, terms: TERMS, rate: KZT_RATE, pages: samplePages(120), copies: 1, zone: "main" });
+  it("каждая цена на «…900» возвращается той же", async () => {
+    for (let priceKzt = 26_900; priceKzt <= 79_900; priceKzt += 1_000) {
+      const profitKzt = await profitForPrice(real, { rule, pages: 120, priceKzt, profitKzt: profitOf(priceKzt, sheet!.costFirst, rule) });
+      expect(middle(await priceColumns(real, { rule: { ...rule, profitKzt } }))?.firstKzt, String(priceKzt)).toBe(priceKzt);
+    }
+  });
+  it("29 900: 11 105, а не 11 106; цена вне шага — как посчитали", async () => {
+    expect(await profitForPrice(real, { rule, pages: 120, priceKzt: 29_900, profitKzt: 11_106 })).toBe(11_105);
+    expect(await profitForPrice(real, { rule, pages: 120, priceKzt: 30_000, profitKzt: 11_200 })).toBe(11_200);
   });
 });
 

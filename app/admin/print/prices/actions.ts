@@ -9,7 +9,7 @@ import { parsed, numOrNull, priceRule, rateForm, startDate, tariffTerms, text } 
 import { NO_STORE, printAction, printStaffOr, quiet } from "@/lib/print/admin/gate";
 import { fitsTail, nextTail } from "@/lib/print/admin/math";
 import { missingFor, onlyRule, ruleHref, ruleRef } from "@/lib/print/admin/rules-page";
-import { priceColumns, type RulePreview } from "@/lib/print/admin/preview";
+import { priceColumns, profitForPrice, type RulePreview } from "@/lib/print/admin/preview";
 import { SAMPLE_TOTALS, samplePages } from "@/lib/print/admin/samples";
 import { tariffHref } from "@/lib/print/admin/missing";
 import { country, dateOf, MODE, reviewWord } from "@/lib/print/admin/words";
@@ -50,7 +50,11 @@ export async function previewRuleAction(fd: FormData): Promise<{ error: string }
       live ? priceColumns(pricing, { rule: onlyRule(live) }) : null,
       priceColumns(pricing, { rule }),
       rule.mode === "tariff" ? null : priceColumns(pricing, { rule: asTariff }),
-      wish === null ? null : pricing.profitAt({ ...ref, pages: samplePages(pages), familyKzt: wish, rule: asTariff }),
+      wish === null
+        ? null
+        : pricing
+            .profitAt({ ...ref, pages: samplePages(pages), familyKzt: wish, rule: asTariff })
+            .then((p) => (p !== null && fitsTail(wish, rule) ? profitForPrice(pricing, { rule: asTariff, pages, priceKzt: wish, profitKzt: p }) : p)),
     ]);
     return { error: null, preview: { now, next, byTariff, wish: wish === null ? null : { priceKzt: wish, pages, profitKzt, nextKzt: fitsTail(wish, rule) ? null : nextTail(wish, rule) } } };
   });

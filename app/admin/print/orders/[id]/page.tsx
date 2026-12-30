@@ -256,7 +256,7 @@ export default async function AdminPrintOrderPage({ params, searchParams }: { pa
                 <Reason hint="Останется в истории заказа. Партнёр её увидит." />
               </Confirm>
             ) : (
-              <p className="text-ink-soft">Отмена с возвратом ещё подключается. Пока — через раздел «Возвраты».</p>
+              <p className="text-ink-soft">Отмена с возвратом сейчас недоступна. Верните деньги в карточке семьи: Админка → Семьи.</p>
             )
           ) : o.status === "cancelled" || o.status === "delivered" ? null : (
             <p className="text-sm text-muted">Книга уже в печати: отменить её и вернуть деньги нельзя, брак перепечатаем.</p>
