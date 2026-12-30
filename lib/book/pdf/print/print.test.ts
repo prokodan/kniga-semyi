@@ -106,6 +106,35 @@ describe("блок и обложка из вёрстки книги", () => {
     }
   }, 180_000);
 
+  it("название на корешке: от 6 мм, снизу вверх, внутри корешка", async () => {
+    const input = langBook("ru");
+    const [wide, thin] = [await renderPrintBook(input, { ...SPEC, sheetUm: 1500 }, "0a1b2c3d"), await renderPrintBook(input, SPEC, "0a1b2c3d")];
+    const inSpine = (cover: Buffer, spine: number) => {
+      const chars: { x: number; y: number }[] = [];
+      open(cover).loadPage(0).toStructuredText("preserve-whitespace").walk({
+        onChar: (_c, origin) => chars.push({ x: origin[0]!, y: origin[1]! }),
+      });
+      const from = mm(3 + 148);
+      return chars.filter((c) => c.x > from && c.x < from + mm(spine));
+    };
+    expect(wide.spineMm).toBeGreaterThan(6);
+    const title = inSpine(wide.cover, wide.spineMm);
+    expect(title.length).toBeGreaterThanOrEqual("СемьяКим".length);
+    expect(title[0]!.y).toBeGreaterThan(title.at(-1)!.y); // первая буква ниже последней
+    expect(thin.spineMm).toBeLessThan(6);
+    expect(inSpine(thin.cover, thin.spineMm)).toEqual([]);
+  }, 120_000);
+
+  it("знак, которого нет в шрифтах книги: место пустое, чужой буквы нет, файл собран", async () => {
+    const input = langBook("ru");
+    const stories = input.stories.map((s, i) => (i ? s : { ...s, text_ru: `Смеялись до слёз 😀 всей улицей.\n\n${s.text_ru}` }));
+    const file = await renderPrintBook({ ...input, stories }, SPEC, "0a1b2c3d");
+    expect(file.lost).toBeGreaterThan(0);
+    expect(missingFonts(parsePdf(file.block))).toEqual([]);
+    expect(texts(file.block).join("")).toContain(squash("Смеялись до слёз всей улицей."));
+    expect((await renderPrintBook(input, SPEC, "0a1b2c3d")).lost).toBe(0);
+  }, 120_000);
+
   it("экранный PDF проверку печати не проходит — проверка видит вылеты", async () => {
     const screen = await renderBook({ ...DEMO_BOOK, voiceUrl: V3_VOICE, builtAt: V3_BUILT });
     expect(checkPdf(screen.pdf, { spec: SPEC, widthMm: 148, count: screen.pageCount })).toContain("bleed");

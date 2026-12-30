@@ -1,6 +1,7 @@
 // П5: печатный блок — страницы книги в обрезном формате партнёра с вылетами, пустые страницы в конце до нужной кратности, счёт
 // чёрно-белых, цветных и страниц с фото. Считаем по тому, что действительно напечатано на странице, а не по данным книги: поэтому фото у глав
 // (Ф3) попадут в счёт сами, как только вёрстка их нарисует.
+import { createHash } from "node:crypto";
 import type { PrintFileSpec, PrintPages } from "@/lib/print/types";
 import { scanPage, type PageMode, type PageScan } from "./content";
 import { fontEmbedded } from "./fonts";
@@ -43,13 +44,25 @@ export function resourcesOf(out: PdfWriter, src: PdfObjects, page: SourcePage, s
   return `<< /ProcSet [/PDF /Text /ImageB /ImageC] ${part("Font", scan.fonts, page.fonts)} ${part("ExtGState", scan.states, page.states)} ${part("XObject", scan.xobjects, page.xobjects)} >>`;
 }
 
-/** Картинки страниц: каждая — один раз, в размере самого крупного места. */
-export async function placeImages(out: PdfWriter, src: PdfObjects, pages: readonly { page: SourcePage; scan: PageScan; scale: number }[], dpi: number): Promise<{ images: Map<number, number>; small: number }> {
+/** Картинки страниц: каждая — один раз, в размере самого крупного места. react-pdf кладёт одно фото на двух страницах дважды — сводим по байтам. */
+export async function placeImages(out: PdfWriter, src: PdfObjects, pages: readonly { page: SourcePage; scan: PageScan; scale: number }[], dpi: number): Promise<{ images: Map<number, number>; count: number; small: number }> {
   const sizes = new Map<number, PlacedSize>();
+  const byBytes = new Map<string, number>();
+  const same = new Map<number, number>();
+  const firstOf = (ref: number): number => {
+    const o = src.get(ref);
+    if (!o) return ref;
+    const key = createHash("sha1").update(o.dict).update(o.stream ?? "").digest("hex");
+    const first = byBytes.get(key) ?? ref;
+    byBytes.set(key, first);
+    same.set(ref, first);
+    return first;
+  };
   for (const { page, scan, scale } of pages) {
     for (const i of scan.images) {
-      const ref = refOf(page.xobjects.get(i.name));
-      if (!ref) throw new Error("печатный файл: рисунок без объекта");
+      const own = refOf(page.xobjects.get(i.name));
+      if (!own) throw new Error("печатный файл: рисунок без объекта");
+      const ref = same.get(own) ?? firstOf(own);
       const was = sizes.get(ref);
       sizes.set(ref, { width: Math.max(was?.width ?? 0, i.width * scale), height: Math.max(was?.height ?? 0, i.height * scale) });
     }
@@ -61,7 +74,18 @@ export async function placeImages(out: PdfWriter, src: PdfObjects, pages: readon
     if (info.dpi < dpi * SMALL_SHARE) small++;
     images.set(ref, await putImage(out, src, ref, info, dpi));
   }
-  return { images, small };
+  const count = images.size;
+  for (const [ref, first] of same) images.set(ref, images.get(first)!);
+  return { images, count, small };
+}
+
+/** Знаков без шрифта больше — это не эмодзи в рассказе, а потерянный шрифт книги: такой файл не печатаем. */
+const LOST_SHARE = 0.02;
+export function lostGlyphs(scans: readonly PageScan[]): number {
+  const sum = (key: "lost" | "glyphs") => scans.reduce((n, s) => n + s[key], 0);
+  const lost = sum("lost");
+  if (lost > Math.max(5, sum("glyphs") * LOST_SHARE)) throw new Error("печатный файл: шрифт не встроен");
+  return lost;
 }
 
 /** Во сколько раз и куда поставить страницу книги в обрезной формат: целиком, по центру, без искажения. */
@@ -76,6 +100,8 @@ export interface PrintBlock {
   pages: PrintPages;
   photos: number;
   photosSmall: number;
+  /** Знаков, которых нет в шрифтах книги: на их месте пусто */
+  lost: number;
 }
 
 export const blanksFor = (pages: number, multiple: number): number => (multiple > 1 ? (multiple - (pages % multiple)) % multiple : 0);
@@ -98,7 +124,8 @@ export async function printBlock(book: Buffer, spec: PrintFileSpec, title: strin
     return { page, scan: kind === "bw" ? first : page.scan("color"), ...fit(page, trimW, trimH) };
   });
   if (!list.length) throw new Error("печатный файл: в книге нет страниц");
-  const { images, small } = await placeImages(out, src, list, spec.imageDpi);
+  const lost = lostGlyphs(list.map((p) => p.scan));
+  const { images, count: photos, small } = await placeImages(out, src, list, spec.imageDpi);
   for (const { page, scan, scale, x, y } of list) {
     const body = out.addStream("", `q\n${num(scale)} 0 0 ${num(scale)} ${num(bleed + x)} ${num(bleed + y)} cm\n${scan.content}\nQ`);
     out.addPage(`${boxes}\n/Resources ${resourcesOf(out, src, page, scan, images)}\n/Contents ${body} 0 R`);
@@ -107,5 +134,5 @@ export async function printBlock(book: Buffer, spec: PrintFileSpec, title: strin
   count.bw += count.blank;
   count.total = list.length + count.blank;
   for (let i = 0; i < count.blank; i++) out.addPage(`${boxes}\n/Resources << >>\n/Contents ${out.addStream("", "")} 0 R`);
-  return { pdf: out.finish(title), pages: count, photos: images.size, photosSmall: small };
+  return { pdf: out.finish(title), pages: count, photos, photosSmall: small, lost };
 }

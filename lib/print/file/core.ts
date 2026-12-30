@@ -145,7 +145,7 @@ export class PrintFileService implements PrintFiles {
       }
       const old = await this.d.store.replace(f.id, this.d.now());
       if (old.length) await this.d.files.remove(old);
-      return { ...made.pages, photos: made.photos, small: made.photosSmall, kb: Math.round(built.bytes / 1024), ms: made.ms, replaced: old.length / 2 };
+      return { ...made.pages, photos: made.photos, small: made.photosSmall, lost: made.lost, kb: Math.round(built.bytes / 1024), ms: made.ms, replaced: old.length / 2 };
     } catch (e) {
       if (run.last) {
         await this.d.store.fail(f.id, "сборка не прошла").catch(() => undefined);

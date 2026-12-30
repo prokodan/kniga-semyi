@@ -55,7 +55,8 @@ function Sheet({ size, title, v3 }: { size: SheetSize; title: string; v3: boolea
           <Mark mark={MEMOROOTS} width={74} color={C.muted} />
         </View>
         {font > 0 && (
-          <View style={{ position: "absolute", left: centerX - length / 2, top: (size.height - line) / 2, width: length, height: line, transform: "rotate(-90deg)" }}>
+          // Высоту не задаём: строка ровно в свою высоту у react-pdf пропадает целиком
+          <View style={{ position: "absolute", left: centerX - length / 2, top: (size.height - line) / 2, width: length, transform: "rotate(-90deg)" }}>
             <Text style={{ fontSize: font, lineHeight: 1.3, fontWeight: 700, textAlign: "center" }}>{title}</Text>
           </View>
         )}

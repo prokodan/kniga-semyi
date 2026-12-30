@@ -23,6 +23,9 @@ export interface PageScan {
   states: Set<string>;
   /** Цвет сплошного фона исходной страницы, доли RGB */
   background: [number, number, number] | null;
+  /** Знаков напечатано и пропущено (таких нет ни в одном шрифте книги) */
+  glyphs: number;
+  lost: number;
   /** Стебли древа: золотая черта 1 × 7 pt между рядами («Наша семья») */
   stems: number;
 }
@@ -48,13 +51,13 @@ export interface ScanOptions {
   mode: PageMode;
   width: number;
   height: number;
-  /** Шрифт встроен в файл. Невстроенный (запасной Helvetica) допустим, только пока им ничего не напечатано */
+  /** Шрифт встроен в файл. Невстроенный — запасная Helvetica react-pdf: ею выходят только знаки, которых нет ни в одном шрифте книги */
   embedded: (font: string) => boolean;
 }
 
 export function scanPage(source: string, o: ScanOptions): PageScan {
   const out: string[] = [];
-  const scan: PageScan = { content: "", images: [], fonts: new Set(), xobjects: new Set(), states: new Set(), background: null, stems: 0 };
+  const scan: PageScan = { content: "", images: [], fonts: new Set(), xobjects: new Set(), states: new Set(), background: null, glyphs: 0, lost: 0, stems: 0 };
   let ctm: Matrix = [1, 0, 0, 1, 0, 0];
   let fill: number[] = [0, 0, 0];
   type Font = { name: string; size: string } | null;
@@ -142,11 +145,14 @@ export function scanPage(source: string, o: ScanOptions): PageScan {
       case "Tj":
       case "TJ": {
         if (!font) throw new Error("печатный файл: текст без шрифта");
+        const shown = args.filter((a) => a.startsWith("<")).map((a) => a.replace(/[<>\s]/g, "")).join("");
         if (!o.embedded(font.name)) {
-          const shown = args.filter((a) => a.startsWith("<")).map((a) => a.replace(/[<>\s]/g, "")).join("");
-          if (/^(20|00)*$/.test(shown) && !args.some((a) => a.startsWith("("))) return null; // одни пробелы
-          throw new Error("печатный файл: шрифт не встроен");
+          if (args.some((a) => a.startsWith("("))) throw new Error("печатный файл: шрифт не встроен");
+          // Эмодзи, «└»: на экране вместо такого знака — случайная буква или пусто. На бумагу её не пускаем, место остаётся.
+          scan.lost += (shown.match(/../g) ?? []).filter((c) => c !== "20" && c !== "00").length;
+          return null;
         }
+        scan.glyphs += shown.length / 4;
         scan.fonts.add(font.name);
         return `/${font.name} ${font.size} Tf\n${args.join(" ")} ${op}`;
       }

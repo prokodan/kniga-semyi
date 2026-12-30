@@ -18,6 +18,8 @@ export interface PrintBook {
   spineMm: number;
   photos: number;
   photosSmall: number;
+  /** Знаков без шрифта (эмодзи) в блоке: на их месте пусто */
+  lost: number;
   ms: number;
 }
 
@@ -45,6 +47,7 @@ export async function renderPrintBook(input: BookInput, spec: PrintFileSpec, num
     spineMm: spine,
     photos: block.photos + cover.photos,
     photosSmall: block.photosSmall + cover.photosSmall,
+    lost: block.lost,
     ms: Date.now() - started,
   };
 }

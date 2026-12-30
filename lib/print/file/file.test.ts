@@ -49,7 +49,7 @@ beforeEach(() => {
       if (world.fail-- > 0) throw new Error("вёрстка упала");
       await world.onRender();
       world.renders.push(number);
-      return { block: Buffer.from(`блок: ${input.title}`), cover: Buffer.from(`обложка: ${input.title}`), pages: PAGES, spineMm: 1.8, photos: 2, photosSmall: 1, ms: 5 } satisfies PrintBook;
+      return { block: Buffer.from(`блок: ${input.title}`), cover: Buffer.from(`обложка: ${input.title}`), pages: PAGES, spineMm: 1.8, photos: 2, photosSmall: 1, lost: 0, ms: 5 } satisfies PrintBook;
     },
     spec: async () => world.spec,
     files: {

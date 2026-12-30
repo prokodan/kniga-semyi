@@ -1,6 +1,6 @@
 // П5: обложка — один лист: оборот, корешок, лицо; вылеты со всех четырёх сторон. Лицо — та же первая страница, что семья видит в книге.
 import type { PrintFileSpec } from "@/lib/print/types";
-import { fit, mm, openPages, placeImages, resourcesOf } from "./block";
+import { fit, lostGlyphs, mm, openPages, placeImages, resourcesOf } from "./block";
 import { num, parsePdf, PdfWriter, type PdfObjects } from "./raw";
 import type { SheetSize } from "./sheet";
 
@@ -31,7 +31,8 @@ export async function printCover(front: Buffer, back: Buffer, size: SheetSize, s
   const faceScan = facePage.scan("cover");
   const restScan = restPage.scan("cover");
   const place = fit(facePage, size.trimWidth, size.height - 2 * size.bleed);
-  const { images, small } = await placeImages(out, face, [{ page: facePage, scan: faceScan, scale: place.scale }], spec.imageDpi);
+  lostGlyphs([faceScan, restScan]);
+  const { images, count: photos, small } = await placeImages(out, face, [{ page: facePage, scan: faceScan, scale: place.scale }], spec.imageDpi);
 
   const form = (src: PdfObjects, page: typeof facePage, scan: typeof faceScan, pictures: Map<number, number>) =>
     out.addStream(`/Type /XObject\n/Subtype /Form\n/BBox [0 0 ${num(page.width)} ${num(page.height)}]\n/Resources ${resourcesOf(out, src, page, scan, pictures)}`, scan.content);
@@ -49,5 +50,5 @@ export async function printCover(front: Buffer, back: Buffer, size: SheetSize, s
   out.addPage(
     `/MediaBox ${media}\n/BleedBox ${media}\n/TrimBox [${num(size.bleed)} ${num(size.bleed)} ${num(size.width - size.bleed)} ${num(size.height - size.bleed)}]\n/Resources << /ProcSet [/PDF /Text /ImageB /ImageC] /XObject << /Face ${a} 0 R /Back ${b} 0 R >> >>\n/Contents ${out.addStream("", body)} 0 R`,
   );
-  return { pdf: out.finish(title), photos: images.size, photosSmall: small };
+  return { pdf: out.finish(title), photos, photosSmall: small };
 }
