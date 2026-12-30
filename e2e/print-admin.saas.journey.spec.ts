@@ -2,7 +2,7 @@
 // цен, кабинет партнёра глазами команды. Телефон 390 px (проект saas) и компьютер (saas-supabase-js): у каждого шарда своя локальная база.
 // Снимки экранов — e2e-screens/print-admin/ (артефакт прогона). Почты и типография выдуманные, спек убирает за собой.
 import { mkdirSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { enterCode } from "./auth-code";
 import { pgQuery } from "./plain-db";
 import { adminLogin } from "./support";
@@ -81,11 +81,16 @@ async function newOrder(partnerId: string, late = false): Promise<{ id: string; 
 }
 
 const status = (page: Page) => page.getByTestId("order-state");
+/** После прошлого шага блок остаётся открытым: второе нажатие его бы закрыло. */
+async function unfold(d: Locator) {
+  if (!(await d.evaluate((el) => (el as HTMLDetailsElement).open))) await d.locator("> summary").click();
+}
 /** «Отметить за партнёра»: раскрыть и нажать шаг (опасный — через вопрос). */
 async function markFor(page: Page, move: string, o: { reason?: string; fill?: Record<string, string> } = {}) {
-  await page.getByTestId("partner-steps").locator("> summary").click();
+  await unfold(page.getByTestId("partner-steps"));
   const step = page.getByTestId(`move-${move}`);
-  if (await step.locator("summary").count()) await step.locator("summary").click();
+  await expect(step).toBeVisible();
+  if (await step.locator("summary").count()) await unfold(step);
   if (o.reason) await step.getByLabel("Причина").fill(o.reason);
   for (const [name, value] of Object.entries(o.fill ?? {})) await step.locator(`[name="${name}"]`).fill(value);
   await step.locator('button[type="submit"]').click();
