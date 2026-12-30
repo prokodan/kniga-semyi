@@ -262,12 +262,18 @@ export function skuTitle(sku: string, locale: Locale = "ru"): string {
   return phrase(locale, s.title);
 }
 
+/** П1: тираж печати в названии строки: « × 3»; один экземпляр — пусто. */
+export function runTitle(meta: Readonly<Record<string, string>> | null | undefined): string {
+  const n = Number(meta?.copies);
+  return Number.isInteger(n) && n > 1 ? ` × ${n}` : "";
+}
+
 /**
  * Название строки заказа для семьи. ru — как сохранено в заказе (там бывает «… — доплата с «Стандарт»»), остальные языки —
  * по SKU: заказ хранит SKU, а русский title — только снимок на момент оплаты.
  */
-export function lineTitle(line: { sku: string; title: string }, locale: Locale = "ru"): string {
-  return locale === "ru" ? line.title : skuTitle(line.sku, locale);
+export function lineTitle(line: { sku: string; title: string; meta?: Readonly<Record<string, string>> }, locale: Locale = "ru"): string {
+  return locale === "ru" ? line.title : `${skuTitle(line.sku, locale)}${runTitle(line.meta)}`;
 }
 
 /** Прайс на момент расчёта: цена и «продаётся ли» по SKU + версия. */
