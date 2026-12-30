@@ -1,0 +1,198 @@
+{
+ "scenario": "Печать: страна без печати, фотоальбом, цены на сайте",
+ "file": "p4-pechat",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Создать книгу",
+   "status": "прошёл",
+   "ms": 2125,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-sozdat-knigu.jpg",
+    "01-sozdat-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Страна без печати",
+   "status": "прошёл",
+   "ms": 318,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "02-strana-bez-pechati.jpg",
+    "02-strana-bez-pechati-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "axe: страна",
+   "status": "прошёл",
+   "ms": 185,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "03-axe-strana.jpg",
+    "03-axe-strana-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Сообщить мне",
+   "status": "прошёл",
+   "ms": 113,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "04-soobschit-mne.jpg",
+    "04-soobschit-mne-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Тариф и покупки",
+   "status": "прошёл",
+   "ms": 234,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "05-tarif-i-pokupki.jpg",
+    "05-tarif-i-pokupki-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "axe: покупки",
+   "status": "прошёл",
+   "ms": 99,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "06-axe-pokupki.jpg",
+    "06-axe-pokupki-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Цены на сайте",
+   "status": "прошёл",
+   "ms": 216,
+   "page": "/pricing",
+   "shots": [
+    "07-ceny-na-sayte.jpg",
+    "07-ceny-na-sayte-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "axe: цены",
+   "status": "прошёл",
+   "ms": 165,
+   "page": "/pricing",
+   "shots": [
+    "08-axe-ceny.jpg",
+    "08-axe-ceny-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Заказ отправлен: шаги и трек-номер",
+   "status": "прошёл",
+   "ms": 522,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "09-zakaz-otpravlen-shagi-i-trek-nomer.jpg",
+    "09-zakaz-otpravlen-shagi-i-trek-nomer-ves.jpg"
+   ],
+   "remarks": [
+    "заказов: 0; адрес вымышленный"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "axe: шаги заказа",
+   "status": "прошёл",
+   "ms": 94,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "10-axe-shagi-zakaza.jpg",
+    "10-axe-shagi-zakaza-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран печати, язык kk",
+   "status": "прошёл",
+   "ms": 133,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "11-ekran-pechati-yazyk-kk.jpg",
+    "11-ekran-pechati-yazyk-kk-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран печати, язык en",
+   "status": "прошёл",
+   "ms": 154,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "12-ekran-pechati-yazyk-en.jpg",
+    "12-ekran-pechati-yazyk-en-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран печати, язык ko",
+   "status": "прошёл",
+   "ms": 205,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "13-ekran-pechati-yazyk-ko.jpg",
+    "13-ekran-pechati-yazyk-ko-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран печати, язык uk",
+   "status": "прошёл",
+   "ms": 213,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "14-ekran-pechati-yazyk-uk.jpg",
+    "14-ekran-pechati-yazyk-uk-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран печати, язык tr",
+   "status": "прошёл",
+   "ms": 219,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "15-ekran-pechati-yazyk-tr.jpg",
+    "15-ekran-pechati-yazyk-tr-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "8cb386e3"
+ ],
+ "site": []
+}
