@@ -44,7 +44,8 @@ describe("размер фото на странице", () => {
     expect(photoBox({ width: 1600, height: 1200, captions: ["Дом у реки"] }).side).toBe(false);
     // место под цитату уменьшает снимок, а не выталкивает её на другую страницу
     const tall = { width: 1200, height: 1600, captions: [] };
-    expect(photoBox(tall, 190, 90).height).toBeLessThanOrEqual(photoBox(tall, 190).height - 60);
+    expect(photoBox(tall, 190, [90, 30]).height).toBeLessThan(photoBox(tall, 190).height);
+    expect(photoBox(tall, 190, [300])).toEqual(photoBox(tall, 190));
     const old = photoBox({ width: 600, height: 450, captions: [] });
     expect(old.width).toBeCloseTo((600 / 200) * 72, 1);
     expect(Math.max(...Object.values(photoBox({ width: 200, height: 200, captions: [] })).filter((v) => typeof v === "number").slice(0, 2))).toBeCloseTo(144, 1);

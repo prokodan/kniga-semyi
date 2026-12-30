@@ -23,8 +23,8 @@ import type { BookDocumentProps, BookSize, PageMap } from "./document";
 import { EMBLEM, MEMOROOTS, type BrandMark } from "./brand";
 import { coverFamilyLine, coverFontSize } from "./cover-v3";
 import { FAMILY_V3, FAMILY_V3_KO, FAMILY_V3_SMALL } from "./fonts-v3";
-import { ChapterPhoto } from "./photo-view";
-import { quoteRoom, textHeight, type PagePhoto, type PhotoPages } from "./photos";
+import { ChapterPhoto, wholeQuote } from "./photo-view";
+import { QR_ROW, quoteRoom, textHeight, type PagePhoto, type PhotoPages } from "./photos";
 import { COLOR_V3 as C, PAGE_V3 as PAGE, TYPE_V3 as T } from "./theme-v3";
 import { branchTitle, familyTreeNote, treeNote } from "./tree-note";
 
@@ -666,7 +666,7 @@ function Chapter({
           {ch.titleKo && <Text style={{ ...s.h1second, fontFamily: font }}>{ch.titleKo}</Text>}
           {ch.source && <Text style={{ ...s.small, marginTop: 4 }}>{ch.source}</Text>}
           <View style={s.rule} />
-          <ChapterPhoto photo={photo} head={headHeight({ number, kicker: legacy, title: ch.title, second: ch.titleKo, source: ch.source })} next={quoteRoom(ch.quote, legacy ? 16 : T.quote, 1.4)} />
+          <ChapterPhoto photo={photo} head={headHeight({ number, kicker: legacy, title: ch.title, second: ch.titleKo, source: ch.source })} next={[quoteRoom(ch.quote, legacy ? 16 : T.quote, 1.4)]} />
           {ch.quote && <Quote text={ch.quote} lang="ru" big={legacy} />}
           <VoiceBox url={ch.voiceUrl} gender={gender} ko={ko} />
           {paraRu.map((p, i) =>
@@ -841,7 +841,7 @@ function SectionChapterPage({
           <Text style={s.h1}>{sec.ru.title ?? sec.blockRu}</Text>
           {sec.second?.title && <Text style={{ ...s.h1second, fontFamily: font }}>{sec.second.title}</Text>}
           <View style={s.rule} />
-          <ChapterPhoto photo={photo} head={headHeight({ number: sec.number, title: sec.ru.title ?? sec.blockRu, second: sec.second?.title })} next={quoteRoom(sec.ru.epigraph, T.quote, 1.4)} />
+          <ChapterPhoto photo={photo} head={headHeight({ number: sec.number, title: sec.ru.title ?? sec.blockRu, second: sec.second?.title })} next={[quoteRoom(sec.ru.epigraph, T.quote, 1.4)]} />
           <Epigraph body={sec.ru} lang="ru" />
           <VoiceBox url={sec.voiceUrl} gender={gender} ko={ko} caption={chapterVoiceCaption(gender)} />
           <Pieces pieces={sec.ru.pieces} lang="ru" recipes={at} />
@@ -1000,7 +1000,7 @@ function KinAskPages({ book, collect, photo, size }: { book: BookModel; collect?
                 {second ? <Text style={{ ...s.h1second, fontFamily: fontOf(second) }}>{KIN_TITLE[second]}</Text> : null}
                 <View style={s.rule} />
                 <Text style={{ fontSize: 11, color: C.inkSoft, lineHeight: 1.45, marginBottom: 12 }}>{KIN_LEAD.ru}</Text>
-                <ChapterPhoto photo={photo} head={headHeight({ kicker: true, title: KIN_TITLE.ru, second: second && KIN_TITLE[second] }) + textHeight(KIN_LEAD.ru, 11, 1.45) + 12} next={quoteRoom(k.question, T.quote, 1.4) + 14} />
+                <ChapterPhoto photo={photo} head={headHeight({ kicker: true, title: KIN_TITLE.ru, second: second && KIN_TITLE[second] }) + textHeight(KIN_LEAD.ru, 11, 1.45) + 12} next={[quoteRoom(k.question, T.quote, 1.4) + 14]} />
               </>
             ) : null}
             <Quote text={k.question} lang="ru" />
@@ -1026,10 +1026,10 @@ function FamilyVoicesPage({ book, collect, photo, size }: { book: BookModel; col
         <Text style={{ ...s.h1, marginTop: 4 }}>{fv.title}</Text>
         <Text style={{ fontSize: 11, color: C.inkSoft, lineHeight: 1.45, marginTop: 4 }}>{fv.lead}</Text>
         <View style={s.rule} />
-        <ChapterPhoto photo={photo} head={headHeight({ kicker: true, title: fv.title }) + textHeight(fv.lead, 11, 1.45) + 4} next={quoteRoom(fv.voices[0]!.text, 13, 1.45)} />
-        {fv.voices.map((v) => (
-          <View key={v.id} style={{ marginBottom: 14 }}>
-            <View style={s.quote}>
+        <ChapterPhoto photo={photo} head={headHeight({ kicker: true, title: fv.title }) + textHeight(fv.lead, 11, 1.45) + 4} next={[QR_ROW, 0].map((qr) => quoteRoom(fv.voices[0]!.text, 13, 1.45) + qr)} />
+        {fv.voices.map((v, i) => (
+          <View key={v.id} style={{ marginBottom: photo && i === fv.voices.length - 1 ? 0 : 14 }}>
+            <View {...wholeQuote(photo, v.text)} style={s.quote}>
               <Text style={{ fontStyle: "italic", fontSize: 13, lineHeight: 1.45, ...(v.lang === "ko" ? { fontFamily: FAMILY_V3_KO } : {}) }}>«{v.text}»</Text>
             </View>
             <View wrap={false} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

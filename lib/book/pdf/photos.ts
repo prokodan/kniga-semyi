@@ -121,8 +121,8 @@ export function captionType(text: string, second: boolean): { size: number; lead
   return second ? { size: 11, leading: 1.35 } : { size: 12.5, leading: 1.35 };
 }
 
-/** Ширина знака в долях кегля — с запасом: Cormorant уже */
-const em = (c: string): number => (KR.test(c) ? 1 : /\p{Lu}/u.test(c) ? 0.72 : 0.5);
+/** Ширина знака в долях кегля — с небольшим запасом: строка Cormorant на шести языках в среднем 0,40–0,42, хангыль с пробелами — 0,75 */
+const em = (c: string): number => (KR.test(c) ? 0.96 : /\p{Lu}/u.test(c) ? 0.72 : /[\s\p{P}]/u.test(c) ? 0.3 : 0.47);
 const widthOf = (text: string, size: number): number => [...text].reduce((n, c) => n + em(c) * size, 0);
 
 /** Сколько строк займёт текст: перенос по словам, как в книге */
@@ -144,8 +144,10 @@ export const textHeight = (text: string | null | undefined, size: number, leadin
 
 /** Место под фото для цитаты или вопроса, с которых начинается глава: size и leading — их вид, 12 — полоса слева, 14 — отступ */
 export const quoteRoom = (text: string | null | undefined, size: number, leading: number): number => (text ? textHeight(text, size, leading, PHOTO_COLUMN - 12) + 14 : 0);
-/** Длинную цитату целиком под фото не держим: снимок стал бы маркой */
-const MAX_NEXT = 110;
+/** Строка с QR под цитатой родных, с отступом */
+export const QR_ROW = 62;
+/** Ради места под цитату снимок не уменьшаем сильнее, чем до этой доли: дальше цитата уходит на следующую страницу */
+const KEEP = 0.7;
 
 const captionsHeight = (captions: readonly string[], width: number): number =>
   captions.reduce((h, c, i) => {
@@ -164,34 +166,41 @@ export interface PhotoBox {
 
 /**
  * Размер фото на странице. head — высота всего, что уже стоит над ним (номер, заголовок): фото с описанием должно поместиться под ними, иначе
- * оно уехало бы от заголовка главы. next — высота цитаты под ним (quoteRoom): она остаётся на той же странице, если место есть. Длинное
- * описание уменьшает снимок, но никогда не режет его.
+ * оно уехало бы от заголовка главы. next — высота того, что хорошо бы оставить под ним (цитата с QR,
+ * просто цитата): берём первое, ради чего снимок почти не уменьшится. Длинное описание уменьшает снимок, но никогда не режет его.
  */
-export function photoBox(p: Pick<PagePhoto, "width" | "height" | "captions">, head = 0, next = 0): PhotoBox {
-  const ratio = p.width / p.height;
+export function photoBox(p: Pick<PagePhoto, "width" | "height" | "captions">, head = 0, next: readonly number[] = []): PhotoBox {
+  const alone = fitBox(p, head) ?? boxAt(p, MIN_H, false)!;
+  for (const n of next) {
+    const box = n > 0 ? fitBox(p, head + n) : null;
+    if (box && box.height >= alone.height * KEEP) return box;
+  }
+  return alone;
+}
+
+/** Размер, при котором снимок не выше max; null — длинное слово описания не влезает в колонку сбоку */
+function boxAt(p: Pick<PagePhoto, "width" | "height" | "captions">, max: number, side: boolean): (PhotoBox & { total: number }) | null {
   const long = Math.max(MIN_LONG, (Math.max(p.width, p.height) / GOOD_DPI) * 72);
-  const room = PAGE_ROOM - head - Math.min(next, MAX_NEXT);
-  const at = (max: number, side: boolean): (PhotoBox & { total: number }) | null => {
-    const wide = side ? PHOTO_COLUMN - PHOTO_GAP - MIN_SIDE : PHOTO_COLUMN;
-    const k = Math.min(max / p.height, wide / p.width, long / Math.max(p.width, p.height));
-    const [width, height] = [p.width * k, p.height * k];
-    const caption = side ? PHOTO_COLUMN - PHOTO_GAP - width : PHOTO_COLUMN;
-    if (side && p.captions.some((c, i) => c.split(/\s+/).some((w) => widthOf(w, captionType(c, i > 0).size) > caption))) return null; // длинное слово не влезет
-    const words = captionsHeight(p.captions, caption);
-    return { side, width, height, caption, total: side ? Math.max(height, words) : height + (words ? CAPTION_GAP + words : 0) };
-  };
+  const wide = side ? PHOTO_COLUMN - PHOTO_GAP - MIN_SIDE : PHOTO_COLUMN;
+  const k = Math.min(max / p.height, wide / p.width, long / Math.max(p.width, p.height));
+  const [width, height] = [p.width * k, p.height * k];
+  const caption = side ? PHOTO_COLUMN - PHOTO_GAP - width : PHOTO_COLUMN;
+  if (side && p.captions.some((c, i) => c.split(/\s+/).some((w) => widthOf(w, captionType(c, i > 0).size) > caption))) return null;
+  const words = captionsHeight(p.captions, caption);
+  return { side, width, height, caption, total: side ? Math.max(height, words) : height + (words ? CAPTION_GAP + words : 0) };
+}
+
+/** Самый крупный снимок с описанием, который помещается под head; null — не помещается и самый мелкий */
+function fitBox(p: Pick<PagePhoto, "width" | "height" | "captions">, head: number): PhotoBox | null {
   const fit = (side: boolean) => {
     for (let h = MAX_H; h >= MIN_H; h -= 4) {
-      const box = at(h, side);
-      if (box && box.total <= room) return box;
+      const box = boxAt(p, h, side);
+      if (box && box.total <= PAGE_ROOM - head) return box;
     }
     return null;
   };
   const below = fit(false);
   // сбоку — только вертикальному с описанием: горизонтальный рядом с колонкой текста стал бы марки размером
-  const side = p.captions.length && ratio < 1 ? fit(true) : null;
-  if (!below && !side && next) return photoBox(p, head);
-  const { total: _total, ...box } = (side && (!below || side.height >= below.height * 0.9) ? side : below) ?? at(MIN_H, false)!;
-  void _total;
-  return box;
+  const side = p.captions.length && p.width < p.height ? fit(true) : null;
+  return side && (!below || side.height >= below.height * 0.9) ? side : below;
 }

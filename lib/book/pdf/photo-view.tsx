@@ -5,8 +5,11 @@ import { FAMILY_V3, FAMILY_V3_KO } from "./fonts-v3";
 import { CAPTION_GAP, captionType, isKorean, PHOTO_GAP, photoBox, type PagePhoto } from "./photos";
 import { COLOR_V3 as C } from "./theme-v3";
 
-/** head — высота номера и заголовка над фото, next — цитаты под ним (./photos.ts textHeight, quoteRoom), top — отступ от заголовка; всё в pt */
-export function ChapterPhoto({ photo, head, next = 0, top = 0 }: { photo: PagePhoto | undefined; head: number; next?: number; top?: number }) {
+/** Цитата под фото — целиком или на следующей странице: иначе внизу осталась бы одна её полоска. Очень длинная делится, как раньше */
+export const wholeQuote = (photo: PagePhoto | undefined, text: string): { wrap?: false } => (photo && text.length < 400 ? { wrap: false } : {});
+
+/** head — высота номера и заголовка над фото, next — того, что остаётся под ним (./photos.ts textHeight, quoteRoom), top — отступ от заголовка; всё в pt */
+export function ChapterPhoto({ photo, head, next, top = 0 }: { photo: PagePhoto | undefined; head: number; next?: readonly number[]; top?: number }) {
   if (!photo) return null;
   const box = photoBox(photo, head + top, next);
   return (
