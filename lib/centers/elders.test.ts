@@ -55,6 +55,18 @@ describe("список старейшин", () => {
     expect(center.events.map((e) => JSON.stringify(e)).join()).not.toContain("Пример");
   });
 
+  it("#1922: второе нажатие с тем же ключом формы — одна строка; другой человек с тем же ключом — вторая", async () => {
+    const key = randomUUID();
+    const press = (over: Partial<typeof input> = {}) => addElder(A, { ...input, key, ...over }, null, staff, now);
+    expect(await Promise.all([press(), press()])).toEqual(["added", "added"]);
+    expect(center.elders.size).toBe(1);
+    expect(center.events.filter((e) => JSON.stringify(e).includes("elder_added"))).toHaveLength(1);
+    expect(await press({ name: "Другой Человек" })).toBe("added"); // «Назад» и новое имя
+    expect(center.elders.size).toBe(2);
+    expect(await add()).toBe("added"); // без ключа (старая страница) — как раньше
+    expect(center.elders.size).toBe(3);
+  });
+
   it("шифртекст привязан к строке: переставленный чужому человеку не читается", async () => {
     await add();
     await add({ name: "Другой Человек", phone: "+7 700 999 88 77" });

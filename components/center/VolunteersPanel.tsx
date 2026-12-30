@@ -2,6 +2,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
+import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
 import { btnCls, btnGhostCls, centerSend, inputCls } from "./ui";
 import { CV3 } from "./v3";
 
@@ -19,6 +21,7 @@ export function VolunteersPanel({ volunteers, v3 = false }: { volunteers: Volunt
   const btn = v3 ? CV3.btn : btnCls;
   const ghost = v3 ? CV3.ghost : btnGhostCls;
   const router = useRouter();
+  const { t } = useT();
   const [name, setName] = useState("");
   // #1243: имя набрано до гидрации — в состояние (кнопка «Добавить» включается по нему)
   const early = useEarlyFields((_, value) => setName(value));
@@ -33,7 +36,7 @@ export function VolunteersPanel({ volunteers, v3 = false }: { volunteers: Volunt
       router.refresh();
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не получилось. Попробуйте ещё раз.");
+      setError(errorText(e, t("act.err.net"), "Не получилось. Попробуйте ещё раз."));
       return false;
     } finally {
       setBusy(null);

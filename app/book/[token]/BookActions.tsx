@@ -1,9 +1,11 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { ProgressFill } from "@/components/ui/motion/ProgressFill";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import type { BookProgress } from "@/lib/book/progress";
 import { useT } from "@/lib/i18n/client";
+import { refreshOnline } from "@/lib/net-error";
 import type { T } from "@/lib/i18n/translate";
 
 // D2: главное действие экрана — одно (тень MAIN), остальное — secondary
@@ -30,6 +32,7 @@ export function BookActions({
   heavy = false,
   progress: initial,
   familyTree = null,
+  auto = false,
 }: {
   familyId: string;
   token: string;
@@ -40,10 +43,12 @@ export function BookActions({
   progress?: BookProgress;
   /** Р4б (флаг family_names): галочка «Добавить древо семьи» — только владельцу с двумя книгами; null — экран как раньше */
   familyTree?: FamilyTreePdf | null;
+  /** П1 (steps_forward): первого PDF ещё не было — собрать сразу, без нажатия (lib/book/first-build.ts) */
+  auto?: boolean;
 }) {
   const router = useRouter();
   const { t } = useT();
-  const [busy, setBusy] = useState(building);
+  const [busy, setBusy] = useState(building || auto);
   const [message, setMessage] = useState<string | null>(null);
   const [progress, setProgress] = useState<BookProgress | null>(heavy && initial?.active ? initial : null);
   const [withTree, setWithTree] = useState(false);
@@ -80,7 +85,7 @@ export function BookActions({
     };
   }, [heavy, progress?.active, familyId, token, router, t]);
 
-  async function build() {
+  async function build(self = false) {
     setBusy(true);
     setMessage(null);
     try {
@@ -90,18 +95,31 @@ export function BookActions({
         body: "{}",
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string | null };
-      if (!res.ok) setMessage(data.message ?? t("pdf.err.build"));
+      // кто-то из родных уже собирает — это не ошибка того, кто просто открыл экран
+      if (!res.ok && !(self && res.status === 409)) setMessage(data.message ?? t("pdf.err.build"));
       if (res.status === 202) {
         const q = (data as { progress?: BookProgress }).progress;
         setProgress(q?.active ? q : { active: true, stage: "queued", step: 0, of: 3, pct: 0 });
         return; // дальше — опрос; busy остаётся, пока задание идёт
       }
     } catch {
+      // #1909: без связи router.refresh() уводит на пустой экран браузера — остаёмся на странице с причиной
       setMessage(t("pdf.err.net"));
+      setBusy(false);
+      return;
     }
     setBusy(false);
-    router.refresh();
+    refreshOnline(router);
   }
+
+  // П1 (steps_forward): первый PDF — сам и один раз за открытие экрана
+  const started = useRef(false);
+  useEffect(() => {
+    if (!auto || started.current) return;
+    started.current = true;
+    void build(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- один раз при открытии
+  }, []);
 
   // Р4б: книга с древом семьи — отдельный файл: обычный PDF, его кнопки и ход сборки не трогаем
   const treePdf = `/api/books/${familyId}/family-pdf?token=${encodeURIComponent(token)}`;
@@ -116,10 +134,13 @@ export function BookActions({
       else if (!res.ok || !data) setMessage(t("pdf.err.build"));
       else setTreeNote({ unlinked: data.kind === "unlinked", left: data.left ?? [] });
     } catch {
+      // #1909: без связи router.refresh() уводит на пустой экран браузера — остаёмся на странице с причиной
       setMessage(t("pdf.err.net"));
+      setBusy(false);
+      return;
     }
     setBusy(false);
-    router.refresh();
+    refreshOnline(router);
   }
 
   return (
@@ -147,7 +168,7 @@ export function BookActions({
           )}
         </div>
       )}
-      <button type="button" onClick={withTree ? buildWithTree : build} disabled={busy || !canBuild} className={hasPdf ? secondary : primary}>
+      <button type="button" onClick={() => void (withTree ? buildWithTree() : build())} disabled={busy || !canBuild} className={hasPdf ? secondary : primary}>
         {withTree
           ? t(busy ? "pdf.fam.building" : "pdf.fam.build")
           : busy
@@ -163,7 +184,7 @@ export function BookActions({
       {heavy && progress?.active && (
         <div data-testid="book-progress" role="status" className="flex flex-col gap-2 text-center">
           <div className="h-2 w-full overflow-hidden rounded-full bg-paper-deep" aria-hidden>
-            <div className="h-full bg-seal transition-all" style={{ width: `${progress.pct}%` }} />
+            <ProgressFill value={progress.pct / 100} className="bg-seal" />
           </div>
           <p>
             {t("pdf.progress", { stage: stageText(t, progress.stage ?? "queued"), pct: progress.pct })}

@@ -1,12 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { DRAFT_TTL_MS, applyEarlyPacks, checkedBeforeHydration, dataUrlToBlob, selectedBeforeHydration, draftKey, parseDraft, startBackPath, typedBeforeHydration } from "./draft";
+import { describe, expect, it, vi } from "vitest";
+import { DRAFT_TTL_MS, applyEarlyPacks, checkedBeforeHydration, dataUrlToBlob, selectedBeforeHydration, draftKey, parseDraft, readForm, startBackPath, typedBeforeHydration } from "./draft";
 
 describe("#768 черновик /start", () => {
   const now = 1_800_000_000_000;
   const ok = { v: 1, at: now - 1000, fields: { name: "Книга", storytellerName: "Мама" }, packs: ["koryo"], agreed: true };
 
   it("читает свой черновик", () => {
-    expect(parseDraft(JSON.stringify(ok), now)).toEqual({ ...ok, titleTouched: false });
+    expect(parseDraft(JSON.stringify(ok), now)).toEqual({ ...ok, titleTouched: false, sent: null });
   });
 
   it("битое, чужое, старое — без черновика", () => {
@@ -173,5 +173,17 @@ describe("#1063 выпадающий список региона до гидра
     expect(selectedBeforeHydration([sel("", [opt("KZ", false, true), opt("RU", true)])])).toEqual({});
     expect(selectedBeforeHydration([sel("region", [opt("KZ", false, true), opt("", true)])])).toEqual({});
     expect(selectedBeforeHydration([])).toEqual({});
+  });
+});
+
+describe("#2080: почта владельца не лежит в черновике", () => {
+  it("readForm пропускает почту и «Позже»", () => {
+    const data = new FormData();
+    for (const [k, v] of [["name", "Книга"], ["ownerEmail", "a@b.kz"], ["emailLater", "1"], ["consent", "1"]] as const) data.set(k, v);
+    vi.stubGlobal("FormData", function () {
+      return data;
+    });
+    expect(readForm({} as HTMLFormElement)).toEqual({ fields: { name: "Книга" }, packs: [], agreed: true });
+    vi.unstubAllGlobals();
   });
 });

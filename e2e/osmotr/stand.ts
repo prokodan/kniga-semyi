@@ -3,9 +3,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
-import { agreeConsent, audioFile } from "../support";
+import { agreeConsent, audioFile, holdAutoSend } from "../support";
 import { CHAT, DEVICE, DEVICES, deviceUse, OUT, PLACE, RAW, RUN, VOICES, type Place } from "./run";
 import { MASKED, redact, SCREEN_SECRETS } from "./secrets";
+import { enterCode } from "../auth-code";
 
 export { expect };
 
@@ -115,6 +116,7 @@ export class Osm {
       if (o.shot !== false) await this.shoot(s, page);
       this.save();
       console.log(`  ${s.status === "прошёл" ? "✓" : "✗"} ${s.n}. ${s.title} · ${(s.ms / 1000).toFixed(1)} с${s.remarks.length ? ` · замечаний ${s.remarks.length}` : ""}`);
+      if (s.error) console.log(s.error.split("\n").slice(0, 6).map((x) => `      ${x.slice(0, 240)}`).join("\n")); // уже без секретов
     }
   }
 
@@ -212,8 +214,7 @@ export class Osm {
     const code = ((await hint.locator("strong").textContent()) ?? "").trim();
     expect(/^\d{6}$/.test(code), "на экране шесть цифр кода").toBe(true);
     this.secret(code);
-    await page.getByTestId("auth-code").fill(code);
-    await page.getByTestId("auth-verify").click();
+    await enterCode(page, code);
   }
 
   /** Вход по почте на /login. */
@@ -223,6 +224,12 @@ export class Osm {
     await page.getByTestId("auth-send").click();
     await this.code(page);
     await expect(page).not.toHaveURL(/\/login/);
+    await this.quiet(page);
+  }
+
+  /** Страница догрузила начатое. Уйти раньше нельзя: Next, не дочитав ответ, сам откроет прежний адрес и перебьёт переход. */
+  async quiet(page: Page = this.main) {
+    await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => undefined);
   }
 
   /** PDF: проверяем, что это он, и отдаём finish.ts — в снимках шага появятся страницы. Звать внутри step. */
@@ -239,7 +246,8 @@ export class Osm {
   }
 
   /** Консоль, ответы 5xx, запрет записи на staging-read. */
-  async watch(page: Page) {
+  async watch(page: Page, o: { hold?: boolean } = {}) {
+    if (o.hold !== false) await holdAutoSend(page); // #816: сценарии сами решают, когда отправить рассказ
     const add = (s: string) => {
       const line = this.clean(s).slice(0, 300);
       if (this.row.site.length < 40 && !this.row.site.includes(line)) this.row.site.push(line);

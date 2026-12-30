@@ -24,10 +24,14 @@ export const parseKmsKeyId = (v: string | null | undefined): string | null => (v
 
 const b64 = (u: Uint8Array) => Buffer.from(u).toString("base64");
 
-/** IAM-токен из метаданных машины, в памяти — до срока минус пять минут. */
-export function metadataToken(fetchImpl: KmsFetch, now: () => number = Date.now): () => Promise<string> {
+/** Токен доступа; refused — его только что не приняли (401): взять новый, а не тот же из памяти (#1749). */
+export type TokenSource = (refused?: string) => Promise<string>;
+
+/** IAM-токен из метаданных машины, в памяти — до срока минус пять минут или до отказа KMS. */
+export function metadataToken(fetchImpl: KmsFetch, now: () => number = Date.now): TokenSource {
   let cur: { token: string; until: number } | null = null;
-  return async () => {
+  return async (refused) => {
+    if (cur && refused !== undefined && cur.token === refused) cur = null;
     if (cur && cur.until > now()) return cur.token;
     const r = await fetchImpl(METADATA_TOKEN_URL, { method: "GET", headers: { "Metadata-Flavor": "Google" }, signal: AbortSignal.timeout(3_000) });
     if (!r.ok) throw new Error(`kms: токен машины — ответ ${r.status}`);
@@ -42,17 +46,27 @@ export function metadataToken(fetchImpl: KmsFetch, now: () => number = Date.now)
 export class YandexCrypto {
   constructor(
     private readonly fetchImpl: KmsFetch,
-    private readonly token: () => Promise<string>,
+    private readonly token: TokenSource,
     private readonly hosts: YandexKmsHosts = KZ_KMS_HOSTS,
   ) {}
 
-  private async call(url: string, body: Record<string, string>, field: "ciphertext" | "plaintext"): Promise<Uint8Array> {
-    const r = await this.fetchImpl(url, {
+  private post(url: string, body: Record<string, string>, token: string) {
+    return this.fetchImpl(url, {
       method: "POST",
-      headers: { authorization: `Bearer ${await this.token()}`, "content-type": "application/json" },
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
+  }
+
+  private async call(url: string, body: Record<string, string>, field: "ciphertext" | "plaintext"): Promise<Uint8Array> {
+    // #1749: один повтор — обрыв / таймаут / 5xx (запросы без побочных действий) и отозванный токен (401 — с новым токеном)
+    let token = await this.token();
+    let r: Awaited<ReturnType<KmsFetch>> | null = await this.post(url, body, token).catch(() => null);
+    if (!r || r.status === 401 || r.status >= 500) {
+      if (r?.status === 401) token = await this.token(token);
+      r = await this.post(url, body, token);
+    }
     if (!r.ok) throw new Error(`kms: ответ ${r.status}`);
     const v = ((await r.json()) as Record<string, unknown>)[field];
     if (typeof v !== "string" || !v) throw new Error("kms: пустой ответ");
@@ -95,5 +109,28 @@ export class YandexKms implements Kms {
     const dek = await this.crypto.decrypt(this.keyId, wrapped, aad);
     if (dek.length !== DEK_BYTES) throw new Error("обёртка неверной длины");
     return dek;
+  }
+}
+
+/**
+ * #1749: обратный ход — действует KEK из окружения, а ключ KMS только открывает свои прежние обёртки. Ротация KEK (kek-rotate)
+ * переводит их на FAMILY_KEK; без этого контейнер нельзя вернуть на код, который не знает KMS.
+ */
+export class LeavingKms implements Kms {
+  constructor(
+    private readonly env: Kms,
+    private readonly kms: YandexKms,
+  ) {}
+  get kekId(): string {
+    return this.env.kekId;
+  }
+  knownIds(): string[] {
+    return [...(this.env.knownIds?.() ?? []), this.kms.kekId];
+  }
+  wrap(dek: Uint8Array, aad: string): Promise<Uint8Array> {
+    return this.env.wrap(dek, aad);
+  }
+  unwrap(wrapped: Uint8Array, kekId: string, aad: string): Promise<Uint8Array> {
+    return (kekId === this.kms.kekId ? this.kms : this.env).unwrap(wrapped, kekId, aad);
   }
 }

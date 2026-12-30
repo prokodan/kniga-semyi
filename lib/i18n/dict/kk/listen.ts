@@ -37,5 +37,5 @@ export const listen: Record<keyof typeof RU, string> = {
   "listen.partOf": "{of} жазбаның {n}-сі: әңгіме және нақтылау сұрақтарына жауаптар",
   "qr.lead": "Камераны бағыттаңыз — дауысты естисіз",
   "qr.open": "Дауыс бетін ашу",
-  "qr.download": "Слайдқа арналған QR-ды жүктеу",
+  "qr.download": "QR-ды жүктеу",
 };

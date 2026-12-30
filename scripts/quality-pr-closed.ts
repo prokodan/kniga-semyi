@@ -57,7 +57,7 @@ async function main() {
   output({
     notify: "1",
     text: botDecisionText({ pair, pr: PR, merged: MERGED, reason, before: asPairEval(row.eval_before), after: asPairEval(row.eval_after) }),
-    url: changesUrl(STAGING_URL, row.id).replace("/admin/quality/changes?", "/admin/quality/history?"),
+    url: changesUrl(STAGING_URL, row.id).replace("/admin/quality/changes?", "/admin/quality/changes?view=past&"),
   });
 }
 

@@ -13,7 +13,7 @@ import taleFixture from "@/fixtures/ai/tale.json";
 import translateFixture from "@/fixtures/ai/translate.json";
 import { FIXTURE_FAMILY, FIXTURE_TALE } from "@/fixtures/sample/family";
 import { alwaysOnFlags } from "./env";
-import { agreeConsent, audioFile, continueAfterChapter, firstStoryLink, reloadUntil, SAVED, SAVED_ADD, SAVED_WAIT, startFormReady } from "./support";
+import { agreeConsent, audioFile, continueAfterChapter, firstStoryLink, reloadUntil, SAVED, SAVED_ADD, SAVED_WAIT, showLang, startFormReady } from "./support";
 
 const T = FIXTURE_FAMILY.access_token;
 
@@ -97,9 +97,9 @@ test("v2+ как в проде: /start → галочка → хаб → при�
     await reloadUntil(page, () => expect(story).toContainText("читать →", { timeout: 2000 }));
     await story.click();
     await expect(page.getByRole("heading", { name: editFixture.title })).toBeVisible();
-    await page.getByRole("tab", { name: "한국어" }).click();
+    await showLang(page, "한국어");
     await expect(page.getByRole("heading", { name: translateFixture.title_ko })).toBeVisible();
-    await page.getByRole("tab", { name: "Русский" }).click();
+    await showLang(page, "Русский");
     await expect(page.getByText("Наведите камеру — и услышите голос")).toBeVisible();
   });
 
@@ -147,8 +147,9 @@ test("демо: книга PDF — открыть и пересобрать", as
   await expect(page.getByRole("link", { name: "Скачать PDF" })).toBeVisible();
 });
 
-test("демо: оплата (демо) → допы v2+ — «Сказка 2.0» и подарок «История для самых маленьких»", async ({ page }) => {
+test("демо: оплата (демо) → допы v2+ — «Сказка 2.0» и подарок «История для самых маленьких»", async ({ page }, info) => {
   await test.step("выбор книги и допа, «Оплатить (демо)»", async () => {
+    if (info.retry > 0) return void (await page.goto(`/extras/${T}?paid=1`)); // повтор теста: сказка уже оплачена, второй раз её не продаём (#1901)
     await page.goto(`/checkout/${T}`);
     const total = page.getByText("Итого").locator("..");
     await expect(page.getByRole("radio", { checked: true })).toHaveValue("digital-2");
@@ -162,7 +163,9 @@ test("демо: оплата (демо) → допы v2+ — «Сказка 2.0�
 
   await test.step("допы: «Сказка 2.0» (tales_v2) и подарок (little_story) вместо сказки 1.0", async () => {
     await expect(page.getByRole("heading", { name: "Спасибо! Книга заказана" })).toBeVisible();
-    await expect(page.getByText(/Цифровая · Стандарт · 21\s800/)).toBeVisible();
+    // #1901: сумма заказа включает сказку — она и названа; второй раз её не продаём, говорим, когда откроется
+    await expect(page.getByText(/Цифровая · Стандарт \+ .+ · 21\s800/)).toBeVisible();
+    await expect(page.getByTestId("tale-paid-later")).toBeVisible();
     await expect(page.getByRole("link", { name: "Подробнее о сказке" })).toHaveAttribute("href", `/extras/${T}/tale2`);
     await page.getByRole("link", { name: "Открыть подарок" }).click();
     await page.waitForURL(/\/little-story$/);

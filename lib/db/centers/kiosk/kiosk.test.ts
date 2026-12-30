@@ -70,6 +70,7 @@ describe.each([
   const paired = async (org: string, name = "Зал") => {
     const [code, hash] = [hex(), hex()];
     expect(await m.store.addTabletCode(org, { codeHmac: code, name, createdBy: null, expiresAt: later(60_000).toISOString(), actor: boss })).toBe(true);
+    expect(await m.store.codeCenter(code, new Date())).toBe(org); // спросить, чей код, — не потратить его
     const p = await m.store.pair(code, hash, new Date());
     return { id: p!.tabletId, hash, code };
   };
@@ -84,14 +85,18 @@ describe.each([
     expect(await m.desk.tabletByHash(t.hash)).toMatchObject({ tablet: { id: t.id, org_id: A, mode: "work", day_id: null }, org: { id: A }, day: null });
     expect(await last(A)).toMatchObject({ action: "tablet_on", actorKind: "tablet", ref: `tablet:${t.id}` });
     expect(await m.store.pair(t.code, hex(), new Date())).toBeNull();
+    expect(await m.store.codeCenter(t.code, new Date())).toBeNull();
+    expect(await m.store.codeCenter(hex(), new Date())).toBeNull();
     expect(await m.store.pair(hex(), hex(), new Date())).toBeNull();
     const old = hex();
     await m.store.addTabletCode(A, { codeHmac: old, name: "Поздний", createdBy: null, expiresAt: later(-1000).toISOString(), actor: boss });
     expect(await m.store.pair(old, hex(), new Date())).toBeNull();
+    expect(await m.store.codeCenter(old, new Date())).toBeNull();
     const wait = hex();
     await m.store.addTabletCode(A, { codeHmac: wait, name: "Второй", createdBy: null, expiresAt: later(60_000).toISOString(), actor: boss });
     await m.status(A, "leaving");
     expect(await m.store.pair(wait, hex(), new Date())).toBeNull();
+    expect(await m.store.codeCenter(wait, new Date())).toBeNull();
     expect(await m.store.addTabletCode(A, { codeHmac: hex(), name: "Третий", createdBy: null, expiresAt: later(60_000).toISOString(), actor: boss })).toBe(false);
     expect((await m.store.tablets(A)).map((x) => x.name)).toEqual(["У входа"]);
     expect(await m.store.tablets(B)).toEqual([]);

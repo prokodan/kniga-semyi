@@ -17,6 +17,47 @@ export interface SiblingCues {
   nameAfter: RegExp;
   /** Имя сразу перед ним («Гешка, братишка мой», «Tom, my little brother») */
   nameBefore: RegExp;
+  /** #2017: старшинство сказано без слова рядом с «брат»: «брат Виктор моложе на три года», «я старшая» */
+  more?: (src: string) => KnownSiblings;
+}
+
+/** Кто младше и кто старше рассказчика — по именам. */
+export interface KnownSiblings {
+  younger: SiblingInSource[];
+  older: SiblingInSource[];
+}
+
+/**
+ * #2017: «брат Виктор моложе на три года», «сестра Лида была старше меня», «я старшая, брат Виктор…». Сравнение — только с
+ * рассказчиком: «брат Виктор моложе жены» и «старшая внучка» старшинства не дают. Слово при «брат / сестра» главнее «я старшая».
+ */
+function ruMore(src: string): KnownSiblings {
+  const out: KnownSiblings = { younger: [], older: [] };
+  const add = (to: SiblingInSource[], name: string, word: string) => {
+    if (![...out.younger, ...out.older].some((x) => sameEntity(x.name, name))) to.push({ name, sister: /^сестр/i.test(word) });
+  };
+  const compared = /(?<!\p{L})(брат|сестра)\s+(?:мо[йя]\s+)?(\p{Lu}\p{L}{1,30})[\s,—–-]+(?:(?:он|она|был|была|меня|нас|на\s+(?:[\p{L}\d]+\s+){1,2}?(?:год|года|лет))\s+){0,3}(моложе|младше|помладше|старше|постарше)(?=\s*(?:[.,;!?—–-]|$)|\s+(?:меня|нас|на\s|и\s|а\s|был|года?\s|всего))/giu;
+  for (const m of src.matchAll(compared)) add(/стар/i.test(m[3]!) ? out.older : out.younger, m[2]!, m[1]!);
+  const me = /(?<!\p{L})я\s+(?:(?:была?|сама|самая|самый)\s+){0,2}(старш|младш)(?:ая|ий|ей|им)(?=\s*(?:[.,;:!?—–-]|$)|\s+(?:в\s+семье|из\s+(?:детей|всех|них|нас)|среди\s+(?:детей|всех|них|нас)|была?|дочь|дочка|сын|реб[её]нок)(?!\p{L}))/iu.exec(src);
+  if (me)
+    for (const m of src.matchAll(/(?<!\p{L})(брат|сестра)\s+(?:мо[йя]\s+)?(\p{Lu}\p{L}{1,30})/gu)) {
+      const lead = src.slice(Math.max(0, m.index - 30), m.index);
+      // двоюродные — и «младшие», и «старшие»; чужой брат («её брат», «муж и брат…») — не наш
+      if (/(двоюродн|троюродн|старш|младш|е[её]|его|их)\p{L}*\s+$/iu.test(lead)) continue;
+      add(/^старш/i.test(me[1]!) ? out.younger : out.older, m[2]!, m[1]!);
+    }
+  return out;
+}
+
+/** #2017: старшинство из словаря семьи («младший брат рассказчицы»): в этом рассказе оно может и не звучать. */
+export function siblingsOfDict(list: readonly { kind?: string; name_ru: string; description?: string | null }[]): KnownSiblings {
+  const out: KnownSiblings = { younger: [], older: [] };
+  for (const e of list) {
+    if (e.kind && e.kind !== "person") continue;
+    const m = /^(?:мо[йя]\s+|родн\p{L}+\s+)?(младш|старш)\p{L}+\s+(?:родн\p{L}+\s+)?(брат|сестра)(?=\s*(?:[,.;(]|$)|\s+рассказчи)/iu.exec((e.description ?? "").trim());
+    if (m) out[/^младш/i.test(m[1]!) ? "younger" : "older"].push({ name: e.name_ru, sister: /^сестра/i.test(m[2]!) });
+  }
+  return out;
 }
 
 const RU: SiblingCues = {
@@ -25,6 +66,7 @@ const RU: SiblingCues = {
   sister: (s) => /сестр/i.test(s),
   nameAfter: /^[\s,—–-]*(?:мо[йяею]\p{L}*\s+)?(\p{Lu}[\p{L}-]{1,30})/u,
   nameBefore: /(\p{Lu}[\p{L}-]{1,30})[\s,—–-]*(?:мо[йяею]\p{L}*\s+)?$/u,
+  more: ruMore,
 };
 
 const UK: SiblingCues = {
@@ -93,6 +135,13 @@ export function siblingsIn(src: string, re: RegExp, cues: SiblingCues): SiblingI
     const before = cues.nameBefore.exec(src.slice(Math.max(0, m.index - 40), m.index));
     const name = after?.[1] ?? before?.[1];
     if (name && !out.some((x) => sameEntity(x.name, name))) out.push({ name, sister: cues.sister(m[0]) });
+  }
+  const more = cues.more?.(src);
+  if (more) {
+    const other = re === cues.younger ? cues.older : cues.younger;
+    const said = [...src.matchAll(other)].map((m) => src.slice(Math.max(0, m.index - 40), m.index + m[0].length + 40));
+    for (const s of re === cues.younger ? more.younger : more.older)
+      if (!out.some((x) => sameEntity(x.name, s.name)) && !said.some((t) => t.includes(s.name))) out.push(s);
   }
   return out;
 }

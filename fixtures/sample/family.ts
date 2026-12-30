@@ -254,7 +254,7 @@ export const FIXTURE_KIOSK_FAMILY = {
   id: id(0x1001),
   // sha256("kniga-semyi:demo:kiosk-li")
   access_token: "ca8a3ce3e3cb41ed9bf5a85a868a75dd55443b246aa2e6dd2aaf12ef7bb78f1c",
-  name: "Ли Нина · пример (киоск АКНЦ)",
+  name: "Ли Нина · пример (киоск)",
   contact: null,
   gift_date: null,
   source: "kiosk" as const,

@@ -159,11 +159,11 @@ export async function newBookDiscount(me: Buyer | null, payerFamilyId: string | 
 
 /**
  * То же для экрана: кто открыл страницу и по какой ссылке начнут книгу. Плательщик — по тому же праву «pay», что в POST /api/families:
- * по чужой ссылке связи не будет. null — флаг выключен, экран решает по-старому.
+ * по чужой ссылке связи не будет. null — books_nav выключен, экран решает по-старому (оплата v2 скидку даёт).
  */
 export async function newBookOffer(from: string | null | undefined): Promise<{ discount: boolean } | null> {
+  if (!paymentsV2()) return { discount: false }; // #1755: старая оплата скидки на вторую книгу не даёт — не обещаем нигде
   if (!flag("books_nav")) return null;
-  if (!paymentsV2()) return { discount: false };
   try {
     const [me, payer] = await Promise.all([currentAccount(), from ? runInRegion(null, () => familyForAction(from, "pay")) : null]);
     return { discount: await newBookDiscount(me, payer?.family.id ?? null) };

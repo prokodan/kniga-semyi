@@ -19,6 +19,8 @@ export interface PromoCtx {
   campaign: PromoCampaign;
   codeId: string;
   offer: PromoOffer;
+  /** #1990: остаток бюджета кампании для этой семьи, ₸; null или нет — без бюджета */
+  leftKzt?: number | null;
   /** Код для экрана: «ABCDE-FGHJK» / «ZIMA2027» */
   shown: string;
   /** Л8e: тексты ответа — на языке интерфейса запроса */
@@ -40,6 +42,8 @@ export interface PromoView {
 }
 
 const notValid = (t: T) => new AccessError("bad_request", t("api.promo.notValid"));
+/** #1990: код верный, но денег у кампании на эту скидку не осталось — говорим прямо, семья платит полную цену. */
+const noBudget = (t: T) => new AccessError("bad_request", t("api.promo.budget"));
 
 /** Проверить введённый код для семьи. Флаг выключен, порта нет, код не подошёл — AccessError «Код не подошёл». */
 export async function startPromo(family: { id: string; labs?: string[] | null }, raw: string, store: PaymentsStore): Promise<PromoCtx> {
@@ -52,8 +56,9 @@ export async function startPromo(family: { id: string; labs?: string[] | null },
     legacyPaid: async () => (await store.legacyOrders(family.id)).length,
   });
   const c = await promo.check(raw, who);
+  if (!c.ok && c.reason === "budget") throw noBudget(t);
   if (!c.ok) throw new AccessError("bad_request", t(c.reason === "rate_limited" ? "api.promo.tooMany" : "api.promo.notValid"));
-  return { promo, who, campaign: c.campaign, codeId: c.code.id, offer: c.offer, shown: prettyCode(normalizePromo(raw)), t };
+  return { promo, who, campaign: c.campaign, codeId: c.code.id, offer: c.offer, leftKzt: c.leftKzt, shown: prettyCode(normalizePromo(raw)), t };
 }
 
 /** Итог расчёта с промокодом для экрана. Код к корзине не подходит вовсе (best = 0) — «Код не подошёл». */
@@ -63,6 +68,7 @@ export function promoView(ctx: PromoCtx, q: Quote, o: { giftScreen?: boolean } =
   if (!p || p.bestKzt === 0) throw notValid(ctx.t);
   // 100 % (в том числе скидка в ₸ на всю цену заказа или одной позиции, П2 #1605) — только аккаунту с подтверждённой почтой
   if (p.applied && (q.amountKzt === 0 || p.zeroesLine) && !ctx.who.account) throw notValid(ctx.t);
+  if (p.applied && typeof ctx.leftKzt === "number" && p.discountKzt > ctx.leftKzt) throw noBudget(ctx.t);
   return {
     code: ctx.shown,
     label: discountLabel(ctx.campaign),
@@ -85,7 +91,7 @@ export async function orderWithPromo(p: Payments, ctx: PromoCtx, cart: CartInput
   if (!view.applied) return { ...(await p.createOrder({ ...cart, promo: null })), promo: view };
   if ((isFullOffer(ctx.campaign) || q.promo?.zeroesLine) && !ctx.who.account) throw notValid(ctx.t);
   const r = await ctx.promo.reserve({ codeId: ctx.codeId, campaignId: ctx.campaign.id }, ctx.who, view.discountKzt);
-  if (!r.ok) throw notValid(ctx.t);
+  if (!r.ok) throw r.reason === "budget" ? noBudget(ctx.t) : notValid(ctx.t);
   try {
     const order = await p.createOrder({ ...cart, promo: ctx.offer });
     if (!order.created && isPaidStatus(order.order.status)) await ctx.promo.release(r.redemption.id);

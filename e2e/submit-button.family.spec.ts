@@ -1,6 +1,7 @@
 // #2005: кнопка отправки отвечает на нажатие и переживает обрыв связи — на форме «Имя» в настройках аккаунта (у всех форм кабинета и
 // центра те же ActionForm и SubmitButton, сторож — components/ui/form/form.test.ts). Почты — выдуманные, своя на прогон и проект.
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { enterCode } from "./auth-code";
 
 const IP = () => (test.info().project.name === "pixel" ? "198.51.100.93" : "198.51.100.92");
 
@@ -10,8 +11,7 @@ async function openSettings(page: Page) {
   await page.getByTestId("auth-email").fill(`knopka-2b-${test.info().project.name}-${Date.now().toString(36)}@e2e.test`);
   await page.getByTestId("auth-send").click();
   const code = ((await page.getByTestId("dev-code").locator("strong").textContent()) ?? "").trim();
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
   await expect(page.getByTestId("settings-name-save")).toBeVisible();
 }
 

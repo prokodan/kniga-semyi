@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import type { NewSlot, RodMoneyReader, RodMoneyStore, RodMoneyTx } from "@/lib/db/rod/money";
 import { REQUEST_MS } from "@/lib/rod/limits";
+import type { RodOpen } from "@/lib/rod/shown";
 import type { RodCredit } from "@/lib/types";
 import { isDigitalSku } from "../books";
 import type { QuoteLine } from "../pricing";
@@ -66,6 +67,8 @@ export interface RodMoneyDeps {
   hasPaidBook(familyId: string): Promise<boolean>;
   /** Этот заказ — первая оплаченная книга аккаунта */
   firstBook(order: OrderRow): Promise<boolean>;
+  /** Ф3: кому открыт Род (lib/rod/shown.ts). Скидка и зачёт — только когда открыт и покупателю, и пригласившему. Не передали — всем */
+  open?: () => Promise<RodOpen>;
   now?: () => Date;
 }
 
@@ -79,12 +82,15 @@ const isOpen = (o: OrderRow | null): o is OrderRow & { status: "created" | "pend
 
 export function createRodMoney(d: RodMoneyDeps) {
   const now = d.now ?? (() => new Date());
+  const opened = async (account: string | null): Promise<boolean> => (await d.open?.())?.to(account) ?? true;
 
   // ---------------- скидка ----------------
 
   /** Роды, где семью пригласил кто-то другой с оплаченной книгой. */
   async function invitedBy(ties: readonly RodTie[], familyId: string, account: string): Promise<RodTie[]> {
-    const others = ties.filter((t) => t.sponsor_family && t.sponsor_family !== familyId && t.sponsor_account && t.sponsor_account !== account);
+    const kin = ties.filter((t) => t.sponsor_family && t.sponsor_family !== familyId && t.sponsor_account && t.sponsor_account !== account);
+    const open = await d.open?.();
+    const others = open && !open.all ? kin.filter((t) => open.to(t.sponsor_account)) : kin;
     const paid = await Promise.all(others.map((t) => d.hasPaidBook(t.sponsor_family!)));
     return others.filter((_, i) => paid[i]);
   }
@@ -165,7 +171,7 @@ export function createRodMoney(d: RodMoneyDeps) {
   async function grant(familyId: string): Promise<boolean> {
     const at = now().getTime();
     const [account, ties] = await Promise.all([d.store.owner(familyId), d.store.ties(familyId)]);
-    if (!account || !ties.some((t) => t.state === "active" && t.sponsor_family !== familyId) || (await d.store.credit(account))) return false;
+    if (!account || !(await opened(account)) || !ties.some((t) => t.state === "active" && t.sponsor_family !== familyId) || (await d.store.credit(account))) return false;
     const orders = (await d.store.payments.ordersOf(familyId)).filter((o) => standing(o) && bookLine(o)).sort((a, b) => ms(a.paid_at) - ms(b.paid_at));
     const order = orders[0];
     const line = order && bookLine(order);
@@ -204,8 +210,9 @@ export function createRodMoney(d: RodMoneyDeps) {
   // ---------------- для сервиса оплаты ----------------
 
   async function offer(familyId: string, openKey?: string): Promise<RodOffer> {
-    await grant(familyId);
     const account = await d.store.owner(familyId);
+    if (!(await opened(account))) return NO_OFFER;
+    await grant(familyId);
     const mine = account ? await creditOf(account) : null;
     const discount = await discountOf(familyId, account, mine?.credit ?? null, openKey);
     let creditState: RodCreditState | null = null;
@@ -231,7 +238,7 @@ export function createRodMoney(d: RodMoneyDeps) {
   async function take(order: OrderRow): Promise<boolean> {
     if (!usesRod(order)) return true;
     const account = await d.store.owner(order.family_id);
-    if (!account) return false;
+    if (!account || !(await opened(account))) return false;
     const invited = rodLine(order) ? await invitedBy((await d.store.ties(order.family_id)).filter((t) => t.state === "active"), order.family_id, account) : [];
     return d.store.change(async (tx) => {
       const cur = await tx.payments.getOrder(order.id);

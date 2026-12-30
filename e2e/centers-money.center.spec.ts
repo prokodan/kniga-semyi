@@ -6,7 +6,7 @@
 // «Оплачено» со свежим кодом — app/center/balance/flow.test.ts: сотрудников команды заводит только проект staff. Здесь баланс пополняет база.
 import { expect, test, type Page } from "@playwright/test";
 import { CENTERS_ON, addMember, db, enterByEmail, must, newCenter, tidy } from "./centers-support";
-import { adminLogin, agreeConsent } from "./support";
+import { adminLogin, agreeConsent, typedEarly } from "./support";
 
 test.describe.configure({ mode: "serial" });
 test.use({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-forwarded-for": "198.51.100.77" } });
@@ -43,6 +43,13 @@ test("центр: счёт, баланс, подарок, отзыв и ссыл
     await page.goto("/center/links");
     await expect(page.getByTestId("gift-empty")).toBeVisible();
     await expect(page.getByTestId("gift-form")).toHaveCount(0);
+  });
+
+  await test.step("#2092: количество, набранное до загрузки скриптов, — сразу в сумме, счёт можно взять", async () => {
+    const qty = page.locator("[data-item=book] input");
+    await typedEarly(page, "/center/balance/buy", page.getByTestId("buy-go"), () => qty.fill("3"));
+    await expect(qty).toHaveValue("3");
+    await expect.poll(async () => num(await page.getByTestId("buy-total").innerText())).toBe(3 * 11_920);
   });
 
   await test.step("количество: от 30 книг дешевле, сумма до нажатия", async () => {

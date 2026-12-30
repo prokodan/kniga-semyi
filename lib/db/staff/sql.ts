@@ -1,7 +1,7 @@
 // А5-1 (флаг staff_v1): сотрудники, break-glass и выбор провайдеров на Kysely. Новая область без прежнего пути supabase-js —
 // сразу prod: true (lib/db/sql/areas.ts: staff). Контракт — StaffStore (lib/staff/types.ts), как у MemoryStaffStore;
 // контрактный тест — store.test.ts (PGlite). Ошибки — «<таблица>: <текст>», без почт (их в базе нет — HMAC и шифртекст).
-import { json, type DbOrTx } from "@/lib/db/sql/core";
+import { json, jsonIs, type DbOrTx } from "@/lib/db/sql/core";
 import type { CloseReason, GrantRow, PlatformStore, StaffRole, StaffRow, StaffStore } from "@/lib/staff/types";
 
 async function tagged<T>(table: string, run: () => Promise<T>): Promise<T> {
@@ -167,6 +167,23 @@ export class SqlPlatformStore implements PlatformStore {
         .onConflict((oc) => oc.column("key").doUpdateSet({ value: json(value), updated_at: at }))
         .execute(),
     );
+  }
+  async swapSetting(key: string, from: string | null, to: string, at: string): Promise<boolean> {
+    if (from === null) {
+      const made = await tagged("app_settings", () =>
+        this.db
+          .insertInto("app_settings")
+          .values({ key, value: json(to), updated_at: at })
+          .onConflict((oc) => oc.column("key").doNothing())
+          .returning("key")
+          .executeTakeFirst(),
+      );
+      return made !== undefined;
+    }
+    const r = await tagged("app_settings", () =>
+      this.db.updateTable("app_settings").set({ value: json(to), updated_at: at }).where("key", "=", key).where(jsonIs("value", from)).executeTakeFirst(),
+    );
+    return Number(r.numUpdatedRows) > 0;
   }
   async setRegionDefault(country: string, regionId: string, at: string): Promise<void> {
     await tagged("region_defaults", () =>

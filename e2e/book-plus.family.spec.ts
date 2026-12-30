@@ -9,6 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { recipeHash, recipeOf } from "../lib/book/level/recipe";
+import { buildPdf } from "./build-pdf";
 
 const DIR = "e2e-screens/book-plus";
 const SIZE = { width: 390, height: 844 } as const;
@@ -231,7 +232,7 @@ test.describe("#452 «Решения» и «Рецепт семьи»", () => {
     await shot(page, "book-recipe");
 
     await test.step("PDF собирается с рецептом", async () => {
-      const res = await page.request.post(`/api/books/${FAMILY}/build?token=${TOKEN}`, { data: {} });
+      const res = await buildPdf(page.request, FAMILY, TOKEN);
       expect(res.ok(), await res.text()).toBe(true);
       expect((await res.json()).status).toBe("ready");
       const pdf = await page.request.get(`/api/books/${FAMILY}/pdf?token=${TOKEN}`);

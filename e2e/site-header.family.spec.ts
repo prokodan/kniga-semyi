@@ -6,7 +6,7 @@ import { openSiteMenu } from "./support";
 
 const SECTIONS = [
   ["Как это работает", "/#how"],
-  ["Языки и культуры", "/#langs"],
+  ["Языки", "/#langs"],
   ["Для центров", "/centers"],
   ["Цены", "/pricing"],
 ] as const;
@@ -65,7 +65,7 @@ test("шапка: раздел-якорь из меню ведёт на глав
   test.skip((await page.getByTestId("site-header-v3").count()) === 0, "design_v3 выключен — шапка прежняя");
   await page.waitForLoadState("networkidle"); // закрытие меню — обработчик после гидрации
   await openSiteMenu(page);
-  await page.getByTestId("site-header-v3").getByRole("link", { name: "Языки и культуры" }).click();
+  await page.getByTestId("site-header-v3").getByRole("link", { name: "Языки", exact: true }).click();
   await expect(page).toHaveURL(/\/#langs$/);
   await expect(page.getByTestId("site-menu")).not.toHaveAttribute("open", "");
   await expect(page.locator("section#langs")).toBeInViewport();

@@ -41,8 +41,8 @@ export async function invoiceAction(fd: FormData): Promise<void> {
       if (!UUID.test(key)) return "err";
       const seen = str(fd, "seen");
       const actor = await orgAudit(e, "invoice_created", { stored: true });
-      const { r, invoice } = await issueInvoice(e.org, { order, seen: Number(seen) > 0 ? Number(seen) : null, key, by: e.actor.accountId ?? null, title: (k) => t(`cm.item.${k}`) }, actor);
-      if (invoice) await mailManagers(e.org, "invoice_ready", PAGE, { n: String(invoice.number) }, { origin: requestOrigin(await headers()) ?? "" });
+      const { r, invoice, made } = await issueInvoice(e.org, { order, seen: Number(seen) > 0 ? Number(seen) : null, key, by: e.actor.accountId ?? null, title: (k) => t(`cm.item.${k}`) }, actor);
+      if (invoice && made) await mailManagers(e.org, "invoice_ready", PAGE, { n: String(invoice.number) }, { origin: requestOrigin(await headers()) ?? "" });
       return r;
     },
     (r) => (r === "issued" || r === "free" || r === "closed" ? PAGE : BUY),

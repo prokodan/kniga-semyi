@@ -11,10 +11,17 @@ describe("bookCompletion", () => {
   it("пустая книга — не завершена: сколько тем и в каких разделах (в порядке книги)", () => {
     const c = bookCompletion({ packs: PACKS, stories: [] });
     expect(c.complete).toBe(false);
-    // без костяка (банк v1) пункты новых вопросов v2 (R2, L2, G1) не считаются — их такой семье не задавали
-    expect(c.left).toBe(must().length - 3);
+    // #1902: ничего не рассказано — все темы костяка, в том числе новые вопросы v2 (R2, L2, G1)
+    expect(c.left).toBe(must().length);
     expect(c.sections.map((s) => s.block)).toEqual(["roots", "childhood", "youth", "work", "love", "hardship", "traditions", "legacy"]);
-    expect(c.sections[0]).toEqual({ block: "roots", ru: "Корни", left: 4 });
+    expect(c.sections[0]).toEqual({ block: "roots", ru: "Корни", left: 5 });
+  });
+
+  it("#1902: после первого рассказа «осталось» не растёт; книга банка v1 с рассказами и без костяка — без новых вопросов", () => {
+    const before = bookCompletion({ packs: PACKS, stories: [] }).left;
+    const first = [told(must().filter((i) => !i.newQuestion)[0]!.questions[0]!)];
+    expect(bookCompletion({ packs: PACKS, stories: first, spine: { packs: PACKS } }).left).toBe(before - 1);
+    expect(bookCompletion({ packs: PACKS, stories: first }).left).toBe(before - 4);
   });
 
   it("все must рассказаны — завершена; уточнения и чужие пункты не мешают", () => {

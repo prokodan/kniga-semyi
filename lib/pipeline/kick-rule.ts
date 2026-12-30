@@ -38,7 +38,7 @@ export interface KickCandidate {
   status: StoryStatus;
   kick_attempts: number | null;
   late?: boolean;
-  /** #1925: ждёт бюджета ИИ — не застряла, failed ей не ставим */
+  /** #1925, #1715: ждёт бюджета ИИ или согласия семьи — не застряла, failed ей не ставим */
   budget?: boolean;
   /** stories.error: отметка ожидания (lib/pipeline/wait-mark.ts) */
   error?: string | null;

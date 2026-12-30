@@ -7,6 +7,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_GOOGLE_ENV, E2E_OIDC_MOCK_PORT } from "./env";
 import { startOidcMock, type OidcClaims, type OidcMock } from "./oidc-mock";
+import { enterCode } from "./auth-code";
+import { holdScripts } from "./support";
 
 const withGoogle = () => test.info().project.name === "saas";
 
@@ -105,6 +107,46 @@ test("S1г: «Войти через Google» → Google (code + PKCE S256, state
   await expect(page.getByTestId("auth-google-note")).toContainText("Вход через Google отменён");
 });
 
+/** Вместо сервера — пустая страница: дальше Google, а нам важно, что вход начат. Возвращает, сколько раз его начали. */
+async function stopAtGoogle(page: Page): Promise<() => number> {
+  let n = 0;
+  await page.route("**/api/auth/google/start", async (route) => {
+    n += 1;
+    await route.fulfill({ status: 200, contentType: "text/html", body: "<h1>Google</h1>" });
+  });
+  return () => n;
+}
+
+test("#2090: «Войти через Google» на /start, нажатая до загрузки скриптов, не молчит, набранное ждёт в форме", async ({ page }) => {
+  test.skip(!withGoogle(), "на сайте без GOOGLE_* кнопки нет — проверено выше");
+  const started = await stopAtGoogle(page);
+  const release = await holdScripts(page);
+  await page.goto("/start?country=KZ", { waitUntil: "commit" });
+  const who = page.getByLabel("Имя, как зовут в семье");
+  await expect(who).toBeVisible();
+  await who.fill("Бабушка Вера");
+  await expect(page.locator("link[rel=stylesheet]").first()).toBeAttached();
+  await page.waitForFunction(() => [...document.styleSheets].length > 0); // до стилей разметка съезжает, нажатие уходит мимо
+  await page.getByTestId("start-google").click({ force: true });
+  await expect(page.locator("form[data-ready]")).toHaveCount(0); // нажали до гидрации
+  expect(started()).toBe(0);
+
+  release();
+  await expect(page.getByRole("heading", { name: "Google" })).toBeVisible();
+  expect(started()).toBe(1);
+
+  // передумал и вернулся: имя на месте, второй раз на Google само не уводит
+  await page.goBack();
+  await expect(page.locator("form[data-ready]")).toHaveCount(1);
+  await expect(who).toHaveValue("Бабушка Вера");
+  expect(started()).toBe(1);
+
+  // обычное нажатие, когда всё загрузилось, — как раньше
+  await page.getByTestId("start-google").click();
+  await expect(page.getByRole("heading", { name: "Google" })).toBeVisible();
+  expect(started()).toBe(2);
+});
+
 // ── Т15 (#1170): полный путь на мок-провайдере OIDC ──
 
 const run = Date.now().toString(36);
@@ -140,8 +182,7 @@ test.describe("Т15 (#1170): «Google → кабинет» на моке OIDC", 
     await expect(hint).toBeVisible();
     const code = ((await hint.locator("strong").textContent()) ?? "").trim();
     expect(code).toMatch(/^\d{6}$/);
-    await page.getByTestId("auth-code").fill(code);
-    await page.getByTestId("auth-verify").click();
+    await enterCode(page, code);
   }
 
   async function expectCabinet(page: Page, email: string) {

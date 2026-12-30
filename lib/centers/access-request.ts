@@ -7,6 +7,7 @@ import { requireCenterBooksStore, type AskResult, type Wants } from "@/lib/db/ce
 import { sendCenterMail } from "@/lib/mail/centers/send";
 import { familyMailLang } from "@/lib/mail/lang";
 import { cabinetLoginUrl, ownerEmail } from "@/lib/mail/recipient";
+import { centerMayMailOwner } from "./shown";
 
 export type AskOutcome = (Extract<AskResult, { r: "ok" }> & { mailed: boolean }) | Extract<AskResult, { r: "wait" }>;
 
@@ -24,8 +25,9 @@ export async function askAccess(i: {
   return { ...asked, mailed: await mailRequest(i) };
 }
 
-async function mailRequest(i: { center: string; familyId: string; wants: Wants; origin: string }): Promise<boolean> {
+async function mailRequest(i: { orgId: string; center: string; familyId: string; wants: Wants; origin: string }): Promise<boolean> {
   try {
+    if (!(await centerMayMailOwner(i.orgId, i.familyId))) return false; // Ф3 (§20): владельцу центры ещё не открыты
     const to = await ownerEmail(i.familyId);
     if (!to) return false; // старая книга без аккаунта: вопрос увидит тот, кто откроет её по ссылке семьи
     const kind = i.wants.staff && i.wants.screen ? "access_both" : i.wants.staff ? "access_staff" : "access_screen";

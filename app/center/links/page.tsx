@@ -10,7 +10,7 @@ import { SetupNext } from "@/components/center/setup/SetupNext";
 import { CenterShell } from "@/components/center/Shell";
 import { StatusChip } from "@/components/center/StatusChip";
 import { CV3 } from "@/components/center/v3";
-import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { ActionForm, RepeatKey, SubmitButton } from "@/components/ui/form";
 import { requestOrigin } from "@/lib/auth/server";
 import { qrSvg, qrSvgFile } from "@/lib/book/qr";
 import { centerPage } from "@/lib/centers/gate";
@@ -85,7 +85,7 @@ async function Gifts({ orgId, free, gifts, origin, masked, day, t }: { orgId: st
           </div>
         ) : (
           <ActionForm action={giftAction} className="flex max-w-xl flex-col gap-4" data-testid="gift-form">
-            <input type="hidden" name="id" value={randomUUID()} />
+            <RepeatKey value={randomUUID()} />
             <label className="flex flex-col gap-1 font-semibold text-walnut">
               {t("cm.g.name")}
               <input name="name" required maxLength={80} autoComplete="off" className={CV3.input} />
@@ -130,7 +130,7 @@ async function Gifts({ orgId, free, gifts, origin, masked, day, t }: { orgId: st
                     <CopyButton url={`${origin}${g.path}`} className={`${CV3.ghost} self-start`} />
                   </div>
                 )}
-                {(g.status === "created" || g.status === "opened") && (
+                {g.revocable && (
                   <Confirm open={t("cm.g.revoke")} text={t(free ? "cm.g.revoke.free" : "cm.g.revoke.text")} yes={t("cm.g.revoke.yes")} id={g.id} action={revokeAction} testId="gift-revoke" />
                 )}
               </li>
@@ -145,7 +145,7 @@ async function Gifts({ orgId, free, gifts, origin, masked, day, t }: { orgId: st
 async function Community({ orgId, live, on, origin, masked, t }: { orgId: string; live: LinkView | null; on: boolean; origin: string; masked: boolean; t: T }) {
   const url = live && !masked ? `${origin}${live.path}` : null;
   const [count, qr, file] = await Promise.all([requireMoneyStore().communityBooks(orgId), url ? qrSvg(url, t("cm.c.qr")) : null, url ? qrSvgFile(url) : null]);
-  const fresh = <input type="hidden" name="id" value={randomUUID()} />;
+  const fresh = <RepeatKey value={randomUUID()} />;
   return (
     <section className={CV3.card} aria-labelledby="community">
       <h2 id="community" className={CV3.h2}>

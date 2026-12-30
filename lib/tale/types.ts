@@ -49,6 +49,9 @@ export interface TaleThreshold {
   open: boolean;
 }
 
+/** Числа порога для фразы api.tale.threshold */
+export const thresholdVars = (t: TaleThreshold) => ({ needStories: t.needStories, needSections: t.needSections, stories: t.stories, sections: t.sections });
+
 export type TaleStatus = "none" | "writing" | "ready" | "failed";
 
 /** #466: язык сказки (= язык книги); картинки общие для всех языков. Л9b (#1431): en / uk — у книги без русского; ТР3: tr */
@@ -110,6 +113,8 @@ export interface TaleAccessView {
   book: { complete: boolean; left: number; leftText: string; sections: { block: string; ru: string; left: number; /** Л11b (#1453): название на языке интерфейса */ name?: string }[] };
   /** «Сказка 2.0»: цена демо-покупки, ₸ */
   priceKzt?: number;
+  /** #1901: доп «Сказка для внуков» уже оплачен вместе с книгой, но материала пока мало — не продаём снова, говорим, когда откроется */
+  paid?: true;
 }
 
 export interface TaleView {

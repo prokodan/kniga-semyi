@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { AccessError } from "@/lib/db/access";
 import { paymentsV2, priceRecheckOn, recheckOrder, reissueOrder, serverPayments } from "@/lib/payments/server";
-import { PaymentError } from "@/lib/payments/service";
+import { orderFailPath, paidPath } from "@/lib/payments/paths";
+import { PaymentError, planOfOrderRow } from "@/lib/payments/service";
 import { OPEN_STATUSES } from "@/lib/payments/store";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../../_family/http";
 import { apiT } from "@/app/api/_lib/t";
@@ -36,11 +37,11 @@ export async function POST(req: Request) {
       const agreed = body.expectKzt ?? order.amount_kzt;
       if (agreed !== nowKzt) throw PaymentError.priceChanged({ wasKzt: agreed, nowKzt, why: change?.why ?? "other" });
       if (change) {
-        const token = encodeURIComponent(familyToken(req, raw)!);
+        const token = familyToken(req, raw)!;
         const origin = new URL(req.url).origin;
         const start = await p.createPayment(await reissueOrder(p, order, nowKzt), {
-          returnUrl: `${origin}/extras/${token}?paid=1`,
-          failUrl: `${origin}/checkout/${token}`,
+          returnUrl: `${origin}${paidPath(token)}`,
+          failUrl: `${origin}${orderFailPath(token, order, planOfOrderRow(order))}`,
           resultUrl: `${origin}/api/payments/webhook/demo`,
         });
         // провайдера новых заказов успели сменить — платим у него

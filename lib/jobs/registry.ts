@@ -7,7 +7,7 @@ import { chapterJobs } from "@/lib/book/assemble/refresh-jobs";
 import { centerJobs } from "@/lib/centers/jobs";
 import { getDb } from "@/lib/db";
 import { authEnv } from "@/lib/auth/config";
-import { flag } from "@/lib/flags";
+import { flag, flagBeforeLegal } from "@/lib/flags";
 import { heavyStepBudgetMs } from "@/lib/hosting";
 import { heavyOn } from "./client";
 import { indexCopyOn, runIndexCopy } from "@/lib/db/region-index";
@@ -332,8 +332,8 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         const { isEncryptedStore } = await import("@/lib/db/storage/encrypted");
         const store = objectStoreFor(region);
         if (!isEncryptedStore(store)) return { note: { skipped: "files_enc" } };
-        const { hintRekey } = await import("@/lib/db/rod/hints-server");
-        const r = await runDekRotate({ store, keyStore: ks.store, keys: ks.keys, texts: hintRekey(region, ks.keys) }, p, ctx);
+        const { familyTextsRekey } = await import("@/lib/db/keys/texts-server");
+        const r = await runDekRotate({ store, keyStore: ks.store, keys: ks.keys, texts: familyTextsRekey(region, ks.keys) }, p, ctx);
         const n = r.note ?? {};
         console.log(`[jobs] ротация ключа ${p.family.slice(0, 8)} (${p.phase}): файлов ${n.files ?? 0}, переписано ${n.rewritten ?? 0}, занято ${n.busy ?? 0}, ошибок ${n.failed ?? 0}${n.dropped !== undefined ? `, старых версий удалено ${n.dropped}` : ""}`);
         return r;
@@ -386,6 +386,24 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         if (r.codes || r.rate || r.sessions || r.changes || r.mail || r.transfers) {
           console.log(`[jobs] чистка входа: кодов ${r.codes}, лимитов ${r.rate}, сессий ${r.sessions}, смен почты ${r.changes}, журнал писем ${r.mail}, просроченных передач ${r.transfers}${r.partial ? " (не всё — продолжим в следующий час)" : ""}`);
         }
+        return { note: { ...r } };
+      },
+    },
+    {
+      name: "auth.support_email",
+      description:
+        "Ф9 (#2042, флаг support_email_change): сменить почту там, где человек ввёл код, другой сотрудник подтвердил и прошло 24 часа без «Это не я»; закрыть все входы, написать на оба адреса; заявки старше трёх суток гаснут. Повтор безопасен: всё проверяется заново в транзакции",
+      schedule: "*/10 * * * *",
+      catchUpMs: 30 * 60_000,
+      timeoutMs: 40_000,
+      maxAttempts: 2,
+      enabled: () => flag("support_email_change") && flag("accounts_v1") && flag("staff_v1"),
+      async run(_p, ctx) {
+        const { emailChange } = await import("@/lib/staff/email-change-server");
+        const ec = emailChange();
+        if (!ec) return { note: { skipped: "no_store" } };
+        const r = await ec.run({ deadline: ctx.deadline - 10_000 });
+        if (r.applied || r.expired || r.stopped) console.log(`[jobs] смена почты через поддержку: сменили ${r.applied}, погасло ${r.expired}, не вышло ${r.stopped}`);
         return { note: { ...r } };
       },
     },
@@ -443,7 +461,7 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       catchUpMs: 30 * 60_000,
       timeoutMs: 45_000, // ≤ бюджета тика /api/cron/tick, как у mail.lifecycle
       maxAttempts: 1,
-      enabled: () => flag("rod_v1"),
+      enabled: () => flagBeforeLegal("rod_v1"), // Ф3: кому писать, решает lib/mail/rod
       async run(_p, ctx) {
         const { mailDriver } = await import("@/lib/mail");
         const { appEnv } = await import("@/lib/hosting");

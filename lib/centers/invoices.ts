@@ -36,7 +36,7 @@ export async function issueInvoice(
   i: { order: Order; seen: number | null; key: string; by: string | null; title: (key: ItemKey) => string },
   actor: CenterActor,
   d: { store?: MoneyStore } = {},
-): Promise<{ r: IssueNote; invoice?: OrgInvoiceRow }> {
+): Promise<{ r: IssueNote; invoice?: OrgInvoiceRow; made?: boolean }> {
   if (org.billing === "free") return { r: "free" };
   const store = d.store ?? requireMoneyStore();
   const items = await centerPrices(org.id, { store });
@@ -46,7 +46,7 @@ export async function issueInvoice(
   const totalKzt = totalOf(lines);
   if (i.seen !== null && i.seen !== totalKzt) return { r: "changed" };
   const invoice = await store.createInvoice(org.id, { lines, totalKzt, demo: !invoiceLegal(), idem: `${org.id}:${i.key}`, by: i.by }, actor);
-  return invoice ? { r: "issued", invoice } : { r: "closed" };
+  return invoice ? { r: "issued", invoice, made: !invoice.repeat } : { r: "closed" }; // #1935: второе нажатие — тот же счёт, письма о нём уже ушли
 }
 
 /** А2 (§8.6): чем закрыть печать книги, когда печатных на балансе нет. wait — счёт на доплату выписан и ждёт оплаты. */
@@ -83,5 +83,5 @@ export async function issuePrintAdd(
   if (i.seen !== kzt) return { r: "changed" };
   const lines = [{ sku: PRINT_ADD_SKU, title: i.title(book.number), qty: 1, unitKzt: kzt, totalKzt: kzt, bookId: book.id }];
   const invoice = await store.createInvoice(org.id, { lines, totalKzt: kzt, demo: !invoiceLegal(), idem: `${org.id}:${i.key}`, by: i.by }, actor);
-  return invoice ? { r: "issued", invoice, made: true } : { r: "closed" };
+  return invoice ? { r: "issued", invoice, made: !invoice.repeat } : { r: "closed" };
 }

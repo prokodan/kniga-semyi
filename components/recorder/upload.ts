@@ -2,6 +2,7 @@
 // Загрузка аудио прямо в Storage: /api/upload-url → PUT по подписанной ссылке (мимо функции Vercel).
 // А4-1 (флаг files_enc): ссылка ведёт в приложение — сервер шифрует запись; большой файл — частями (`chunkBytes`).
 import { viaTablet } from "@/lib/centers/kiosk/pass";
+import { ANSWER_LONG_MS, answerIn } from "@/lib/net-error";
 import type { T } from "@/lib/i18n/translate";
 import type { Take } from "./useRecorder";
 
@@ -14,6 +15,7 @@ export async function postJson<R>(url: string, token: string, body: Record<strin
     method: "POST",
     headers: { "content-type": "application/json", "x-family-token": token },
     body: JSON.stringify(body),
+    signal: answerIn(ANSWER_LONG_MS),
   });
   const data = (await res.json().catch(() => ({}))) as R & { message?: string; error?: string };
   if (!res.ok) {

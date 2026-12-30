@@ -29,10 +29,15 @@ export interface NewN2Task {
   real?: boolean;
   reviewer?: string;
   days?: number;
+  /** Ключ повтора (#2051): такая ссылка уже есть — вернуть её, вторую не создавать */
+  token?: string | null;
 }
 
 export async function createN2Task(i: NewN2Task): Promise<{ token: string; link: CheckLink; cards: number; note: string }> {
   const { store } = checkStore();
+  const token = i.token ?? newReviewToken();
+  const same = i.token ? await store.findByHash(hashReviewToken(token)) : null;
+  if (same) return { token, link: same, cards: (await store.bundle(same)).items.length, note: "" };
   const before = (await store.links().catch(() => [] as CheckLink[])).filter((l) => l.kind === i.kind && langOfPair(l.pair) === i.lang).length;
   let built: Awaited<ReturnType<typeof n2Seeds>>;
   try {
@@ -43,7 +48,6 @@ export async function createN2Task(i: NewN2Task): Promise<{ token: string; link:
   }
   const seeds = built.seeds;
   if (!seeds.length) throw new N2Error("Для этого языка пока нечего показать в этом задании.");
-  const token = newReviewToken();
   const days = Math.min(90, Math.max(1, Math.round(i.days || 14)));
   const link = await store.createLink(
     {

@@ -2,7 +2,7 @@
 // семьи» (книга и PDF). Без токена семьи и входа: подпись (ключ voice:<семья>:<id>) открывает только этот голос; неверная — 404.
 // Подписи — на основном языке книги. Цитата — текст голоса, подпись «Имя, кто»; голос — /api/voices/audio (та же подпись).
 import type { Metadata, Viewport } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import type { BookLang } from "@/lib/types";
@@ -10,18 +10,20 @@ import { ListenEmpty, ListenFooter, ListenHeading, ListenQuote, ListenQuotes, Li
 import { ListenPlayer } from "@/components/ui/v3/ListenPlayer";
 import { LISTEN_THEME_COLOR, ListenPageStyle } from "../../../_v3/ListenPageStyle";
 import { voiceSignature, voiceText } from "@/lib/voices/core";
+import { listenRegionUrl } from "@/lib/regions/listen";
 import { voicesOn } from "@/lib/voices/flag";
-import { enterFamilyRegion, familyForVoices, voiceAudioPath, voiceById, voiceSigOk } from "@/lib/voices/server";
+import { bookDeleting, enterFamilyRegion, familyForVoices, voiceAudioPath, voiceById, voiceListenPath, voiceSigOk } from "@/lib/voices/server";
 
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ familyId: string; id: string }>; searchParams: Promise<{ s?: string }> };
+type Props = { params: Promise<{ familyId: string; id: string }>; searchParams: Promise<{ s?: string; r?: string }> };
 
 const load = cache(async (familyId: string, id: string, sig: string | undefined) => {
   if (!voiceSigOk(familyId, id, sig)) return null;
   await enterFamilyRegion(familyId);
   const fam = await familyForVoices(familyId);
   if (!fam || !(await voicesOn(fam.family))) return null;
+  if (await bookDeleting(fam.family.id)) return null; // #1912: книга назначена к удалению — QR голоса закрыт, как сама книга и аудиокнига
   const v = await voiceById(familyId, id);
   if (!v || !v.content) return null;
   const lang: BookLang = familyShowLangs(fam.family)[0] ?? "ru";
@@ -46,7 +48,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export const viewport: Viewport = { themeColor: LISTEN_THEME_COLOR };
 
 export default async function VoiceListenPage({ params, searchParams }: Props) {
-  const [{ familyId, id }, { s }] = await Promise.all([params, searchParams]);
+  const [{ familyId, id }, { s, r }] = await Promise.all([params, searchParams]);
+  const away = voiceSigOk(familyId, id, s) ? await listenRegionUrl({ path: voiceListenPath(familyId, id), familyId, tried: r }) : null; // #1716
+  if (away) redirect(away);
   const data = await load(familyId, id, s);
   if (!data) notFound();
   const t = listenT(data.lang);

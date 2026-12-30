@@ -95,7 +95,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.state.write": "Bize yazın",
   "ce.login.title": "Merkez paneli",
   "ce.login.lead": "Merkez davetinin geldiği e-posta ile giriş yapın.",
-  "ce.login.pin": "{center} ortak koduyla giriş",
+  "ce.login.pin": "Merkezin ortak koduyla giriş",
   "ce.login.byMail": "E-posta ile giriş yap",
   "ce.login.unavailable": "E-posta ile giriş şu an çalışmıyor. Daha sonra deneyin.",
   "ce.none.title": "Bu e-posta hiçbir merkeze bağlı değil",

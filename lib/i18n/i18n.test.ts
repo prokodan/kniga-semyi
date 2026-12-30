@@ -103,6 +103,9 @@ export const TRANSLATED = [
   "components/account-nav/NextBook.tsx",
   "components/account-nav/RecordGate.tsx",
   "app/account/_ui/OwnerBanner.tsx",
+  // #1970: «Сообщить о проблеме» и баннер «Тестовый запуск» — на странице книги, записи и в кабинете
+  "components/feedback/ReportProblem.tsx",
+  "components/feedback/ReportProblemForm.tsx",
   "app/account/_ui/LogoutButton.tsx",
   // Л9d (#1177): древо, страница сборки PDF, сказки и допы, плеер /listen без v3
   "app/(family)/f/[token]/tree/page.tsx",
@@ -121,6 +124,10 @@ export const TRANSLATED = [
   "components/chapter/VoicePlayer.tsx",
   "components/chapter/ChapterVoices.tsx",
   "app/(family)/checkout/[token]/pay/page.tsx",
+  // Ф9 (#2042): страницы из писем о смене почты через поддержку
+  "app/email-change/_ui/Shell.tsx",
+  "app/email-change/confirm/[secret]/page.tsx",
+  "app/email-change/stop/[secret]/page.tsx",
   "app/account/links/page.tsx",
   "app/account/links/actions.ts",
   "app/account/rod/page.tsx",
@@ -210,11 +217,10 @@ describe("словари", () => {
       }
     }
   });
-  it("Л1b: kk, ko, uk — словари по ключам ru (нет строки — по-русски), ko без кириллицы, кроме слов семьи", () => {
+  it("Л1b: kk, ko, uk — словари по ключам ru (нет строки — по-русски), ko без кириллицы", () => {
     for (const k of KEYS) {
       const v = ko[k];
-      // в ko кириллица только в образцах слов семьи (әже, апа, асянди) — главная v3
-      if (v !== undefined && k !== "v3home.langs.1.text" && k !== "v3home.langs.2.text") expect(CYR.test(v), `ko ${k}: ${v}`).toBe(false);
+      if (v !== undefined) expect(CYR.test(v), `ko ${k}: ${v}`).toBe(false);
     }
     expect(translate("kk", "start.submit")).toBe("Кітап құру");
     expect(translate("kk", "brand")).toBe("Отбасы кітабы");
@@ -244,13 +250,12 @@ describe("словари", () => {
 
 // ТР1 (#1528): турецкий словарь — полный (все ключи ru), без кириллицы, на «Siz»
 describe("ТР1 · словарь tr", () => {
-  it("полный: каждый ключ ru есть в tr, без кириллицы (кроме слов семьи в образцах)", () => {
-    const FAMILY_WORDS = new Set(["v3home.langs.1.text", "v3home.langs.2.text"]);
+  it("полный: каждый ключ ru есть в tr, без кириллицы", () => {
     for (const k of KEYS) {
       const v = (tr as Record<string, string | undefined>)[k];
       if (ru[k] === "") continue;
       expect(typeof v, k).toBe("string");
-      if (!FAMILY_WORDS.has(k)) expect(CYR.test(v!), `tr ${k}: ${v}`).toBe(false);
+      expect(CYR.test(v!), `tr ${k}: ${v}`).toBe(false);
     }
   });
   it("на «Siz»: нет форм «sen» в интерфейсе", () => {

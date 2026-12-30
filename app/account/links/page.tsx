@@ -21,7 +21,7 @@ import { answerAction, separateAction } from "./actions";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("fl.link")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("fl.link")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // Р3в (флаг family_tree, docs/v3/ROD.md §3.2, §6): «Как связаны книги» — свои книги, вопросы «Это один человек?», связанные люди с

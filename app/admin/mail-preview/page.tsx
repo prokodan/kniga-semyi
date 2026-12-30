@@ -14,7 +14,7 @@ import { CENTER_MAIL_KINDS, centerMailSample } from "@/lib/mail/centers";
 import { sampleParams } from "@/lib/mail/v3/samples";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Письма · админка · Книга семьи", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Как выглядят письма · админка · Книга семьи", robots: { index: false, follow: false } };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -52,10 +52,7 @@ export default async function MailPreviewPage({ searchParams }: { searchParams: 
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
-      <Link href="/admin" className="text-sm underline">
-        ← Админка
-      </Link>
-      <h1 className="font-serif text-2xl text-ink">Письма</h1>
+      <h1 className="font-serif text-2xl text-ink">Как выглядят письма</h1>
       <p className="text-sm text-muted">
         Тестовые данные, ничего не отправляется. Семьи получают эти письма только при флаге design_v3 (здесь сейчас{" "}
         {flag("design_v3") ? "включён" : "выключен"}). Тёмная тема в почте зависит от приложения получателя.

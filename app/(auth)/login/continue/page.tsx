@@ -9,7 +9,7 @@ import { designV3 } from "@/lib/flags/preview";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("login.meta.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("login.meta.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // А2ж (#1067): сюда глобальный хост отправляет после верного кода, если аккаунт живёт в этом регионе. Билет — во фрагменте

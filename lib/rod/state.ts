@@ -374,6 +374,7 @@ export class RodPlan {
 
   createInvite(by: { accountId: string; familyId: string }, v: RodInvite, lim: RodLimits) {
     this.requireOwner(by);
+    if (this.w.invites.some((x) => x.id === v.id && x.family_id === by.familyId)) return; // второе нажатие «Получить ссылку» (#1924)
     const rod = this.invitedTo(by.familyId, v.rod_id, v.separate);
     // место хотя бы для одной новой семьи: иначе родня пройдёт весь путь и упрётся в «Род полон»
     if (rod) this.requireRoom(rod, ["?"], lim);
@@ -395,6 +396,7 @@ export class RodPlan {
   request(by: { accountId: string; familyId: string }, invite: RodInvite, o: { secondOk: boolean }) {
     this.requireOwner(by);
     const v = this.w.invites.find((x) => x.id === invite.id) ?? invite;
+    if (this.requestedBy(v, by.familyId)) return; // второе нажатие «Отправить запрос» (#1924)
     // книгу-пригласившую могли передать или удалить: без владельца подтверждать некому
     if (!RodPlan.inviteOpen(v, this.i.now) || !this.owner(v.family_id)) throw new RodError("expired");
     if (this.sameOwner(v.family_id, by.familyId)) throw new RodError("own_book");
@@ -407,6 +409,17 @@ export class RodPlan {
     this.putInvite({ ...v, rod_id: rod, used_at: this.at, used_by: by.familyId });
     this.putMember({ rod_id: rod, family_id: by.familyId, state: "requested", mode: "all", sponsor_family: v.family_id, hide_children: false, requested_at: this.at, joined_at: null });
     this.event("requested", rod, v.family_id, by.familyId);
+  }
+
+  /** Эта книга уже попросилась по этой ссылке и ждёт ответа */
+  requestedBy(v: RodInvite, family: string): boolean {
+    return v.used_by === family && this.w.members.some((m) => m.family_id === family && m.state === "requested" && m.sponsor_family === v.family_id);
+  }
+
+  /** Эту книгу уже приняли по нашему «Да» (#1924): второе нажатие — тот же успех, а не «запроса уже нет» */
+  private confirmedBefore(by: { familyId: string }, family: string): boolean {
+    const mine = this.w.members.filter((m) => m.family_id === family);
+    return !mine.some((m) => m.state === "requested") && mine.some((m) => m.state === "active" && m.sponsor_family === by.familyId && this.inRod(m.rod_id).some((x) => x.family_id === by.familyId));
   }
 
   private pending(by: { accountId: string; familyId: string }, family: string): RodMember {
@@ -425,6 +438,8 @@ export class RodPlan {
    * separate — «Создать отдельный Род»: единственный путь для семьи, которую из этого Рода исключили (#1766).
    */
   confirm(by: { accountId: string; familyId: string }, family: string, lim: RodLimits, o: { secondOk: boolean; rod?: string | null; separate?: boolean }) {
+    this.requireOwner(by);
+    if (this.confirmedBefore(by, family)) return;
     const m = this.pending(by, family);
     if (!this.owner(family)) throw new RodError("not_found");
     if (this.sameOwner(family, by.familyId)) throw new RodError("own_book");

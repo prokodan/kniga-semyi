@@ -6,12 +6,13 @@ import { centerStore } from "@/lib/db/centers";
 import { COMMUNITY_PCT } from "@/lib/payments/catalog";
 import type { CenterPrintOffer } from "@/lib/payments/pricing";
 import { centersOn } from "./on";
+import { centerOpen } from "./shown";
 
-/** null — не семья центра или флаг выключен. Не прочиталось — исключение: решает вызывающий. */
+/** null — не семья центра, флаг выключен или центр ещё не показан (Ф3: АКНЦ не переведён — цена, как с выключенным флагом). Не прочиталось — исключение: решает вызывающий. */
 export async function centerPrintOf(familyId: string): Promise<CenterPrintOffer | null> {
   const store = centersOn() ? centerStore() : null;
   const ref = store ? await store.cameFrom(familyId) : null;
-  return ref ? { ref, pct: COMMUNITY_PCT } : null;
+  return ref && (await centerOpen(ref)) ? { ref, pct: COMMUNITY_PCT } : null;
 }
 
 /** Для экрана: сбой — цена без скидки, страница открывается. */

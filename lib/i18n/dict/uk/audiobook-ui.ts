@@ -20,7 +20,7 @@ export const audiobookUi: Record<keyof typeof RU, string> = {
   "abu.status.awaiting_confirm.reader": "Чекає на перевірку власника книги",
   "abu.status.queued": "У черзі — скоро почнемо",
   "abu.status.building": "Збирається: {done} з {total} розділів",
-  "abu.status.buildingStart": "Збирається: готуємо розділи",
+  "abu.status.buildingStart": "Готуємо перший розділ",
   "abu.status.ready": "Готово",
   "abu.status.failed": "Не вдалося зібрати. Ми вже розбираємося і напишемо вам.",
   "abu.status.slow": "Збирання триває довше, ніж зазвичай. Ми стежимо — сторінку можна закрити, готові розділи з’являться тут.",

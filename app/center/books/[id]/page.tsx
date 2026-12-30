@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AskAccess } from "@/components/center/books/AskAccess";
-import { bookNumber } from "@/components/center/books/BookCard";
+import { bookNumber, Erasing } from "@/components/center/books/BookCard";
 import { PlanBlock } from "@/components/center/books/PlanBlock";
 import { ShowBlock } from "@/components/center/books/ShowBlock";
 import { ExtrasPanel } from "@/components/center/extras/ExtrasPanel";
@@ -65,7 +65,7 @@ export default async function CenterBookPage({ params, searchParams }: { params:
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2" data-testid="book-status" data-status={b.status}>
         <span className={SOFT}>{bookNumber(b, t)}</span>
-        <StatusChip status={STATUS.book[b.status]} t={t} />
+        {b.eraseOn ? <Erasing on={b.eraseOn} day={day} t={t} /> : <StatusChip status={STATUS.book[b.status]} t={t} />}
         <StatusChip status={STATUS.paid[b.paid]} t={t} />
       </div>
 

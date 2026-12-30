@@ -97,6 +97,7 @@ test("длинная запись: после 5:00 запись продолжа
   await test.step("«Готово» → запись из двух частей; отправка несёт обе части", async () => {
     await expect(timer).toHaveText(/^5:[2-5]\d$|^[6-9]:/, { timeout: 15_000 }); // вторая часть длиннее 3 с — не «короткий ответ» заглушки
     await page.getByRole("button", { name: "Готово" }).click();
+    await page.getByTestId("record-auto-cancel").click(); // #816 (send_on_done): «Готово» отправляет само; здесь смотрим карточку записи
     await expect(page.getByText(/Запись готова/)).toBeVisible();
     await expect(page.getByText("Часть 1 из 2")).toBeVisible();
     await expect(page.locator("audio")).toHaveCount(1);

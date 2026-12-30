@@ -1,9 +1,12 @@
 // /admin/languages/<язык>/<слой> — Л2e (#1306, флаг review_v2): страница слоя языка. Ворота и лестница (у «Книги на языке
-// рассказа»), карточки (находки → «Решения»), история: задания носителям (с «Принять сессию») и журнал ступеней.
+// рассказа»), карточки (замечания → «Решить»), история: задания носителям и журнал этапов.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { Confirm } from "@/components/admin/Confirm";
 import { Badge, Notice, Section, btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { allowed } from "@/lib/authz/server";
 import { readN2Answer, asrCaseOf, wordErrorShare, dialogTally } from "@/app/review/_lib/n2/core";
 import { COMPARE_LANGS } from "@/app/review/_lib/n2/fixtures";
 import { dialogPrice } from "@/lib/review/n2/seeds";
@@ -11,19 +14,22 @@ import { langsStore } from "@/lib/db/langs";
 import { n2Rows } from "@/app/review/_lib/n2/store";
 import { flag } from "@/lib/flags";
 import { isAdminConfigured, isLab } from "../../../ai/_lib/session";
-import { stageAction, acceptSessionAction, promoteLangVoiceAction } from "../../actions";
+import { stageAction, promoteLangVoiceAction } from "../../actions";
 import { libraryCount, promoteLog } from "../../_lib/decisions";
 import { overview, type GateCard } from "../../_lib/data";
-import { GATED, LANG_RU, LAYER_RU, STAGES, STAGE_RU, isLang, isLayer, layerApplies, prevStage, type Gate, type Layer } from "../../_lib/model";
+import { GATED, LANG_RU, LAYER_RU, STAGES, STAGE_RU, isLang, isLayer, layerApplies, prevStage, type Gate, type Layer, type Stage } from "../../_lib/model";
 import { rewardsOf, type RewardRow } from "../../_lib/rewards";
 import { stageLog } from "../../_lib/stages";
 import { kvReady } from "../../_lib/kv";
+import { Compare, canCompare, compareHref } from "../../_ui/Compare";
 import { DbHint } from "../../_ui/DbHint";
 import { NewTaskForm } from "../../_ui/NewTaskForm";
 import { Shell, one, type SearchParams } from "../../_ui/Shell";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Слой языка · админка · Книга семьи", robots: { index: false, follow: false } };
+/** «Собрать моделью» в «Сравнить сборки» ждёт модель — до лимита функции */
+export const maxDuration = 60;
+export const metadata: Metadata = { title: "Часть языка · админка · Книга семьи", robots: { index: false, follow: false } };
 
 const date = (iso: string) =>
   new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -70,17 +76,30 @@ function GateLine({ title, g }: { title: string; g: Gate }) {
 }
 
 function StageForm({ g, back, to, label, testId, ghost }: { g: GateCard; back: string; to: string; label: string; testId: string; ghost?: boolean }) {
+  const risky = !ghost && !g.ready;
   return (
-    <form action={stageAction} className="flex flex-1 flex-col gap-2">
-      <input type="hidden" name="layer" value="story_book" />
-      <input type="hidden" name="lang" value={g.lang} />
-      <input type="hidden" name="to" value={to} />
-      <input type="hidden" name="back" value={back} />
-      <input name="reason" placeholder="Почему (в журнал)" className={inputCls} />
-      <button type="submit" className={ghost ? btnGhostCls : btnCls} data-testid={testId}>
-        {label}
-      </button>
-    </form>
+    <Confirm
+      action={stageAction}
+      testId={testId}
+      label={label}
+      question={
+        <>
+          <p className="font-medium">
+            {LANG_RU[g.lang]}: {STAGE_RU[g.stage]} → {STAGE_RU[to as Stage]}?
+          </p>
+          <p>{ghost ? "Семьи на новых главах сразу вернутся к прежнему способу сборки." : to === "on" ? "Главы на этом языке пойдут новым способом у всех семей." : "Вернуть можно кнопкой «Откатить»."}</p>
+          {risky ? <p className="text-danger">Проверки языка не зелёные. Напишите, почему включаете дальше.</p> : null}
+        </>
+      }
+      yes={ghost ? "Да, откатить" : "Да, включить"}
+      busy="save"
+      fields={{ layer: "story_book", lang: g.lang, to, back }}
+    >
+      <label className="flex w-full flex-col gap-1 text-sm">
+        {risky ? "Почему" : "Почему (можно не писать)"}
+        <input name="reason" required={risky} maxLength={300} className={inputCls} />
+      </label>
+    </Confirm>
   );
 }
 
@@ -93,9 +112,12 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
   if (!flag("review_v2"))
     return (
       <Shell title="Языки">
-        <Notice tone="info">Экран включается флагом review_v2 (превью / staging).</Notice>
+        <Notice tone="info">Проверка носителями на этом сайте выключена.</Notice>
       </Shell>
     );
+  const compare = layer === "story_book" && canCompare(lang);
+  if (compare && one(sp.view) === "compare") return <Compare lang={lang} sp={sp} />;
+  const canDecide = await allowed("staff", { action: "platform_manage" });
   const o = await overview();
   const cell = o.cells[lang][layer];
   const tasks = o.tasks.filter((t) => t.lang === lang && t.layer === layer);
@@ -138,8 +160,13 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
   return (
     <Shell title={`${LAYER_RU[layer]} · ${LANG_RU[lang]}`} sub={`Сейчас: ${cell.label}`} msg={one(sp.msg)} tone={one(sp.tone)}>
       <DbHint ready={kvReady() && langsStore() !== null} />
+      {compare ? (
+        <Link href={compareHref(lang)} className={`${btnGhostCls} flex items-center`} data-testid="layer-compare">
+          Сравнить две сборки одной главы →
+        </Link>
+      ) : null}
       {gate ? (
-        <Section title={`Книга · ${LANG_RU[lang]}`} hint="Лестница языка: выключен → eval → носители → пилот → для всех. Решает Данил; каждый шаг — в журнал.">
+        <Section title={`Книга · ${LANG_RU[lang]}`} hint="Этапы: выключен → проверки → носители → проба на части семей → для всех. Каждый шаг записываем в журнал.">
           <ol className="flex flex-wrap gap-1 text-sm" aria-label="Лестница" data-testid="stage-ladder">
             {STAGES.map((s) => (
               <li key={s} className={`rounded-button border px-3 py-1 ${s === gate.stage ? "border-ink bg-ink text-paper" : "border-line text-ink-soft"}`}>
@@ -148,49 +175,52 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
             ))}
           </ol>
           <ul className="mt-3 flex flex-col gap-2 text-sm" data-testid="gate-card">
-            <GateLine title="eval" g={gate.eval} />
+            <GateLine title="проверки" g={gate.eval} />
             <GateLine title="носители" g={gate.reviewers} />
-            <GateLine title="пилот" g={gate.pilot} />
+            <GateLine title="проба на части семей" g={gate.pilot} />
           </ul>
           <p className="mt-2 text-xs text-muted" data-testid="gate-report-date">
             {o.report
-              ? `Отчёт eval «Языки двумя путями»: ${date(o.report.at)}${o.report.sha ? ` · коммит ${o.report.sha.slice(0, 7)}` : ""} (eval/baseline/langs-two-ways.json).`
-              : "Отчёта eval «Языки двумя путями» в репозитории нет (eval/baseline/langs-two-ways.json)."}
+              ? `Отчёт проверок: ${date(o.report.at)}${o.report.sha ? ` · коммит ${o.report.sha.slice(0, 7)}` : ""}.`
+              : "Отчёта проверок пока нет."}
           </p>
           <p className="mt-2 text-xs text-muted">
-            Ступень читает сборка главы (Л2b-1): на «пилоте» — семьи с book_native_lang в labs, на «для всех» — все с book_any_lang. Потолок в коде:{" "}
+            На этапе «проба» новым способом собираются главы только у семей, которым включена эта функция, на «для всех» — у всех. Дальше этого этапа пока нельзя:{" "}
             <b>{STAGE_RU[gate.ceiling]}</b>
-            {gate.ceilingNote ? ` — ${gate.ceilingNote}` : ""}. Пилот — только агрегаты; меньше 5 семей — «мало данных».
+            {gate.ceilingNote ? ` — ${gate.ceilingNote}` : ""}. Пробу показываем только общими числами; меньше 5 семей — «мало данных».
           </p>
-          <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-            {gate.next && gate.next !== "on" ? (
-              <StageForm g={gate} back={backTo} to={gate.next} label={`Следующая ступень: ${STAGE_RU[gate.next]}${gate.ready ? "" : " (ворота не зелёные)"}`} testId="stage-next" />
+          {canDecide ? null : <p className="mt-3 text-sm text-ink-soft">Этап меняет только суперадмин.</p>}
+          <div className="mt-3 flex flex-col gap-3">
+            {canDecide && gate.next && gate.next !== "on" ? (
+              <StageForm g={gate} back={backTo} to={gate.next} label={`Следующий этап: ${STAGE_RU[gate.next]}${gate.ready ? "" : " (проверки не зелёные)"}`} testId="stage-next" />
             ) : null}
-            {gate.stage === "pilot" && gate.next === "on" ? <StageForm g={gate} back={backTo} to="on" label="Включить для всех" testId="stage-on" /> : null}
-            {prevStage(gate.stage) ? <StageForm g={gate} back={backTo} to={prevStage(gate.stage)!} label="Откатить" testId="stage-back" ghost /> : null}
+            {canDecide && gate.stage === "pilot" && gate.next === "on" ? <StageForm g={gate} back={backTo} to="on" label="Включить для всех" testId="stage-on" /> : null}
+            {canDecide && prevStage(gate.stage) ? <StageForm g={gate} back={backTo} to={prevStage(gate.stage)!} label="Откатить" testId="stage-back" ghost /> : null}
           </div>
         </Section>
       ) : null}
 
       {layer === "voice" ? (
         <Section
-          title={`Голос · ${LANG_RU[lang]} → прод`}
-          hint="Перенос озвучки, выбранной на staging, в прод байт в байт (workflow voice-promote, apply) — только фразы этого языка. Решает суперадмин; каждый перенос — в журнал."
+          title={`Голос · ${LANG_RU[lang]}: перенести на сайт у семей`}
+          hint="Переносятся ровно те записи, что выбраны на странице «Голос вопросов», и только этого языка. Каждый перенос записываем в журнал."
         >
-          {voiceCount ? (
-            <form action={promoteLangVoiceAction} className="flex flex-col gap-2" data-testid="promote-lang">
+          {!canDecide ? (
+            <p className="text-sm text-ink-soft">Переносит озвучку только суперадмин.</p>
+          ) : voiceCount ? (
+            <ActionForm action={promoteLangVoiceAction} className="flex flex-col gap-2" data-testid="promote-lang">
               <input type="hidden" name="lang" value={lang} />
               <input type="hidden" name="back" value={backTo} />
               <p className="text-sm">
-                Фраз языка в студийной библиотеке: <b>{voiceCount}</b>. Если хоть одна не готова на staging — перенос не начнётся (отчёт — комментарием в #1341).
+                Готовых записей: <b>{voiceCount}</b>. Если хоть одной не хватает, перенос не начнётся. Отчёт придёт комментарием в задачу №1341.
               </p>
               <input name="confirm" inputMode="numeric" placeholder={`Напишите ${voiceCount}, чтобы подтвердить`} className={inputCls} data-testid="promote-lang-confirm" />
-              <button type="submit" className={btnGhostCls} data-testid="promote-lang-voice">
-                Перенести озвучку языка в прод
-              </button>
-            </form>
+              <SubmitButton busy="send" className={btnGhostCls} data-testid="promote-lang-voice">
+                Перенести озвучку языка на сайт
+              </SubmitButton>
+            </ActionForm>
           ) : (
-            <p className="text-sm text-ink-soft">Фраз этого языка в студийной библиотеке пока нет — его озвучивает живой синтез.</p>
+            <p className="text-sm text-ink-soft">Готовых записей этого языка пока нет: его озвучивает живой голос.</p>
           )}
           {voiceLog.length ? (
             <ul className="mt-3 flex flex-col gap-1 text-xs text-muted" data-testid="promote-log">
@@ -204,9 +234,9 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
         </Section>
       ) : null}
 
-      <Section title="Прогресс" hint="Проверено карточек носителями, открытых находок, заданий.">
+      <Section title="Прогресс" hint="Проверено карточек носителями, открытых замечаний, заданий.">
         <p className="text-sm">
-          Проверено карточек: <b>{answered}</b> · находок ждут решения: <b>{cards.length}</b> · заданий: <b>{tasks.length}</b>
+          Проверено карточек: <b>{answered}</b> · замечаний ждут решения: <b>{cards.length}</b> · заданий: <b>{tasks.length}</b>
         </p>
         {dialog && dialog.turns ? (
           <p className="text-sm">
@@ -223,7 +253,7 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
                 key={t.type}
                 lang={lang}
                 type={t.type}
-                label={t.type === "dialog" && price ? `${t.label} (заглушка ИИ, бесплатно)` : t.label}
+                label={t.type === "dialog" && price ? `${t.label} (без ИИ, бесплатно)` : t.label}
                 realLabel={t.type === "dialog" && price ? `Смоделировать моделью · ${price}` : undefined}
               />
             ))}
@@ -250,7 +280,7 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
       </Section>
 
       {layer === "asr" ? (
-        <Section title={`Кейсы распознавания (${asrCases.length})`} hint="Только с галочкой согласия; аудио не храним. В eval/asr-cases — Actions → asr-cases-export (база staging / prod) → PR; или копией блока ниже.">
+        <Section title={`Кейсы распознавания (${asrCases.length})`} hint="Только с галочкой согласия, сам голос не храним.">
           {asrCases.length ? (
             <>
               <ul className="flex flex-col gap-1 text-sm">
@@ -271,7 +301,7 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
         </Section>
       ) : null}
 
-      <Section title="История" hint="Задания носителям (новые сверху). «Принять сессию» — награда носителю (−50 %, за 3 сессии — 100 %; не чаще раза в месяц).">
+      <Section title="История" hint="Задания носителям, новые сверху.">
         {tasks.length ? (
           <ul className="flex flex-col gap-2">
             {tasks.map((t) => {
@@ -291,25 +321,20 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
                     {t.weight !== null ? ` · надёжность ${t.weight.toFixed(2)}` : ""} · {date(t.created_at)} · id {t.linkId.slice(0, 8)}
                   </p>
                   {t.status === "done" && rw?.status !== "sent" ? (
-                    <form action={acceptSessionAction}>
-                      <input type="hidden" name="link" value={t.linkId} />
-                      <input type="hidden" name="lang" value={t.lang} />
-                      <input type="hidden" name="back" value={backTo} />
-                      <button type="submit" className={btnGhostCls} data-testid="accept-session">
-                        Принять сессию
-                      </button>
-                    </form>
+                    <Link href="/admin/languages/decisions" className="flex min-h-12 items-center underline">
+                      Принять работу — на странице «Решить»
+                    </Link>
                   ) : null}
                 </li>
               );
             })}
           </ul>
         ) : (
-          <p className="text-sm text-ink-soft">Заданий по этому слою пока не было.</p>
+          <p className="text-sm text-ink-soft">Заданий по этой части пока не было.</p>
         )}
         {log.length ? (
           <>
-            <h3 className="mt-4 font-medium">Журнал ступеней</h3>
+            <h3 className="mt-4 font-medium">Журнал этапов</h3>
             <ul className="flex flex-col gap-1 text-sm" data-testid="stage-log">
               {log.map((e) => (
                 <li key={e.at}>

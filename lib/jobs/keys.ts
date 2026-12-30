@@ -61,7 +61,7 @@ export interface DekRotateDeps {
   store: EncryptedObjectStore;
   keyStore: KeyStore;
   keys: Pick<FamilyKeys, "dropBelow">;
-  /** Р5д: тексты в базе под ключом семьи (подсказки Рода) — перешифровать этой версией до удаления старых. Сколько осталось под старой. */
+  /** Р5д, #1774: тексты в базе под ключом семьи (подсказки Рода, вопросы родных, адреса печати) — перешифровать этой версией до удаления старых. Сколько осталось под старой. */
   texts?: (family: string, version: number) => Promise<number>;
 }
 

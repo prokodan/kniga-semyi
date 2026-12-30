@@ -9,6 +9,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { TreeSource } from "@/lib/tree/build";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
 import { familyIdByToken, skipWelcome } from "./support";
+import { buildPdf } from "./build-pdf";
+import { enterCode } from "./auth-code";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -87,8 +89,7 @@ async function signInWithBook(page: Page, title: string, src: TreeSource): Promi
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page.getByTestId("start-owner-code")).toBeVisible();
   const code = ((await page.getByTestId("dev-code").locator("strong").textContent()) ?? "").trim();
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
   await expect(page).toHaveURL(/\/f\/[0-9a-f]+/);
   const token = new URL(page.url()).pathname.split("/").pop()!;
   await skipWelcome(page, token);
@@ -147,7 +148,7 @@ test("имя во всех моих книгах — только по кноп�
   });
 
   const d = await secondBook(page, "Дедушкина книга", grandfather);
-  for (const b of [g, d]) expect((await page.request.post(`/api/books/${b.id}/build?token=${b.token}`)).status()).toBe(200);
+  for (const b of [g, d]) expect((await buildPdf(page.request, b.id, b.token)).status()).toBe(200);
   const before = { g: await usualPdf(page, g), d: await usualPdf(page, d) };
 
   await test.step("открыли древо семьи — в книгах ничего не поменялось; «Отмена» — тоже", async () => {

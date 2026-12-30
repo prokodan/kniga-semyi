@@ -2,6 +2,7 @@
 // Л3c: «▶ подряд» — прослушать показанные фразы библиотеки одну за другой (тот дубль, который играет продукт: выбранный,
 // не выбран — лучший). Между фразами — короткая пауза; карточка текущей фразы подъезжает к глазам, рядом её «👎 плохо».
 import { useEffect, useRef, useState } from "react";
+import { scrollMotion } from "@/components/ui/motion/scroll";
 import { btnCls, btnGhostCls } from "@/components/admin/ui";
 
 export interface QueueItem {
@@ -25,7 +26,7 @@ export function PlayQueue({ items }: { items: QueueItem[] }) {
 
   function show(key: string) {
     const card = document.getElementById(`t-${key}`);
-    card?.scrollIntoView({ behavior: "smooth", block: "center" });
+    card?.scrollIntoView({ behavior: scrollMotion(), block: "center" });
     document.querySelectorAll("[data-queue-now]").forEach((el) => {
       el.removeAttribute("data-queue-now");
       el.classList.remove("ring-2", "ring-seal");
@@ -54,7 +55,7 @@ export function PlayQueue({ items }: { items: QueueItem[] }) {
     setPlaying(false);
   }
 
-  if (!playable.length) return <p className="text-sm text-muted">Слушать подряд пока нечего: у показанных фраз нет готовых дублей.</p>;
+  if (!playable.length) return <p className="text-sm text-muted">Слушать подряд пока нечего: у показанных фраз нет готовых вариантов.</p>;
 
   return (
     <div className="flex flex-col gap-2 rounded-card border border-line bg-paper p-3" data-play-queue={playable.length}>
@@ -88,7 +89,7 @@ export function PlayQueue({ items }: { items: QueueItem[] }) {
       </div>
       <p className="text-sm text-muted" role="status" data-queue-at={at}>
         Фраза {at + 1} из {playable.length}
-        {items.length > playable.length ? ` (без готового дубля: ${items.length - playable.length} — пропускаются)` : ""}
+        {items.length > playable.length ? ` (без готового варианта: ${items.length - playable.length} — пропускаются)` : ""}
         {cur ? (
           <>
             : <span className="text-ink">{cur.text}</span>{" "}

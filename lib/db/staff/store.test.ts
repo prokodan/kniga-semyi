@@ -107,6 +107,12 @@ describe("схема break_glass_grants и staff (PGlite)", () => {
     await p.setSetting("platform.pay_provider", "demo", "2026-12-12T08:00:00.000Z");
     await p.setSetting("platform.pay_provider", "demo", "2026-12-12T08:01:00.000Z");
     expect(await p.getSetting("platform.pay_provider")).toBe("demo");
+    // Ф3: запись со сверкой — вторая правка поверх чужой не проходит
+    expect(await p.swapSetting("closed_show", null, '{"a":1}', "2026-12-12T08:00:00.000Z")).toBe(true);
+    expect(await p.swapSetting("closed_show", null, '{"a":2}', "2026-12-12T08:00:00.000Z")).toBe(false);
+    expect(await p.swapSetting("closed_show", '{"a":2}', '{"a":3}', "2026-12-12T08:00:00.000Z")).toBe(false);
+    expect(await p.swapSetting("closed_show", '{"a":1}', '{"a":3}', "2026-12-12T08:00:00.000Z")).toBe(true);
+    expect(await p.getSetting("closed_show")).toBe('{"a":3}');
     await p.setRegionDefault("KZ", "eu", "2026-12-12T08:00:00.000Z");
     const row = await db.selectFrom("region_defaults").select(["region_id"]).where("country", "=", "KZ").executeTakeFirst();
     expect(row?.region_id).toBe("eu");

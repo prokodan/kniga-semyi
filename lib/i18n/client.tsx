@@ -2,6 +2,7 @@
 // I1 (#1166): язык интерфейса в клиентских компонентах — из корневого layout (I18nProvider), без запроса к серверу.
 // Без провайдера (тесты, флаг выключен) — ru.
 import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { needDict } from "@/lib/i18n/dicts"; // в браузере — dicts.browser.ts (П3 № 6)
 import { DEFAULT_LOCALE, LOCALES, type Locale } from "./locales";
 import { makeT, makeTp, type T, type TP } from "./translate";
 
@@ -29,6 +30,7 @@ export function I18nProvider({
   live?: boolean;
   children: ReactNode;
 }) {
+  needDict(locale); // П3 № 6: в браузере — дождаться словаря этого языка; на сервере словари уже есть
   const value = useMemo(() => ({ locale, enabled, choices, live }), [locale, enabled, choices, live]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

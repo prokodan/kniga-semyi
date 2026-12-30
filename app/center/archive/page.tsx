@@ -14,7 +14,7 @@ import { sectionCounts, sectionCountsText } from "@/lib/book/view/summary";
 import type { BookView } from "@/lib/book/view/types";
 import { buttonCls } from "@/components/ui/Button";
 import { CV3 } from "@/components/center/v3";
-import { cabinetOn, cabinetV3 } from "@/lib/centers/look";
+import { cabinetShown, cabinetV3 } from "@/lib/centers/look";
 import { getT } from "@/lib/i18n/server";
 import { centerMeta, orgTitle } from "@/lib/centers/title";
 import type { CenterTitle } from "@/lib/centers/name";
@@ -162,7 +162,7 @@ export default async function CenterArchivePage({ searchParams }: { searchParams
       {!list ? <Notice tone="err">Не удалось прочитать архив. Обновите страницу через минуту.</Notice> : null}
       {list && list.length === 0 ? (
         <p className={v3 ? CV3.empty : "rounded-card bg-paper-deep p-5 text-center text-ink-soft"}>
-          {cabinetOn() ? (await getT()).t("cb.archive.empty") : <>Пока никто не дал согласия на хранение записей в архиве {org.of}.</>}
+          {(await cabinetShown()) ? (await getT()).t("cb.archive.empty") : <>Пока никто не дал согласия на хранение записей в архиве {org.of}.</>}
         </p>
       ) : null}
       {list?.map((f) => <FamilyArchive key={f.id} f={f} org={org} v2={v2.get(f.id)} v3={v3} />)}

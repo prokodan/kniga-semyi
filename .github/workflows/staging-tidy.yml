@@ -60,6 +60,7 @@ jobs:
         env:
           TIDY_APPLY: ${{ inputs.dry_run && '0' || '1' }}
           STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+          STG_KEYSTORE_DB_URL: ${{ secrets.STAGING_KEYSTORE_DB_URL }} # #1137
         run: npx tsx scripts/staging-tidy.ts
       - name: Лишние дубли озвучки
         if: ${{ !cancelled() && inputs.mark == '' }}

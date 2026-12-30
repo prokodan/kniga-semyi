@@ -6,6 +6,7 @@
 //   «Живой диалог»     — реплики ведущего по одной: естественно / понятно / уважительно (да / нет) + «как сказать лучше».
 // Каждый ответ сохраняется сразу. В конце — «Спасибо» и почта для благодарности (как у v2).
 import { useEffect, useRef, useState, useTransition } from "react";
+import { scrollMotion } from "@/components/ui/motion/scroll";
 import type { ReviewTaskLang } from "@/lib/types";
 import { DIALOG_AXES, type CompareMark, type DialogAxis, type N2Answer, type N2Kind } from "../_lib/n2/core";
 import type { N2Strings } from "../_lib/n2/strings";
@@ -60,7 +61,7 @@ export function N2App(props: { token: string; lang: ReviewTaskLang; kind: N2Kind
       setCards((cs) => cs.map((c) => (c.id === card.id ? { ...c, answer } : c)));
       if (idx + 1 >= total) setPhase("finish");
       else setIdx(idx + 1);
-      if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+      if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: scrollMotion() });
     });
   };
 

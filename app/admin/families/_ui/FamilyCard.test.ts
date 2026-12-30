@@ -117,7 +117,7 @@ describe("Т12: «Вернуть часть» в карточке семьи", (
     expect(out).toMatch(/max="9999"[^>]*name="amount"/);
   });
 
-  it("П2 (#1055): с флагом — отметка «Вычет проверил», без флага её нет; возврат за вычетом виден суммой", () => {
+  it("П2 (#1055): с флагом — отметка «Скидку проверил», без флага её нет; возврат за вычетом виден суммой", () => {
     expect(withOrder("paid", 0, true)).toMatch(/type="checkbox"[^>]*name="net"/);
     expect(withOrder("paid")).not.toContain('name="net"');
     expect(withOrder("refunded", 11_920).replace(/\s/g, " ")).toContain("возврат 11 920 ₸, удержана скидка второй книги");

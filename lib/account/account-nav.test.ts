@@ -74,7 +74,7 @@ describe("«Покупки» — лента заказов", () => {
     );
     expect(rows.map((r) => r.orderId)).toEqual(["c", "a"]);
     expect(rows[0]).toMatchObject({ bookName: "Книга два", status: "refunded", refundedKzt: 30000, ref: "3", paid: true });
-    expect(rows[1]!.items).toEqual([{ title: "Книга", totalKzt: 30000 }]);
+    expect(rows[1]!.items).toEqual([{ title: "Книга", priceKzt: 30000 }]);
   });
   it("книги без заказов и чужие заказы (нет книги в списке) — не показываются", () => {
     expect(purchaseRows(books.slice(0, 1), new Map([["f2", [order({ id: "x", number: 9, status: "paid" })]]]))).toEqual([]);

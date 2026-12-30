@@ -77,12 +77,13 @@ export class Clock {
   }
 }
 
-export function rodOf(bed: Bed, o: { lineOf?: LineOf; clock?: Clock; limits?: Partial<RodServiceDeps["limits"]> } = {}): RodService {
+export function rodOf(bed: Bed, o: { lineOf?: LineOf; clock?: Clock; limits?: Partial<RodServiceDeps["limits"]>; open?: RodServiceDeps["open"] } = {}): RodService {
   return new RodService({
     store: bed.store,
     tokens: testTokens,
     limits: { families: 12, books: 36, viewPeople: 600, totalPeople: 4000, ...o.limits },
     lineOf: o.lineOf,
+    open: o.open,
     now: (o.clock ?? new Clock()).now,
   });
 }

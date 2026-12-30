@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { familyIdByToken, skipOwnerEmail } from "./support";
+import { enterCode } from "./auth-code";
 
 const SIZE = { width: 390, height: 844 } as const;
 const tag = () => `${test.info().project.name}-${Date.now().toString(36)}`;
@@ -32,8 +33,7 @@ async function enterDevCode(page: Page) {
   await expect(hint).toBeVisible();
   const code = ((await hint.locator("strong").textContent()) ?? "").trim();
   expect(code).toMatch(/^\d{6}$/);
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
 }
 
 /** Новая книга; ownerEmail — сразу владелец по коду, null — «Позже» (гость по ссылке). Возвращает ссылку книги. */
@@ -165,6 +165,12 @@ test("вошедший → кружок → меню → «Покупки» → 
 
   // «Выйти» из меню — книга по ссылке остаётся открытой, в шапке — «Войти» (у книги есть владелец)
   await page.getByTestId("account-nav-avatar").click();
+  // #1928: обрыв связи — слова в меню, человек всё ещё в аккаунте
+  await page.route("**/api/auth/logout", (r) => r.abort("internetdisconnected"));
+  await page.getByTestId("account-nav-logout").click();
+  await expect(page.getByTestId("account-nav-menu").getByTestId("logout-fail")).toContainText("Выйти не получилось");
+  await expect(page.getByTestId("account-nav")).toHaveAttribute("data-state", "menu");
+  await page.unroute("**/api/auth/logout");
   await page.getByTestId("account-nav-logout").click();
   await expect(page.getByTestId("account-nav")).toHaveAttribute("data-state", "login");
   await expect(page.getByRole("heading", { name: title })).toBeVisible();

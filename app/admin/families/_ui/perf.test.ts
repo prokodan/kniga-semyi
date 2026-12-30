@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { buildAdminFamilies, type AdminFamilyRows } from "../_lib/families";
 import { FamilyCard } from "./FamilyCard";
+import { sameLabs, type LabTogglesProps } from "./LabToggles";
 
 const N = 67;
 const id = (i: number) => `${String(i).padStart(8, "0")}-2222-4333-8444-555555555555`;
@@ -89,5 +90,20 @@ describe("#871: /admin/families при 65+ семьях", () => {
     const block = /<details[^>]*data-labs=[\s\S]*?<\/details>/.exec(out)?.[0] ?? "";
     expect(count(block, /<form[\s>]/g)).toBe(1);
     expect(count(block, /name="lab"/g)).toBe(count(out, /name="lab"/g));
+  });
+
+  it("#1781: у кнопок флагов нет своего состояния — ожидание и отказ одни на форму", () => {
+    const fams = buildAdminFamilies(rows(), { revealed: new Set(), salt: "e2e-salt" });
+    const out = renderToStaticMarkup(createElement(FamilyCard, { f: fams[0]!, returnTo: "/admin/families", labAction: noop, revealAction: noop }));
+    const block = /<details[^>]*data-labs=[\s\S]*?<\/details>/.exec(out)?.[0] ?? "";
+    expect(count(block, /name="lab"/g)).toBeGreaterThan(5);
+    // data-submit ставит SubmitButton: 40 таких на карточку × 30 карточек перерисовывались на каждое нажатие
+    expect(count(block, /data-submit=/g)).toBe(0);
+  });
+
+  it("#1781: после нажатия перерисовываются флаги только той семьи, у которой что-то изменилось", () => {
+    const a: LabTogglesProps = { family: id(1), returnTo: "/admin/families", names: "x y", on: "x", blocked: "", open: false, action: noop };
+    expect(sameLabs(a, { ...a, action: async () => {} })).toBe(true);
+    for (const change of [{ on: "x y" }, { blocked: "y" }, { open: true }, { names: "x y z" }, { returnTo: "/admin/families?view=money" }, { family: id(2) }]) expect(sameLabs(a, { ...a, ...change })).toBe(false);
   });
 });

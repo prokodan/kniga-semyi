@@ -25,7 +25,7 @@ import {
   type DropTextsOpts,
   type SaveTextOpts,
 } from "@/lib/pipeline/repo";
-import { BUDGET_WAIT } from "@/lib/pipeline/wait-mark";
+import { HOURLY_WAITS } from "@/lib/pipeline/wait-mark";
 import { withStoryTexts } from "@/lib/book/texts";
 import type { BookLang, Family, FamilyEntity, SpokenLang, Story } from "@/lib/types";
 import { json, type DbOrTx } from "../sql/core";
@@ -412,7 +412,7 @@ export class SqlPipelineOps implements PipelineOps {
         .select(KICK_COLS)
         .where("status", "in", q.statuses as never[])
         .where("updated_at", "<", q.before)
-        .where("error", "is distinct from", BUDGET_WAIT)
+        .where((eb) => eb.or([eb("error", "is", null), eb("error", "not in", HOURLY_WAITS as string[])]))
         .orderBy("updated_at", "asc")
         .limit(q.limit)
         .execute(),
@@ -426,7 +426,7 @@ export class SqlPipelineOps implements PipelineOps {
       this.db
         .selectFrom("stories")
         .select(KICK_COLS)
-        .where("error", "=", BUDGET_WAIT)
+        .where("error", "in", HOURLY_WAITS as string[])
         .where("status", "in", q.statuses as never[])
         .where("updated_at", "<", q.before)
         .orderBy("updated_at", "asc")

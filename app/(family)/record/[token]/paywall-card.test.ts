@@ -11,7 +11,7 @@ import { LOCALES, type Locale } from "@/lib/i18n/locales";
 import { makeT } from "@/lib/i18n/translate";
 import { phrase } from "@/lib/interview/phrases";
 import { PAYWALL } from "@/lib/interview/spine";
-import { PaywallCard } from "./PaywallCard";
+import { OwnerPaysWall, PaywallCard, type OwnerPaysInfo } from "./PaywallCard";
 import { StoryLocale } from "./StoryLocale";
 
 vi.mock("server-only", () => ({}));
@@ -63,5 +63,62 @@ describe("#1677: стена оплаты — на языке интерфейс�
     expect(src).toMatch(/<StoryLocale locale=\{props\.payIn\?\.locale \?\? null\}>\s*<PaywallCard/);
     expect([...src.matchAll(/\{phase === "paywall" && wall\}/g)]).toHaveLength(2);
     expect(src).not.toMatch(/tr\("record\.paywall\./);
+  });
+});
+
+describe("#1897: у книги есть владелец — рассказчику не предлагают платить", () => {
+  const ownerWall = (ui: Locale, story: Locale | null, v3: boolean, info: OwnerPaysInfo) =>
+    renderToStaticMarkup(
+      h(I18nProvider, {
+        locale: ui,
+        enabled: true,
+        // версии и payIn переданы нарочно: владелец важнее
+        children: h(OwnerPaysWall, { info, children: h(StoryLocale, { locale: story, children: h(PaywallCard, { token: "tok", text: "—", v3, cards: CARDS }) }) }),
+      }),
+    );
+
+  for (const v3 of [true, false]) {
+    it(`ни цен, ни версий, ни «Выбрать книгу»; на языке рассказчика (${v3 ? "v3" : "прежний вид"})`, () => {
+      for (const story of LOCALES) {
+        const html = ownerWall("ru", story, v3, { masked: "d•••@g•••.com", shareTitle: "Т" });
+        const t = makeT(story);
+        expect(html, story).not.toMatch(/₸|edition-wall|plan=/);
+        expect(html, story).not.toContain('href="/checkout/');
+        for (const k of ["record.chooseBook", "record.paywall.note", "ed.wall.title"] as const) expect(plain(html), `${story} ${k}`).not.toContain(t(k));
+        for (const k of ["record.paywall.title", "record.paywall.thanks", "record.paywall.see", "owner.login", "share.send"] as const) expect(plain(html), `${story} ${k}`).toContain(t(k));
+        expect(plain(html), story).toContain(plain(t("owner.pays", { masked: " — d•••@g•••.com" })));
+        expect(html).toContain('href="/f/tok"');
+        expect(html).toContain(`href="/login?next=${encodeURIComponent("/checkout/tok?from=record")}"`);
+      }
+    });
+  }
+
+  it("П1 (флаг narrator_link): «на сегодня всё» и кнопка сразу к главе; без флага — ни строки, ни прямой ссылки", () => {
+    for (const v3 of [true, false]) {
+      for (const story of LOCALES) {
+        const t = makeT(story);
+        const on = ownerWall("ru", story, v3, { masked: null, shareTitle: null, finish: true });
+        expect(plain(on), story).toContain(plain(t("record.paywall.today")));
+        expect(on).toContain('href="/f/tok/chapter/roots"');
+        expect(on).not.toContain('href="/f/tok"');
+        expect(on, story).not.toMatch(/₸|edition-wall|plan=/);
+        const off = ownerWall("ru", story, v3, { masked: null, shareTitle: null });
+        expect(off).not.toContain("paywall-today");
+        expect(off).not.toContain("/chapter/roots");
+      }
+    }
+  });
+
+  it("П1: рассказчику книги с владельцем — без промежуточного экрана главы и без «Выбрать книгу» над вопросом (обе ветки вида)", () => {
+    const src = readFileSync("app/(family)/record/[token]/RecordFlow.tsx", "utf8");
+    expect(src).toMatch(/unit && finishHere && r\.type === "blockDone" && r\.paywall\) return applyNow/);
+    expect([...src.matchAll(/current\.offer && !finishHere && /g)]).toHaveLength(2);
+    expect([...src.matchAll(/current\.offer && /g)]).toHaveLength(2);
+  });
+
+  it("владельцу уже пишет письмо «Корни готовы» — «Отправить семье» нет; почта неизвестна — без тире", () => {
+    const html = ownerWall("ru", null, true, { masked: null, shareTitle: null });
+    expect(html).not.toContain("paywall-share");
+    expect(plain(html)).toContain(makeT("ru")("owner.pays", { masked: "" }));
   });
 });

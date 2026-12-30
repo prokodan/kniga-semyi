@@ -145,4 +145,40 @@ export const DESK = {
     },
     button: { ru: "Открыть «Печать»", en: "Open Printing", kk: "«Басып шығару» бөлімін ашу", ko: "「인쇄」 열기", uk: "Відкрити «Друк»", tr: "“Baskı”yı aç" },
   },
+  /** #1840 (У5): за день слишком много неверных кодов волонтёра; {n} — сколько */
+  bad_codes: {
+    subject: {
+      ru: "На планшете много раз ввели неверный код",
+      en: "A wrong code was entered many times on your tablet",
+      kk: "Планшетте қате код көп рет енгізілді",
+      ko: "태블릿에 잘못된 코드가 여러 번 입력되었습니다",
+      uk: "На планшеті багато разів ввели неправильний код",
+      tr: "Tablette birçok kez yanlış kod girildi",
+    },
+    lead: {
+      ru: "Сегодня на планшетах центра ввели не меньше {n} неверных кодов волонтёра.",
+      en: "At least {n} wrong volunteer codes were entered on the centre's tablets today.",
+      kk: "Бүгін орталық планшеттерінде кемінде {n} қате волонтёр коды енгізілді.",
+      ko: "오늘 센터 태블릿에 잘못된 자원봉사자 코드가 {n}번 이상 입력되었습니다.",
+      uk: "Сьогодні на планшетах центру ввели щонайменше {n} неправильних кодів волонтера.",
+      tr: "Bugün merkezin tabletlerinde en az {n} yanlış gönüllü kodu girildi.",
+    },
+    next: {
+      ru: "Спросите волонтёров, не забыл ли кто-то код. Если это были не они, отключите планшет в кабинете.",
+      en: "Ask your volunteers whether someone forgot their code. If it was not them, disconnect the tablet in the workspace.",
+      kk: "Волонтёрлерден біреуі кодын ұмытпады ма, сұраңыз. Олар болмаса, планшетті кабинетте ажыратыңыз.",
+      ko: "코드를 잊은 자원봉사자가 있는지 물어봐 주세요. 자원봉사자가 아니라면 관리 페이지에서 태블릿 연결을 끊어 주세요.",
+      uk: "Запитайте волонтерів, чи хтось не забув код. Якщо це були не вони, відключіть планшет у кабінеті.",
+      tr: "Gönüllülere kodunu unutan olup olmadığını sorun. Onlar değilse tableti merkez sayfasından kaldırın.",
+    },
+    note: {
+      ru: "Книги не открывались: после пяти ошибок планшет сам делает паузу на 15 минут.",
+      en: "No books were opened: after five mistakes the tablet pauses for 15 minutes on its own.",
+      kk: "Кітаптар ашылған жоқ: бес қатеден кейін планшет өзі 15 минут үзіліс жасайды.",
+      ko: "책은 열리지 않았습니다. 다섯 번 틀리면 태블릿이 스스로 15분 동안 멈춥니다.",
+      uk: "Книги не відкривалися: після п’яти помилок планшет сам робить паузу на 15 хвилин.",
+      tr: "Kitaplar açılmadı: beş hatadan sonra tablet kendiliğinden 15 dakika bekler.",
+    },
+    button: { ru: "Открыть «Планшеты»", en: "Open Tablets", kk: "«Планшеттер» бөлімін ашу", ko: "「태블릿」 열기", uk: "Відкрити «Планшети»", tr: "“Tabletler”i aç" },
+  },
 } as const satisfies Record<string, CenterText>;

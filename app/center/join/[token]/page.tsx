@@ -2,13 +2,14 @@
 // пришло письмо. Чужая, отозванная, принятая и просроченная ссылки — один и тот же экран.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { LogoutButton } from "@/app/account/_ui/LogoutButton";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { authService, currentAccount } from "@/lib/auth/server";
-import { centersOn } from "@/lib/centers/on";
+import { movedLinkUrl } from "@/lib/centers/moved";
+import { centersForMe } from "@/lib/centers/shown";
 import { openInvite } from "@/lib/centers/people";
 import { getT } from "@/lib/i18n/server";
 import { joinAction } from "./actions";
@@ -17,15 +18,17 @@ export const dynamic = "force-dynamic";
 /** Одно и то же для любой ссылки: превью в мессенджере не выдаёт ни центра, ни того, действует ли она. */
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("ce.join.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("ce.join.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 export default async function JoinPage({ params }: { params: Promise<{ token: string }> }) {
-  if (!centersOn()) notFound();
+  if (!(await centersForMe())) notFound();
   const { token } = await params;
   const [invite, me, { t }] = await Promise.all([openInvite(token), currentAccount(), getT()]);
 
   if (!invite) {
+    const url = await movedLinkUrl("org_invites", token, `/center/join/${token}`); // #1819: центр теперь в другом регионе
+    if (url) redirect(url);
     return (
       <EntryShellV3 title={t("ce.join.gone.title")} lead={t("ce.join.gone.text")} testId="join-gone">
         <Link href="/center" className={ENTRY_V3.secondary}>

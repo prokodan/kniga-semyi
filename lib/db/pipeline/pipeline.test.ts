@@ -6,7 +6,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadNameHints } from "@/lib/interview/names-db";
 import { AudioFileError, MemoryPipelineRepo, type PipelineRepo } from "@/lib/pipeline/repo";
-import { BUDGET_WAIT, STORAGE_WAIT } from "@/lib/pipeline/wait-mark";
+import { BUDGET_WAIT, CONSENT_WAIT, STORAGE_WAIT } from "@/lib/pipeline/wait-mark";
 import type { FamilyEntity, Story } from "@/lib/types";
 import { FakeSupabase } from "../testing/fake-supabase";
 import { json } from "../sql/core";
@@ -771,6 +771,7 @@ describe.each([
     const storage = await w.story({ family_id: f, status: "transcribing", updated_at: ago(80), error: STORAGE_WAIT });
     const b1 = await w.story({ family_id: f, status: "editing", updated_at: ago(90), error: BUDGET_WAIT });
     const b2 = await w.story({ family_id: f, status: "translating", updated_at: ago(100), error: BUDGET_WAIT });
+    const c1 = await w.story({ family_id: f, status: "transcribing", updated_at: ago(110), error: CONSENT_WAIT }); // #1715: ждёт согласия семьи
     await w.story({ family_id: f, status: "editing", updated_at: ago(30), error: BUDGET_WAIT }); // пробовали меньше часа назад
     await w.story({ family_id: f, status: "failed", updated_at: ago(95), error: BUDGET_WAIT }); // не на шаге
     const statuses = ["transcribing", "editing", "translating"];
@@ -778,8 +779,8 @@ describe.each([
     expect(stuck.map((r) => r.id)).toEqual([storage, plain]);
     expect(stuck[0]!.error).toBe(STORAGE_WAIT);
     const q = { statuses, before: ago(60), limit: 10 };
-    expect((await w.ops.budgetWaiting(q)).map((r) => r.id)).toEqual([b2, b1]);
-    expect((await w.ops.budgetWaiting({ ...q, limit: 1 })).map((r) => r.id)).toEqual([b2]);
+    expect((await w.ops.budgetWaiting(q)).map((r) => r.id)).toEqual([c1, b2, b1]);
+    expect((await w.ops.budgetWaiting({ ...q, limit: 1 })).map((r) => r.id)).toEqual([c1]);
     expect(await w.ops.budgetWaiting({ ...q, statuses: [] })).toEqual([]);
   });
 

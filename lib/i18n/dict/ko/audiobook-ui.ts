@@ -20,7 +20,7 @@ export const audiobookUi: Record<keyof typeof RU, string> = {
   "abu.status.awaiting_confirm.reader": "책 주인의 확인을 기다리고 있어요",
   "abu.status.queued": "대기 중 — 곧 시작해요",
   "abu.status.building": "만드는 중: {total}장 중 {done}장 완료",
-  "abu.status.buildingStart": "만드는 중: 장을 준비하고 있어요",
+  "abu.status.buildingStart": "첫 번째 장을 준비하고 있어요",
   "abu.status.ready": "완료",
   "abu.status.failed": "만들지 못했어요. 지금 살펴보고 있으며 연락드릴게요.",
   "abu.status.slow": "평소보다 오래 걸리고 있어요. 저희가 지켜보고 있어요 — 페이지를 닫으셔도 완성된 장은 여기에 나타나요.",

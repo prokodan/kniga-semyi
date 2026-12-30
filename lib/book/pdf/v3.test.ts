@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import * as mupdf from "mupdf";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { coverFamilyLine, coverSurname } from "./cover-v3";
+import { coverFamilyLine, coverFontSize, coverSurname } from "./cover-v3";
 import { DEMO_BOOK } from "./demo";
 import { COLOPHON_V3 } from "./document-v3";
 import { composeBook } from "./model";
@@ -97,6 +97,41 @@ describe("PDF v3: обложка — «Семья <фамилия>» из дан
     expect(coverSurname("Бабушкины рассказы", "Мария")).toBeNull();
     expect(coverFamilyLine("Книга семьи Ли", "Ли Нина")).toBe("Семья Ли");
     expect(coverFamilyLine("Наша история", "Анна")).toBeNull();
+  });
+});
+
+describe("PDF: очень длинная фамилия на обложке (#1977)", () => {
+  const LONG = "Константинопольская-Преображенская";
+  /** Обложка: весь ли текст на ней и не выходит ли буква за край листа */
+  function cover(pdf: Uint8Array) {
+    const page = mupdf.Document.openDocument(pdf, "application/pdf").loadPage(0);
+    const [, , width] = page.getBounds();
+    const edges: number[] = [];
+    let text = "";
+    page.toStructuredText("preserve-whitespace").walk({
+      onChar: (c, _origin, _font, _size, quad) => {
+        text += c;
+        if (c.trim()) edges.push(quad[0], quad[2]);
+      },
+    });
+    return { text: squeeze(text), left: Math.min(...edges), right: width - Math.max(...edges) };
+  }
+
+  it("название и имя видны целиком, на листе A5 и A4", async () => {
+    const book = v3RuKo("v3");
+    const long = { ...book, storyteller: { ...book.storyteller, name: `${LONG} Александра Константиновна` }, title: `Книга семьи ${LONG}` };
+    for (const size of ["A5", "A4"] as const) {
+      const page = cover((await renderBook(long, { size })).pdf);
+      expect(page.text, size).toContain(squeeze(`Семья ${LONG}`));
+      expect(page.left, `${size}: слева`).toBeGreaterThanOrEqual(20);
+      expect(page.right, `${size}: справа`).toBeGreaterThanOrEqual(20);
+    }
+  }, 120_000);
+
+  it("обычные фамилии — прежний кегль", () => {
+    for (const name of ["Семья Ким", "Семья Сейткали", "Семья Нурмухамедова"]) expect(coverFontSize(name, 34), name).toBe(34);
+    expect(coverFontSize(`Семья ${LONG}`, 34)).toBeLessThan(34);
+    expect(coverFontSize("Семья Щ", 34)).toBe(34);
   });
 });
 

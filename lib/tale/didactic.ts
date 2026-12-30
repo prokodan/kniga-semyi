@@ -148,6 +148,52 @@ export function latinWords(text: string, known: ReadonlySet<string> = new Set())
   return [...new Set(found.filter((w) => !known.has(w.toLowerCase())))];
 }
 
+// ---------------- #674: мораль-перечень и обрывки слов ----------------
+
+/** Слова русского языка в одну-две буквы с гласной (служебные, междометия, звукоподражания): остальное такой длины — обрывок. */
+const SHORT_RU = new Set(
+  ("а бы во вы да до ее её ей ею же за и из им их ко ли мы на не ни но ну о об он от по со та те то ту ты у уж я аж " +
+    "э ё чё ок яр ад аз ас ил ум ус юг яд як ёж еж щи ел ем ев ив ос ям юл од ор ом яз ёр " +
+    "ай ах ау ан ам га го гу ек ех ку ля ме ми му ня па пи ре си су тю уф ух фа фи фу ха хе хи хо ша ще эй эх эк бе бу ба бо ко ой ох ух чу ик ка").split(/\s+/),
+);
+
+/**
+ * Обрывки слов — опечатки модели («ле птицами»): отдельное слово строчными в одну-две буквы, которого в русском нет;
+ * без гласной («тс», «бр», «ш») — звук, не трогаем.
+ * known — короткие слова из историй семьи: слово на другом языке семьи — не опечатка. Части через дефис («ля-ля») не смотрим.
+ */
+export function brokenWords(text: string, known: ReadonlySet<string> = new Set()): string[] {
+  const found = text.match(/(?<![\p{L}\p{N}’'-])[а-яё]{1,2}(?![\p{L}\p{N}’'.-])/gu) ?? [];
+  return [...new Set(found.filter((w) => /[аеёиоуыэюя]/u.test(w) && !SHORT_RU.has(w) && !known.has(w)))];
+}
+
+/** Короткие слова кириллицей из историй семьи — для brokenWords. */
+export function shortKnown(stories: readonly { title: string; text_ru: string }[]): Set<string> {
+  return new Set(stories.flatMap((s) => `${s.title} ${s.text_ru}`.toLowerCase().match(/(?<![\p{L}])[а-яё]{1,2}(?![\p{L}])/gu) ?? []));
+}
+
+/** Добродетели в любом падеже — для перечня в морали */
+const VIRTUE_ANY =
+  /^(?:труд(?:а|у|ом|е|олюби\p{L}*)?|верност\p{L}*|взаимо(?:помощ|выручк)\p{L}*|сплоченност\p{L}*|дружб\p{L}*|доброт\p{L}*|забот\p{L}*|терпени\p{L}*|терпень\p{L}*|упорств\p{L}*|стойкост\p{L}*|любов\p{L}*|любви|поддержк\p{L}*|смелост\p{L}*|мудрост\p{L}*|щедрост\p{L}*|единств\p{L}*|согласи\p{L}*|усерди\p{L}*|старани\p{L}*|настойчивост\p{L}*|отзывчивост\p{L}*|честност\p{L}*|вер(?:а|ы|е|у|ой)|надежд\p{L}*|помощ\p{L}*)$/u;
+
+/** Мораль — перечень добродетелей («Труд, терпение и поддержка близких помогают…»): три и больше разных в одной фразе. */
+export function moralIsList(moral: string): boolean {
+  const words = norm(moral).match(/\p{L}+/gu) ?? [];
+  return new Set(words.filter((w) => VIRTUE_ANY.test(w)).map((w) => w.slice(0, 5))).size >= 3;
+}
+
+/**
+ * Мораль для страницы «Чему учит эта сказка». Модель должна вернуть фразу героя со страницы морали; вернула вместо неё
+ * перечень добродетелей из плана — берём саму фразу героя (последняя прямая речь предпоследней страницы). Нет такой — как есть.
+ */
+export function moralOf(moral: string, pages: readonly string[]): string {
+  if (!moralIsList(moral)) return moral;
+  const page = pages[moralPageIndex(pages.length)] ?? "";
+  const said = [...page.matchAll(/«([^«»]{8,160})»/gu)].map((m) => m[1]!.trim().replace(/,$/, "")).filter((s) => /\s/.test(s) && !moralIsList(s));
+  const last = said.at(-1);
+  return last ? (/[.!?…]$/.test(last) ? last : `${last}.`) : moral;
+}
+
 /** Слова латиницей из историй семьи (марка, название) — их в сказке не считаем опечаткой. */
 export function latinKnown(stories: readonly { title: string; text_ru: string }[]): Set<string> {
   return new Set(stories.flatMap((s) => `${s.title} ${s.text_ru}`.match(/[A-Za-z]{2,}/g) ?? []).map((w) => w.toLowerCase()));

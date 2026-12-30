@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import type { ApplyState } from "@/components/site/centers/apply-state";
 import { accountsOn, currentAccount, requestOrigin } from "@/lib/auth/server";
 import { applyCenter, openApplication } from "@/lib/centers/apply";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { chooseCenter, dropSupportCookie } from "@/lib/centers/session";
 import { getT } from "@/lib/i18n/server";
 
@@ -19,7 +19,7 @@ async function enter(orgId: string): Promise<never> {
 }
 
 export async function applyAction(_: ApplyState, fd: FormData): Promise<ApplyState> {
-  const account = centersOn() && accountsOn() ? await currentAccount() : null;
+  const account = (await centersForMe()) && accountsOn() ? await currentAccount() : null;
   if (!account) redirect(PAGE);
   let r: Awaited<ReturnType<typeof applyCenter>>;
   try {
@@ -34,7 +34,7 @@ export async function applyAction(_: ApplyState, fd: FormData): Promise<ApplySta
 }
 
 export async function openMineAction(): Promise<void> {
-  const account = centersOn() && accountsOn() ? await currentAccount() : null;
+  const account = (await centersForMe()) && accountsOn() ? await currentAccount() : null;
   const mine = account ? await openApplication(account.accountId) : null;
   if (mine) await enter(mine.id);
   redirect(PAGE);

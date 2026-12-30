@@ -20,7 +20,7 @@ import { AudiobookProgress } from "@/components/audiobook/AudiobookProgress";
 import { ShareAudiobook } from "@/components/audiobook/ShareAudiobook";
 import { chaptersAddedRecently, shareRev } from "@/lib/audiobook";
 import { playerLabels, progressLabels } from "@/components/audiobook/labels";
-import { audiobookRows, loadTracks, toProgress } from "@/components/audiobook/server";
+import { audiobookRefunded, audiobookRows, loadTracks, toProgress } from "@/components/audiobook/server";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +50,13 @@ export default async function AudiobookPage({ params }: { params: Promise<{ toke
   if (!rows.length) {
     return (
       <FamilyScreen nav={<AccountNav family={family} token={token} />} eyebrow={t("abu.eyebrow")} title={t("abu.title")} lead={t("abu.lead")} back={back} locale>
-        <p className={SHOP_V3.note}>{t("abu.none")}</p>
+        {(await audiobookRefunded(family.id)) ? (
+          <p className={SHOP_V3.note} data-testid="ab-refunded">
+            {t("abu.status.refunded")}
+          </p>
+        ) : (
+          <p className={SHOP_V3.note}>{t("abu.none")}</p>
+        )}
         {canConfirm && audiobookOn(family) && (
           <Link href={`/checkout/${token}/audiobook?add=base&lang=${bookLangs[0] ?? "ru"}`} className={SHOP_V3.primary} data-testid="ab-buy">
             {t("abu.buy")}

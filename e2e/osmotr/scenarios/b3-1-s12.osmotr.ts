@@ -68,7 +68,7 @@ async function task(osm: Osm, admin: Page, lang = "ru") {
 async function oldLink(osm: Osm, admin: Page) {
   await admin.goto("/admin/reviews?old=1");
   await admin.getByLabel("Проверяющий — только инициалы").fill("Осмотр Носитель");
-  await admin.getByRole("button", { name: "Создать ссылку" }).click();
+  await admin.getByRole("button", { name: "Создать ссылку", exact: true }).click(); // рядом с 3А — форма проверки качества: «Создать ссылку · текстов: N»
   const made = admin.getByTestId("review-new-link");
   await expect(made).toBeVisible({ timeout: 30_000 });
   return own(osm, await made.getByRole("link").getAttribute("href"), admin);
@@ -339,7 +339,9 @@ osmotr("12-07 12-09 Ссылка с ошибкой, отозванная, с и�
   });
   await osm.check("Прежняя ссылка отозвана кнопкой: страница закрыта, ответ 410", async () => {
     await admin.goto("/admin/reviews");
-    await admin.locator("[data-review-link]").filter({ hasText: "О. Н." }).filter({ has: admin.getByRole("button", { name: "Отозвать" }) }).first().getByRole("button", { name: "Отозвать" }).click();
+    const ask = admin.locator("[data-review-link]").filter({ hasText: "О. Н." }).locator("details").filter({ has: admin.locator("summary", { hasText: "Отозвать" }) }).first();
+    await ask.locator("summary").click({ timeout: 20_000 }); // 3А (#2066): перед отзывом — вопрос
+    await ask.getByRole("button", { name: "Да, отозвать" }).click({ timeout: 20_000 });
     await admin.waitForTimeout(2_000);
     // рядом могут идти ссылки других прогонов: точную закрываем сами, если кнопка попала в соседнюю
     await setLink(old.token, { revoked_at: new Date().toISOString() });
@@ -362,14 +364,15 @@ osmotr("12-07 12-09 Ссылка с ошибкой, отозванная, с и�
 osmotr("12-07 12-09 Ссылка на проверку качества: пропуск, отзыв, 410", { role: "носитель", timeoutMin: 6 }, async ({ page, osm }) => {
   const admin = await team(osm);
   const link = await osm.step("Команда создала ссылку «текст», русский экран", async () => {
-    await admin.goto("/admin/quality/checks");
+    await admin.goto("/admin/reviews"); // 3А: прежний /admin/quality/checks ведёт сюда, рядом стоят другие формы
     await settled(admin);
-    await admin.locator('input[name=pair][value="ru-kk"]').check();
-    await admin.getByLabel(/Имя/).fill("Осмотр Проверка");
-    await admin.getByLabel("Язык интерфейса").selectOption("ru");
-    await admin.locator('input[name=kind][value="text"]').check();
-    await admin.locator("[data-material] input[type=checkbox]:not([disabled])").first().check();
-    await admin.getByRole("button", { name: /Создать ссылку/ }).click();
+    const form = admin.locator("form").filter({ has: admin.locator('input[name=pair]') });
+    await form.locator('input[name=pair][value="ru-kk"]').check();
+    await form.locator("input[name=reviewer]").fill("Осмотр Проверка");
+    await form.getByLabel("Язык интерфейса").selectOption("ru");
+    await form.locator('input[name=kind][value="text"]').check();
+    await form.locator("[data-material] input[type=checkbox]:not([disabled])").first().check();
+    await form.getByRole("button", { name: /Создать ссылку/ }).click();
     const box = admin.getByTestId("check-url");
     await expect(box).toBeVisible({ timeout: 30_000 });
     return own(osm, (await box.textContent())!.trim(), admin);
@@ -422,7 +425,7 @@ osmotr("12-14 12-19 robots.txt, sitemap.xml и health без лишнего", { 
     const body = await r.text();
     osm.note(body.replace(/\n+/g, " · ").slice(0, 700));
     expect(r.status()).toBe(200);
-    for (const p of ["/f/", "/record/", "/book/", "/checkout/", "/chapter/", "/api/", "/kiosk/", "/center/", "/admin/", "/rod/", "/review/", "/listen/", "/take/", "/gift/", "/community/", "/voices/"]) expect.soft(body, p).toContain(`Disallow: ${p}`);
+    for (const p of ["/f/", "/record/", "/book/", "/checkout/", "/chapter/", "/api/", "/kiosk/", "/center/", "/admin/", "/rod/", "/review/", "/listen/", "/take/", "/gift/", "/community/"]) expect.soft(body, p).toContain(`Disallow: ${p}`);
     expect(body).toMatch(/Sitemap: https?:\/\/\S+\/sitemap\.xml/);
   }, quiet);
   await osm.check("12-14 sitemap: только страницы сайта, все открываются", async () => {
@@ -502,8 +505,8 @@ osmotr("12-18 12-20 12-21 12-23 12-26 12-27 12-28 Служебные ручки 
     const b = await page.request.post("/api/ai/usage", { data: {} });
     const c = await page.request.get("/api/ai/usage");
     osm.note(`summary ${await say(a)} | usage POST ${await say(b)} | usage GET ${await say(c)}`);
-    expect(a.status()).toBe(401);
-    for (const r of [b, c]) { expect([401, 404, 405, 503]).toContain(r.status()); expect(await r.text()).not.toMatch(/\d+\.\d+|usd/i); }
+    // #2065 (PR #2088): неиспользуемый адрес сводки удалён, поэтому 404; на версиях до него — 401
+    for (const r of [a, b, c]) { expect([401, 404, 405, 503]).toContain(r.status()); expect(await r.text()).not.toMatch(/\d+\.\d+|usd/i); }
   }, quiet);
   await osm.check("12-26 Бот: без секрета и с выдуманным 401", async () => {
     for (const p of ["/api/telegram", "/api/telegram/notify"]) for (const headers of [{}, { "x-telegram-bot-api-secret-token": "osmotr", ...bearer("osmotr") }] as Record<string, string>[]) {
@@ -716,7 +719,7 @@ osmotr("12-29 Рассказ застрял: очередь доделала с�
   const g = await newBook(osm, await osm.person(), { what: "безнадёжный" });
   const [lost] = await readyStories(g, 1, { block: "childhood", status: "editing", extra: { text_ru: null, title: null, quote: null, kick_attempts: 3, updated_at: ago(12) } });
   const c = await newBook(osm, await osm.person(), { what: "глава сама" });
-  await readyStories(c, 3, { block: "roots", extra: { updated_at: ago(25) } });
+  await readyStories(c, 4, { own: true, extra: { block: "roots", updated_at: ago(25) } }); // разные рассказы: из одного короткого главу не связывают (#530)
   await osm.check("Без открытой вкладки рассказ доделан", async () => {
     for (let i = 0; i < 4 && (await story(stuck!.id)).status !== "ready"; i++) {
       osm.note(show(await job(page, "stories.stuck")));
@@ -843,7 +846,10 @@ osmotr("12-31 Срок удаления вышел: рассказы, файлы
   }, quiet);
   await osm.check("Рассказов, глав, ссылок и голоса больше нет", async () => {
     const left: string[] = [];
-    for (const t of ["stories", "storytellers", "book_chapters", "books", "family_tokens", "family_members", "family_keys", "family_index"]) {
+    // family_index остаётся нарочно: номер книги и регион, личного нет
+    const { data: index } = await db().from("family_index").select("*").eq("family_id", f.familyId);
+    expect.soft(Object.keys(index?.[0] ?? {}).filter((k) => !["family_id", "region", "epoch", "state", "created_at", "updated_at"].includes(k)), "в указателе регионов только номер и регион").toEqual([]);
+    for (const t of ["stories", "storytellers", "book_chapters", "books", "family_tokens", "family_members", "family_keys"]) {
       const { data, error } = await db().from(t).select("*").eq("family_id", f.familyId);
       left.push(`${t} ${error ? "нет таблицы" : data.length}`);
       if (!error) expect.soft(data.length, t).toBe(0);

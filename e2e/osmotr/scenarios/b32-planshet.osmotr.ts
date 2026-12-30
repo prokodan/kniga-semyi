@@ -27,19 +27,15 @@ osmotr("Планшет: книга без сети, двойное «Да»", { 
     await kioskCountry(page);
     await page.getByLabel(/Как зовут/).fill(name);
     await page.getByRole("button", { name: "Дальше", exact: true }).click();
-    await page.getByTestId("start-plan-later").click();
     await expect(page.getByTestId("start-record")).toBeVisible();
   };
   await osm.step("11-40 «Назад» в вопросах согласия: введённое на месте", async () => {
     await doVoprosa("Вымышленная Вера");
     await page.getByTestId("start-back").click();
-    await expect(page.getByTestId("start-plan")).toBeVisible();
-    await page.getByTestId("start-back").click();
     await expect(page.getByLabel(/Как зовут/)).toHaveValue("Вымышленная Вера");
   });
   await osm.check("11-40 Системная «Назад» посреди вопросов: книги нет, имя не потеряно молча", async () => {
     await page.getByRole("button", { name: "Дальше", exact: true }).click();
-    await page.getByTestId("start-plan-later").click();
     await page.goBack();
     await page.waitForTimeout(1_500);
     osm.note(`адрес: ${new URL(page.url()).pathname}`);

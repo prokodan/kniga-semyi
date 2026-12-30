@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LinkNotFound } from "@/app/(family)/_ui/LinkNotFound";
 import { BOOK_MIN_CHAPTERS, getBookLevel, getBookView } from "@/lib/book/build";
+import { firstBuild } from "@/lib/book/first-build";
 import { BEHEST_TITLES } from "@/lib/book/level/behest";
 import { RECIPES_TITLE } from "@/lib/book/level/recipe";
 import { KIN_LEAD, KIN_TITLE, kinAsker } from "@/lib/book/level/kin";
@@ -53,7 +54,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const LEGACY = {
   main: "mx-auto flex max-w-xl flex-col gap-6 px-5 py-8",
   eyebrow: "text-sm tracking-widest text-muted uppercase",
-  cover: cardCls("deep", "none", "flex flex-col items-center gap-2 px-6 py-10 text-center"),
+  cover: cardCls("deep", "none", "flex flex-col items-center gap-2 px-6 py-10 text-center wrap-anywhere"),
   coverRule: "mb-4 h-px w-12 bg-gold",
   coverName: "font-serif text-3xl leading-tight",
   coverKo: "font-serif text-xl text-ink-soft",
@@ -215,7 +216,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
         </p>
       </section>
 
-      <BookActions familyId={family.id} token={token} hasPdf={book.has_pdf} building={book.status === "building"} canBuild={ready > 0} heavy={heavyOn()} progress={book.progress} familyTree={familyTree && { file: familyTree.file && { at: when(familyTree.file.at), pages: familyTree.file.pages } }} />
+      <BookActions familyId={family.id} token={token} hasPdf={book.has_pdf} building={book.status === "building"} canBuild={ready > 0} heavy={heavyOn()} auto={firstBuild({ on: flagFor("steps_forward", anyCtx), status: book.status, hasPdf: book.has_pdf, ready })} progress={book.progress} familyTree={familyTree && { file: familyTree.file && { at: when(familyTree.file.at), pages: familyTree.file.pages } }} />
 
       {/* волна 3a: противоречия между главами — сами не правим, просим семью посмотреть обе истории */}
       {level && conflicts.length > 0 && (

@@ -1,6 +1,6 @@
 // В2b (#1485): голос родного для плеера и QR книги — /api/voices/audio/<семья>/<id>?s=<подпись>. Без токена семьи: подпись
 // (LISTEN_SECRET, ключ voice:<семья>:<id>) открывает только этот голос, неверная — 404. Файл семьи расшифровывается сервером.
-import { enterFamilyRegion, voiceAudio, voiceSigOk } from "@/lib/voices/server";
+import { bookDeleting, enterFamilyRegion, voiceAudio, voiceSigOk } from "@/lib/voices/server";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +13,7 @@ export async function GET(req: Request, { params }: Ctx) {
   if (!voiceSigOk(familyId, id, new URL(req.url).searchParams.get("s"))) return notFound();
   try {
     await enterFamilyRegion(familyId);
+    if (await bookDeleting(familyId)) return notFound(); // #1912: и сам файл — тоже
     const a = await voiceAudio(familyId, id);
     if (!a) return notFound();
     return new Response(a.bytes as unknown as BodyInit, {

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Notice, Section, btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { StatusChip } from "@/components/center/StatusChip";
 import { dayIn } from "@/components/center/desk/Home";
 import { AKNC, isOrgId } from "@/lib/centers/ids";
@@ -13,9 +14,8 @@ import { requireCenterStore } from "@/lib/db/centers";
 import { requireDeskStore } from "@/lib/db/centers/desk";
 import { makeT } from "@/lib/i18n/translate";
 import { REASON_CODES, REASON_RU, type ReasonCode } from "@/lib/privacy/config";
-import { one, type Search } from "../../_ui/SuperShell";
+import { one, SuperShell, type Search } from "../../_ui/SuperShell";
 import { centersPage } from "../_lib/gate";
-import { CentersShell } from "../_ui/CentersShell";
 import { openCabinetAction, setPinAction, startBalanceAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export default async function CenterAdminPage({ params, searchParams }: { params
     ["Планшетов", counts.tablets],
   ];
   return (
-    <CentersShell title={org.name} tab="list" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title={org.name} ok={one(sp.ok)} err={one(sp.err)}>
       <StatusChip status={STATUS.org[org.status]} t={makeT("ru")} />
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="admin-center-numbers">
         {numbers.map(([label, value]) => (
@@ -57,7 +57,7 @@ export default async function CenterAdminPage({ params, searchParams }: { params
       ) : null}
 
       <Section title="Кабинет центра" hint="Откроется на час. Имена, рассказы и счета скрыты. Вход и каждое действие видны центру в его журнале.">
-        <form action={openCabinetAction} className="flex flex-col gap-3" data-testid="admin-center-open">
+        <ActionForm action={openCabinetAction} className="flex flex-col gap-3" data-testid="admin-center-open">
           <input type="hidden" name="id" value={id} />
           <label className="flex flex-col gap-1">
             Зачем
@@ -76,10 +76,10 @@ export default async function CenterAdminPage({ params, searchParams }: { params
             Номер обращения, если есть
             <input name="ticket" maxLength={40} autoComplete="off" pattern="[A-Za-z0-9#\/._\-]{1,40}" className={inputCls} />
           </label>
-          <button type="submit" className={btnCls}>
+          <SubmitButton busy="open" className={btnCls}>
             Открыть кабинет центра
-          </button>
-        </form>
+          </SubmitButton>
+        </ActionForm>
         {counts.managers === 0 ? <p className="pt-3 text-sm text-ink-soft">Руководителя ещё нет. Первого приглашает суперадмин со свежим кодом: в кабинете «Настройки» → «Сотрудники».</p> : null}
       </Section>
 
@@ -87,7 +87,7 @@ export default async function CenterAdminPage({ params, searchParams }: { params
         <Section title="Баланс" hint="Сейчас книги для АКНЦ бесплатны. Перевести на баланс может суперадмин со свежим кодом, один раз.">
           <details data-testid="admin-center-balance">
             <summary className="flex min-h-12 cursor-pointer items-center underline underline-offset-4">Перевести АКНЦ на баланс</summary>
-            <form action={startBalanceAction} className="flex flex-col gap-3 pt-2">
+            <ActionForm action={startBalanceAction} className="flex flex-col gap-3 pt-2">
               <input type="hidden" name="id" value={id} />
               <ul className="list-disc pl-5 text-ink-soft">
                 <li>На балансе сразу появятся {CENTER.startBooks} книг.</li>
@@ -97,10 +97,10 @@ export default async function CenterAdminPage({ params, searchParams }: { params
                 <li>Сказка и язык откроются всем книгам АКНЦ: центр покупает их себе на баланс.</li>
               </ul>
               <p className="text-ink-soft">Вернуть «бесплатно» кнопкой нельзя.</p>
-              <button type="submit" className={btnGhostCls}>
+              <SubmitButton className={btnGhostCls}>
                 Да, перевести и добавить {CENTER.startBooks} книг
-              </button>
-            </form>
+              </SubmitButton>
+            </ActionForm>
           </details>
         </Section>
       ) : null}
@@ -115,7 +115,7 @@ export default async function CenterAdminPage({ params, searchParams }: { params
           ) : (
             <details>
               <summary className="flex min-h-12 cursor-pointer items-center underline underline-offset-4">{org.pin_login ? "Выключить общий PIN" : "Включить общий PIN"}</summary>
-              <form action={setPinAction} className="flex flex-col gap-3 pt-2">
+              <ActionForm action={setPinAction} className="flex flex-col gap-3 pt-2">
                 <input type="hidden" name="id" value={id} />
                 <input type="hidden" name="on" value={org.pin_login ? "0" : "1"} />
                 <p className="text-ink-soft">
@@ -123,10 +123,10 @@ export default async function CenterAdminPage({ params, searchParams }: { params
                     ? "Кто сейчас вошёл по общему коду, сразу потеряет доступ к кабинету и планшету. Записи останутся. Вернуть можно этой же кнопкой."
                     : "Кабинет и планшет снова откроются по прежнему общему коду — всем, кто его знает."}
                 </p>
-                <button type="submit" className={btnGhostCls}>
+                <SubmitButton busy="save" className={btnGhostCls}>
                   {org.pin_login ? "Да, выключить" : "Да, включить"}
-                </button>
-              </form>
+                </SubmitButton>
+              </ActionForm>
             </details>
           )}
         </Section>
@@ -139,6 +139,6 @@ export default async function CenterAdminPage({ params, searchParams }: { params
           </Link>
         </Section>
       ) : null}
-    </CentersShell>
+    </SuperShell>
   );
 }

@@ -5,7 +5,7 @@ import { mockProvider } from "./providers/mock";
 import { geminiProvider } from "./providers/gemini";
 import { openaiProvider } from "./providers/openai";
 import { vertexProvider } from "./providers/vertex";
-import { aiPolicyFor, aiPolicyState, REGION_AI_POLICY } from "./region-policy";
+import { aiPolicyFor, aiPolicyState, familyConsentBar, needsCrossBorder, REGION_AI_POLICY } from "./region-policy";
 import { createRouter } from "./router";
 import { MemoryStore } from "./store";
 import { AiUnavailableError, type AiProvider } from "./types";
@@ -64,9 +64,9 @@ describe("С2: роутер с политикой региона", () => {
     hosts: () => [host],
     call: vi.fn(async () => ({ output, usage: {} })),
   });
-  const build = (policy: ReturnType<typeof aiPolicyFor>) => {
+  const build = (policy: ReturnType<typeof aiPolicyFor>, familyPolicy?: ReturnType<typeof familyConsentBar>) => {
     const providers = { gemini: fake("gemini", "generativelanguage.googleapis.com"), openai: fake("openai", "api.openai.com") };
-    const router = createRouter({ store: new MemoryStore(), providers, mode: () => "auto", loadPrompt: async () => ({ text: "p", version: "v1" }), policy });
+    const router = createRouter({ store: new MemoryStore(), providers, mode: () => "auto", loadPrompt: async () => ({ text: "p", version: "v1" }), policy, familyPolicy });
     return { providers, router };
   };
 
@@ -88,5 +88,46 @@ describe("С2: роутер с политикой региона", () => {
       expect(r.model).toBe(DEFAULT_ROUTES.translate.providers[0]!.model);
       expect(r.attempts).toEqual([]);
     }
+  });
+
+  // #1715: переменная региона открывает регион, а не семью
+  describe("согласие семьи", () => {
+    const F = "11111111-1111-4111-8111-111111111111";
+    const ask = (s: "none" | "given" | "withdrawn") => vi.fn(async () => s);
+    const refusedWith = async (consent: ReturnType<typeof ask>, opts: { familyId?: string } = { familyId: F }) => {
+      const { providers, router } = build(aiPolicyFor(["kz1"], OPEN), familyConsentBar(consent));
+      const e = await router.run("translate", input, opts).catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(AiUnavailableError);
+      expect(providers.gemini.call).not.toHaveBeenCalled();
+      expect(providers.openai.call).not.toHaveBeenCalled();
+      return (e as AiUnavailableError).attempts.map((a) => a.reason).join();
+    };
+
+    it("kz1 открыт, но семья не дала согласие, отозвала его или вызов без семьи — ни одного вызова", async () => {
+      expect(await refusedWith(ask("none"))).toContain("нет согласия семьи");
+      expect(await refusedWith(ask("withdrawn"))).toContain("отозвала");
+      expect(await refusedWith(ask("given"), {})).toContain("без семьи");
+    });
+
+    it("согласие есть — идём по маршруту; спросили один раз про эту семью", async () => {
+      const consent = ask("given");
+      const { router } = build(aiPolicyFor(["kz1"], OPEN), familyConsentBar(consent));
+      expect((await router.runWithMeta("translate", input, { familyId: F })).attempts).toEqual([]);
+      expect(consent.mock.calls).toEqual([[F]]);
+    });
+
+    it("фраза сайта (не семьи) согласия не ждёт; закрытый регион его и не спрашивает; eu — тоже", async () => {
+      const consent = ask("none");
+      const bar = familyConsentBar(consent);
+      await expect(build(aiPolicyFor(["kz1"], OPEN), bar).router.run("translate", input, { publicText: true })).resolves.toBeTruthy();
+      await expect(build(null, bar).router.run("translate", input, { familyId: F })).resolves.toBeTruthy();
+      await expect(build(aiPolicyFor(["kz1"], {}), bar).router.run("translate", input, { familyId: F })).rejects.toBeInstanceOf(AiUnavailableError);
+      expect(consent).not.toHaveBeenCalled();
+    });
+
+    it("второе согласие нужно только там, где ИИ зарубежный", () => {
+      expect(REGION_IDS.filter(needsCrossBorder)).toEqual(["kz1"]);
+      expect(needsCrossBorder("нет-такого")).toBe(false);
+    });
   });
 });

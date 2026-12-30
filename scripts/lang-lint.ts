@@ -212,10 +212,9 @@ const EN_OFFICIALESE =
   /\b(?:kindly|utili[sz]e|pursuant|herein|hereby|aforementioned|aforesaid|please be advised|prior to|commence|in accordance with|do not hesitate|in the event that|with regard to|in order to|at this time|subsequently|notwithstanding|the undersigned|thereof|shall be)\b/i;
 
 /**
- * Где кириллица в корейской или английской строке — по делу: слова семьи в своей графике («әже, апа» — так и останутся
- * в книге), слово корё мар рядом с переводом и русская цитата в примере для проверяющего перевод ru → ko.
+ * Где кириллица в корейской или английской строке — по делу: русская цитата в примере для проверяющего перевод ru → ko.
  */
-const CYRILLIC_OK: ReadonlySet<string> = new Set(["dict:v3home.langs.1.text", "dict:v3home.langs.2.text", "review/checks:example.why"]);
+const CYRILLIC_OK: ReadonlySet<string> = new Set(["review/checks:example.why"]);
 
 /** Корейские формулы вежливости, которые остаются в 합쇼체 и в разговоре на 해요체 («감사합니다»). */
 const KO_SET_PHRASE = /(?:감사합니다|고맙습니다|죄송합니다|반갑습니다|환영합니다|축하합니다|부탁드립니다|감사드립니다)[.!?…~]*$/u;

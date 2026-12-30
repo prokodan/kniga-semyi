@@ -20,7 +20,7 @@ export function tapBookLang(
 }
 
 const fade =
-  "transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none";
+  "transition-opacity duration-[180ms] ease-out starting:opacity-0 motion-reduce:transition-none";
 const slide =
   "transition-[transform,opacity] duration-[240ms] ease-out starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none";
 
@@ -65,7 +65,7 @@ export function BookLangsSheet({
               aria-pressed={on}
               data-testid={`book-lang-${l}`}
               data-order={on ? n + 1 : undefined}
-              className={`flex min-h-14 items-center justify-between gap-3 rounded-card-v3 border px-4 text-left text-body-v3 transition-colors duration-200 motion-reduce:transition-none ${
+              className={`flex min-h-14 items-center justify-between gap-3 rounded-card-v3 border px-4 text-left text-body-v3 transition-colors duration-[120ms] motion-reduce:transition-none ${
                 on
                   ? "border-copper bg-linen font-semibold text-walnut"
                   : "border-line bg-paper text-ink-soft"

@@ -15,6 +15,7 @@ import type { LinkRow } from "@/lib/db/links/store";
 import type { FamilyEntity, FamilySpelling } from "@/lib/types";
 import { applyPlan, canonical, planTree, type Claim, type TreeEdge, type TreePerson, type TreeSource } from "./build";
 import { isKinOnlyName, parseKin, plainName } from "./kinship";
+import { labelFor } from "./labels";
 import { layoutTree, ROLE_PATH, type LayoutOptions, type TreeModel, type TreeNode } from "./layout";
 import { askWithoutYear, scoreMatch, sureName, type Around, type MatchPerson, type MatchScore } from "./match";
 
@@ -209,6 +210,23 @@ export class Kinship {
     for (const p of this.parents.get(id) ?? []) for (const c of this.children.get(p) ?? []) if (c !== id) out.add(c);
     return out;
   }
+}
+
+const STEP_PARENT = (["f", "m"] as const).map((g) => labelFor("PS", g, null));
+const everyone = (group: readonly Member[]) => group;
+/**
+ * #1938: мама записана в двух книгах, и пока на «Это один человек?» не ответили, её вторая карточка — «жена отца» (на других языках
+ * прямо «мачеха»). Пока она похожа на родителя смотрящего, пишем нейтрально — «родня». Ответили «Нет» или обе записаны в одной
+ * книге — это другой человек, подпись точная. seen — какие записи о человеке здесь видны: скрытые на подпись не влияют.
+ */
+export function softStepParent(n: TreeNode, key: string, root: string | null, people: People, kin: Kinship, seen: (group: readonly Member[]) => readonly Member[] = everyone): void {
+  if (!root || !n.label || !STEP_PARENT.includes(n.label)) return;
+  const mine = seen(people.of(key));
+  const maybe = [...(kin.parents.get(root) ?? [])].some((parent) => {
+    const known = seen(people.of(parent));
+    return known.length > 0 && people.canJoin(key, parent) && scoreMatch(matchOf(mine), matchOf(known), { spouse: true }).ask;
+  });
+  if (maybe) n.label = labelFor("?", null, null);
 }
 
 export interface PersonRef {
@@ -647,6 +665,7 @@ export function assembleFamily(list: readonly LayerBook[], links: readonly LinkR
     const g = group.get(n.id)!;
     const mine = g.find((m) => m.familyId === home.familyId);
     n.ownPhoto = Boolean(mine?.entity.photo_url); // «Убрать фото» — только у фото этой книги
+    softStepParent(n, people.key(n.id), root && people.members.has(root) ? people.key(root) : null, people, kin);
     if (n.kinOnly && !n.label && !mine) n.name = `${n.name} (${narratorName(books, main(g))})`; // чья мама — иначе непонятно
     cards[n.id] = cardOf(n, g, mine ?? null, main(g), reach.open.get(people.key(n.id)) ?? 0);
   }

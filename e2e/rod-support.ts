@@ -3,6 +3,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { TreeSource } from "@/lib/tree/build";
 import { familyIdByToken, skipWelcome } from "./support";
+import { enterCode } from "./auth-code";
 
 export const VIEW = { width: 390, height: 844 };
 
@@ -52,8 +53,7 @@ export async function fill(family: string, src: TreeSource, mark: string | null 
 export const code = async (page: Page) => {
   await expect(page.getByTestId("dev-code")).toBeVisible();
   const c = ((await page.getByTestId("dev-code").locator("strong").textContent()) ?? "").trim();
-  await page.getByTestId("auth-code").fill(c);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, c);
 };
 export const newEmail = () => `rod-${crypto.randomUUID().slice(0, 12)}@e2e.test`;
 

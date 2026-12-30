@@ -15,11 +15,14 @@ DIR="${MIGRATIONS_DIR:-/kz1/migrations}"
 DRY=0
 [ "${1:-}" = "--dry-run" ] && DRY=1
 [ -n "${DATABASE_URL:-}" ] || { echo "✗ не задан DATABASE_URL"; exit 2; }
+# shellcheck source=pg.sh
+. "$(dirname "$0")/pg.sh"
+pg_env "$DATABASE_URL"
 [ -d "$DIR" ] || { echo "✗ нет папки миграций $DIR"; exit 2; }
 
 ROLES=(service_role region_index_reader keystore_app eval_reader)
 
-q() { psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atq "$@"; }
+q() { psql -X -v ON_ERROR_STOP=1 -Atq "$@"; }
 
 can_create_roles=$(q -c "select rolsuper or rolcreaterole from pg_roles where rolname = current_user")
 
@@ -86,7 +89,7 @@ for f in "$DIR"/*.sql; do
   if [ "$DRY" = 1 ]; then echo "· $base"; continue; fi
   sql=$(adapt "$f")
   if ! { printf '%s\n' "$sql"; printf "\ninsert into supabase_migrations.schema_migrations (version, name) values ('%s', '%s');\n" "$version" "$name"; } \
-    | PGOPTIONS="${PGOPTIONS:-} -c client_min_messages=warning" psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -1 -f - > /dev/null; then
+    | PGOPTIONS="${PGOPTIONS:-} -c client_min_messages=warning" psql -X -q -v ON_ERROR_STOP=1 -1 -f - > /dev/null; then
     echo "✗ $base — остановились, эта миграция не применена (предыдущие — на месте)"
     exit 1
   fi

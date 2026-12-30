@@ -2,6 +2,7 @@
 // Турция — строка «Семья из Турции? Добавьте турецкие традиции», рассказ по-украински — такая же строка про украинские; сами по себе
 // традиции не включаются. Снимки телефона и планшета — e2e-screens/start-traditions/.
 import { expect, test, type Page } from "@playwright/test";
+import { openStartCard } from "./support";
 
 const SIZES = [
   { name: "390", width: 390, height: 844 },
@@ -20,6 +21,7 @@ for (const s of SIZES)
     await page.setViewportSize(s);
     for (const [name, url] of [["tr-country", "/start?country=TR"], ["tr-story", "/start?country=KZ&spoken=tr"], ["uk-story", "/start?country=KZ&spoken=uk"]] as const) {
       await page.goto(url);
+      await openStartCard(page);
       const card = page.getByTestId("start-card");
       await expect(card).toBeVisible();
       await card.scrollIntoViewIfNeeded();
@@ -31,6 +33,7 @@ for (const s of SIZES)
       await expect(page.locator('form input[type=hidden][name="packs"]')).toHaveValue("general");
     }
     await page.goto("/start?country=TR");
+    await openStartCard(page);
     await page.getByTestId("start-row-packs-change").click();
     await expect(page.getByTestId("sheet-packs")).toHaveAttribute("data-open", "true");
     await page.waitForTimeout(400); // лист выезжает

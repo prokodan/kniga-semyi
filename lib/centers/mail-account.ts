@@ -9,11 +9,14 @@ import type { CenterMailParams } from "@/lib/mail/centers";
 import { sendCenterMail } from "@/lib/mail/centers/send";
 import type { OrgRow } from "@/lib/types";
 import { openContact } from "./apply";
+import { centerMayMail } from "./shown";
 
 export type Mail = typeof sendCenterMail;
 
-export async function mailTo(accountId: string, p: CenterMailParams, lang: string | null, mail: Mail = sendCenterMail): Promise<boolean> {
+/** Ф3 (§20): письмо от центра уходит, только если центр работает, а адресат его видит. */
+export async function mailTo(orgId: string, accountId: string, p: CenterMailParams, lang: string | null, mail: Mail = sendCenterMail): Promise<boolean> {
   try {
+    if (!(await centerMayMail(orgId, accountId))) return false;
     const e = authEnv();
     const a = e.ok ? await authStore()?.accountById(accountId) : null;
     const to = e.ok && a ? decryptField(e.keys.key, a.email_enc, emailAad(a.email_hmac)) : null;
@@ -30,5 +33,5 @@ export async function mailTo(accountId: string, p: CenterMailParams, lang: strin
 export async function mailManagers(org: Pick<OrgRow, "id" | "contact_enc">, p: CenterMailParams, mail?: Mail): Promise<number> {
   const managers = (await requireDeskStore().members(org.id)).filter((m) => m.role === "manager" && !m.removed_at);
   const lang = openContact(org)?.lang ?? "ru";
-  return (await Promise.all(managers.map((m) => mailTo(m.account_id, p, lang, mail)))).filter(Boolean).length;
+  return (await Promise.all(managers.map((m) => mailTo(org.id, m.account_id, p, lang, mail)))).filter(Boolean).length;
 }

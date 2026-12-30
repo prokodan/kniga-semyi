@@ -1,13 +1,14 @@
 import "server-only";
 // S2е (флаг landing_v3): витрина цен сайта — только чтение каталога и прайса (lib/payments), ничего не продаёт.
 //   payments_v2 включён → прайс из таблицы prices (loadPriceBook; нет базы или строк — зеркало миграции), состав — каталог S1а;
-//   payments_v2 выключен → цены, которые сейчас берёт экран оплаты (PLANS, EXTRA_OPTIONS, SOON_EXTRAS из lib/payments/plans),
+//   payments_v2 выключен → цены, которые сейчас берёт экран оплаты (PLANS, EXTRA_OPTIONS, soonExtrasFor из lib/payments/plans),
 //   чтобы сайт не обещал цену, которой в оплате нет.
 import { paymentsStore } from "@/lib/db/payments";
 import { COMMUNITY_PCT, findSku, sellable, SKUS, SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { LANG_EXTRA_KZT } from "@/lib/payments";
-import { EXTRA_OPTIONS, PLANS, SOON_EXTRAS } from "@/lib/payments/plans";
+import { EXTRA_OPTIONS, PLANS, soonExtrasFor } from "@/lib/payments/plans";
 import { loadPriceBook, paymentsV2, plansFrom, soonFrom } from "@/lib/payments/server";
+import { flagFor } from "@/lib/source-flag";
 import type { OfferView } from "./OfferCard";
 
 export interface SiteOffers {
@@ -43,6 +44,9 @@ const view = (p: { id: string; title: string; note: string; priceKzt: number }, 
 const gifts = (): OfferView[] => SKUS.filter((s) => s.kind === "extra" && s.status === "gift").map((s) => view({ id: s.id, title: s.title, note: s.note, priceKzt: 0 }));
 
 export async function siteOffers(): Promise<SiteOffers> {
+  // Ф4: «Скоро» — только о том, чего ещё нет: древо уже в книге, перевод — пока выключен казахский (как в /extras).
+  // Семьи на витрине нет, поэтому правило — как у семьи с сайта (источник family)
+  const has = { tree: true, kk: flagFor("lang_kk", { source: "family" }) };
   if (!paymentsV2()) {
     return {
       digital: PLANS.filter((p) => p.product === "digital").map((p) => view(p)),
@@ -51,7 +55,7 @@ export async function siteOffers(): Promise<SiteOffers> {
         ...EXTRA_OPTIONS.map((e) => view(e)),
         view({ id: "lang", title: "Язык книги", note: "Ещё один язык книги", priceKzt: LANG_EXTRA_KZT }),
       ],
-      soon: SOON_EXTRAS.map((e) => view(e, { soon: true, ...(e.per ? { per: e.per } : {}) })),
+      soon: soonExtrasFor(has).map((e) => view(e, { soon: true, ...(e.per ? { per: e.per } : {}) })),
       gifts: gifts(),
       secondBookPct: null,
       communityPct: null,
@@ -67,7 +71,7 @@ export async function siteOffers(): Promise<SiteOffers> {
     digital,
     print,
     extras,
-    soon: soonFrom(book).map((e) => view(e, { soon: true, ...(e.per ? { per: e.per } : {}) })),
+    soon: soonFrom(book, has).map((e) => view(e, { soon: true, ...(e.per ? { per: e.per } : {}) })),
     gifts: gifts(),
     secondBookPct: findSku("book.digital.standard") ? SECOND_BOOK_PCT : null,
     communityPct: COMMUNITY_PCT,

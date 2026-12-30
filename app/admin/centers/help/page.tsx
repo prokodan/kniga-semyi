@@ -7,9 +7,8 @@ import { STATUS } from "@/lib/centers/status";
 import { answerBy, isLate } from "@/lib/centers/tickets";
 import { requireCareStore, type TeamTicket } from "@/lib/db/centers/care";
 import { makeT } from "@/lib/i18n/translate";
-import { one, type Search } from "../../_ui/SuperShell";
+import { one, SuperShell, type Search } from "../../_ui/SuperShell";
 import { centersPage } from "../_lib/gate";
-import { CentersShell } from "../_ui/CentersShell";
 import { Due } from "./Due";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +43,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
   const rest = all.filter((x) => x.status !== "new");
   const queue = waiting.toSorted((a, b) => answerBy(a.askedAt).localeCompare(answerBy(b.askedAt)) || a.askedAt.localeCompare(b.askedAt));
   return (
-    <CentersShell title="Обращения центров" tab="help" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title="Обращения центров" ok={one(sp.ok)} err={one(sp.err)}>
       <Section title="Ждут ответа" hint="Центру обещан ответ за один рабочий день, пн–пт.">
         {queue.length ? (
           <ul className="flex flex-col gap-3" data-testid="tickets-waiting">
@@ -65,6 +64,6 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
           </ul>
         </Section>
       ) : null}
-    </CentersShell>
+    </SuperShell>
   );
 }

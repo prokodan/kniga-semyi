@@ -4,11 +4,12 @@
 // Без next/navigation, next/link и общих компонентов — в сломанном корне их контекста может не быть: обычные ссылки (полная
 // перезагрузка), классы кнопок и карточки — строками из components/ui. Подробности — только в консоль (digest для логов Vercel).
 import "./globals.css";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { LOCALE_COOKIE, pickLocale } from "@/lib/i18n/locales";
-import { makeT } from "@/lib/i18n/translate";
+import { six, type SixKey } from "@/lib/i18n/six";
+import { isNetError } from "@/lib/net-error";
 import { reportClientError } from "@/lib/observability/client";
 
 /** Корневой layout сломан — провайдера языка нет: берём cookie ui_locale прямо из документа (нет cookie — русский, как было). */
@@ -19,7 +20,8 @@ function cookieLocale() {
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const locale = cookieLocale();
-  const t = makeT(locale);
+  const t = (key: SixKey) => six(locale, key); // П3 № 6: словарь мог и не загрузиться — строки здесь свои
+  const [net] = useState(() => isNetError(error)); // #1929: как в app/error.tsx
   useEffect(() => {
     console.error("[global-error]", error.digest ?? "", error.message);
     reportClientError(error, "global-error"); // Т11
@@ -30,10 +32,10 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
         <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-6 px-5 py-12" data-testid="global-error">
           <p className="text-sm tracking-widest text-muted uppercase">{t("acc.eyebrow")}</p>
           <section className={cardCls("paper", "lg", "flex flex-col gap-4")}>
-            <h1 className="font-serif text-3xl leading-tight">{t("acc.error.title")}</h1>
+            <h1 className="font-serif text-3xl leading-tight">{t(net ? "acc.error.net.title" : "acc.error.title")}</h1>
             <div className="flex flex-col gap-2 text-elder text-ink-soft">
-              <p>{t("acc.error.p1")}</p>
-              <p>{t("acc.error.p2g")}</p>
+              <p>{t(net ? "acc.error.net.p1" : "acc.error.p1")}</p>
+              <p>{t(net ? "acc.error.net.p2" : "acc.error.p2g")}</p>
             </div>
           </section>
           <div className="flex flex-col gap-3">

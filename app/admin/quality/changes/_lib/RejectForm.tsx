@@ -4,19 +4,20 @@
 import { useState } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 
 export function RejectForm({ id, pr, action }: { id: string; pr: number | null; action: (fd: FormData) => Promise<void> }) {
   const [choice, setChoice] = useState<"dismiss" | "reopen" | null>(null);
   const [reason, setReason] = useState("");
   // #1243: причина, набранная до гидрации, — в состояние (кнопки «Скрыть» и «Вернуть» включаются по ней)
   const early = useEarlyFields((_, value) => setReason(value));
-  const name = pr ? `PR #${pr}` : `предложение ${id.slice(0, 8)}`;
+  const name = pr ? `правку №${pr}` : `правку ${id.slice(0, 8)}`;
   return (
-    <form action={action} className="flex flex-col gap-2" data-testid="reject-form">
+    <ActionForm action={action} className="flex flex-col gap-2" data-testid="reject-form">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="confirm" value={pr ? String(pr) : id.slice(0, 8)} />
       <label className="flex flex-col gap-1 text-sm">
-        Причина отклонения {name} (уйдёт комментарием в PR и в историю)
+        Почему отклоняем {name} (причина останется в истории)
         <textarea
           ref={early}
           name="reason"
@@ -35,14 +36,14 @@ export function RejectForm({ id, pr, action }: { id: string; pr: number | null; 
           <p className="font-medium">
             Отклонить {name}?{" "}
             <span className="font-normal text-ink-soft">
-              {choice === "dismiss" ? "Находки будут скрыты." : "Находки вернутся в новые."} {pr ? "PR закроется с причиной." : ""}
+              {choice === "dismiss" ? "Замечания будут скрыты." : "Замечания вернутся в новые."} {pr ? "Правка закроется с причиной." : ""}
             </span>
           </p>
           <input type="hidden" name="findings" value={choice} />
           <div className="grid grid-cols-2 gap-2">
-            <button type="submit" className={btnCls} data-testid="reject-yes">
+            <SubmitButton className={btnCls} data-testid="reject-yes">
               Да, отклонить {name}
-            </button>
+            </SubmitButton>
             <button type="button" className={btnGhostCls} onClick={() => setChoice(null)} data-testid="reject-no">
               Отмена
             </button>
@@ -50,15 +51,15 @@ export function RejectForm({ id, pr, action }: { id: string; pr: number | null; 
         </div>
       ) : (
         <>
-          <p className="text-sm text-ink-soft">Отклонить {name} — и что делать с находками:</p>
+          <p className="text-sm text-ink-soft">Отклонить {name} — и что делать с замечаниями:</p>
           <button type="button" className={btnGhostCls} disabled={reason.trim().length < 3} onClick={() => setChoice("dismiss")} data-testid="reject-dismiss">
-            Отклонить {name}: находки неверные → скрыть
+            Отклонить {name}: замечания неверные → скрыть
           </button>
           <button type="button" className={btnGhostCls} disabled={reason.trim().length < 3} onClick={() => setChoice("reopen")} data-testid="reject-reopen">
-            Отклонить {name}: правка неудачная → находки в новые
+            Отклонить {name}: правка неудачная → замечания в новые
           </button>
         </>
       )}
-    </form>
+    </ActionForm>
   );
 }

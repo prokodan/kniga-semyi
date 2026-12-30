@@ -8,7 +8,7 @@ import { DeskNote } from "@/components/center/help/Note";
 import { CenterShell } from "@/components/center/Shell";
 import { StatusChip } from "@/components/center/StatusChip";
 import { CV3 } from "@/components/center/v3";
-import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { ActionForm, RepeatKey, SubmitButton } from "@/components/ui/form";
 import { centerPage } from "@/lib/centers/gate";
 import { STATUS } from "@/lib/centers/status";
 import { answerBy, readMessages, TEXT_MAX } from "@/lib/centers/tickets";
@@ -61,7 +61,7 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
       </ol>
 
       <ActionForm action={replyTicketAction} className={CV3.card} data-testid="ticket-reply">
-        <input type="hidden" name="id" value={randomUUID()} />
+        <RepeatKey value={randomUUID()} />
         <input type="hidden" name="ticket" value={ticket.id} />
         <label className="flex flex-col gap-1 text-walnut">
           {t("cd.h.more")}

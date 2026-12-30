@@ -35,6 +35,8 @@ export type AlertInput = {
   moves?: MoveAlertStats | null;
   /** Т11 (#1087): озвучки за сутки — всего и голосом браузера. undefined / null — нет данных. */
   voice?: VoiceDay | null;
+  /** #1719: сайты других регионов (REGION_HOSTS). undefined / null / [] — их нет. */
+  regions?: readonly RegionHealthRow[] | null;
   limits?: Limits;
   limitCfg: { dbBytes: number; storageBytes: number };
 };
@@ -121,6 +123,31 @@ export function indexRetryAlerts(json: Record<string, unknown> | null | undefine
   return out;
 }
 
+/** #1719: здоровье сайта другого региона (kz1 — свой контейнер, своего бота у него нет). */
+export type RegionHealthRow = { region: string; health: HealthResult | null };
+
+/** Сайт региона молчит, копия базы стара или её нет, фон стоит. Нет блока upkeep (прежняя версия, база Supabase) — молчим. */
+export function regionAlerts(rows: readonly RegionHealthRow[] | null | undefined): Alert[] {
+  const out: Alert[] = [];
+  for (const { region, health: h } of rows ?? []) {
+    const id = e(region);
+    if (!h || !h.ok) {
+      out.push({ key: `region_health:${region}`, critical: true, text: `🔴 Сайт региона ${id} не отвечает: ${h?.http ? `HTTP ${h.http}` : "нет ответа"}` });
+      continue;
+    }
+    const u = (h.json?.regions as { upkeep?: { backup?: unknown; backup_h?: unknown; tick_min?: unknown } | null } | undefined)?.upkeep;
+    if (!u || typeof u !== "object") continue;
+    const hours = typeof u.backup_h === "number" ? u.backup_h : null;
+    if (u.backup === "none") out.push({ key: `region_backup:${region}`, critical: true, text: `💾 Регион ${id}: копии базы нет ни одной — docs/KZ1_RUNBOOK.md, §7` });
+    else if (hours !== null && hours > ALERTS.regionBackupHours) {
+      out.push({ key: `region_backup:${region}`, critical: true, text: `💾 Регион ${id}: последней копии базы <b>${Math.floor(hours)} ч</b> (ждём раз в сутки) — docs/KZ1_RUNBOOK.md, §7` });
+    } else if (u.backup === "error") out.push({ key: `region_backup_unknown:${region}`, critical: false, text: `💾 Регион ${id}: не удалось проверить копии базы — хранилище не ответило` });
+    const tick = typeof u.tick_min === "number" ? u.tick_min : null;
+    if (tick !== null && tick >= ALERTS.regionTickMin) out.push({ key: `region_tick:${region}`, critical: false, text: `⏱ Регион ${id}: фон не работает уже <b>${tick} мин</b> (служба tick)` });
+  }
+  return out;
+}
+
 /** Что сейчас не так. Нет данных по пункту — пункт молчит (не гадаем). */
 export function evaluateAlerts(i: AlertInput): Alert[] {
   const out: Alert[] = [];
@@ -198,6 +225,7 @@ export function evaluateAlerts(i: AlertInput): Alert[] {
 
   // Т12 (#1128): запись глобального индекса из региона не дослана (health.regions.index_retry — только числа)
   out.push(...indexRetryAlerts(h?.json));
+  out.push(...regionAlerts(i.regions)); // #1719
 
   // А6-2 (#1116): переезды семей — обезличенно, только числа; подробности — карточка семьи в суперадминке
   const mv = i.moves;

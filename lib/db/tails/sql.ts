@@ -11,25 +11,38 @@ import { DbError, type SpellingDb, type SpellingValues, type StageDb, type Stage
 const dbError = (e: unknown): DbError => new DbError(e instanceof Error ? e.message : String(e), (e as { code?: string } | null)?.code);
 
 const CONSENT_COLS = ["id", "family_id", "storyteller_id", "kind", "policy_version", "consent_version", "method", "created_at"] as const;
+/** #1715: + дано / отозвано (миграция 20261226010000; до migrate колонки нет — все строки «дано»). */
+const CONSENT_COLS_V3 = [...CONSENT_COLS, "action"] as const;
+const noAction = (e: unknown) => (e as { code?: string } | null)?.code === "42703";
 const SPELLING_COLS = ["id", "family_id", "entity_id", "from_ru", "to_ru", "from_ko", "to_ko", "source", "created_at"] as const;
 
 export class SqlConsentStore implements ConsentStore {
   constructor(private db: DbOrTx) {}
   async list(familyId: string) {
     try {
-      return (await this.db.selectFrom("family_consents").select(CONSENT_COLS).where("family_id", "=", familyId).orderBy("created_at", "asc").execute()) as FamilyConsent[];
+      return (await this.db.selectFrom("family_consents").select(CONSENT_COLS_V3).where("family_id", "=", familyId).orderBy("created_at", "asc").execute()) as FamilyConsent[];
+    } catch (e) {
+      if (noAction(e)) return this.listBefore(familyId);
+      throw new Error(`согласия семьи: ${dbError(e).message}`);
+    }
+  }
+  private async listBefore(familyId: string) {
+    try {
+      const rows = await this.db.selectFrom("family_consents").select(CONSENT_COLS).where("family_id", "=", familyId).orderBy("created_at", "asc").execute();
+      return rows.map((r) => ({ ...r, action: "given" })) as FamilyConsent[];
     } catch (e) {
       throw new Error(`согласия семьи: ${dbError(e).message}`);
     }
   }
-  async add(input: NewConsent) {
+  async add({ action = "given", ...input }: NewConsent) {
     try {
+      // отзыв — с колонкой action; согласие — без неё (её значение по умолчанию): так запись идёт и до migrate
       const row = await this.db
         .insertInto("family_consents")
-        .values({ ...input, kind: "recording" })
+        .values({ kind: "recording", ...input, ...(action === "given" ? {} : { action }) })
         .returning(CONSENT_COLS)
         .executeTakeFirstOrThrow();
-      return row as FamilyConsent;
+      return { ...row, action } as FamilyConsent;
     } catch (e) {
       throw new Error(`сохранение согласия: ${dbError(e).message}`);
     }

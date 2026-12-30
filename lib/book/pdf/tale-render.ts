@@ -8,6 +8,7 @@ import type { TaleFontSet, TaleLang } from "@/lib/tale/types";
 import { fontsDir, missingKorean } from "./fonts";
 import { TaleDocument, dedicationLine, taleLabels, type TalePdfModel } from "./tale-document";
 import { primeFamilies } from "./fonts";
+import { printable } from "./print-text";
 import { registerTaleFonts, TALE_FONTS, taleFamily, taleFontsDir } from "./tale-fonts";
 
 export interface RenderedTale {
@@ -94,8 +95,9 @@ function doc(model: TalePdfModel): ReactElement<DocumentProps> {
   return createElement(TaleDocument, { model }) as unknown as ReactElement<DocumentProps>;
 }
 
-export async function renderTale(model: TalePdfModel, opts: { fontsDir?: string } = {}): Promise<RenderedTale> {
+export async function renderTale(raw: TalePdfModel, opts: { fontsDir?: string } = {}): Promise<RenderedTale> {
   const started = Date.now();
+  const model = printable(raw); // Ф2 (#2113): знаки, которых нет в шрифтах, — печатаемыми
   registerTaleFonts(opts.fontsDir);
   await primeFamilies(Object.values(TALE_FONTS).flatMap((f) => [f.latin, f.ko])); // #641: та же защита глифов, что у книги
   const text = [model.title, dedicationLine(model.dedication, model.lang) ?? "", ...model.pages.map((p) => p.text), model.moral ?? "", taleLabels(model.lang), "0123456789"].join(" ");

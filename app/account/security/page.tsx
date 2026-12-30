@@ -6,16 +6,19 @@ import { deviceText, sessionLine } from "../_lib/sessions";
 import { ChangeEmailForm } from "./_ui/ChangeEmailForm";
 import { LogoutAllButton } from "./_ui/LogoutAllButton";
 import { SessionButton } from "./_ui/SessionButton";
+import { SupportEmailNotice } from "../_ui/SupportEmailNotice";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
+import { SUPPORT_EMAIL } from "@/lib/mail/layout";
+import { supportEmailOn } from "@/lib/staff/email-change-server";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("acc.sec.meta"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: t("acc.sec.meta"), robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // S1в (#978, флаг accounts_v1): безопасность аккаунта — «Мои сессии» (устройства, выйти на одном или везде), смена почты (код на
@@ -50,7 +53,7 @@ const V3: typeof LEGACY = {
   danger: ENTRY_V3.dangerZone,
   dangerTitle: ENTRY_V3.dangerTitle,
 };
-export default async function SecurityPage() {
+export default async function SecurityPage({ searchParams }: { searchParams: Promise<{ sem?: string }> }) {
   if (!accountsOn()) notFound();
   const me = await requireAccount("/account/security");
   const [masked, sessions, bouncedAt] = await Promise.all([
@@ -58,12 +61,15 @@ export default async function SecurityPage() {
     me.service.sessions(me),
     me.service.emailBouncedAt(me.accountId).catch(() => null),
   ]);
+  const sp = await searchParams;
   const now = new Date();
   const v3 = await designV3();
   const { t, locale } = await getT();
   const c = v3 ? V3 : LEGACY;
   const body = (
     <>
+      <SupportEmailNotice accountId={me.accountId} back="security" done={sp.sem} />
+
       {bouncedAt && (
         // Т7а (#1036): почтовый сервер отклонил адрес насовсем — письма (кроме кодов) не шлём, пока почта не заработает
         <section role="alert" className={c.bounced} data-testid="email-bounced">
@@ -100,6 +106,13 @@ export default async function SecurityPage() {
         <h2 id="email-h" className={c.h2}>{t("acc.sec.email.title")}</h2>
         <p className={c.soft}>{t("acc.sec.email.text")}</p>
         <ChangeEmailForm />
+        {/* #1057, решение Данила 11.12: прежний ящик не открывается — смена только через поддержку, с записью в журнале */}
+        <div className={c.card} data-testid="email-lost">
+          <p className={c.text}>{t(supportEmailOn() ? "at.sem.lost" : "acc.sec.email.lost")}</p>
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex min-h-12 w-fit items-center text-ink underline underline-offset-4">
+            {SUPPORT_EMAIL}
+          </a>
+        </div>
       </section>
 
       <section className={c.danger} aria-labelledby="danger-h">

@@ -1,4 +1,4 @@
-// П2 (#1055, флаг refund_second_book): оператор видит вычет до возврата — без отметки «Вычет проверил» деньги не двигаются.
+// П2 (#1055, флаг refund_second_book): оператор видит вычет до возврата — без отметки «Скидку проверил» деньги не двигаются.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -72,5 +72,14 @@ describe("«Вернуть» первую книгу, когда вторая к
     const y = await two();
     expect((await press(y.a.id)).ok).toContain("возврат проведён, права сняты");
     expect((await serverPayments().getStatus(y.a.id))?.refunded_kzt).toBe(14_900);
+  });
+
+  it("форма показала одну сумму, а часть уже вернули — возврата нет, пока сотрудник не увидит новую", async () => {
+    vi.stubEnv("FLAGS_ON", "payments_v2");
+    const { a } = await two();
+    expect((await press(a.id, { amount: "900", reason: "defect" })).ok).toContain("возвращено 900 ₸");
+    expect((await press(a.id, { left: "14900" })).err).toContain("изменился");
+    expect((await serverPayments().getStatus(a.id))?.refunded_kzt).toBe(900);
+    expect((await press(a.id, { left: "14000" })).ok).toContain("возврат проведён, права сняты");
   });
 });

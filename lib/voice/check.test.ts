@@ -1,6 +1,6 @@
 // Г2: автопроверка дубля — сравнение распознанного с текстом фразы (чистые функции).
 import { describe, expect, it } from "vitest";
-import { checkHeard, checkOf, checkReason, compareHeard, detectLang, isListen, retakeIndex, retakeNumber, sameLang, tokens } from "./check";
+import { canVouch, checkHeard, checkOf, checkReason, compareHeard, detectLang, isListen, isVouched, passedCheck, retakeIndex, retakeNumber, sameLang, tokens, vouchedCheck } from "./check";
 
 describe("Г2 язык распознанного", () => {
   it("по письму и буквам языка", () => {
@@ -193,5 +193,48 @@ describe("[П3] междометия в начале фразы", () => {
     ["kk", "Ә… қазір.", "Әзр"],
   ] as const)("%s: «%s» — «%s»: по-прежнему брак", (lang, text, heard) => {
     expect(compareHeard(text, heard, lang)).toMatchObject({ ok: false, listen: null });
+  });
+});
+
+describe("#1822 число словами, распознанное цифрами", () => {
+  const TR = "Aileniz doksanlı yıllarda nasıl yaşadı? Neyi iyi hatırlıyorsunuz?";
+  const ok = (text: string, heard: string, lang: "tr" | "en" | "kk" | "uk") => compareHeard(text, heard, lang).ok;
+
+  it("то же число — не брак, на каждом языке", () => {
+    expect(ok(TR, "Aileniz 90'lı yıllarda nasıl yaşadı? Neyi iyi hatırlıyorsunuz?", "tr")).toBe(true);
+    expect(ok("How did your family live through the nineties?", "How did your family live through the 90s?", "en")).toBe(true);
+    expect(ok("Were you born in nineteen fifty?", "Were you born in 1950?", "en")).toBe(true);
+    expect(ok("Отбасыңыз тоқсаныншы жылдары қалай өмір сүрді?", "Отбасыңыз 90-шы жылдары қалай өмір сүрді?", "kk")).toBe(true);
+    expect(ok("Як ваша родина жила в дев'яності роки?", "Як ваша родина жила в 90-ті роки?", "uk")).toBe(true);
+  });
+
+  it("другое число или пропавшее слово — по-прежнему брак", () => {
+    expect(ok(TR, "Aileniz 80'li yıllarda nasıl yaşadı? Neyi iyi hatırlıyorsunuz?", "tr")).toBe(false);
+    expect(ok(TR, "Aileniz yıllarda nasıl yaşadı? Neyi iyi hatırlıyorsunuz?", "tr")).toBe(false);
+    expect(ok("How did your family live through the nineties?", "How did your family live through the 60s?", "en")).toBe(false);
+  });
+});
+
+describe("#1822 «Звучит верно»", () => {
+  const listen = { check_status: "fail", check_note: "на слух: культурное слово: toi → twiila · распознано: «your twiila?»" };
+  const word = { check_status: "fail", check_note: "совпадение 60 % · распознано: «Something»" };
+
+  it("можно сказать про «на слух» и брак по словам; про голос и шёпот — нет", () => {
+    expect(canVouch(listen)).toBe(true);
+    expect(canVouch(word)).toBe(true);
+    expect(canVouch({ check_status: "fail", check_note: "тембр: 112 Гц при норме диктора 141 Гц · распознано: «ok»" })).toBe(false);
+    expect(canVouch({ check_status: "fail", check_note: "дыхание: шёпот · распознано: «ok»" })).toBe(false);
+    expect(canVouch({ check_status: "ok", check_note: null })).toBe(false);
+    expect(canVouch({ check_status: null, check_note: null })).toBe(false);
+    expect(canVouch(null)).toBe(false);
+  });
+
+  it("итог — ok, в заметке кто и когда, распознанное осталось", () => {
+    const v = vouchedCheck({ ...listen, check_score: 0.8 }, "lab:1234abcd", "25.12.2026");
+    expect(v).toEqual({ check_status: "ok", check_score: 0.8, check_note: "послушано: lab:1234abcd, 25.12.2026 · распознано: «your twiila?»" });
+    expect(isVouched(v)).toBe(true);
+    expect(checkHeard(v.check_note)).toBe("your twiila?");
+    expect(passedCheck("en", v)).toBe(true);
+    expect(isVouched({ check_status: "ok", check_note: "распознано: «послушано: да»" })).toBe(false);
   });
 });

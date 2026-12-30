@@ -18,7 +18,7 @@ describe("TakePicker: плеер появляется, когда карточк
 
   it("[А4] дубль не выбран — отмечен и назван лучший, а не первый", () => {
     const html = renderToStaticMarkup(createElement(TakePicker, { textKey: "k", chosen: null, best: 1, takes: [ready(1), ready(2), ready(3)] }));
-    expect(html).toContain("Дубль не выбран — играет лучший: дубль 2.");
+    expect(html).toContain("Вариант не выбран — играет лучший: вариант 2.");
     expect([...html.matchAll(/<input[^>]*type="radio"[^>]*>/g)].map((m) => m[0].includes("checked"))).toEqual([false, true, false]);
   });
 });

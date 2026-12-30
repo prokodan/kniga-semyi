@@ -70,11 +70,11 @@ function bankItems(pair: ReviewPair): ItemSeed[] {
 
 export const REVIEW_SETS: readonly ReviewSet[] = [
   { id: "demo", label: "Демо: семья Ким, киоск Ли, запас сцены", mode: "texts", pairs: ["ru-ko"], items: demoItems },
-  { id: "bank", label: "Вопросы банка (content/packs)", mode: "questions", pairs: ["ru-ko", "ru-kk"], items: bankItems },
+  { id: "bank", label: "Вопросы интервью", mode: "questions", pairs: ["ru-ko", "ru-kk"], items: bankItems },
   ...REVIEW_EVAL_SETS.map(
     (f): ReviewSet => ({
       id: `eval:${f.name}`,
-      label: `Прогон eval ${f.created}: ${[...new Set(f.items.map((i) => i.persona))].join(", ")}`,
+      label: `Прогон проверок ${f.created}: ${[...new Set(f.items.map((i) => i.persona))].join(", ")}`,
       mode: "texts",
       pairs: [f.pair as ReviewPair],
       items: (pair) => {

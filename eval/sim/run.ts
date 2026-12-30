@@ -8,7 +8,7 @@ import { createInterview, type AnswerResult, type InterviewDeps } from "@/lib/in
 import { isClosed, type SessionState } from "@/lib/interview/policy";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { fixCyrillic } from "@/lib/pipeline/cyrillic";
-import { editInputV2, finishEditV2 } from "@/lib/pipeline/edit-v2";
+import { editInputV2, finishEditV2, withAsrFix } from "@/lib/pipeline/edit-v2";
 import { fixKoOut, retryKoIfFlagged } from "@/lib/pipeline/ko-guard";
 import { entitiesFromChapter, mergeEntities, namesForTranslate } from "@/lib/pipeline/entities";
 import { finishKk, learnSpellingsKk, namesForTranslateKk, requiredSpellingsKk } from "@/lib/pipeline/kk";
@@ -140,10 +140,15 @@ export interface SimOptions {
   fewerCalls?: boolean;
   /**
    * #426: флаг book_assembler — edit как у семьи с флагом: пары «уточнение → ответ» (prompts/edit.v2.md) и правки без ИИ
-   * (lib/pipeline/edit-v2.ts). По умолчанию выключен (как в проде RU+KR до 6.12): вход edit прежний.
+   * (lib/pipeline/edit-v2.ts). По умолчанию выключен: вход edit прежний (edit v1, в проде его нет с #937).
    * Интервью (2C-2) — всегда по костяку, банк v2, как у всех семей: опция его не меняет.
    */
   bookAssembler?: boolean;
+  /**
+   * #950: с bookAssembler — ещё и блок prompts/edit.asr.md, как шаг edit прода (сомнительных мест у симулятора нет — []).
+   * Включает eval промптов; у остальных прогонов вход edit прежний — их кэш и базовые линии не меняются.
+   */
+  asrFix?: boolean;
   /**
    * #492: отчёт о пробелах «собранных» глав — `fullBook` (раздел, который интервью закрыло, считается собранным,
    * пробелы — функцией сборщика, eval/sim/full-book.ts). Вопросы по пробелам интервью задаёт всегда (2C-2); вопрос
@@ -360,7 +365,8 @@ export async function runSimulation(opts: SimOptions): Promise<SimResult> {
       const editBase = { storytellerName: opts.persona.name, questionText: q?.ru ?? "Рассказ вне вопроса", block: story.block };
       const editV2 = async () => {
         const parts = [story.transcript ?? "", ...(story.followups ?? []).map((f) => f.answer)];
-        const raw = await budget.ai.run("edit", editInputV2(editBase, parts, story.followups ?? []));
+        const input = editInputV2(editBase, parts, story.followups ?? []);
+        const raw = await budget.ai.run("edit", opts.asrFix ? withAsrFix(input, null) : input);
         const done = finishEditV2(raw, { source: transcript, questions: (story.followups ?? []).map((f) => f.question) });
         return { ...done, quote: done.quote ?? "" };
       };

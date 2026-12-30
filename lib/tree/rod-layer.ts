@@ -20,7 +20,7 @@ import { rodActor } from "@/lib/authz/server";
 import { currentAccount } from "@/lib/auth/server";
 import type { MyFamily } from "@/lib/auth/store";
 import { rodStore } from "@/lib/db/rod";
-import { flag } from "@/lib/flags";
+import { rodBuilt, rodShownTo } from "@/lib/rod/shown";
 import { rodLimits } from "@/lib/rod/limits";
 import { consentValid, displayRules } from "@/lib/rod/rules";
 import { rodService, type RodActor, type RodService, type RodSnapshot } from "@/lib/rod/service";
@@ -87,7 +87,7 @@ const may = (action: "rod_read" | "rod_manage", accountId: string, familyId: str
 /** Роль и Роды книги; null — смотреть нельзя */
 async function access(me: RodViewer | null, familyId: string): Promise<{ role: FamilyRole; rods: RodSnapshot[] } | null> {
   const service = me && rodService();
-  if (!me || !service) return null;
+  if (!me || !service || !(await rodShownTo(me.accountId))) return null; // Ф3: закрытый показ
   const role = (await me.service.myFamilies(me.accountId)).find((f) => f.family_id === familyId)?.role;
   if (!role || !may("rod_read", me.accountId, familyId, role)) return null;
   // книга без владельца в Роде не состоит, даже если строка о нём ещё есть
@@ -354,7 +354,7 @@ export async function rodLoss(by: RodActor, gone: readonly string[], act: (s: Ro
 
 /** «Линия предка» книги: кто в ней и сколько людей родня перестанет видеть. null — флаг выключен или негде читать. */
 export async function rodLineOf(familyId: string, anchors: readonly string[], narrators: readonly RodTeller[] = [], joined: readonly string[] = []): Promise<RodLine | null> {
-  const store = flag("rod_v1") ? rodStore() : null;
+  const store = rodBuilt() ? rodStore() : null;
   if (!store) return null;
   const [book, world, hidden, deceased, consents] = await Promise.all([read(familyId), store.world({ families: [familyId] }), store.hidden([familyId]), store.deceased([familyId]), store.consents([familyId])]);
   return rodLine(book, { anchors, narrators, joined }, {

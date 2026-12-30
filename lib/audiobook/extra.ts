@@ -3,6 +3,7 @@
 //   • «Голоса семьи» — диктор читает подпись (кто и кем приходится), затем звучит живая запись родного.
 // Главы идут после глав разделов, номер — следующий. Нет вопросов с ответом / нет готовых голосов — главы нет (как в книге).
 // Чистый модуль: данные собирает extra-source.ts (сервер), здесь — только раскладка в планы дорожек A и B.
+import { detectLang } from "@/lib/voice/check";
 import { profileOf, type Edition, type NewChapter } from "@/content/editions";
 import { chapterLabel, chapterNumberText } from "./intro";
 import type { PlanChapter, TrackBPlan } from "./plan";
@@ -48,6 +49,24 @@ const ASKS: Readonly<Record<string, (asker: string, q: string) => string>> = {
   en: (a, q) => `${a} asks. ${q}`,
   tr: (a, q) => `${a} soruyor. ${q}`,
 };
+
+/** Служебные английские слова: латиница без турецких букв бывает и по-турецки («Dede, nerede oturuyordunuz?») */
+const EN_WORDS = /(?<![\p{L}])(?:the|a|an|what|how|where|when|who|why|which|did|do|does|was|were|is|are|you|your|and|of|in|to)(?![\p{L}])/iu;
+const RU_ONLY = /[ыэъё]/iu;
+
+/**
+ * #1592: вопрос родного можно прочесть голосом диктора этой дорожки. Вопрос звучит словами родного, без перевода, поэтому в
+ * дорожку на другом языке он не идёт: диктор прочёл бы, например, русский текст по-корейски. Язык — по письму и буквам;
+ * где по ним не решить (короткий вопрос без своих букв языка), вопрос оставляем.
+ */
+export function kinReadable(question: string, lang: string): boolean {
+  const got = detectLang(question);
+  if (got === "other" || got === lang) return true;
+  if (lang === "uk") return got === "ru" && !RU_ONLY.test(question);
+  if (lang === "kk") return /і/iu.test(question); // «Кім сізді…»: «і» без других казахских букв
+  if (lang === "tr") return got === "en" && !EN_WORDS.test(question);
+  return false;
+}
 
 const sentence = (t: string) => (/[.!?…»"]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
 

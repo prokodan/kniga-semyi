@@ -50,6 +50,8 @@ vi.mock("@/lib/auth/server", () => ({
 }));
 
 import { spineFor } from "@/content/questions/spine";
+import { REFUNDED } from "@/lib/audiobook/types";
+import { audiobookStore } from "@/lib/db/audiobook";
 import { eldersForTablet } from "@/lib/centers/elders";
 import { createBookIn } from "@/lib/centers/create";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
@@ -65,7 +67,7 @@ import { buyTale2, getTaleAccess } from "@/lib/tale/access";
 import { familyLayer, familyLinks } from "@/lib/tree/family-layer";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import type { BalanceUnit, FamilyEntity, MemberRole, Story } from "@/lib/types";
-import { startNarrationAction, takeExtraAction } from "./[id]/extras/[kind]/actions";
+import { retryNarrationAction, startNarrationAction, takeExtraAction } from "./[id]/extras/[kind]/actions";
 import { startSecondAction } from "./[id]/second/actions";
 
 const FLAGS = "centers_v1,design_v3,i18n_v1,payments_v2,audiobook_v1,tales_v2,lang_kk,lang_change,book_any_lang,family_tree";
@@ -191,7 +193,7 @@ describe("допы за счёт баланса", () => {
     expect(await rights(id)).toContain("extra.lang.en");
     // согласие не обещает того, чего нет: книгу в центре видит не только семья
     const said = (g.__langConsents as { family_id: string; text: string }[]).find((c) => c.family_id === id)!.text;
-    expect(said).toMatch(/на корейский и английский\. Пока книга в центре, её видят только те, кому я это разрешил/);
+    expect(said).toMatch(/на английский\. Пока книга в центре, её видят только те, кому я это разрешил/);
     expect(said).not.toContain("только наша семья");
     // главы ушли на перевод: это не «мало рассказов»
     for (const s of stories().values()) if (s.family_id === id) (s as { status: string }).status = "translating";
@@ -214,7 +216,7 @@ describe("допы за счёт баланса", () => {
     expect(await left("tale")).toBe(0);
     const access = await getTaleAccess(id, "tale2");
     expect(access).toBeTruthy();
-    expect((await buyTale2(id)).id).toBe(access!.id);
+    expect((await buyTale2(id)).access!.id).toBe(access!.id);
     expect(await memoryPaymentsStore().ordersOf(id)).toEqual([]);
     expect(await html(EXTRA, { id, kind: "tale" })).toContain('data-testid="extra-tale"');
   });
@@ -296,6 +298,46 @@ describe("допы за счёт баланса", () => {
     expect(await went(startNarrationAction(form({ book: id, id: randomUUID(), ...all })))).toBe(extra(id, "audio", "closed"));
     login(A, "staff");
     expect(await went(startNarrationAction(form({ book: id, id: randomUUID(), ...all })))).toBe("→ /center");
+  });
+});
+
+describe("#1859: «Повторить» и подпись сказки", () => {
+  it("сборка сорвалась — руководитель повторяет её сам, единица та же; проверенную книгу второй раз не проверяет", async () => {
+    login();
+    await fill("audio", 1);
+    const id = await book({ whole: true });
+    await take(id, "audio");
+    const add = async (track: "A" | "B", o: { confirmed_at?: string; error?: string } = {}) => {
+      const { row } = await audiobookStore()!.ensure({ family_id: id, track, lang: "ru", status: "queued", voice: null, edition: null });
+      await audiobookStore()!.update(id, row.id, { status: "failed", error: "synth:bad_output", ...o });
+      return row.id;
+    };
+    const [a, b] = [await add("A"), await add("B", { confirmed_at: new Date().toISOString() })];
+    const again = (row: string) => went(retryNarrationAction(form({ book: id, id: row })));
+    const state = async (row: string) => (await audiobookStore()!.get(id, row))!.status;
+    login(A, "staff");
+    expect(await html(EXTRA, { id, kind: "audio" })).not.toContain('data-testid="extra-retry"');
+    expect(await again(b)).toBe("→ /center");
+    login(B);
+    expect(await again(b)).toBe(extra(id, "audio", "closed"));
+    login();
+    expect((await html(EXTRA, { id, kind: "audio" })).match(/data-testid="extra-retry"/g)).toHaveLength(2);
+    expect(await again(b)).toBe(extra(id, "audio", "retried"));
+    expect(await again(b)).toBe(extra(id, "audio", "retried")); // второе нажатие
+    expect(await again(a)).toBe(extra(id, "audio", "check")); // диктор без проверки не читает
+    expect([await state(a), await state(b)]).toEqual(["awaiting_confirm", "queued"]);
+    expect(await left("audio")).toBe(0);
+    // после возврата денег повторять нечего
+    await audiobookStore()!.update(id, b, { status: "failed", error: REFUNDED });
+    expect(await again(b)).toBe(extra(id, "audio", "closed"));
+    expect(await html(EXTRA, { id, kind: "audio" })).not.toContain('data-testid="extra-retry"');
+  });
+
+  it("в начатой книге сказка подписана «откроется, когда», в полной — «за доплату»", async () => {
+    login();
+    const state = async (id: string) => /data-testid="extra-link-tale" data-state="(\w+)"/.exec(await html(CARD, { id }))?.[1];
+    expect(await state(await book())).toBe("early");
+    expect(await state(await book({ whole: true }))).toBe("offer");
   });
 });
 

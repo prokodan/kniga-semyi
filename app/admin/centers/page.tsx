@@ -6,9 +6,8 @@ import { StatusChip } from "@/components/center/StatusChip";
 import { STATUS } from "@/lib/centers/status";
 import { deskStore, type OrgListRow } from "@/lib/db/centers/desk";
 import { makeT } from "@/lib/i18n/translate";
-import { one, type Search } from "../_ui/SuperShell";
+import { one, SuperShell, type Search } from "../_ui/SuperShell";
 import { centersPage } from "./_lib/gate";
-import { CentersShell } from "./_ui/CentersShell";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Центры · Книга семьи", robots: { index: false, follow: false } };
@@ -28,7 +27,7 @@ export default async function CentersPage({ searchParams }: { searchParams: Sear
   const t = makeT("ru");
   const list = [...(rows ?? [])].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.name.localeCompare(b.name, "ru"));
   return (
-    <CentersShell title="Центры" tab="list" ok={one(sp.ok)} err={one(sp.err)}>
+    <SuperShell title="Все центры" ok={one(sp.ok)} err={one(sp.err)}>
       {!rows ? (
         <Notice tone="err">Не удалось прочитать центры.</Notice>
       ) : list.length === 0 ? (
@@ -48,6 +47,6 @@ export default async function CentersPage({ searchParams }: { searchParams: Sear
           ))}
         </ul>
       )}
-    </CentersShell>
+    </SuperShell>
   );
 }

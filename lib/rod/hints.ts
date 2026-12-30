@@ -1,6 +1,6 @@
 import "server-only";
 // Р5д (флаг rod_v1, docs/v3/ROD.md §7–§8, §13): подсказки «Что уточнить?». Родня пишет владельцу чужой книги, что в карточке стоит
-// поправить; владелец принимает или отклоняет. Только владельцы. Флаг выключен или Род закрыт до ответа юриста — hintService() отдаёт null.
+// поправить; владелец принимает или отклоняет. Только владельцы. Флаг выключен — hintService() отдаёт null; семьям не из списка закрытого показа (Ф3, ./shown.ts) подсказок нет.
 //
 //   · текст — шифртекстом ключом книги-получателя: автор обратно его не прочтёт (lib/db/rod/hint-crypto.ts);
 //   · написать можно только о человеке, которого этой книге показывают: про скрытого, живого, ребёнка и несуществующего ответ один;
@@ -10,10 +10,10 @@ import { randomUUID } from "node:crypto";
 import type { HintCipher } from "@/lib/db/rod/hint-crypto";
 import type { HintReader, HintStore } from "@/lib/db/rod/hints";
 import { hintBackend } from "@/lib/db/rod/hints-server";
-import { flag } from "@/lib/flags";
 import { consentValid, displayRules, personView, type DisplayRules } from "./rules";
 import type { RodActor } from "./service";
 import { HINT_MAX_CHARS } from "./hint-text";
+import { rodBuilt, rodOpenNow, type RodOpen } from "./shown";
 import { RodError, RodPlan, type RodWorld } from "./state";
 
 /** Знаков в подсказке и непринятых подсказок одной семье (§13) */
@@ -56,6 +56,8 @@ export interface HintServiceDeps {
   cipher: HintCipher;
   rules: () => DisplayRules;
   shown?: PersonShown;
+  /** Ф3: кому открыт Род. Не передали — всем. */
+  open?: () => Promise<RodOpen>;
   now?: () => Date;
   newId?: () => string;
 }
@@ -69,7 +71,15 @@ export class HintService {
   private async world(r: HintReader, by: RodActor, other?: string): Promise<RodWorld> {
     const w = await r.rod.world({ families: other ? [by.familyId, other] : [by.familyId] });
     if (w.owners.get(by.familyId) !== by.accountId) throw new RodError("not_owner");
+    const sees = await this.sees(w);
+    if (!sees(by.familyId) || (other && !sees(other))) throw new RodError("not_found");
     return w;
+  }
+
+  /** Ф3: видит ли Род владелец этой книги */
+  private async sees(w: RodWorld): Promise<(family: string) => boolean> {
+    const open = await this.d.open?.();
+    return (family) => !open || open.all || open.to(w.owners.get(family));
   }
 
   /** Общие Роды двух книг: обе состоят и не на паузе. Старшие первыми. */
@@ -138,7 +148,8 @@ export class HintService {
   /** Непринятые подсказки своей книге, старшие первыми. Книга на паузе или семья ушла — их нет. */
   async list(by: RodActor): Promise<HintView[]> {
     const w = await this.world(this.d.store, by);
-    const rows = (await this.d.store.pending(by.familyId)).filter((h) => HintService.shared(w, by.familyId, h.from_family).includes(h.rod_id));
+    const sees = await this.sees(w);
+    const rows = (await this.d.store.pending(by.familyId)).filter((h) => sees(h.from_family) && HintService.shared(w, by.familyId, h.from_family).includes(h.rod_id));
     return Promise.all(
       rows.map(async (h) => ({
         id: h.id,
@@ -201,9 +212,9 @@ export class HintService {
 /** Кого видно, решает древо Рода (Р5б). Не передали свою — берём её: забыть и пропустить лишнего нельзя. */
 const treeShown: PersonShown = async (viewer, to) => (await import("@/lib/tree/rod-layer")).rodShown(viewer, to);
 
-/** null — подсказок нет: флаг выключен, закрыто до письменного ответа юриста, нет базы или ключей семьи. */
+/** null — подсказок нет: флаг выключен, нет базы или ключей семьи. */
 export function hintService(o: { shown?: PersonShown } = {}): HintService | null {
-  if (!flag("rod_v1")) return null;
+  if (!rodBuilt()) return null;
   const b = hintBackend();
-  return b ? new HintService({ ...b, rules: displayRules, shown: o.shown ?? treeShown }) : null;
+  return b ? new HintService({ ...b, open: rodOpenNow, rules: displayRules, shown: o.shown ?? treeShown }) : null;
 }

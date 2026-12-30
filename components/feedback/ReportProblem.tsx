@@ -5,6 +5,7 @@ import { cardCls } from "@/components/ui/Card";
 import { communityOn } from "@/lib/community/server";
 import type { FeedbackPage } from "@/lib/community/store";
 import { flag } from "@/lib/flags";
+import { getT } from "@/lib/i18n/server";
 import { ReportProblemForm } from "./ReportProblemForm";
 import { designV3 } from "@/lib/flags/preview";
 
@@ -24,6 +25,7 @@ export async function TestBanner({ familyId, labs }: { familyId: string; labs?: 
   const feedback = communityOn();
   // Д5b (#1218, флаг design_v3): на хабе v3 — карточка v3 на льне, поля вровень с книгой; текст и data-testid те же
   const v3 = await designV3();
+  const { t } = await getT();
   return (
     <div className={v3 ? "mx-auto w-full max-w-xl px-5 pt-6 sm:px-8" : "mx-auto w-full max-w-xl px-5 pt-4"}>
       <p
@@ -31,8 +33,7 @@ export async function TestBanner({ familyId, labs }: { familyId: string; labs?: 
         className={v3 ? "rounded-card-v3 border border-gold/60 bg-linen p-5 text-body-v3 text-walnut" : cardCls("deep", "md", "text-ink-soft", "border-gold/60")}
         data-testid="test-banner"
       >
-        <strong className={v3 ? "font-semibold text-walnut" : "text-ink"}>Тестовый запуск:</strong> оплата демо, деньги не списываются.
-        {feedback ? " Если что-то не так — кнопка «Сообщить о проблеме» внизу страницы." : " Если что-то не так — напишите нам."}
+        <strong className={v3 ? "font-semibold text-walnut" : "text-ink"}>{t("fb.test.lead")}</strong> {t("fb.test.text")} {t(feedback ? "fb.test.button" : "fb.test.write")}
       </p>
     </div>
   );

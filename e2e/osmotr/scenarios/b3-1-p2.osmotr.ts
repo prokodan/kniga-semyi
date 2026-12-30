@@ -1,7 +1,7 @@
 // Б3-1, область 2, второй заход: сценарии s2, где споткнулась проверка, а не сайт (лист ещё выезжал, вопрос «Сейчас
 // записываем» после второй книги, другой заголовок блока языков, буквица в PDF).
 import type { Page } from "@playwright/test";
-import { agreeConsent } from "../../support";
+import { agreeConsent, openStartCard } from "../../support";
 import { chapters, db, labs, must, newBook, pay, readyStories, seen, type Family } from "../b31";
 import { expect, osmotr, type Osm } from "../stand";
 
@@ -58,6 +58,7 @@ const hidden = (page: Page, name: string) => page.locator(`form input[type=hidde
 async function openStart(page: Page, query: string) {
   await page.goto(`/start?${query}`);
   await expect(page.locator("form[data-ready]")).toHaveCount(1);
+  await openStartCard(page);
   await expect(page.getByTestId("start-card")).toBeVisible();
 }
 async function pickSpoken(page: Page, id: string) {
@@ -282,11 +283,12 @@ osmotr("2-14 Смена языков до первой главы, закрыт�
     await expect(page.getByRole("radio", { name: /^✓ Русский и казахский/ })).toBeVisible();
     expect(await langsOf(f)).toEqual(["ru", "kk"]);
   });
-  await osm.check("Вопрос записи — с казахской строкой", async () => {
+  await osm.check("Вопросы записи открываются на языке рассказчика", async () => {
     await page.goto(`/record/${f.token}`);
     await expect(h1(page)).toBeVisible({ timeout: 30_000 });
     osm.note(`вопрос: «${(await h1(page).innerText()).trim()}»`);
-    await expect(page.locator('main [lang="kk"]').first(), "строка по-казахски").toBeVisible({ timeout: 10_000 });
+    // казахская строка под вопросом — только у рассказчика, который говорит по-казахски; языки книги её не включают
+    await expect(page.getByTestId("record-lang-chip")).toContainText("русский");
   });
   const [story] = await readyStories(f, 1, { block: "roots" });
   await roots(f, ["ru", "kk"], [story!.id]);

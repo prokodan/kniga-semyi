@@ -39,6 +39,8 @@ describe("Д9: казахские вопросы в библиотеке гол�
     expect(spokenPrompt(q, undefined)).toBe(q.prompt);
     expect(spokenPrompt({ ...q, kind: "followup" }, voice)).toBe(q.prompt);
     expect(spokenPrompt({ ...q, prompt: "Вы рассказывали: «…». А где вы учились?" }, voice)).toBe("Вы рассказывали: «…». А где вы учились?");
+    // #2020: углубление без цитаты — тоже русский вопрос, а не клип пункта
+    for (const p of ["Вы уже вспоминали о маме. А где вы учились?", "Вы уже немного рассказывали об этом. А где вы учились?"]) expect(spokenPrompt({ ...q, prompt: p }, voice)).toBe(p);
   });
 
   it("готовый клип: экран получает kk-текст, а озвучка — файл библиотеки; нет клипа — вопроса в списке нет", async () => {

@@ -13,7 +13,7 @@ import { routedRegion } from "../index";
 import { withTx, type DbOrTx } from "../sql/core";
 import { newToken } from "../token-core";
 import { tokenConfig, TokenService } from "../tokens";
-import { withCenterPacks } from "./book-packs";
+import { withCenterDefaults } from "./book-defaults";
 import { returnDeleted } from "./money/returns";
 import { livesHere, ofCenter } from "./query";
 import { BOOK_COLS, CenterBookError, type BookLock, type CenterActor, type CenterStore, type CreatedBook, type NewCenterBook, type ShowChange } from "./types";
@@ -195,11 +195,11 @@ export class SqlCenterStore implements CenterStore {
       // 3) книга и рассказчик. Новые книги АКНЦ — с пометкой киоска: с выключенным флагом их видит старый киоск (§3.3)
       const show = input.show ?? { staff: false, screen: false };
       const kiosk = orgId === AKNC && !input.ownerId;
-      const token = newToken();
+      const token = input.family.repeat?.token ?? newToken();
       // А2: АКНЦ уже на балансе — сказка и язык открыты и новой книге (lib/source-rules.ts)
       const labs = kiosk && org.billing === "balance" ? { labs: withCenterExtras(input.family.labs) } : {};
-      const brand = await tx.selectFrom("org_brand").select("packs").where("org_id", "=", orgId).executeTakeFirst();
-      const fam = await insertFamily(tx, { ...withCenterPacks(orgId, input.family, brand?.packs), ...labs }, {
+      const brand = await tx.selectFrom("org_brand").select(["packs", "langs"]).where("org_id", "=", orgId).executeTakeFirst();
+      const fam = await insertFamily(tx, { ...withCenterDefaults(orgId, input.family, brand), ...labs }, {
         token,
         dataRegion: routedRegion(org.data_region), // §3.8: книги центра живут там же, где центр
         source: kiosk ? "kiosk" : "family",

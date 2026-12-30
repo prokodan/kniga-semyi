@@ -51,10 +51,12 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
   // #798: в тексте со строчной — только слово, убранное из мест этой главы; имена и названия словаря семьи (и записи
   // автоматики) и всё прочее, что редактор написал с заглавной («бабка Пелагея», «Первое мая»), не трогаем.
   const dictionary = family.filter((e) => e.kind !== "word").map((e) => e.name_ru);
+  // #800: люди словаря семьи (и записи автоматики) — имя, которое расшифровка записала со строчной, из facts не выпадает
+  const people = family.filter((e) => e.kind === "person").map((e) => e.name_ru);
   const tidy = <T extends { text_ru: string; facts: AiOutput<"edit">["facts"] }>(o: T): T => ({
     ...o,
     text_ru: lowerDroppedPlaces(o.text_ru, o.facts, transcript, reference, dictionary).text,
-    facts: cleanFacts(o.facts, transcript, reference),
+    facts: cleanFacts(o.facts, transcript, reference, people),
   });
   // #426 (docs/v2/BOOK_ASSEMBLER.md §3.3): пары «уточнение → ответ» → prompts/edit.v2.md; ответ модели правим без ИИ
   // словами рассказчика (родство, время, «[неразборчиво]», вопрос в тексте). 2C-3: единственный путь (edit v1 удалён).
@@ -67,7 +69,6 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
   // Л4e (#1323, флаг book_any_lang): рассказ на языке рассказчика редактируем на нём же — вход с lang (prompts/edit.native.md)
   const lang = story.native_lang;
   const raw = await ai.run("edit", lang ? { ...input, lang } : input, { storyId: story.id, familyId: story.family_id, deadline });
-  const people = family.filter((e) => e.kind === "person").map((e) => e.name_ru);
   // #547: рассказ о предках (пункт костяка «Жеті ата») — цепочку раскладываем лесенкой и в тексте истории
   const ancestors = Boolean(story.question_id && spineItemsForQuestion(story.question_id).some((i) => /жеті ата|жети ата|колен/i.test(i.title)));
   if (lang) {
@@ -76,9 +77,9 @@ export const edit: StepFn = async ({ story, ai, repo, bank, deadline }) => {
     await repo.saveText(story, lang, { title: own.title, text: own.text, quote: own.quote }, { original: true });
     if (own.damage.length) console.info(`[pipeline] Л4e ${story.id.slice(0, 8)} ${lang}: текст редактора исказил слова рассказчика (${own.damage.join("; ")}) — история словами рассказчика`);
     // русского текста у такой истории нет: колонки text_ru / title / quote остаются пустыми (русский — переводом, если он в книге)
-    return { ...keep, facts: cleanFacts(raw.facts, transcript, reference) };
+    return { ...keep, facts: cleanFacts(raw.facts, transcript, reference, people) };
   }
-  const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question), people, ancestors });
+  const done = finishEditV2(raw, { source: transcript, questions: followups.map((f) => f.question), people, ancestors, allowed: [...(hints ?? []), ...family.map((e) => e.name_ru)] });
   const t = tidy({ text_ru: done.text_ru, facts: done.facts });
   return { ...keep, text_ru: t.text_ru, title: done.title, quote: done.quote, facts: t.facts };
 };

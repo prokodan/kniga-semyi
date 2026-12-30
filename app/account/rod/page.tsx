@@ -61,7 +61,7 @@ async function stateOf(s: RodService, me: Me & Parameters<typeof deskOf>[1], boo
 }
 
 export default async function RodPage({ searchParams }: { searchParams: Search }) {
-  const s = rodScreens();
+  const s = await rodScreens();
   if (!s) notFound();
   const me = await requireAccount("/account/rod");
   const sp = await searchParams;

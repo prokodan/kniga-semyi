@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { AuthzError, requireMemberAction } from "@/lib/authz/server";
 import { centerOf } from "@/lib/centers/books";
-import { centersOn } from "@/lib/centers/on";
+import { centerForMe, centersForMe } from "@/lib/centers/shown";
 import { bookRowOf } from "@/lib/centers/row";
 import { getFamilyStore } from "@/lib/db/access";
 import { requireCenterStore } from "@/lib/db/centers";
@@ -22,9 +22,12 @@ function back(id: string, kind: "ok" | "err", message: string): never {
 
 async function owner(fd: FormData): Promise<{ id: string; accountId: string }> {
   const id = str(fd, "family");
-  if (!centersOn() || !/^[0-9a-f-]{36}$/i.test(id)) redirect("/account");
+  if (!(await centersForMe()) || !/^[0-9a-f-]{36}$/i.test(id)) redirect("/account");
   try {
     const a = await requireMemberAction(id, "settings");
+    const view = await getFamilyStore().getFamilyById(id);
+    const ref = view && centerOf(view.family, await bookRowOf(id));
+    if (ref && !(await centerForMe(ref.orgId))) redirect("/account"); // Ф3 (§20): этот центр человеку не показан
     if (a.kind === "member") return { id, accountId: a.accountId };
   } catch (e) {
     if (!(e instanceof AuthzError)) throw e;

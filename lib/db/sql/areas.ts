@@ -80,7 +80,7 @@ export const SQL_AREAS = {
    */
   move: { prod: true, chat: "А6-1" },
   /**
-   * А5-1: суперадминка — staff, break_glass_grants, выбор провайдеров (app_settings, ключи platform.*), запись region_defaults
+   * А5-1: суперадминка — staff, break_glass_grants, support_email_changes (Ф9), выбор провайдеров (app_settings, ключи platform.*), запись region_defaults
    * (lib/db/staff). Без ПД (почта сотрудника — HMAC и шифртекст). Новая область без прежнего пути — сразу prod: true;
    * сама функция закрыта флагом staff_v1.
    */

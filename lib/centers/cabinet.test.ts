@@ -390,14 +390,15 @@ describe("админка центров", () => {
       .then(() => "открыта", (e: Error) => e.message);
   };
 
-  it.each(pages(dir))("%s: флаг выключен — 404, не команда — на /admin, команда — открыта", async (file) => {
+  it.each(pages(dir))("%s: флаг выключен — 404 (кроме общей «Печати»), не команда — на /admin, команда — открыта", async (file) => {
     expect(await render(file)).toBe("→ /admin");
     enter(member(A, "manager")); // руководитель центра — не команда сервиса
     expect(await render(file)).toBe("→ /admin");
     team();
     expect(await render(file)).toBe("открыта");
     vi.stubEnv("FLAGS_ON", "none");
-    expect(await render(file)).toBe("404");
+    // «Печать» одна для центров и семей (3А): без центров на ней остаются заказы семей
+    expect(await render(file)).toBe(file.endsWith("/centers/print/page.tsx") ? "открыта" : "404");
   });
 
   it("общий код кабинета и руководитель центра команде не равны", async () => {

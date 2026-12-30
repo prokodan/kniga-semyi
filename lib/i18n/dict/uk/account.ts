@@ -5,7 +5,7 @@ export const account: Partial<Record<keyof typeof RU, string>> = {
   "account.title": "Мої книги",
   "account.signedInAs": "Ви увійшли як {email}",
   "account.bounced.title": "Пошта не приймає наші листи",
-  "account.bounced.text": "Змініть адресу в «Безпеці», щоб отримувати сповіщення про книгу",
+  "account.bounced.text": "Як змінити адресу — у «Безпеці»",
   "account.joined.viewer": "Готово: ви читач книги — вона в списку нижче.",
   "account.joined.editor": "Готово: ви співавтор книги — вона в списку нижче.",
   "account.inviteCode": "У мене є код запрошення",

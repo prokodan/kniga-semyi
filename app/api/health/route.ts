@@ -17,6 +17,9 @@ import * as hosting from "@/lib/hosting";
 import { indexCopyHealth, indexRetryStats } from "@/lib/db/region-index";
 import { regionsHealth } from "@/lib/regions/server";
 import { filesEncState } from "@/lib/db/storage";
+import { backupAgeCached } from "@/lib/db/storage/backups";
+import { objectStoreOrNull } from "@/lib/db/storage/server";
+import { minutesSinceTick } from "@/lib/jobs/last-tick";
 import { keystoreIsolation, type KeystoreIsolation } from "@/lib/db/keys/isolation";
 
 import { isStageMode } from "@/lib/stage";
@@ -100,6 +103,9 @@ export async function GET(req: Request) {
   // С2 (#1093): возраст копии индекса в базе региона; у eu копии нет — поля нет
   const indexCopy = dbStatus === "ok" ? await indexCopyHealth().catch(() => null) : null;
 
+  // #1719: база без Supabase (kz1) — часы с последней копии (по самому файлу) и минуты с последнего тика; тревога — lib/bot/alerts.ts
+  const upkeep = plainRegion(db) ? await regionUpkeep(new URL(req.url).searchParams.get("deep") === "1") : null;
+
   const ok = dbStatus !== "error";
   // #211: окружение и куда смотрит база — чтобы с телефона отличить прод от превью (staging).
   const vercelEnv = env.vercelEnv();
@@ -149,7 +155,7 @@ export async function GET(req: Request) {
       commit: hosting.commit(),
       region: hosting.region(),
       // А2г: регион данных этой выкладки и реестр (id, статус, окружение задано / нет) — без имён и значений переменных
-      regions: { ...regionsHealth(), index_retry: indexRetry, ...(indexCopy ? { index_copy: indexCopy } : {}) },
+      regions: { ...regionsHealth(), index_retry: indexRetry, ...(indexCopy ? { index_copy: indexCopy } : {}), ...(upkeep ? { upkeep } : {}) },
       // А4-1: шифрование файлов семьи — флаг, настроено ли, имена недостающих переменных (без значений)
       files_enc: await filesEncHealth(new URL(req.url).searchParams.get("deep") === "1"),
       // Л1 (docs/LAUNCH.md): готовность к запуску на домене — каждому флагу из FLAGS_ON (кроме языков v2+, они у всех)
@@ -163,6 +169,12 @@ export async function GET(req: Request) {
     },
     { status: ok ? 200 : 503, headers: { "cache-control": "no-store" } },
   );
+}
+
+async function regionUpkeep(fresh: boolean) {
+  const store = objectStoreOrNull();
+  const b = store ? await backupAgeCached(store, { fresh }) : { state: "error" as const, hours: null };
+  return { backup: b.state, backup_h: b.hours, tick_min: minutesSinceTick() };
 }
 
 // #222: отпечаток настроек ИИ прода — из его /api/health (публичный, без секрета). Кэш 60 с на инстанс.

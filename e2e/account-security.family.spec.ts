@@ -3,6 +3,7 @@
 // Почты — выдуманные, своя на прогон и проект; у проекта свой адрес x-forwarded-for — лимит «20 кодов на IP в час» общий у
 // всех спеков (сайт за localhost видит один IP «unknown»).
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { enterCode } from "./auth-code";
 
 const stamp = () => `${test.info().project.name}-${Date.now().toString(36)}`;
 const IP = () => `198.51.100.${test.info().project.name === "pixel" ? 42 : 41}`;
@@ -18,8 +19,7 @@ async function login(page: Page, email: string) {
   await expect(hint).toBeVisible();
   const code = ((await hint.locator("strong").textContent()) ?? "").trim();
   expect(code).toMatch(/^\d{6}$/);
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
 }
 
 /** Кнопки и поля на телефоне — не ниже 48 px. */
@@ -49,6 +49,9 @@ test("безопасность аккаунта: сессии, выйти на �
     await expect(page.getByTestId("reauth-state")).toContainText("Вы только что подтвердили вход кодом");
     // предупреждения «почта не принимает письма» нет
     await expect(page.getByTestId("email-bounced")).toHaveCount(0);
+    // #1057: прежний ящик не открывается — в кабинете прямо сказано, что смена через поддержку
+    await expect(page.getByTestId("email-lost")).toContainText("Напишите в поддержку");
+    await expect(page.getByTestId("email-lost").getByRole("link")).toHaveAttribute("href", /^mailto:/);
     expect(await page.content()).not.toContain(me);
   });
 

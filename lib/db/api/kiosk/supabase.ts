@@ -9,6 +9,7 @@ import type { FamilyStore } from "../../family/types";
 import {
   AKNC_PACKS,
   buildQueue,
+  elderOnce,
   isUuid,
   KioskError,
   toNewFamily,
@@ -57,6 +58,10 @@ export class SupabaseKioskStore implements KioskStore {
 
   async createElder(orgId: string, input: NewElder) {
     if (!assertOldCenter(orgId, this.on)) throw new KioskError("not_found", "Центр не найден");
+    return elderOnce(input, async (id) => ((await this.records(orgId, id)) ? this.families.getFamilyById(id) : null), () => this.createOldElder(input));
+  }
+
+  private async createOldElder(input: NewElder) {
     const res = await this.families.createFamily(toNewFamily(input, AKNC_PACKS));
     const { data, error } = await this.db.from("families").update({ source: "kiosk" }).eq("id", res.family.id).select("*").single();
     if (error || !data) {

@@ -1,4 +1,4 @@
-// #353 (v2 Q2): /admin/quality/checks → ссылка проверяющему → /review 2.0 с телефона.
+// #353 (v2 Q2; страница — 3А): /admin/reviews, «Проверка перевода: своя ссылка» → ссылка проверяющему → /review 2.0 с телефона.
 //   1) поток: создать ссылку «текст» (2 текста) → пройти оба (правка абзаца с diff, 5 критериев) → готово;
 //      ссылка «слова» (1 текст) → верно / неверно → как правильно → готово; в таблице «готово, N из M»; отозвать → закрыта.
 //   2) экраны (только проект iphone): 390×844 и 430×932 × ko и kk × «текст» и «слова» — снимки e2e-screens/review/*.jpg,
@@ -6,7 +6,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { adminLogin } from "./support";
 
-const PATH = "/admin/quality/checks";
+const PATH = "/admin/reviews";
 
 /** Клиентские компоненты гидратированы (клик до гидратации React не увидит). */
 async function ready(page: Page) {
@@ -16,7 +16,7 @@ async function ready(page: Page) {
 async function openAdmin(page: Page) {
   await adminLogin(page, PATH);
   await page.goto(PATH);
-  await expect(page.getByRole("heading", { name: "Новая ссылка" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Проверка перевода: своя ссылка" })).toBeVisible();
   await ready(page);
 }
 
@@ -24,8 +24,9 @@ async function openAdmin(page: Page) {
 async function createLink(page: Page, o: { pair: "ru-ko" | "ru-kk"; kind: "text" | "terms"; ui?: "ko" | "kk" | "ru"; reviewer: string; count: number }) {
   await openAdmin(page);
   await page.locator(`input[name=pair][value="${o.pair}"]`).check();
-  await page.getByLabel(/Имя/).fill(o.reviewer);
-  if (o.ui) await page.getByLabel("Язык интерфейса").selectOption(o.ui);
+  const form = page.locator("form").filter({ has: page.locator("input[name=pair]") }); // рядом — ссылка на 10 минут со своим «Имя»
+  await form.getByLabel(/Имя/).fill(o.reviewer);
+  if (o.ui) await form.getByLabel("Язык интерфейса").selectOption(o.ui);
   await page.locator(`input[name=kind][value="${o.kind}"]`).check();
   const boxes = page.locator("[data-material] input[type=checkbox]:not([disabled])");
   await expect(boxes.first()).toBeVisible();
@@ -136,13 +137,14 @@ test("Проверки: ссылка «текст» (2) и «слова» (1) �
 
   // ── таблица: готово, N из M → отозвать ──
   await openAdmin(page);
-  const textRow = page.locator("[data-check-link]").filter({ hasText: label }).filter({ hasText: "ru-ko · текст" }).first();
+  const textRow = page.locator("[data-check-link]").filter({ hasText: label }).filter({ hasText: "RU → KR · текст" }).first();
   await expect(textRow.getByTestId("check-phase")).toContainText("готово");
   await expect(textRow.getByTestId("check-progress")).toContainText("2 из 2");
-  const termsRow = page.locator("[data-check-link]").filter({ hasText: label }).filter({ hasText: "ru-kk · слова" }).first();
+  const termsRow = page.locator("[data-check-link]").filter({ hasText: label }).filter({ hasText: "RU → KZ · слова" }).first();
   await expect(termsRow.getByTestId("check-phase")).toContainText("готово");
   await expect(termsRow.getByTestId("check-progress")).toContainText("1 из 1");
-  await textRow.getByRole("button", { name: "Отозвать" }).click();
+  await textRow.getByTestId("revoke").locator("summary").click();
+  await textRow.getByRole("button", { name: "Да, отозвать" }).click();
   await expect(textRow.getByTestId("check-phase")).toContainText("отозвана");
   await page.goto(textPath);
   await expect(page.getByTestId("review-closed")).toBeVisible();

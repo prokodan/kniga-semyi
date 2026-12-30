@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Проверка перевода · Книга семьи",
   robots: { index: false, follow: false },
-  referrer: "no-referrer",
+  referrer: "same-origin",
 };
 
 function Shell({ lang, children }: { lang: BookLang; children: React.ReactNode }) {

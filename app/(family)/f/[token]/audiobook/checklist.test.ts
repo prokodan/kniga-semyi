@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChecklist, head, nameIn, sortIn } from "./checklist";
+import { buildChecklist, head, mustTick, nameIn, sortIn } from "./checklist";
 
 const e = (kind: "person" | "place", name_ru: string, extra: Record<string, unknown> = {}) => ({ kind, name_ru, name_ko: null, ...extra }) as Parameters<typeof nameIn>[0];
 
@@ -34,6 +34,19 @@ describe("А3: чек-лист перед озвучкой", () => {
     expect(c.places).toEqual(["Алматы", "Уштобе"]);
     expect(c.dates).toEqual(["1940", "1945", "1961", "1968"]);
     expect(c.chapters.length).toBeGreaterThan(0);
+  });
+
+  it("#1981: известны главы, которые прочитает диктор, — в списке только они, а не все главы версии", () => {
+    const base = { edition: null, lang: "ru", entities: [], facts: [] };
+    expect(buildChecklist({ ...base, chapters: ["Глава 1. Корни", "Глава 2. Дорога"] }).chapters).toEqual(["Глава 1. Корни", "Глава 2. Дорога"]);
+    expect(buildChecklist({ ...base, chapters: [] }).chapters).toEqual([]);
+    expect(buildChecklist({ ...base, chapters: null }).chapters.length).toBeGreaterThan(2); // текст не прочитался — главы версии
+  });
+
+  it("#1981: пустой список отмечать не просят; главы — всегда", () => {
+    expect(mustTick("people", [])).toBe(false);
+    expect(mustTick("people", ["Мария"])).toBe(true);
+    expect(mustTick("chapters", [])).toBe(true);
   });
 
   it("длинный список — первые 12 и «ещё N»", () => {

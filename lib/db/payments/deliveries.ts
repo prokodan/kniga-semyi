@@ -5,6 +5,8 @@ import { familyRegion } from "@/lib/db/region-scope";
 import { getDbOrNullFor } from "@/lib/db";
 import { sqlFor } from "@/lib/db/sql";
 import type { DbOrTx } from "@/lib/db/sql/core";
+import type { FamilyKeys } from "@/lib/db/keys";
+import { rekeySealed } from "@/lib/db/keys/texts";
 import { memoryPaymentsStore } from "./index";
 
 export interface DeliveryRow {
@@ -13,10 +15,14 @@ export interface DeliveryRow {
   delivery_enc: string;
 }
 
-/** Когда стирать без отметки оператора: заказ закрыт без печати раньше closedBefore или отправлен семье раньше shippedBefore. */
+/**
+ * Когда стирать без отметки оператора: заказ закрыт без печати раньше closedBefore; отправлен семье раньше shippedBefore;
+ * #2052: часть денег вернули, книгу не отправили, и заказ не менялся с partlyBefore.
+ */
 export interface EraseBefore {
   closedBefore: string;
   shippedBefore: string;
+  partlyBefore: string;
 }
 
 export interface DeliveryStore {
@@ -29,6 +35,9 @@ export interface DeliveryStore {
   erase(orderId: string): Promise<boolean>;
   eraseStale(b: EraseBefore): Promise<number>;
 }
+
+/** Привязка шифртекста к семье и заказу (lib/payments/delivery-server.ts). */
+export const deliveryAad = (o: { family_id: string; order_id: string }) => `print:${o.family_id.toLowerCase()}:${o.order_id.toLowerCase()}:delivery`;
 
 const CLOSED = ["cancelled", "failed", "expired", "refunded"] as const;
 const COLS = ["order_id", "family_id", "delivery_enc"] as const;
@@ -68,6 +77,16 @@ export class SqlDeliveryStore implements DeliveryStore {
     return step(async () => (await this.db.deleteFrom("print_deliveries").where("order_id", "=", orderId).returning("order_id").execute()).length > 0);
   }
 
+  /** #1774: адреса одной семьи. */
+  ofFamily(familyId: string) {
+    return step(() => this.db.selectFrom("print_deliveries").select(COLS).where("family_id", "=", familyId).execute());
+  }
+
+  /** #1774: новый шифртекст вместо прежнего; адрес успели поправить или стереть — не трогаем. */
+  async reseal(row: DeliveryRow, next: string) {
+    await step(() => this.db.updateTable("print_deliveries").set({ delivery_enc: next }).where("order_id", "=", row.order_id).where("delivery_enc", "=", row.delivery_enc).execute());
+  }
+
   eraseStale(b: EraseBefore) {
     return step(
       async () =>
@@ -80,6 +99,11 @@ export class SqlDeliveryStore implements DeliveryStore {
               eb.or([
                 eb.and([eb("orders.status", "in", [...CLOSED]), eb("orders.updated_at", "<", b.closedBefore)]),
                 eb.and([eb("orders.print_stage", "=", "shipped"), eb("orders.print_stage_at", "<", b.shippedBefore)]),
+                eb.and([
+                  eb("orders.status", "=", "partially_refunded"),
+                  eb.or([eb("orders.print_stage", "is", null), eb("orders.print_stage", "<>", "shipped")]),
+                  eb("orders.updated_at", "<", b.partlyBefore),
+                ]),
               ]),
             )
             .returning("print_deliveries.order_id")
@@ -111,7 +135,8 @@ export class MemoryDeliveryStore implements DeliveryStore {
       const o = await memoryPaymentsStore().getOrder(id);
       const closed = o && (CLOSED as readonly string[]).includes(o.status) && o.updated_at < b.closedBefore;
       const shipped = o?.print_stage === "shipped" && (o.print_stage_at ?? "") < b.shippedBefore;
-      if ((!o || closed || shipped) && this.rows.delete(id)) n++;
+      const partly = o?.status === "partially_refunded" && o.print_stage !== "shipped" && o.updated_at < b.partlyBefore;
+      if ((!o || closed || shipped || partly) && this.rows.delete(id)) n++;
     }
     return n;
   }
@@ -125,4 +150,21 @@ export function deliveryStore(): DeliveryStore | null {
   const sql = sqlFor("payments", familyRegion());
   if (sql) return new SqlDeliveryStore(sql);
   return getDbOrNullFor(familyRegion()) ? null : memoryDeliveryStore();
+}
+
+/**
+ * #1774: ротация ключа семьи — адреса печати переписать действующей версией. Сколько осталось под старой. hasDb — база у региона есть,
+ * а прямого подключения нет: прочитать строки нечем, поэтому считаем «осталось» — ключ не удаляем.
+ */
+export async function deliveryRekey(region: string, keys: Pick<FamilyKeys, "forWrite" | "forRead">, familyId: string, version: number, hasDb: boolean): Promise<number> {
+  const sql = sqlFor("payments", region);
+  if (!sql) return hasDb ? 1 : 0;
+  const store = new SqlDeliveryStore(sql);
+  const rows = await store.ofFamily(familyId);
+  return rekeySealed(
+    rows.map((r) => ({ fields: [{ value: r.delivery_enc, aad: deliveryAad(r) }], save: ([next]: readonly string[]) => store.reseal(r, next!) })),
+    familyId,
+    version,
+    keys,
+  );
 }

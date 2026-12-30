@@ -8,7 +8,7 @@ import { POST as checkout } from "./route";
 import { memoryPaymentsStore } from "@/lib/db/payments";
 import { memoryDeliveryStore } from "@/lib/db/payments/deliveries";
 import { reissueOrder, reconcilePayments, serverPayments } from "@/lib/payments/server";
-import { eraseDelivery, hasDelivery, printQueueWithDeliveries, readDelivery } from "@/lib/payments/delivery-server";
+import { deliveryEditable, eraseDelivery, hasDelivery, printQueueWithDeliveries, readDelivery } from "@/lib/payments/delivery-server";
 
 const DELIVERY = { name: "Тестовый Получатель", phone: "+7 700 000 00 00", address: "Казахстан, Алматы, улица Примерная, 1, кв. 2" };
 
@@ -128,16 +128,23 @@ describe("адрес живёт столько, сколько нужен", () =
   });
 
   it("сверка стирает: отправлен больше 30 дней назад, закрыт больше суток назад; остальное не трогает", async () => {
-    const [live, sentOld, sentNew, refunded] = [await paid(), await paid(), await paid(), await paid()];
+    const [live, sentOld, sentNew, refunded, partOld, partNew] = [await paid(), await paid(), await paid(), await paid(), await paid(), await paid()];
     const ago = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
     const row = (id: string) => memoryPaymentsStore().orders.find((x) => x.id === id)!;
     Object.assign(row(sentOld.id), { print_stage: "shipped", print_stage_at: ago(31) });
     Object.assign(row(sentNew.id), { print_stage: "shipped", print_stage_at: ago(29) });
     Object.assign(row(refunded.id), { status: "refunded", updated_at: ago(2) });
+    // #2052: вернули часть денег и не отправили — 60 дней без движения
+    Object.assign(row(partOld.id), { status: "partially_refunded", refunded_kzt: 1_000, updated_at: ago(61) });
+    Object.assign(row(partNew.id), { status: "partially_refunded", refunded_kzt: 1_000, updated_at: ago(59) });
     await reconcilePayments();
     expect(await hasDelivery(live)).toBe(true);
     expect(await hasDelivery(sentNew)).toBe(true);
     expect(await hasDelivery(sentOld)).toBe(false);
     expect(await hasDelivery(refunded)).toBe(false);
+    expect(await hasDelivery(partOld)).toBe(false);
+    expect(await hasDelivery(partNew)).toBe(true);
+    // книгу всё-таки печатают — семья может указать адрес заново
+    expect(await deliveryEditable(await order(partOld.id))).toBe(true);
   });
 });

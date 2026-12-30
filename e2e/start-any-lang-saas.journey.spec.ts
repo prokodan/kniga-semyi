@@ -4,7 +4,7 @@
 // Каждая пара: лист → касания по порядку (первый — основной) → скрытое поле book → «Создать книгу» → хаб книги открывается.
 // Семьи вымышленные, только в локальной базе e2e.
 import { expect, test, type Page } from "@playwright/test";
-import { agreeConsent } from "./support";
+import { agreeConsent, openStartCard } from "./support";
 
 const PAIRS = ["kk,ru", "kk", "en", "ko", "uk,ru", "en,kk", "ru,ko"] as const;
 
@@ -22,6 +22,7 @@ test.describe("Л3a: /start — книга на любом языке созда
       test.skip(!(await anyStartOn(page)), "start_v3 / book_any_lang выключены на этом сайте — путь гоняет второй сайт");
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto("/start?country=KZ");
+      await openStartCard(page);
       await page.getByTestId("start-row-book-change").click();
       const sheet = page.getByTestId("sheet-book-any");
       await expect(sheet).toBeVisible();

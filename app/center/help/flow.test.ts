@@ -51,7 +51,7 @@ vi.mock("@/lib/auth/server", () => ({
 const { mail } = vi.hoisted(() => ({ mail: vi.fn<(who: unknown, p: { kind: string }) => Promise<number>>(async () => 1) }));
 const { bill } = vi.hoisted(() => ({ bill: vi.fn(async (..._: unknown[]) => 1) }));
 vi.mock("@/lib/centers/money-mail", () => ({ mailManagers: bill }));
-vi.mock("@/lib/centers/mail-account", () => ({ mailManagers: mail, mailTo: mail }));
+vi.mock("@/lib/centers/mail-account", () => ({ mailManagers: mail, mailTo: (_org: unknown, who: unknown, p: { kind: string }) => mail(who, p) }));
 const staff: { current: { row: Record<string, unknown>; fresh: boolean } | null } = { current: null };
 vi.mock("@/lib/staff/server", async (real) => ({ ...(await real<object>()), currentStaff: async () => staff.current, staffOn: () => true, staffGrants: async () => [], staffHasSuperadmin: async () => true, pinFallbackOn: () => true }));
 
@@ -98,6 +98,7 @@ afterEach(() => {
 });
 
 const PAGES = {
+  home: "app/center/page.tsx",
   stats: "app/center/stats/page.tsx",
   help: "app/center/help/page.tsx",
   ticket: "app/center/help/[id]/page.tsx",
@@ -347,6 +348,17 @@ describe("статистика", () => {
     const r = await statsCsv(new Request(`https://example.test/api/center/stats${y}`));
     return { r, bytes: new Uint8Array(await r.arrayBuffer()) };
   };
+  it("#1954: «Сводка» и «Статистика» считают одинаково — «Готово» это готовые главы, а не собранный файл", async () => {
+    login(A, "staff");
+    await fill(A, "book", 3);
+    await book(A, false);
+    for (let i = 0; i < 2; i++) await book(A);
+    [...center.rows.values()].find((r) => r.org_id === A)!.handed_at = new Date().toISOString();
+    const numbers = (page: string) => [...page.matchAll(/<dt[^>]*>(Записано|Готово|Передано)<\/dt><dd[^>]*>(\d+)/g)].map((m) => [m[1], Number(m[2])]);
+    expect(numbers(await html(PAGES.home))).toEqual([["Записано", 3], ["Готово", 2], ["Передано", 1]]);
+    expect(numbers(await html(PAGES.stats)).slice(0, 3)).toEqual([["Записано", 3], ["Готово", 2], ["Передано", 1]]);
+  });
+
   it("числа на странице и в файле сходятся с базой; имён и названий рассказов нет", async () => {
     login(A);
     await fill(A, "book", 5);
@@ -372,6 +384,8 @@ describe("статистика", () => {
     expect((await csv()).r.status).toBe(401);
     vi.stubEnv("FLAGS_ON", "design_v3");
     expect((await csv()).r.status).toBe(404);
-    for (const f of [PAGES.stats, PAGES.help, PAGES.prints, PAGES.order, PAGES.adminHelp, PAGES.adminPrint]) expect(await html(f), f).toBe("404");
+    for (const f of [PAGES.stats, PAGES.help, PAGES.prints, PAGES.order, PAGES.adminHelp]) expect(await html(f), f).toBe("404");
+    // «Печать» в админке одна для семей и центров: без флага центров страница есть, но не вошедшего уводит на вход
+    expect(await html(PAGES.adminPrint)).toBe("→ /admin");
   });
 });

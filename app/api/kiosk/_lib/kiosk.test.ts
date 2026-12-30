@@ -55,6 +55,19 @@ describe("карточка и очередь киоска (память)", () =>
     expect(view?.storyteller?.id).toBe(storyteller.id);
   });
 
+  it("#2076: общий PIN — повтор с тем же ключом отдаёт ту же книгу, другой ключ — новую", async () => {
+    const { kiosk, families } = setup();
+    const a = await kiosk.createElder(AKNC, { ...elder, idem: "11111111-1111-4111-8111-111111111111" });
+    const b = await kiosk.createElder(AKNC, { ...elder, idem: "11111111-1111-4111-8111-111111111111" });
+    expect(b.family.id).toBe(a.family.id);
+    expect(b.storyteller.id).toBe(a.storyteller.id);
+    expect(families.families.size).toBe(1);
+    expect(families.storytellers.size).toBe(1);
+    await kiosk.createElder(AKNC, { ...elder, idem: "22222222-2222-4222-8222-222222222222" });
+    await kiosk.createElder(AKNC, elder);
+    expect(families.families.size).toBe(3);
+  });
+
   it("чат 2C-1: регион семьи киоска — страна центра, если передан; иначе колонку не пишем", async () => {
     const { kiosk } = setup();
     const withRegion = await kiosk.createElder(AKNC, { ...elder, region: "KZ" });

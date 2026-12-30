@@ -70,6 +70,33 @@ export function spellChapterRow<T extends Pick<BookChapter, "lang" | "title" | "
   };
 }
 
+/** Глава, как её показывают (заголовок, эпиграф, подзаголовки) — тексты по языкам. */
+type ShownTexts = { texts: Partial<Record<string, { title: string | null; epigraph: string | null; text?: string | null } | null>> };
+function spellShown<C extends ShownTexts>(c: C, sp: Speller): C {
+  const texts = Object.fromEntries(
+    Object.entries(c.texts).map(([lang, t]) => [lang, t ? { ...t, title: sp.text(t.title, lang), epigraph: sp.text(t.epigraph, lang) } : t]),
+  );
+  return { ...c, texts };
+}
+
+/**
+ * #883: страница голосов главы (/listen/chapter/…) — названия рассказов, подзаголовок и эпиграф с новым написанием имён,
+ * как страница голоса рассказа (/listen/<рассказ>). Название рассказа бывает русским и у
+ * книги на другом языке: корейское (хангыль) — корейскими заменами, остальные — русским написанием, как у переводов.
+ */
+export function spellChapterVoices<
+  T extends { voices: readonly { title: string | null; source?: string }[]; chapter: ShownTexts | null; anyChapter?: ShownTexts | null },
+>(v: T, sp: Speller): T {
+  if (!sp.active) return v;
+  const langOf = (t: string | null | undefined) => (/\p{Script=Hangul}/u.test(t ?? "") ? "ko" : "ru");
+  return {
+    ...v,
+    voices: v.voices.map((x) => ({ ...x, title: sp.text(x.title, langOf(x.title)), ...(x.source ? { source: sp.text(x.source, langOf(x.source)) } : {}) })),
+    chapter: v.chapter ? spellShown(v.chapter, sp) : null,
+    ...(v.anyChapter ? { anyChapter: spellShown(v.anyChapter, sp) } : {}),
+  };
+}
+
 /**
  * Состав внуков сказки поменялся после написания: те, к кому обратилась сказка (с новым написанием), и те, кому она была бы
  * адресована сейчас (внуки древа с галочкой). Переименование — не перемена: старое имя проходит через замены.

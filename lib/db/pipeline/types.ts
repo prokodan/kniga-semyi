@@ -49,7 +49,7 @@ export interface FamilyLangsRow {
 export interface PipelineOps {
   /** Стоят на шаге: статус из `statuses`, `updated_at` раньше `before`, старые первыми; без тех, кто ждёт бюджета ИИ (#1925). Ошибка базы — «stories: …». */
   stuckStories(q: { statuses: readonly string[]; before: string; limit: number }): Promise<KickRow[]>;
-  /** #1925: ждут бюджета ИИ (отметка BUDGET_WAIT в error), не пробовали с `before`, старые первыми. */
+  /** #1925, #1715: ждут бюджета ИИ или согласия семьи (отметки HOURLY_WAITS в error), не пробовали с `before`, старые первыми. */
   budgetWaiting(q: { statuses: readonly string[]; before: string; limit: number }): Promise<KickRow[]>;
   /** Поздние попытки failed по перегрузке (#98): ошибка начинается с `errorPrefix`, не уточнения, не пробовали с `retriedBefore`, созданы после `createdAfter`. */
   lateFailedStories(q: { errorPrefix: string; retriedBefore: string; createdAfter: string; attemptsBelow: number; limit: number }): Promise<KickRow[]>;

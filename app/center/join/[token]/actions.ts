@@ -3,13 +3,13 @@
 // этот центр. Любая недействующая ссылка — один и тот же экран.
 import { redirect } from "next/navigation";
 import { currentAccount } from "@/lib/auth/server";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { joinCenter } from "@/lib/centers/people";
 import { chooseCenter, dropSupportCookie } from "@/lib/centers/session";
 
 export async function joinAction(fd: FormData): Promise<void> {
   const token = String(fd.get("token") ?? "");
-  if (!centersOn() || !/^[0-9a-f]{64}$/.test(token)) redirect("/center");
+  if (!(await centersForMe()) || !/^[0-9a-f]{64}$/.test(token)) redirect("/center");
   const page = `/center/join/${token}`;
   const me = await currentAccount();
   if (!me) redirect(`/login?next=${encodeURIComponent(page)}`);

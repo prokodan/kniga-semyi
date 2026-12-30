@@ -6,6 +6,7 @@
 //   (log / dev, по умолчанию); шаблоны не зависят от адаптера. Шаблон receipt (Т3): S3d — отправляется владельцу при оплате живыми деньгами (lib/payments/after-paid.ts).
 // Чистый модуль: без окружения и server-only.
 import { centerMailText, type CenterMailParams } from "./centers";
+import { familyMoveText, type FamilyMoveMailParams } from "./move";
 import { ROD_NOTICE, ROD_REMINDER, ROD_WHERE, type RodNoticeKind } from "./rod/texts";
 
 export type MailTemplate =
@@ -29,15 +30,23 @@ export type MailTemplate =
   | "owner_transfer_ask"
   | "owner_transferred"
   | "account_deleted"
+  | "family_move"
   | "rod_notice"
   | "rod_reminder"
-  | "center_mail";
+  | "center_mail"
+  | "support_email_confirm"
+  | "support_email_notice"
+  | "support_email_done";
 
 /** Т15 (#1179): письма с отпиской — только напоминания; служебные (код, чек, удаление, архив) и вехи заголовков отписки не имеют. */
 export const REMINDER_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["lc_inactive", "lc_roots_ready", "rod_reminder"]);
 
-/** Шаблоны с одноразовым кодом: в очередь повторов не попадают (код живёт 10 минут, человек запросит новый сам). */
-export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code", "invite", "promo_code", "reviewer_reward"]);
+/**
+ * Шаблоны с одноразовым кодом: в очередь повторов не попадают (код живёт 10 минут, человек запросит новый сам).
+ * Ф9: support_email_* — код и одноразовые ссылки смены почты через поддержку; «Это не я» уходит и на адрес с пометкой «не
+ * принимает письма»: предупредить прежний ящик пробуем всегда.
+ */
+export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code", "invite", "promo_code", "reviewer_reward", "support_email_confirm", "support_email_notice"]);
 
 /**
  * А2 (#1667): письма, которые в очередь повторов не кладём — со ссылкой подтверждения (ссылка — секрет, как код; в задании
@@ -114,6 +123,16 @@ export interface MailParams {
   owner_transferred: { side: "old" | "new"; masked: string | null; url: string };
   /** А2: аккаунт удалён по просьбе владельца аккаунта. url — главная сайта. Без имён и книг. */
   account_deleted: { url: string };
+  /**
+   * Ф9 (#2042, флаг support_email_change): поддержка меняет почту, к которой у человека нет доступа. confirm — на НОВЫЙ адрес: код
+   * и страница, где человек вводит его сам (прежний адрес не называем: ящик может быть чужим). notice — на ПРЕЖНИЙ адрес: url —
+   * «Это не я», masked — маска нового. done — почта сменилась: side old — прежнему, new — новому; url — вход.
+   */
+  support_email_confirm: { code: string; url: string };
+  support_email_notice: { url: string; masked: string };
+  support_email_done: { side: "old" | "new"; masked: string; url: string };
+  /** Ф5 (#1717, флаг regions_v1): книга переезжает в другой регион хранения — когда и что будет. Тексты — lib/mail/move.ts. */
+  family_move: FamilyMoveMailParams;
   /**
    * Р5д (флаг rod_v1, lib/mail/rod): новость Рода владельцу книги. Только вид новости и ссылка: ни имён, ни чисел, ни текста подсказки,
    * ни причин. url — вход с возвратом в кабинет книги.
@@ -287,6 +306,58 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
       ].join("\n"),
     };
   }
+  if (template === "support_email_confirm") {
+    const p = params as MailParams["support_email_confirm"];
+    return {
+      subject: "Подтвердите новую почту — «Книга семьи»",
+      text: [
+        "Здравствуйте!",
+        "",
+        "Вы попросили поддержку «Книги семьи» сменить почту аккаунта на эту.",
+        `Ваш код: ${p.code}`,
+        "",
+        `Введите его сами на этой странице: ${p.url}`,
+        "Код действует 24 часа. Никому его не говорите: поддержка код не спрашивает.",
+        "",
+        "Если вы не просили менять почту — ничего не делайте, без кода ничего не изменится.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
+  if (template === "support_email_notice") {
+    const p = params as MailParams["support_email_notice"];
+    return {
+      subject: "Поддержка меняет почту вашего аккаунта — «Книга семьи»",
+      text: [
+        "Здравствуйте!",
+        "",
+        `Нас попросили сменить почту вашего аккаунта в «Книге семьи» на ${p.masked}. Она изменится не раньше чем через 24 часа.`,
+        "",
+        `Если это не вы, остановите смену: ${p.url}`,
+        "",
+        "Если это вы — ничего делать не нужно.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
+  if (template === "support_email_done") {
+    const p = params as MailParams["support_email_done"];
+    return {
+      subject: "Почта аккаунта изменена — «Книга семьи»",
+      text: [
+        "Здравствуйте!",
+        "",
+        p.side === "new" ? "Почта вашего аккаунта в «Книге семьи» изменена на эту. Теперь входите с ней." : `Почта вашего аккаунта в «Книге семьи» теперь ${p.masked}.`,
+        "Мы вышли из аккаунта на всех устройствах.",
+        "",
+        ...(p.side === "new" ? [`Войти: ${p.url}`] : ["Если это были не вы — ответьте на это письмо как можно скорее, мы поможем."]),
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
   if (template === "email_changed") {
     const p = params as MailParams["email_changed"];
     return {
@@ -407,6 +478,11 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
         "Книга семьи",
       ].join("\n"),
     };
+  }
+  if (template === "family_move") {
+    const p = params as MailParams["family_move"];
+    const m = familyMoveText(p, "ru");
+    return { subject: `${m.subject} — «Книга семьи»`, text: ["Здравствуйте!", "", m.lead, m.pause, m.safe, m.after, "", m.ask, "", "Кабинет книги:", p.url, "", "Книга семьи"].join("\n") };
   }
   if (template === "center_mail") {
     const p = params as MailParams["center_mail"];
@@ -617,6 +693,12 @@ export class DevMailer extends LogMailer {
   override readonly mode = "dev" as const;
   override async send<T extends MailTemplate>(template: T, to: string, params: MailParams[T]): Promise<SendResult> {
     await super.send(template, to, params);
+    // Ф9: код со страницей и «Это не я» — на экран сотрудника (только dev: staging / локально, e2e)
+    if (template === "support_email_confirm") {
+      const p = params as MailParams["support_email_confirm"];
+      return { shown: `${p.url} · ${p.code}` };
+    }
+    if (template === "support_email_notice") return { shown: (params as MailParams["support_email_notice"]).url };
     if (CODE_TEMPLATES.has(template)) return { shown: (params as MailParams["login_code"]).code };
     // А2 (#1667): ссылка подтверждения передачи книги — на экран владельца (только dev: staging / локально, e2e)
     if (template === "owner_transfer_ask") return { shown: (params as MailParams["owner_transfer_ask"]).url };

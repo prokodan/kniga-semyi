@@ -63,7 +63,7 @@ export async function hideMicHint(page: Page) {
 }
 
 export const LISTEN = "record-listen";
-const MAIN_BUTTONS = "[data-testid=record-start], [data-testid=record-done], [data-testid=record-send]";
+const MAIN_BUTTONS = "[data-testid=record-start], [data-testid=record-done], [data-testid=record-send], [data-testid=record-auto-cancel]";
 
 /** Что закрыто или за краем экрана — без прокрутки рукой, как увидел рассказчик. Пусто — всё видно. */
 async function hidden(page: Page, listen: string): Promise<{ question: string[]; button: string[]; note: string }> {
@@ -117,7 +117,7 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `e2e-screens/question-visible/${name}.jpg`, type: "jpeg", quality: 45, scale: "css" });
 }
 
-/** Четыре состояния записи: готов → идёт запись → пауза → запись готова (не отправляем). */
+/** Состояния записи: готов → идёт запись → пауза → «Отправляем…» (если само) → запись готова (не отправляем). */
 export async function walkStates(page: Page, check: (state: string) => Promise<void>) {
   await expect(page.getByTestId("record-start")).toBeVisible({ timeout: 30_000 });
   await check("готов");
@@ -128,6 +128,21 @@ export async function walkStates(page: Page, check: (state: string) => Promise<v
   await expect(page.getByTestId("record-resume")).toBeVisible();
   await check("пауза");
   await page.getByTestId("record-done").click();
+  // #816 (send_on_done): «Готово» само отправляет через 10 секунд. Останавливаем часы страницы, чтобы успеть посмотреть все размеры, потом отменяем
+  const auto = page.getByTestId("record-auto-cancel");
+  await expect(auto.or(page.getByTestId("record-send"))).toBeVisible();
+  if (await auto.isVisible()) {
+    await page.evaluate(() => {
+      const now = Date.now();
+      Object.assign(window, { __now: Date.now });
+      Date.now = () => now;
+    });
+    await check("отправляем");
+    await page.evaluate(() => {
+      Date.now = (window as unknown as { __now: () => number }).__now;
+    });
+    await auto.click();
+  }
   await expect(page.getByTestId("record-send")).toBeVisible();
   await check("после записи");
 }

@@ -23,7 +23,7 @@ import { createAction, mailAction } from "./actions";
 import { isGoodHandNote, isHandNote } from "./notes";
 
 export const dynamic = "force-dynamic";
-export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getT()).t("ch.hand.title"), robots: { index: false, follow: false }, referrer: "no-referrer" });
+export const generateMetadata = async (): Promise<Metadata> => ({ title: (await getT()).t("ch.hand.title"), robots: { index: false, follow: false }, referrer: "same-origin" });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TEXT = "text-body-v3 text-walnut";

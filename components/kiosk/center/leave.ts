@@ -2,11 +2,11 @@
 // Ц4: переход между режимами планшета — всегда целой страницей. Так экран рисует сервер (он помнит режим и день), а в памяти вкладки
 // не остаётся списков, к которым вернула бы кнопка «Назад».
 import { useCallback } from "react";
-import { kioskLangCookie } from "@/lib/centers/kiosk/lang";
+import { chooseKioskLang } from "@/lib/centers/kiosk/lang";
 
 export function useLeave() {
   return useCallback((to: string, opts: { forgetLang?: boolean } = {}) => {
-    if (opts.forgetLang) document.cookie = kioskLangCookie(null);
+    if (opts.forgetLang) chooseKioskLang(null);
     window.location.assign(to);
   }, []);
 }

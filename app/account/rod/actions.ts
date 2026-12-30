@@ -22,7 +22,7 @@ export async function createInviteAction(fd: FormData) {
     await s.acceptWarning(by);
     // Р5г, случай 11: книга уже в Роде — зовём в него или в «Отдельный Род»
     const rod = fd.get("rod") === "new" ? { separate: true } : { rod: id(fd, "rod") };
-    made = (await s.invite(by, { anchor: person, ...rod })).id;
+    made = (await s.invite(by, { anchor: person, key: String(fd.get("key") ?? ""), ...rod })).id;
   } catch (e) {
     r = refused(e, "ссылка не создана"); // i18n-ok
   }

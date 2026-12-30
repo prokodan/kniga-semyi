@@ -20,7 +20,7 @@ export const audiobookUi: Record<keyof typeof RU, string> = {
   "abu.status.awaiting_confirm.reader": "Кітап иесінің тексеруін күтуде",
   "abu.status.queued": "Кезекте — жақында бастаймыз",
   "abu.status.building": "Жиналуда: {total} тараудың {done}-і дайын",
-  "abu.status.buildingStart": "Жиналуда: тарауларды дайындап жатырмыз",
+  "abu.status.buildingStart": "Бірінші тарауды дайындап жатырмыз",
   "abu.status.ready": "Дайын",
   "abu.status.failed": "Жинау сәтсіз аяқталды. Біз қазір анықтап жатырмыз және сізге жазамыз.",
   "abu.status.slow": "Жинау әдеттегіден ұзаққа созылып жатыр. Біз бақылап отырмыз — бетті жаба беріңіз, дайын тараулар осында пайда болады.",

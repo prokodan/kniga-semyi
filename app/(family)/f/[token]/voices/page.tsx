@@ -4,12 +4,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/ui/AppHeader";
-import { canWriteHere } from "@/lib/authz/server";
+import { canWriteHere, familyForAction } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
+import { kinOn } from "@/lib/db/kin";
 import { getT } from "@/lib/i18n/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
-import { voiceLimit } from "@/lib/voices/flag";
+import { kinWithVoices, voiceLimit } from "@/lib/voices/flag";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
+import { KinManage } from "../kin/KinManage";
+import { loadKin } from "../kin/load";
 import { FamilyVoices } from "./FamilyVoices";
 
 export const dynamic = "force-dynamic";
@@ -29,16 +32,38 @@ export default async function FamilyVoicesPage({ params }: { params: Promise<{ t
   if (!max) notFound();
   const canWrite = await canWriteHere(token, family.id);
   const tk = encodeURIComponent(token);
+  // П1 (#2064, флаг kin_one_screen): «Внуки спрашивают» — на этом же экране, тому же, кому открыт отдельный (kin_manage)
+  const asker = kinWithVoices(family) && (await kinOn(family)) ? await familyForAction(token, "kin_manage").catch(() => null) : null;
+  const kin = asker ? await loadKin(asker) : null;
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8" data-testid="family-voices">
       <nav className="flex min-h-14 items-center border-b border-line">
         <BackLink href={`/f/${tk}`}>← {family.name}</BackLink>
       </nav>
       <header className="flex flex-col gap-2">
-        <h1 className="font-serif text-3xl leading-tight font-semibold">{t("fv.fam.title")}</h1>
-        <p className="text-ink-soft">{t("fv.fam.lead")}</p>
+        <h1 className="font-serif text-3xl leading-tight font-semibold">{t(kin ? "fv.fam.both" : "fv.fam.title")}</h1>
+        <p className="text-ink-soft">{t(kin ? "fv.fam.bothSub" : "fv.fam.lead")}</p>
       </header>
-      <FamilyVoices token={token} max={max} canWrite={canWrite} />
+      {kin ? (
+        <>
+          <section className="flex flex-col gap-4" aria-labelledby="voices-title">
+            <h2 id="voices-title" className="font-serif text-2xl font-semibold">
+              {t("fv.fam.title")}
+            </h2>
+            <p className="text-ink-soft">{t("fv.fam.lead")}</p>
+            <FamilyVoices token={token} max={max} canWrite={canWrite} />
+          </section>
+          <section id="kin" className="flex scroll-mt-4 flex-col gap-4 border-t border-line pt-6" aria-labelledby="kin-title" data-testid="family-kin">
+            <h2 id="kin-title" className="font-serif text-2xl font-semibold">
+              {t("kin.manage.title")}
+            </h2>
+            <p className="text-ink-soft">{t("kin.manage.lead")}</p>
+            <KinManage token={token} link={kin.link} rows={kin.rows} />
+          </section>
+        </>
+      ) : (
+        <FamilyVoices token={token} max={max} canWrite={canWrite} />
+      )}
     </main>
   );
 }

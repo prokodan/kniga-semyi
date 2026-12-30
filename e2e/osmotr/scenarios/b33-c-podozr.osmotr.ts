@@ -1,5 +1,5 @@
 // Б3-3: подозрения по центру из COVERAGE.md — П-08, П-21, П-22, П-25. Каждое — отдельный сценарий, прогоняется дважды.
-import { center, ago, base, bookFromTablet, bookRow, DAY, db, expect, grant, LATER, letters, must, tablet, units } from "../b33";
+import { center, ago, base, bookFromTablet, bookRow, DAY, db, expect, grant, LATER, letters, must, settle, tablet, units } from "../b33";
 import { osmotr } from "../stand";
 
 osmotr("П-21 Старейшина: двойное нажатие «Добавить старейшину»", { role: "руководитель" }, async ({ page, osm }) => {
@@ -38,6 +38,7 @@ osmotr("П-22 Счёт: повторное нажатие и письмо «сч
   const invoices = async () => (await must<unknown[]>("счета", db().from("org_invoices").select("id").eq("org_id", c.org))).length;
   await osm.step("Набрать 30 книг", async () => {
     await page.goto("/center/balance/buy");
+    await settle(page); // набранное до загрузки скриптов — отдельный сценарий в b32-tsentr
     await page.locator("[data-item=book] input").fill("30");
     await expect(page.getByTestId("buy-go")).toBeEnabled();
   });
@@ -143,10 +144,13 @@ osmotr("П-08 Начатый подарок старше 90 дней нельз�
   await osm.check("У начатого подарка есть «Отозвать подарок»", async () => {
     await expect(page.getByTestId("gift-revoke")).toHaveCount(1, { timeout: 5000 });
   });
-  await osm.check("Или книгу можно вернуть на странице «Баланс»", async () => {
-    await page.goto("/center/balance");
-    osm.note(`баланс ${(await units(c.org)).join("/")}, блок «ждут первой главы»: ${await page.getByTestId("balance-waiting").count()}`);
-    await expect(page.getByTestId("balance-waiting").locator("details")).toHaveCount(1, { timeout: 5000 });
+  await osm.check("Отозвал подарок: книга вернулась на баланс", async () => {
+    // #1934: начатый подарок отзывают на странице ссылок; блок «Ждут первой главы» на «Балансе» — про книги с планшета
+    const gift = page.locator("[data-gift=started]");
+    await gift.locator("summary").click();
+    await gift.locator("form button[type=submit]").click();
+    await expect.poll(async () => (await units(c.org)).join("/"), { timeout: 15_000 }).toBe("5/0");
+    await expect(page.locator("[data-gift=revoked]")).toHaveCount(1);
   });
 });
 

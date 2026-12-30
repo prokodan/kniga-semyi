@@ -51,7 +51,7 @@ const VOICE_SPECS = /(question-voice|voice-sync)\.family\.spec\.ts/;
  * Спеки, которые сверяются с `project.name === "iphone"`, и tales (на него смотрит /admin/tales) оставлять в iphone.
  */
 const IPHONE_2_SPECS =
-  /[\\/](center|[\w-]+\.center|(centers-[\w-]+|rod-[\w-]+|family-tree|tree-screens|tree|narrator-tree|accounts|account-[\w-]+|cabinet|books-nav|recorder|long-record|question-visible|langs-ui|languages-n2|lang-change|lang-live)\.family)\.spec\.ts$/;
+  /[\\/](center|[\w-]+\.center|(centers-[\w-]+|rod-[\w-]+|family-tree|tree-screens|tree|narrator-tree|accounts|account-[\w-]+|cabinet|books-nav|recorder|long-record|send-on-done|question-visible|langs-ui|languages-n2|lang-change|lang-live)\.family)\.spec\.ts$/;
 
 // Обычный прогон: все флаги включены (FLAGS_ON не задан).
 const flagsOnProjects: Project[] = [

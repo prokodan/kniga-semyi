@@ -37,6 +37,9 @@ export function json(value: unknown): RawBuilder<JsonParam> {
   return sql<JsonParam>`cast(cast(${text} as text) as jsonb)`;
 }
 
+/** Ф3: jsonb-колонка равна значению — «условная запись»: меняем, только если строку не успели поменять. */
+export const jsonIs = (column: string, value: unknown): RawBuilder<boolean> => sql<boolean>`${sql.ref(column)} = ${json(value)}`;
+
 /** Текущее время базы для updated_at и т. п. (одни часы на все экземпляры функций). */
 export const now = (): RawBuilder<string> => sql<string>`now()`;
 

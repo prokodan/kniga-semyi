@@ -839,7 +839,7 @@ describe("решения Данила 04.12 (по прогону 47173527943)", 
       const own = deep.filter((x) => x.kind !== "f" && x.text.endsWith(plainQ));
       expect(own.length).toBeGreaterThanOrEqual(2);
       for (const x of own) expect(x.text, x.questionId).toMatch(/Вы рассказывали: «[^«»]+»\. А что вам особенно запомнилось из этого\?$/);
-      expect(deep.find((x) => x.questionId === "hardship-02")?.text).toMatch(/^Вы рассказывали: «После войны голодно[^»]*»\. Расскажите об этом подробнее — каким было ваше детство в те годы\?/);
+      expect(deep.find((x) => x.questionId === "hardship-02")?.text).toMatch(/^Вы рассказывали: «После войны голодно[^»]*»\. А каким было ваше детство после войны\?/);
     });
   });
 });

@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { familyForAction } from "@/lib/authz/server";
 import { flagFor } from "@/lib/source-flag";
 import { get as getAudiobook } from "@/lib/audiobook";
+import { loadTrackAText } from "@/lib/audiobook/text-source";
 import { isEdition } from "@/content/editions";
 import { entityService } from "@/lib/entities";
 import { AUDIOBOOK_REDO_SKU, audiobookLangName } from "@/lib/payments/audiobook";
@@ -60,10 +61,18 @@ export default async function ConfirmPage({ params }: { params: Promise<{ token:
   }
 
   const svc = entityService();
-  const [entities, chapters, prices] = await Promise.all([svc.list(family.id).catch(() => []), svc.chapters(family.id).catch(() => []), audiobookPrices().catch(() => null)]);
+  const edition = isEdition(row.edition) ? row.edition : null;
+  // #1981: главы — из того же плана, по которому читает диктор: пустых разделов в списке нет
+  const [entities, chapters, prices, text] = await Promise.all([
+    svc.list(family.id).catch(() => []),
+    svc.chapters(family.id).catch(() => []),
+    audiobookPrices().catch(() => null),
+    loadTrackAText({ family_id: family.id, lang: row.lang, edition }).catch(() => null),
+  ]);
   const list = buildChecklist({
-    edition: isEdition(row.edition) ? row.edition : null,
+    edition,
     lang: row.lang,
+    chapters: text?.plan.chapters.map((c) => c.label),
     entities,
     facts: chapters.flatMap((c) => c.facts ?? []),
     storyteller: reader.storyteller,

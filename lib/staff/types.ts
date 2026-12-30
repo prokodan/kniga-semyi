@@ -84,6 +84,8 @@ export interface StaffStore {
 export interface PlatformStore {
   getSetting(key: string): Promise<string | null>;
   setSetting(key: string, value: string, at: string): Promise<void>;
+  /** Ф3: записать, только если значение с момента чтения не поменяли (from — прочитанное; null — строки не было). false — поменяли. */
+  swapSetting(key: string, from: string | null, to: string, at: string): Promise<boolean>;
   setRegionDefault(country: string, regionId: string, at: string): Promise<void>;
 }
 

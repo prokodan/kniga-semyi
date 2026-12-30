@@ -254,6 +254,7 @@ osmotr("7-25, 7-26 Чужой центр и ручки без права", { rol
     await p.getByTestId("hand-make-card").click();
     await expect(p.getByTestId("hand-live")).toBeVisible();
     await p.goto("/center/balance/buy");
+    await settle(p); // набранное до загрузки скриптов — отдельный сценарий в b32-tsentr
     await p.locator("[data-item=book] input").fill("1");
     await p.getByTestId("buy-go").click();
     await expect(p.locator("[data-invoice=issued]")).toHaveCount(1);
@@ -337,6 +338,7 @@ osmotr("7-14, 7-15, 7-16 Кабинет АКНЦ по общему PIN", { role:
 osmotr("10-65, 10-71 Оператор и PIN: деньги центра", { role: "оператор" }, async ({ page, osm }) => {
   const c = await center(osm, page, "Оператор");
   await page.goto("/center/balance/buy");
+  await settle(page); // набранное до загрузки скриптов — отдельный сценарий в b32-tsentr
   await page.locator("[data-item=book] input").fill("2");
   await page.getByTestId("buy-go").click();
   await expect(page.locator("[data-invoice=issued]")).toHaveCount(1);

@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { requireTablet } from "@/lib/authz/server";
+import { requestOrigin } from "@/lib/auth/server";
 import { eventActor } from "@/lib/centers/events";
 import { codeKey, isVolunteerCode, volunteerCodeHmac } from "@/lib/centers/kiosk/codes";
+import { warnBadCodes } from "@/lib/centers/kiosk/bad-codes";
 import { nextDayEnd } from "@/lib/centers/kiosk/day";
 import { CENTER } from "@/lib/centers/settings";
 import { requireTabletStore } from "@/lib/db/centers/kiosk";
@@ -32,6 +34,7 @@ export async function POST(req: Request) {
     });
     if (r.r === "ok") return ok({ volunteer: r.volunteerName });
     if (r.r === "gone") throw new KioskAuthError(GONE);
+    if (r.r === "paused" && r.fresh) await warnBadCodes(org, now, requestOrigin(req.headers) ?? "");
     if (r.r === "paused") return ok({ error: "paused", minutes: Math.max(1, Math.ceil((Date.parse(r.until) - now.getTime()) / 60_000)), message: "Слишком много ошибок. Подождите." }, 429);
     return ok({ error: "wrong", left: r.left, message: "Код не подошёл." }, 422);
   } catch (e) {

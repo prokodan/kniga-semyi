@@ -16,13 +16,13 @@ export function nightJobs(): JobDef[] {
       maxAttempts: 1,
       enabled: () => centersOn(),
       async run() {
-        const [{ tabletStore }, { stillRecording }] = await Promise.all([import("@/lib/db/centers/kiosk"), import("../kiosk/day")]);
+        const [{ tabletStore }, { stillRecording }, { onlyOpen }] = await Promise.all([import("@/lib/db/centers/kiosk"), import("../kiosk/day"), import("../shown")]);
         const store = tabletStore();
         if (!store) return { note: { skipped: "off" } };
         const now = new Date();
         let closed = 0;
         let recording = 0;
-        for (const d of await store.dueDays(now)) {
+        for (const d of await onlyOpen(await store.dueDays(now), (x) => x.orgId)) {
           if (stillRecording({ family_id: d.familyId, last_seen_at: d.lastSeenAt }, now)) recording++;
           else if (await store.closeDay(d.orgId, d.tabletId, "night", { kind: "job" })) closed++;
         }

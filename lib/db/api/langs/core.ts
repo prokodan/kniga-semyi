@@ -13,5 +13,7 @@ export interface LangsRepo {
   /** Готовые главы из списка → «переводится» (ошибка сбрасывается). Остальные статусы не трогаем. */
   markTranslating(ids: string[]): Promise<void>;
   saveConsent(row: Omit<BookLangConsent, "id" | "agreed_at">): Promise<void>;
+  /** #1932: какими были языки книги до смены семьёй (reason = change), последние первыми */
+  earlierLangs(familyId: string): Promise<BookLang[][]>;
   saveOrder: SaveLangOrder;
 }

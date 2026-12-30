@@ -16,7 +16,7 @@ export function WaitSkip(props: { onSkip: () => void; className: string; size?: 
     return (
       <p data-wait-indicator className="flex min-h-12 items-center justify-center gap-3" aria-hidden>
         {[0, 1, 2].map((i) => (
-          <span key={i} className={`inline-block ${dot} animate-pulse rounded-full bg-seal`} style={{ animationDelay: `${i * 300}ms` }} />
+          <span key={i} className={`inline-block ${dot} motion-safe:animate-pulse rounded-full bg-seal`} style={{ animationDelay: `${i * 300}ms` }} />
         ))}
       </p>
     );

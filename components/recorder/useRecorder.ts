@@ -21,6 +21,7 @@ import { lastPartSec, partDue } from "./long";
 import { acquireMic, dropMic } from "./mic";
 import { blobType, browserMime, formatTime, isAppleWebKit } from "./mime";
 import { setSpeechBlocked, silenceSpeech } from "./silence";
+import { rememberUploaded } from "./uploaded";
 
 export type RecorderState = "idle" | "requesting" | "recording" | "paused" | "stopped" | "error";
 
@@ -39,6 +40,8 @@ export interface Take {
   mime: string;
   durationSec: number;
   source: "mic" | "file";
+  /** #816: чем закончилась запись с микрофона — само уходит только законченное кнопкой «Готово» (auto-send.ts) */
+  stoppedBy?: "user" | "limit" | "interrupted";
   /** #65: запись восстановлена из черновика — что записал в него экран (вопрос и т. п.) */
   restored?: DraftMeta;
   /** #677 D: запись длиннее одной части — все части по порядку (две и больше); у обычной записи поля нет */
@@ -259,7 +262,7 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
       }
       writer?.finish(durationSec, type);
       setElapsed(durationSec);
-      setTake(takeOf(all, durationSec));
+      setTake({ ...takeOf(all, durationSec), stoppedBy: stopReason.current });
       if (stopReason.current === "limit") setNotice(tRef.current("recr.limit", { n: Math.round(maxSec / 60) }));
       setState("stopped");
     };
@@ -399,7 +402,9 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
       if (!alive || !d || stateRef.current !== "idle") return;
       // #677 D: черновик длинной записи — частями, как их писал телефон (каждая — свой файл)
       const raw = d.parts?.length ? d.parts.map((p) => ({ blob: p.blob, mime: d.mime, durationSec: p.durationSec })) : [{ blob: d.blob, mime: d.mime, durationSec: d.durationSec }];
-      setTake(takeOf(raw, d.durationSec, d.meta));
+      const found = takeOf(raw, d.durationSec, d.meta);
+      if (d.uploaded) rememberUploaded(found, d.uploaded); // #816: повтор отправки — тот же путь, а не второй рассказ
+      setTake(found);
       setElapsed(d.durationSec);
       setNotice(
         d.durationSec > 0 ? tRef.current("recr.foundDur", { time: formatTime(d.durationSec) }) : tRef.current("recr.found"),

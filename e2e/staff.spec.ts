@@ -8,7 +8,8 @@
 // Письма — адаптер dev: код виден на экране входа (data-testid="dev-code"). Свой x-forwarded-for — лимит «20 кодов на IP в час».
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { adminLogin, familyIdByToken } from "./support";
+import { adminLogin, adminMenu, familyIdByToken } from "./support";
+import { enterCode } from "./auth-code";
 
 const IP = "198.51.100.33";
 test.use({ extraHTTPHeaders: { "x-forwarded-for": IP } });
@@ -16,7 +17,7 @@ test.describe.configure({ mode: "serial" });
 
 const run = Date.now().toString(36);
 const mail = (tag: string) => `${tag}-${run}@e2e.test`;
-const EMAILS = { a: mail("sa-a"), b: mail("sa-b"), support: mail("support"), lab: mail("lab"), owner: mail("owner") };
+const EMAILS = { a: mail("sa-a"), b: mail("sa-b"), support: mail("support"), lab: mail("lab"), owner: mail("owner"), fresh: mail("fresh") };
 
 function db(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -30,6 +31,9 @@ async function cleanStaff() {
   const d = db();
   const g = await d.from("break_glass_grants").delete().not("id", "is", null);
   if (g.error) throw new Error(`e2e: break_glass_grants: ${g.error.message}`);
+  // Ф9 (#2042): заявки на смену почты ссылаются на сотрудника, который их начал
+  const c = await d.from("support_email_changes").delete().not("id", "is", null);
+  if (c.error) throw new Error(`e2e: support_email_changes: ${c.error.message}`);
   const s = await d.from("staff").delete().not("id", "is", null);
   if (s.error) throw new Error(`e2e: staff: ${s.error.message}`);
 }
@@ -40,8 +44,7 @@ async function enterDevCode(page: Page) {
   await expect(hint).toBeVisible();
   const code = ((await hint.locator("strong").textContent()) ?? "").trim();
   expect(code).toMatch(/^\d{6}$/);
-  await page.getByTestId("auth-code").fill(code);
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, code);
 }
 
 /** Вход сотрудника кодом на почту, как в /admin → «Войти кодом на почту». */
@@ -85,7 +88,7 @@ test("суперадминка: сотрудники, break-glass до журн�
     await test.step("PIN заводит первого суперадмина; дальше правит только сотрудник кодом на почту", async () => {
       await adminLogin(page, "/admin/staff");
       await page.goto("/admin/staff"); // после входа по PIN админка возвращает на /admin
-      await expect(page.getByRole("heading", { name: "Сотрудники и роли" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Сотрудники", level: 1 })).toBeVisible();
       await expect(page.getByText("Суперадминов ещё нет")).toBeVisible();
       await addStaff(page, EMAILS.a, "суперадмин");
       // вышли из PIN-сессии: суперадмин есть — теперь PIN правку сотрудников не открывает
@@ -95,9 +98,8 @@ test("суперадминка: сотрудники, break-glass до журн�
     await test.step("вход сотрудника кодом на почту → «Сотрудники и роли»; почты на экране нет, только маска", async () => {
       await staffLogin(page, EMAILS.a, "/admin");
       await expect(page.getByTestId("admin-who")).toContainText("роль: суперадмин");
-      await expect(page.getByTestId("admin-super")).toContainText("Сотрудники и роли");
-      await page.getByTestId("admin-super").getByRole("link", { name: /Сотрудники и роли/ }).click();
-      await expect(page.getByRole("heading", { name: "Сотрудники и роли" })).toBeVisible();
+      await adminMenu(page, "Настройки", "Сотрудники");
+      await expect(page.getByRole("heading", { name: "Сотрудники", level: 1 })).toBeVisible();
       await addStaff(page, EMAILS.b, "суперадмин");
       await addStaff(page, EMAILS.support, "поддержка");
       await addStaff(page, EMAILS.lab, "лаборатория");
@@ -150,7 +152,7 @@ test("суперадминка: сотрудники, break-glass до журн�
     let grantId = "";
     await test.step("запрос доступа: причина обязательна; свой запрос сам не подтвердить, пока суперадминов двое", async () => {
       await staffLogin(page, EMAILS.a, `/admin/access?family=${familyId}`);
-      await expect(page.getByRole("heading", { name: "Доступ к семье" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Открыть данные семьи", level: 1 })).toBeVisible();
       await expect(page.locator('input[name="family"]')).toHaveValue(familyId);
       await page.locator('select[name="reason"]').selectOption("support_request");
       await page.locator('input[name="ticket"]').fill("#E2E1");
@@ -219,10 +221,13 @@ test("суперадминка: сотрудники, break-glass до журн�
       for (const e of [EMAILS.a, EMAILS.b]) expect(html).not.toContain(e);
     });
 
-    await test.step("закрытие доступа: данные снова скрыты, в журнале — «закрыл доступ»", async () => {
+    await test.step("«Скрыть сейчас» закрывает сам доступ (#1945): данные снова скрыты, в журнале — «закрыл доступ»", async () => {
+      await page.goto("/admin/families");
+      await page.getByRole("button", { name: "Скрыть сейчас" }).click();
+      await expect(page.getByText("Данные семей снова скрыты")).toBeVisible();
       await page.goto("/admin/access");
-      await page.locator(`[data-grants="open"] [data-grant="${grantId}"]`).getByRole("button", { name: "Закрыть сейчас" }).click();
-      await expect(page.getByText("Доступ закрыт")).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Открыто сейчас: 0" })).toBeVisible();
+      await expect(page.locator(`[data-grant="${grantId}"]`)).toHaveCount(0);
       await page.goto("/admin/families");
       await expect(page.locator(`[data-family="${familyId}"]`)).toHaveAttribute("data-open", "0");
       expect(await page.content()).not.toContain(title);
@@ -231,9 +236,87 @@ test("суперадминка: сотрудники, break-glass до журн�
       await expect(o.getByTestId("cabinet-log")).toContainText("закрыл доступ к данным книги");
     });
 
+    await test.step("смена недоступной почты (#2042): код вводит сам человек, «Это не я» останавливает даже подтверждённую заявку", async () => {
+      await staffLogin(page, EMAILS.a, "/admin/email-change");
+      // #2142: сотрудников только что добавили — ни начать, ни подтвердить; дальше проверяем, как будто они в списке два дня
+      await expect(page.getByText("Начать заявку пока нельзя")).toBeVisible();
+      await expect(page.getByText("Подтвердить заявку некому")).toBeVisible();
+      const ago = await db().from("staff").update({ updated_at: new Date(Date.now() - 48 * 3600_000).toISOString() }).not("id", "is", null);
+      expect(ago.error).toBeNull();
+      await page.reload();
+      await expect(page.getByText("Подтвердить заявку некому")).toHaveCount(0);
+      await page.getByTestId("email-change-find").locator('input[name="email"]').fill(EMAILS.owner);
+      await page.getByTestId("email-change-find").getByRole("button").click();
+      await expect(page.getByTestId("email-change-card")).toBeVisible();
+      expect(page.url()).not.toContain("@");
+      expect(await page.content()).not.toContain(EMAILS.owner);
+      const start = page.getByTestId("email-change-start");
+      await start.locator('input[name="email"]').fill(EMAILS.fresh);
+      await start.locator('select[name="basis"]').selectOption({ index: 1 });
+      await start.getByRole("button").click();
+      const letters = page.getByTestId("email-change-dev").locator("[data-letter]");
+      await expect(letters).toHaveCount(2);
+      const text = (await letters.allTextContents()).join("\n");
+      const confirmUrl = text.match(/\/email-change\/confirm\/[0-9a-f]{64}/)![0];
+      const stopUrl = text.match(/\/email-change\/stop\/[0-9a-f]{64}/)![0];
+      const code = text.match(/(?<![0-9a-f])\d{6}(?![0-9a-f])/)![0];
+
+      const o = ownerCtx!.pages()[0]!;
+      await o.goto(confirmUrl);
+      await o.getByTestId("email-change-code").fill(code === "000000" ? "111111" : "000000");
+      await o.getByTestId("email-change-submit").click();
+      await expect(o.getByTestId("email-change-err")).toHaveAttribute("data-err", "wrong");
+      await o.getByTestId("email-change-code").fill(code);
+      await o.getByTestId("email-change-submit").click();
+      await expect(o.getByTestId("email-change-state")).toHaveAttribute("data-state", "waiting");
+
+      // тот, кто начал, подтвердить не может: кнопки нет (сервер проверяет ещё раз — lib/db/staff/email-change.test.ts)
+      await page.goto("/admin/email-change");
+      await expect(page.getByTestId("email-change-open").locator("[data-change]")).toHaveCount(1);
+      await expect(page.locator('[data-step="approve"]')).toHaveCount(0);
+      const b = bCtx!.pages()[0]!;
+      await staffLogin(b, EMAILS.b, "/admin/email-change");
+      await b.locator('[data-step="approve"]').getByRole("button").click();
+      await expect(b.getByTestId("email-change-open")).toContainText("сменится после");
+
+      // открыть ссылку мало — останавливает кнопка
+      await o.goto(stopUrl);
+      await o.getByTestId("email-change-stop-button").click();
+      await expect(o.getByTestId("email-change-state")).toHaveAttribute("data-state", "stopped");
+      await page.reload();
+      await expect(page.getByTestId("email-change-open").locator("[data-change]")).toHaveCount(0);
+      await expect(page.getByTestId("email-change-closed").locator("li")).toHaveCount(1);
+    });
+
+    await test.step("смена почты видна хозяину в кабинете, и он останавливает её оттуда, без письма (#2143)", async () => {
+      const o = ownerCtx!.pages()[0]!;
+      await o.goto("/account");
+      await expect(o.getByTestId("account-email")).toBeVisible();
+      await expect(o.getByTestId("support-email-notice")).toHaveCount(0);
+      await staffLogin(page, EMAILS.a, "/admin/email-change");
+      await page.getByTestId("email-change-find").locator('input[name="email"]').fill(EMAILS.owner);
+      await page.getByTestId("email-change-find").getByRole("button").click();
+      const start = page.getByTestId("email-change-start");
+      await start.locator('input[name="email"]').fill(EMAILS.fresh);
+      await start.locator('select[name="basis"]').selectOption({ index: 1 });
+      await start.getByRole("button").click();
+      await expect(page.getByTestId("email-change-open").locator("[data-change]")).toHaveCount(1);
+      await o.reload();
+      await expect(o.getByTestId("support-email-notice")).toContainText("Поддержка меняет почту аккаунта");
+      await o.goto("/account/security");
+      const stop = o.getByTestId("support-email-stop");
+      expect((await stop.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+      await stop.click();
+      await expect(o.getByTestId("support-email-done")).toHaveAttribute("data-state", "stopped");
+      await expect(o.getByTestId("support-email-notice")).toHaveCount(0);
+      await page.reload();
+      await expect(page.getByTestId("email-change-open").locator("[data-change]")).toHaveCount(0);
+      await expect(page.getByTestId("email-change-closed")).toContainText("остановлена хозяином аккаунта");
+    });
+
     await test.step("провайдеры: «задано / не задано», значений секретов на экране нет", async () => {
       await page.goto("/admin/providers");
-      await expect(page.getByRole("heading", { name: "Провайдеры" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Оплата и почта", level: 1 })).toBeVisible();
       const body = page.locator("main");
       await expect(body).toContainText(/задано|не задано/);
       await expect(body.getByText("не задано").first()).toBeVisible();
@@ -250,10 +333,10 @@ test("суперадминка: сотрудники, break-glass до журн�
       ({ ctx: supportCtx, page: s } = await newContext(browser, baseURL));
       await staffLogin(s, EMAILS.support, "/admin");
       await expect(s.getByTestId("admin-who")).toContainText("роль: поддержка");
-      await expect(s.getByTestId("admin-ops")).toBeVisible();
-      await expect(s.getByTestId("admin-lab")).toHaveCount(0);
-      await expect(s.getByTestId("admin-super")).toHaveCount(0);
-      for (const path of ["/admin/chapters", "/admin/staff", "/admin/access", "/admin/providers"]) {
+      await expect(s.getByTestId("admin-menu")).toContainText("Все семьи");
+      await expect(s.getByTestId("admin-menu")).not.toContainText("Проверка глав и сказок");
+      await expect(s.getByTestId("admin-menu")).not.toContainText("Сотрудники");
+      for (const path of ["/admin/chapters", "/admin/staff", "/admin/access", "/admin/providers", "/admin/show"]) {
         await s.goto(path);
         await expect(s).toHaveURL(/\/admin$/);
       }
@@ -264,11 +347,13 @@ test("суперадминка: сотрудники, break-glass до журн�
       ({ ctx: labCtx, page: l } = await newContext(browser, baseURL));
       await staffLogin(l, EMAILS.lab, "/admin");
       await expect(l.getByTestId("admin-who")).toContainText("роль: лаборатория");
-      await expect(l.getByTestId("admin-lab")).toContainText("Главы сборщика");
-      await expect(l.getByTestId("admin-super")).toHaveCount(0);
+      await expect(l.getByTestId("admin-menu")).toContainText("Проверка глав и сказок");
+      await expect(l.getByTestId("admin-menu")).not.toContainText("Сотрудники");
+      // #1948: сообщения семей лаборатория не видит — ни в меню, ни по адресу (ниже)
+      await expect(l.getByText("Сообщения о проблемах")).toHaveCount(0);
       await l.goto("/admin/chapters");
       await expect(l).toHaveURL(/\/admin\/chapters$/);
-      for (const path of ["/admin/staff", "/admin/access", "/admin/providers"]) {
+      for (const path of ["/admin/staff", "/admin/access", "/admin/providers", "/admin/show", "/admin/feedback"]) {
         await l.goto(path);
         await expect(l).toHaveURL(/\/admin$/);
       }

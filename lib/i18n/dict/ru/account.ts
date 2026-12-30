@@ -4,7 +4,7 @@ export const account = {
   "account.title": "Мои книги",
   "account.signedInAs": "Вы вошли как {email}",
   "account.bounced.title": "Почта не принимает наши письма",
-  "account.bounced.text": "Смените адрес в «Безопасности», чтобы получать уведомления о книге",
+  "account.bounced.text": "Как сменить адрес — в «Безопасности»",
   "account.joined.viewer": "Готово: вы читатель книги — она в списке ниже.",
   "account.joined.editor": "Готово: вы соавтор книги — она в списке ниже.",
   "account.inviteCode": "У меня есть код приглашения",

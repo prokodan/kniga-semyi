@@ -18,7 +18,7 @@ export const back = (r: Notice, page = PAGE): never => redirect(`${page}${page.i
 
 /** Кто и можно ли: владелец книги из формы. Нужен новый код — на ту же страницу с его формой. */
 export async function gate(fd: FormData, action: FamilyAction, page = PAGE): Promise<{ s: RodService; by: RodActor }> {
-  const s = rodScreens();
+  const s = await rodScreens();
   const familyId = id(fd, "family");
   if (!s || !familyId) redirect("/account");
   await enterFamilyRegion(familyId);

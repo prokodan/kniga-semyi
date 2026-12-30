@@ -12,7 +12,7 @@ import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { mergeEntities, type EntityDraft } from "@/lib/pipeline/entities";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { audioEmpty, audioHttpError, audioMime, audioMissing, audioTooBig, COLUMN_LANGS, holdsStory, pendingQuestionFor, type AudioFile, type PipelinePatch, type PipelineRepo, type TextFields, type DropTextsOpts, type SaveTextOpts } from "@/lib/pipeline/repo";
-import { BUDGET_WAIT } from "@/lib/pipeline/wait-mark";
+import { HOURLY_WAITS } from "@/lib/pipeline/wait-mark";
 import { getBytes, getObjectStore } from "../storage";
 import { tokenService } from "../token-service";
 import type { FamilyLangsRow, HealRow, KickRow, PipelineOps, PipelineRepoOptions } from "./types";
@@ -248,7 +248,7 @@ export class SupabasePipelineOps implements PipelineOps {
       .select(KICK_COLS)
       .in("status", q.statuses as string[])
       .lt("updated_at", q.before)
-      .or(`error.is.null,error.neq.${BUDGET_WAIT}`)
+      .or(`error.is.null,error.not.in.(${HOURLY_WAITS.join(",")})`)
       .order("updated_at", { ascending: true })
       .limit(q.limit);
     if (error) throw new Error(`stories: ${error.message}`);
@@ -259,7 +259,7 @@ export class SupabasePipelineOps implements PipelineOps {
     const { data, error } = await this.db
       .from("stories")
       .select(KICK_COLS)
-      .eq("error", BUDGET_WAIT)
+      .in("error", HOURLY_WAITS as string[])
       .in("status", q.statuses as string[])
       .lt("updated_at", q.before)
       .order("updated_at", { ascending: true })

@@ -10,17 +10,25 @@ import { regionForFamily } from "@/lib/db/region-index";
 import { requireActor } from "@/lib/authz/server";
 import { clientIp } from "../ai/_lib/attempts";
 import { adminActorId, ipHash } from "../_lib/privacy";
+import { NO_RIGHT } from "../_lib/texts";
 
-function back(kind: "ok" | "err", message: string): never {
-  redirect(`/admin/families?${kind}=${encodeURIComponent(message)}#audiobook`);
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+function backTo(raw: FormDataEntryValue | null, familyId: string, kind: "ok" | "err", message: string): never {
+  const u = new URL(typeof raw === "string" && /^\/admin\/families(\?[^#]*)?$/.test(raw) ? raw : "/admin/families", "http://x");
+  u.searchParams.delete("ok");
+  u.searchParams.delete("err");
+  u.searchParams.set(kind, message);
+  redirect(`${u.pathname}${u.search}${familyId ? `#family-${familyId}` : ""}`);
 }
 
 export async function audiobookRetryAction(fd: FormData) {
-  if (!env.adminPin() || !(await requireActor("staff", { action: "service_manage" }).then(() => true, () => false))) {
-    back("err", "Сессия истекла — введите PIN ещё раз в /admin.");
-  }
   const familyId = String(fd.get("family") ?? "").trim().toLowerCase();
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(familyId)) back("err", "Нужен полный id семьи.");
+  const back = (kind: "ok" | "err", message: string): never => backTo(fd.get("return"), UUID.test(familyId) ? familyId : "", kind, message);
+  if (!(await requireActor("staff", { action: "service_manage" }).then(() => true, () => false))) {
+    back("err", NO_RIGHT);
+  }
+  if (!UUID.test(familyId)) back("err", "Семья не найдена.");
   try {
     await appendAccessLog({
       actor_kind: "operator",

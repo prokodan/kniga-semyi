@@ -82,6 +82,9 @@ export interface ChapterManualRow {
   manual: unknown;
 }
 
+/** Таймер глав (П3 № 10): столько готовых рассказов за 48 часов он видит — с запасом впятеро для 600 книг в месяц (≈ 1 000). */
+export const RECENT_MAX = 5000;
+
 /**
  * Запросы области book. Ошибки — исключение с текстом «<что>: <текст базы>» там, где прежний код бросал; там, где прежний
  * код считал сбой пустым ответом, — тот же пустой ответ (описано у метода). Тексты ошибок без данных семьи.
@@ -173,9 +176,9 @@ export interface BookRepo {
   touchedStories(storytellerIds: readonly string[]): Promise<TouchedStoryRow[]>;
   /** Главы рассказчиков: раздел и оценки. Ошибка — пусто. */
   tellerChapterScores(storytellerIds: readonly string[]): Promise<ChapterScoresRow[]>;
-  /** Главы, изменённые позже since. Ошибка — «book_chapters: …». */
+  /** Главы, изменённые позже since, новые первыми. Ошибка — «book_chapters: …». */
   recentChapters(since: string): Promise<RecentChapterRow[]>;
-  /** Готовые основные рассказы с разделом, изменённые позже since, новые первыми, до 300. Ошибка — «stories: …». */
+  /** Готовые основные рассказы с разделом, изменённые позже since, новые первыми, до RECENT_MAX. Ошибка — «stories: …». */
   recentReadyStories(since: string): Promise<RecentStoryRow[]>;
   /** Языки семей. Ошибка — пусто. */
   familiesLangs(ids: readonly string[]): Promise<FamilyLangsRow[]>;

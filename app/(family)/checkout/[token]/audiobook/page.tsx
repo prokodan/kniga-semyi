@@ -5,6 +5,7 @@ import { payGate } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { audiobookItem, audiobookLangName, isAudiobookKind } from "@/lib/payments/audiobook";
 import { audiobookOn, audiobookShop } from "@/lib/payments/audiobook-server";
+import { payFailed } from "@/lib/payments/paths";
 import { formatKzt } from "@/lib/payments/plans";
 import { rodScreen } from "@/lib/payments/rod/server";
 import { expects, extraPrice } from "@/lib/payments/rod/view";
@@ -36,11 +37,12 @@ export default async function AudiobookPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ add?: string; lang?: string; promo?: string | string[] }>;
+  searchParams: Promise<{ add?: string; lang?: string; promo?: string | string[]; pay?: string | string[] }>;
 }) {
   const { token } = await params;
   await toFamilyRegion(token, `/checkout/${token}/audiobook`);
-  const { add, lang, promo: promoParam } = await searchParams;
+  const { add, lang, promo: promoParam, pay } = await searchParams;
+  const failed = payFailed(pay);
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const { family } = view;
@@ -66,6 +68,11 @@ export default async function AudiobookPage({
   const v3 = await designV3For(family);
   const body = (
     <>
+      {failed ? (
+        <p role="alert" data-testid="pay-failed" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-ink", "border-gold/50")}>
+          {t("pay.failed")}
+        </p>
+      ) : null}
       <p className="text-ink-soft">{t(`ab.pay.intro.${offer.kind}`, { lang: name })}</p>
       <p className={v3 ? "flex items-baseline justify-between gap-3 rounded-card-v3 border border-line bg-paper p-6" : cardCls("deep", "md", "flex items-baseline justify-between gap-3 text-lg")}>
         <span>{t("ab.pay.price")}</span>

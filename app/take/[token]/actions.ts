@@ -6,14 +6,14 @@ import { redirect } from "next/navigation";
 import { currentAccount, requestOrigin } from "@/lib/auth/server";
 import { AuthzError, requireMemberAction } from "@/lib/authz/server";
 import { claimTake, openTake, TAKE_RE } from "@/lib/centers/handover";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 import { requireCenterStore } from "@/lib/db/centers";
 
 const FAMILY = { kind: "family", ref: null } as const; // в журнале центра — просто «семья», без аккаунта и почты
 
 async function enter(fd: FormData) {
   const token = String(fd.get("token") ?? "");
-  if (!centersOn() || !TAKE_RE.test(token)) redirect("/");
+  if (!(await centersForMe()) || !TAKE_RE.test(token)) redirect("/");
   const page = `/take/${token}`;
   const me = await currentAccount();
   if (!me) redirect(page); // сессия кончилась — страница снова спросит почту

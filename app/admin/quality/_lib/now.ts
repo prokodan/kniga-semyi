@@ -1,6 +1,7 @@
 import "server-only";
-// #465: данные экрана «Что сделать сейчас» (/admin/quality): ссылки и прогресс носителей, находки без решения,
-// принятые (ждут предложения), «спросить второго», карточки банка «непонятен оригинал» и брак банка.
+// #465, 3А: что ждёт человека в проверке перевода. Раньше всё читала одна страница «Сейчас», теперь каждый читатель у своей страницы:
+// loadReviewers — ссылки и прогресс проверяющих («Задания носителям»), loadFindings — замечания без решения («Решить»), loadBank — «непонятен
+// оригинал» и брак («Примеры для проверки»). Не прочиталось — исключение, страница говорит об этом сама.
 import { linkStatus } from "@/app/admin/reviews/_lib/core";
 import { isV2Kind } from "@/app/review/_lib/v2/core";
 import { REVIEW_PAIRS } from "@/lib/types";
@@ -33,17 +34,7 @@ export interface ReviewerRow {
   lastAt: string | null;
   minutesLeft: number;
   createdAt: string;
-}
-
-export interface NowData {
-  reviewers: ReviewerRow[];
-  decide: QualityFinding[];
-  accepted: QualityFinding[];
-  second: QualityFinding[];
-  bank: BankCard[];
-  defects: Material[];
-  memory: boolean;
-  errors: string[];
+  expiresAt: string;
 }
 
 function statesOf(b: CheckBundle): ItemState[] {
@@ -57,84 +48,82 @@ function statesOf(b: CheckBundle): ItemState[] {
   );
 }
 
-export async function loadNow(): Promise<NowData> {
-  const errors: string[] = [];
+/** Ссылка проверяющему на перевод: кто открыл и сколько сделал. */
+export async function loadReviewers(limit = 50): Promise<{ rows: ReviewerRow[]; memory: boolean; legacy: number }> {
   const { store, memory } = checkStore();
-  const reviewers: ReviewerRow[] = [];
-  const bundles: CheckBundle[] = [];
-  try {
-    const links = (await store.links()).filter((l) => l.kind && !isV2Kind(l.kind)).slice(0, 20);
-    for (const l of links) {
-      const b = await store.bundle(l);
-      bundles.push(b);
-      const states = statesOf(b);
-      const st = linkStatus(l);
-      const prog = progressCount(states);
-      const lastAt = b.feedback.reduce<string | null>((m, f) => (!m || f.updated_at > m ? f.updated_at : m), null);
-      const fixes = b.feedback.reduce((n, f) => {
-        const m = (f.terms as Record<string, { edits?: unknown[] }> | null)?.$;
-        return n + (Array.isArray(m?.edits) ? m.edits.length : 0);
-      }, 0);
-      reviewers.push({
-        id: l.id,
-        label: l.reviewer_label,
-        pair: l.pair,
-        kind: l.kind === "terms" ? "слова" : "текст",
-        phase: st === "active" ? linkPhase(states, l.completed_at) : st,
-        done: prog.done,
-        total: prog.total,
-        skipped: states.filter((s) => s === "skipped").length,
-        fixes,
-        lastAt,
-        minutesLeft: (prog.total - prog.done) * (l.kind === "terms" ? 1 : 2),
-        createdAt: l.created_at,
-      });
-    }
-  } catch (e) {
-    errors.push(`ссылки: ${e instanceof Error ? e.message : String(e)}`);
-  }
-
-  let open: QualityFinding[] = [];
-  try {
-    open = await digestRepo().repo.findings({ statuses: OPEN_STATUSES });
-  } catch (e) {
-    errors.push(`находки: ${e instanceof Error ? e.message : String(e)}`);
-  }
-  // #477: решения по карточкам банка — в находках component = bank; решённые тексты карточкой не показываем
-  let bankDecided = new Set<string>();
-  try {
-    bankDecided = await decidedBank(digestRepo().repo);
-  } catch (e) {
-    errors.push(`решения по банку: ${e instanceof Error ? e.message : String(e)}`);
-  }
-
-  const bank = bankCards(
-    bundles.flatMap((b) =>
-      b.items.map((item) => ({
-        link: { id: b.link.id, reviewer_label: b.link.reviewer_label, pair: b.link.pair },
-        item: { id: item.id, title: item.title, source_text: item.source_text, item_ref: item.item_ref, persona: item.persona },
-        feedback: b.feedback.filter((f) => f.item_id === item.id).map((f) => ({ id: `${f.item_id}:${f.paragraph}`, paragraph: f.paragraph, terms: f.terms, comment: f.comment, updated_at: f.updated_at })),
-      })),
-    ),
-    bankDecided,
+  // Л1e: задания v2 (фразы, интерфейс, книга по языку) — своим списком на той же странице
+  const all = (await store.links()).filter((l) => !isV2Kind(l.kind));
+  const rows = await Promise.all(
+    all
+      .filter((l) => l.kind)
+      .slice(0, limit)
+      .map(async (l): Promise<ReviewerRow> => {
+        const b = await store.bundle(l);
+        const states = statesOf(b);
+        const st = linkStatus(l);
+        const prog = progressCount(states);
+        const fixes = b.feedback.reduce((n, f) => {
+          const m = (f.terms as Record<string, { edits?: unknown[] }> | null)?.$;
+          return n + (Array.isArray(m?.edits) ? m.edits.length : 0);
+        }, 0);
+        return {
+          id: l.id,
+          label: l.reviewer_label,
+          pair: l.pair,
+          kind: l.kind === "terms" ? "слова" : "текст",
+          phase: st === "active" ? linkPhase(states, l.completed_at) : st,
+          done: prog.done,
+          total: prog.total,
+          skipped: states.filter((s) => s === "skipped").length,
+          fixes,
+          lastAt: b.feedback.reduce<string | null>((m, f) => (!m || f.updated_at > m ? f.updated_at : m), null),
+          minutesLeft: (prog.total - prog.done) * (l.kind === "terms" ? 1 : 2),
+          createdAt: l.created_at,
+          expiresAt: l.expires_at,
+        };
+      }),
   );
+  return { rows, memory, legacy: all.filter((l) => !l.kind).length };
+}
 
-  let defects: Material[] = [];
-  try {
-    const loaded = await Promise.all(REVIEW_PAIRS.map((p) => loadMaterials(p)));
-    defects = loaded.flatMap((l) => l.materials.filter((m) => m.defect));
-  } catch (e) {
-    errors.push(`банк: ${e instanceof Error ? e.message : String(e)}`);
-  }
+export interface OpenFindings {
+  decide: QualityFinding[];
+  accepted: QualityFinding[];
+  second: QualityFinding[];
+}
 
+export async function loadFindings(): Promise<OpenFindings> {
+  const open = await digestRepo().repo.findings({ statuses: OPEN_STATUSES });
   return {
-    reviewers,
     decide: open.filter(needsDecision),
     accepted: open.filter((f) => !f.proposal_id && f.component !== BANK_COMPONENT && isAccepted(f)),
     second: open.filter((f) => !f.proposal_id && f.status === "new" && decisionOf(f)?.verdict === "second"),
-    bank,
-    defects,
-    memory,
-    errors,
+  };
+}
+
+/** Тексты примеров, про которые нужно решить: носителю непонятен оригинал; брак проверки. */
+export async function loadBank(): Promise<{ cards: BankCard[]; defects: Material[] }> {
+  const { store } = checkStore();
+  const [bundles, decided, loaded] = await Promise.all([
+    store
+      .links()
+      .then((all) => all.filter((l) => l.kind && !isV2Kind(l.kind)).slice(0, 20))
+      .then((links) => Promise.all(links.map((l) => store.bundle(l)))),
+    // #477: решения по карточкам — в находках component = bank; решённые тексты карточкой не показываем
+    decidedBank(digestRepo().repo),
+    Promise.all(REVIEW_PAIRS.map((p) => loadMaterials(p))),
+  ]);
+  return {
+    cards: bankCards(
+      bundles.flatMap((b) =>
+        b.items.map((item) => ({
+          link: { id: b.link.id, reviewer_label: b.link.reviewer_label, pair: b.link.pair },
+          item: { id: item.id, title: item.title, source_text: item.source_text, item_ref: item.item_ref, persona: item.persona },
+          feedback: b.feedback.filter((f) => f.item_id === item.id).map((f) => ({ id: `${f.item_id}:${f.paragraph}`, paragraph: f.paragraph, terms: f.terms, comment: f.comment, updated_at: f.updated_at })),
+        })),
+      ),
+      decided,
+    ),
+    defects: loaded.flatMap((l) => l.materials.filter((m) => m.defect)),
   };
 }

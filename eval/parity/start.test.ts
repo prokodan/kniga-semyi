@@ -5,12 +5,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseStartChoices, spokenChoices, spokenChoicesV3, startDefaultsFor, StartChoiceError } from "@/lib/interview/start-choices";
+import { parseStartChoices, spokenChoices, spokenChoicesV3, spokenLangsOf, startDefaultsFor, StartChoiceError } from "@/lib/interview/start-choices";
 import { questionLangOf } from "@/lib/interview/phrases/lang";
 import { detectOrigin } from "@/lib/book/assemble/origin";
 import { nativeStageDef } from "@/lib/i18n/languages";
 import { ALL_BOOK_LANGS } from "@/lib/pipeline/langs";
-import { spokenIdOf, spokenLangsOf } from "@/app/(family)/record/[token]/question-lang";
+import { spokenIdOf } from "@/app/(family)/record/[token]/question-lang";
 import { BOOK_SETS, ISSUES, PACKS, SAMPLES, STORY_LANGS, bookLabel, hasNewLang, hasTr, spokenFlagsFor, type Pack, type StoryLang } from "./dims";
 import { run } from "./pipeline";
 

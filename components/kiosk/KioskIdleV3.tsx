@@ -11,6 +11,7 @@ import { idleAllowed, idleMs } from "./idle";
 import styles from "./KioskV3.module.css";
 import { useCenterName } from "@/components/center/CenterName";
 import { useT } from "@/lib/i18n/client";
+import { IdleCovers } from "./center/IdleCovers";
 import { CenterMark, MadeWith } from "./center/parts";
 import { useKiosk } from "./KioskContext";
 
@@ -60,7 +61,11 @@ export function KioskIdleV3() {
     >
       <div aria-hidden className={styles.idleGlow} />
       <div className={styles.float} data-idle-float>
-        {center ? (
+        {center && kiosk.idle === "covers" ? (
+          <IdleCovers>
+            <CenterMark size="xl" />
+          </IdleCovers>
+        ) : center ? (
           <CenterMark size="xl" />
         ) : (
           <Image src="/brand/memoroots-wordmark-light.svg" alt="memoroots" width={4809} height={924} unoptimized className="h-auto w-[min(72vw,560px)]" />

@@ -1,26 +1,28 @@
 // Д2a (#1196, флаг design_v3): главная v3 «Голос в доме» — макет docs/design/v3/source/Home.html (скриншоты screens/home-*.jpg).
 // Разделы: первый экран (цитата на трёх языках по кругу + живая волна), «Как история становится книгой» (сцена 9 с, шаги
-// подсвечиваются синхронно), «Языки и культуры» (только реестр языков, #1197), «Что внутри книги», приватность, «Цены» и
+// подсвечиваются синхронно), «Языки» (Ф4: названия языков, где включены рассказ и книга), «Что внутри книги», приватность, «Цены» и
 // «Для центров», вопросы и ответы (как на прежней главной — и JSON-LD для поиска), финальный призыв, подвал.
 //
 // Правила v3 (README §0): ни одна кнопка и ссылка прежней главной не пропадает — те же адреса, подписи и data-testid
 // (опись e2e/ui-inventory); тексты — только факты продукта, цифры — только из кода (цена — каталог, номер главы — блоки карты).
-// Серверный компонент: клиентский JS только у шапки, подвала и чипов (готовые компоненты components/ui/v3).
+// Серверный компонент: клиентский JS только у шапки и подвала (готовые компоненты components/ui/v3).
 // Движение — CSS-модуль HomeV3.module.css (transform / opacity / filter, prefers-reduced-motion выключает всё).
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Accent, buttonCls, ButtonLink, cardCls, Eyebrow, LangStatusChip, SectionHeading, SiteFooterV3, SiteHeaderV3 } from "@/components/ui/v3";
+import { PauseOffscreen } from "./PauseOffscreen";
+import { Accent, buttonCls, ButtonLink, cardCls, Eyebrow, SectionHeading, SiteFooterV3, SiteHeaderV3 } from "@/components/ui/v3";
+import { flag } from "@/lib/flags";
+import type { FlagName } from "@/lib/flags/registry";
 import { formatKzt } from "@/lib/payments/plans";
 import { getT } from "@/lib/i18n/server";
-import type { Key } from "@/lib/i18n/translate";
+import { makeT, type Key } from "@/lib/i18n/translate";
 import { faqJsonLd } from "../Faq";
 import { faqItems } from "../Landing";
-import { HERO_QUOTES, HOW_SAMPLE, langRows, spokenNames } from "./home-v3";
+import { heroQuotes, homeLangCards, homeLangs, HOW_SAMPLE } from "./home-v3";
 import s from "./HomeV3.module.css";
 
 const STEPS = [1, 2, 3] as const;
-const CULTURE = [1, 2, 3, 4] as const;
 const INSIDE = [1, 2, 3, 4] as const;
 
 // Задержки полос волны (как в макете) — чтобы полосы дышали вразнобой
@@ -32,7 +34,7 @@ const SECTION_Y = "py-16 sm:py-24";
 const LINK_DARK = "inline-flex min-h-12 items-center gap-2 text-body-v3 font-semibold text-copper-light underline-offset-4 hover:underline";
 
 interface Props {
-  /** «Послушать пример» — страница голоса демо-книги (как на прежней главной); нет — пояснение «скоро» */
+  /** «Послушать пример» — страница голоса демо-книги (как на прежней главной); нет — ничего: «скоро» не обещаем */
   demoListen: string | null;
   /** Самая низкая цена книги из каталога, ₸; null — строка цены без цифры */
   bookFromKzt: number | null;
@@ -81,10 +83,9 @@ function DarkCard({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, connect = false }: Props) {
-  const { t } = await getT();
+  const { t, locale } = await getT();
   const faq = faqItems(t);
-  const rows = langRows();
-  const spoken = spokenNames();
+  const langs = homeLangs((name: FlagName) => flag(name));
   const privacy: { title: Key; text: Key }[] = [
     ...(encrypted ? [{ title: "v3home.privacy.enc.title", text: "v3home.privacy.enc.text" } as const] : []),
     { title: "v3home.privacy.link.title", text: "v3home.privacy.link.text" },
@@ -93,12 +94,13 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
 
   return (
     <div data-testid="home-v3" className="bg-walnut-deep text-paper">
+      <PauseOffscreen />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faqJsonLd(faq) }} />
       <SiteHeaderV3 loginHref={loginHref} />
 
       <main>
         {/* ── Первый экран ── */}
-        <section aria-labelledby="hero-title" className="relative overflow-hidden">
+        <section data-motion-area="on" aria-labelledby="hero-title" className="relative overflow-hidden">
           <div aria-hidden="true" className={s.glow} />
           <div className={`${WRAP} relative grid items-center gap-10 pt-8 pb-16 sm:pt-12 sm:pb-24 lg:grid-cols-2 lg:gap-16`}>
             <div className="flex min-w-0 flex-col gap-6">
@@ -125,10 +127,10 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
               <p className="text-body-v3 text-on-dark-muted">{t("home.noSignup")}</p>
               <p className="text-body-v3 text-on-dark-muted">
                 {t("v3home.hero.spoken")}{" "}
-                {spoken.map((l, i) => (
+                {langs.map((l, i) => (
                   <span key={l.code}>
                     {i > 0 && " · "}
-                    <span lang={l.lang}>{l.name}</span>
+                    <span lang={l.code}>{l.name}</span>
                   </span>
                 ))}
               </p>
@@ -146,7 +148,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
                 <Bars delays={HERO_BARS} tone="hero" />
               </div>
               <div className={s.quotes}>
-                {HERO_QUOTES.map((q) => (
+                {heroQuotes(langs).map((q) => (
                   <blockquote key={q.lang} className={`${s.quote} flex flex-col gap-2`}>
                     <p className="text-eyebrow font-semibold uppercase text-on-dark-muted">
                       {t(q.kind === "book" ? "v3home.hero.book" : "v3home.hero.story")} · <span lang={q.lang}>{q.name}</span>
@@ -162,7 +164,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
         </section>
 
         {/* ── Как история становится книгой ── */}
-        <section id="how" aria-labelledby="how-title" className={`scroll-mt-4 border-t border-line-dark ${SECTION_Y}`}>
+        <section id="how" data-motion-area="on" aria-labelledby="how-title" className={`scroll-mt-4 border-t border-line-dark ${SECTION_Y}`}>
           <div className={`${WRAP} flex flex-col gap-10`}>
             <SectionHeading
               tone="dark"
@@ -179,7 +181,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
                   <div className={`${s.wave} ${s.sceneWave}`}>
                     <Bars delays={STAGE_BARS} tone="stage" />
                   </div>
-                  <p className="text-base text-on-dark-muted">{t("v3home.how.question", { q: HOW_SAMPLE.question })}</p>
+                  <p className="text-base text-on-dark-muted">{t("v3home.how.question", { q: HOW_SAMPLE.question[locale] ?? HOW_SAMPLE.question.ru })}</p>
                 </div>
                 <div className={`${s.scene} ${s.scene2}`}>
                   <p lang="ru" className={`${s.words} font-display text-3xl leading-snug font-semibold sm:text-4xl`}>
@@ -196,7 +198,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
                 </div>
                 <div className={s.spreadScene}>
                   <div lang="ru" className={`${s.page} ${s.pageLeft} bg-paper text-walnut`}>
-                    <span className={`${s.pageKicker} text-seal`}>{t("v3home.how.chapter", { n: String(HOW_SAMPLE.chapterNo), block: HOW_SAMPLE.blockRu })}</span>
+                    <span className={`${s.pageKicker} text-seal`}>{makeT("ru")("v3home.how.chapter", { n: String(HOW_SAMPLE.chapterNo), block: HOW_SAMPLE.blockRu })}</span>
                     <span className={`${s.pageTitle} font-display font-bold`}>{HOW_SAMPLE.titleRu}</span>
                     <span className={`${s.pageText} font-display text-ink-soft`}>{HOW_SAMPLE.textRu}</span>
                   </div>
@@ -224,50 +226,41 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, co
                     </li>
                   ))}
                 </ol>
-                {demoListen ? (
+                {demoListen && (
                   <div className="flex flex-col gap-2">
                     <ButtonLink href={demoListen} variant="secondary" tone="dark" className="w-full sm:w-fit" data-testid="demo-listen">
                       {t("home.voice.listen")}
                     </ButtonLink>
                     <p className="text-body-v3 text-on-dark-muted">{t("home.voice.demoNote")}</p>
                   </div>
-                ) : (
-                  <p className="text-body-v3 text-on-dark-muted">{t("home.voice.soon")}</p>
                 )}
               </div>
             </div>
           </div>
         </section>
 
-        {/* ── Языки и культуры: строки и статусы — только из реестра языков ── */}
-        <section id="langs" aria-labelledby="languages-title" className={`scroll-mt-4 bg-linen text-walnut ${SECTION_Y}`}>
-          <div className={`${WRAP} flex flex-col gap-10`}>
-            <SectionHeading
-              id="languages-title"
-              className={s.reveal}
-              eyebrow={t("v3home.langs.eyebrow")}
-              title={t("v3home.langs.title")}
-              lead={t("v3home.langs.lead")}
-            />
-            <ul aria-label={t("v3home.langs.table")} className={cardCls("light", "none", `${s.reveal} divide-y divide-line`)}>
-              {rows.map((r) => (
-                <li key={r.code} data-lang={r.code} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-5 py-4 sm:px-6">
-                  <span lang={r.lang} className="font-display text-2xl font-bold">
-                    {r.name}
-                  </span>
-                  <span className="flex flex-wrap gap-2">
-                    {r.chips.map((c) => (
-                      <LangStatusChip key={c.part} part={c.part} status={c.status} />
-                    ))}
+        {/* ── Языки (Ф4): названия и «включён» — на телефоне по два в ряд, все шесть на одном экране; под ними четыре короткие карточки ── */}
+        <section id="langs" aria-labelledby="languages-title" className="scroll-mt-4 bg-linen py-12 text-walnut sm:py-16">
+          <div className={`${WRAP} flex flex-col gap-6`}>
+            <SectionHeading id="languages-title" className={s.reveal} title={t("v3home.langs.title")} />
+            <ul className={`${s.reveal} grid grid-cols-2 gap-3 sm:grid-cols-3`}>
+              {langs.map((l) => (
+                <li key={l.code} data-lang={l.code} className={cardCls("light", "none", "min-w-0 px-4 py-3 sm:px-6 sm:py-4")}>
+                  <span lang={l.code} className="block font-display text-2xl leading-tight font-bold">
+                    {l.name}
+                  </span>{" "}
+                  <span className="flex items-center gap-2 text-body-v3 text-ink-soft">
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-jade" />
+                    {t("v3home.langs.on")}
                   </span>
                 </li>
               ))}
             </ul>
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {CULTURE.map((n) => (
-                <li key={n} className={cardCls("light", "md", `${s.reveal} flex flex-col gap-3`)}>
-                  <h3 className="font-display text-2xl font-bold">{t(`v3home.langs.${n}.title`)}</h3>
-                  <p className="text-body-v3 text-ink-soft">{t(`v3home.langs.${n}.text`)}</p>
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {homeLangCards(langs).map((c) => (
+                <li key={c.n} data-lang-card={c.n} className={cardCls("light", "none", `${s.reveal} flex min-w-0 flex-col gap-1 px-4 py-4 sm:gap-2 sm:px-6 sm:py-5`)}>
+                  <h3 className="font-display text-xl leading-tight font-bold break-words">{t(`v3home.langs.${c.n}.title`)}</h3>
+                  <p className="text-body-v3 text-ink-soft">{t(c.text)}</p>
                 </li>
               ))}
             </ul>

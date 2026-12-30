@@ -201,7 +201,7 @@ export const ORDER_V2_STATUS: Record<string, string> = {
   partially_refunded: "возвращено частично",
 };
 
-const RULE_RU: Record<string, string> = { second_book: "вторая книга", upgrade: "доплата за повышение тарифа", print_credit: "зачёт цифровой книги", rod: "книга Рода", rod_credit: "зачёт Рода", "community:akcc": "код АКНЦ", "org:akcc": "цена АКНЦ" };
+const RULE_RU: Record<string, string> = { second_book: "вторая книга", upgrade: "доплата за повышение тарифа", print_credit: "скидка за цифровую книгу", rod: "книга Рода", rod_credit: "скидка родне", "community:akcc": "код АКНЦ", "org:akcc": "цена АКНЦ" };
 
 const isBookLine = (sku: string) => sku.startsWith("book.");
 

@@ -25,6 +25,8 @@ export const TOKEN_ROUTES = [
   "/take/:path*",
   "/gift/:path*",
   "/community/:path*",
+  // Ф9 (#2042): одноразовые ссылки смены почты — код с новой почты и «Это не я»
+  "/email-change/:path*",
 ] as const;
 
 /**

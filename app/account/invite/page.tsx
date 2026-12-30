@@ -13,7 +13,7 @@ import { getT } from "@/lib/i18n/server";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("acc.invite.meta"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: t("acc.invite.meta"), robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 const field = "min-h-12 w-full rounded-button border border-line bg-paper px-4 py-3 text-center font-mono text-elder tracking-widest text-ink uppercase";

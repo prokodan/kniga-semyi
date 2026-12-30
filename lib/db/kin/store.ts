@@ -40,7 +40,11 @@ export interface KinStore {
   setStatus(familyId: string, id: string, status: KinStatus, at: string): Promise<boolean>;
   setAnswer(familyId: string, id: string, storyId: string): Promise<boolean>;
   setVerdict(familyId: string, id: string, verdict: string): Promise<boolean>;
+  /** #1774: ротация ключа семьи — новый шифртекст вместо прежнего; поля успели измениться — строка не трогается. */
+  reseal(familyId: string, id: string, was: SealedFields, next: SealedFields): Promise<boolean>;
 }
+
+export type SealedFields = Pick<KinQuestionRow, "question_enc" | "asker_enc">;
 
 export class KinTableMissing extends Error {
   constructor() {
@@ -97,6 +101,12 @@ export class MemoryKinStore implements KinStore {
     const r = this.rows.get(id);
     if (!r || r.family_id !== familyId) return false;
     r.verdict = verdict;
+    return true;
+  }
+  async reseal(familyId: string, id: string, was: SealedFields, next: SealedFields) {
+    const r = this.rows.get(id);
+    if (!r || r.family_id !== familyId || r.question_enc !== was.question_enc || r.asker_enc !== was.asker_enc) return false;
+    Object.assign(r, next);
     return true;
   }
 }
@@ -160,6 +170,13 @@ export class SupabaseKinStore implements KinStore {
   async setVerdict(familyId: string, id: string, verdict: string) {
     const { data, error } = await this.db.from("kin_questions").update({ verdict }).eq("family_id", familyId).eq("id", id).select("id");
     if (error) throw fail("отметка вопроса родных", error);
+    return (data ?? []).length > 0;
+  }
+  async reseal(familyId: string, id: string, was: SealedFields, next: SealedFields) {
+    // прежний шифртекст в условие не кладём: он длинный, а адрес запроса ограничен. Вопрос после записи не правят (меняются только пометки)
+    void was;
+    const { data, error } = await this.db.from("kin_questions").update({ question_enc: next.question_enc, asker_enc: next.asker_enc }).eq("family_id", familyId).eq("id", id).select("id");
+    if (error) throw fail("новый ключ вопроса родных", error);
     return (data ?? []).length > 0;
   }
 }

@@ -43,8 +43,10 @@ test("личный вход, приглашение, снятый сотрудн
     await expect(where(page)).toContainText(`Центр: ${NAME}`);
     await expect(page.getByTestId("center-role")).toContainText("Руководитель");
     await tidy(page, "03-home");
-    const menu = page.getByTestId("center-nav-phone");
-    await menu.locator("summary").click();
+    // стенд гоняет этот же тест на компьютере: там меню сбоку, раскрывать нечего
+    const side = page.getByTestId("center-nav");
+    const menu = (await side.isVisible()) ? side : page.getByTestId("center-nav-phone");
+    if (menu !== side) await menu.locator("summary").click();
     expect(await menu.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(SECTIONS);
     await tidy(page, "04-menu");
     for (const path of SECTIONS) {

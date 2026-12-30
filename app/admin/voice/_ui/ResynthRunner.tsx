@@ -5,7 +5,7 @@
 // Ошибки или остановка — плашка остаётся с кнопкой «Повторить для ошибок».
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { btnCls, btnGhostCls, Notice } from "@/components/admin/ui";
+import { btnCls, btnGhostCls, fmtUsd, Notice } from "@/components/admin/ui";
 import type { JobView } from "@/lib/voice/library-job";
 import { phrases, resynthPhase } from "@/lib/voice/resynth-phase";
 import { libraryServerStatusAction, resynthMismatchedAction, resynthRetryAction } from "../actions";
@@ -14,7 +14,7 @@ const POLL_MS = 4000;
 /** Сколько держим итог «Готово…» перед тем, как плашка исчезнет */
 const DONE_MS = 5000;
 
-export function ResynthRunner({ mismatched, initial }: { mismatched: number; initial: JobView | null }) {
+export function ResynthRunner({ mismatched, initial, costUsd }: { mismatched: number; initial: JobView | null; costUsd?: number | null }) {
   const router = useRouter();
   const [job, setJob] = useState<JobView | null>(initial);
   const [busy, setBusy] = useState(false);
@@ -58,9 +58,9 @@ export function ResynthRunner({ mismatched, initial }: { mismatched: number; ini
     setError(null);
     setNote(null);
     try {
-      const r = await resynthMismatchedAction();
+      const r = await resynthMismatchedAction(true);
       if ("error" in r) setError(r.error);
-      else if (!r.n || !r.job) setNote("Пересинтезировать нечего: голос уже единый.");
+      else if (!r.n || !r.job) setNote("Озвучивать заново нечего: голос уже единый.");
       else {
         setJob(r.job);
         setWatched(true);
@@ -94,18 +94,24 @@ export function ResynthRunner({ mismatched, initial }: { mismatched: number; ini
     <div className="flex flex-col gap-2" data-resynth={phase.kind}>
       {mismatched > 0 && phase.kind !== "running" && phase.kind !== "problem" ? (
         <>
-          <div>
-            <button type="button" className={btnCls} disabled={busy} onClick={start}>
-              {busy ? "Запускаем…" : "Пересинтезировать только их"}
-            </button>
-          </div>
-          <p className="text-sm text-muted">У этих фраз появятся три новых дубля, выбор дубля у них сбросится. Остальные фразы не трогаем.</p>
+          <details className="disclosure">
+            <summary className={`press ${btnGhostCls}`}>Озвучить заново только их</summary>
+            <div className="disclosure-body mt-2 flex flex-col items-start gap-3 rounded-card bg-paper-deep p-3" data-resynth-ask="">
+              <p>
+                Озвучим заново: {phrases(mismatched)}, по три варианта{costUsd ? `, примерно ${fmtUsd(costUsd)}` : ""}. Выбранные у них варианты
+                сбросятся, вернуть старые нельзя. Остальные фразы не трогаем.
+              </p>
+              <button type="button" className={btnCls} disabled={busy} onClick={start}>
+                {busy ? "Запускаем…" : "Да, озвучить"}
+              </button>
+            </div>
+          </details>
         </>
       ) : null}
       {showPlaque && phase.kind === "running" ? (
         <Notice tone="info">
           <span aria-live="polite" data-resynth-progress="">
-            Пересинтез на сервере: готово <b>{phase.ready}</b> из {phase.total} · ошибок <b>{phase.failed}</b>. Вкладку можно закрыть — сервер
+            Озвучиваем заново на сервере: готово <b>{phase.ready}</b> из {phase.total} · ошибок <b>{phase.failed}</b>. Вкладку можно закрыть — сервер
             продолжит сам.
           </span>
         </Notice>
@@ -119,8 +125,8 @@ export function ResynthRunner({ mismatched, initial }: { mismatched: number; ini
         <Notice tone="err">
           <span className="flex flex-col gap-2" data-resynth-result="">
             <span>
-              Пересинтез: готово {phase.ready} из {phase.total} · ошибок <b>{phase.failed}</b>
-              {phase.left ? ` · не досинтезировано ${phase.left}` : ""}.{phase.reason ? ` ${phase.reason}` : ""}
+              Озвучили заново {phase.ready} из {phase.total} · ошибок <b>{phase.failed}</b>
+              {phase.left ? ` · осталось ${phase.left}` : ""}.{phase.reason ? ` ${phase.reason}` : ""}
             </span>
             <span>
               <button type="button" className={btnGhostCls} disabled={busy} onClick={retry}>

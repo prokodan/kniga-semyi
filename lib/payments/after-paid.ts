@@ -8,6 +8,7 @@
 //   • Л1f: заказ по промокоду на 0 ₸ (mode promo) — чек владельцу тоже (позиции, «Скидка», итог 0 ₸); в бот — нет.
 import type { MailParams } from "@/lib/mail/port";
 import { isPromoRule } from "./promo/rules";
+import { receiptOf } from "./receipt";
 import { orderNumberLabel, type OrderRow } from "./store";
 
 export interface AfterPaidSinks {
@@ -36,15 +37,16 @@ const dayRu = (iso: string | null) => {
   return `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}.${d.getUTCFullYear()}`;
 };
 
-/** Чек: № заказа, дата, позиции каталога (названия без имён), скидка и итог. */
+/** Чек: № заказа, дата, позиции каталога (названия без имён) по полной цене, скидка и итог (#1960). */
 export function receiptParams(o: Pick<OrderRow, "number" | "number_region" | "paid_at" | "items" | "discount_kzt" | "amount_kzt">): MailParams["receipt"] {
   const promo = o.items.some((l) => isPromoRule(l.rule));
+  const r = receiptOf(o);
   return {
     ...(promo ? { discountLabel: o.items.some((l) => (l.creditKzt ?? 0) > 0) ? "Скидка по промокоду и зачёт" : "Скидка по промокоду" } : {}),
     ref: orderNumberLabel(o),
     paidOn: dayRu(o.paid_at),
-    lines: o.items.map((l) => ({ title: l.title, amountKzt: l.totalKzt, sku: l.sku })),
-    discountKzt: o.discount_kzt,
+    lines: r.lines.map((l, i) => ({ title: l.title, amountKzt: l.priceKzt ?? o.items[i]!.totalKzt, sku: l.sku })),
+    discountKzt: r.discountKzt,
     totalKzt: o.amount_kzt,
   };
 }

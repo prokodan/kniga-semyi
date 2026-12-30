@@ -6,6 +6,7 @@ export const PHRASES_EN: Readonly<Record<string, string>> = {
   "Полная": "Complete",
   "Подарочная": "Gift edition",
   "PDF на двух языках книги, QR с голосом к каждой главе": "PDF in the book's two languages, a QR code with the voice for every chapter",
+  "PDF на языке книги, QR с голосом к каждой главе": "PDF in the book's language, a QR code with the voice for every chapter",
   "Вся жизнь по карте: детство, юность, семья, традиции": "A whole life, following the map: childhood, youth, family, traditions",
   "Самая полная книга: больше глав, рассказчиков и фото": "The fullest book: more chapters, storytellers and photos",
   "5 глав: только главное — корни, детство, работа и семья, что пережили, слова внукам": "5 chapters, just the essentials: roots, childhood, work and family, what you lived through, words to the grandchildren",
@@ -82,7 +83,7 @@ export const PHRASES_EN: Readonly<Record<string, string>> = {
   "Русский и корейский": "Russian and Korean",
   "Русский и казахский": "Russian and Kazakh",
   "Только русский": "Russian only",
-  "как сейчас: глава по-русски, рядом перевод на корейский": "a chapter in Russian with a Korean translation alongside",
+  "глава по-русски, рядом перевод на корейский": "a chapter in Russian with a Korean translation alongside",
   "глава по-русски, рядом перевод на казахский": "a chapter in Russian with a Kazakh translation alongside",
   "без перевода": "no translation",
   "После бесплатной главы сменить язык книги нельзя — можно только докупить ещё один язык.":
@@ -108,6 +109,8 @@ export const PHRASES_EN: Readonly<Record<string, string>> = {
   "Добавить русский": "Add Russian",
   "английский": "English",
   "украинский": "Ukrainian",
+  "турецкий": "Turkish",
   "Добавить английский": "Add English",
   "Добавить украинский": "Add Ukrainian",
+  "Добавить турецкий": "Add Turkish",
 };

@@ -1,6 +1,7 @@
 import "server-only";
 // Ц7 (флаг centers_v1): выбор адаптера денег центра — те же правила, что у centerStore (../index.ts): Kysely, иначе память; рядом с
 // настоящей базой без DATABASE_URL и в Production — null: цен и баланса нет, вызывающий останавливается.
+import { getFamilyStore, type MemoryFamilyStore } from "../../access";
 import { bookRepoOrNull } from "../../book";
 import { communityStore } from "../../community";
 import { memoryPaymentsStore } from "../../payments";
@@ -43,5 +44,6 @@ export function memoryMoneyStore(): MemoryMoneyStore | null {
         if (e.family_id === familyId && e.sku === CENTER.bookSku && e.source === "org" && !e.revoked_at) Object.assign(e, { revoked_at: new Date().toISOString(), revoke_reason: "center_release" });
     },
     linkOrg: async (familyId, ref) => communityStore()?.linkOrg(familyId, ref),
+    families: () => getFamilyStore() as MemoryFamilyStore,
   }));
 }

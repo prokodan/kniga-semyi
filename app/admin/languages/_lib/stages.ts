@@ -59,12 +59,12 @@ export function actorTag(a: Actor): string {
 /** Перейти на ступень (журнал — Л2b-1, причина — у нас). Ошибки — StageError с текстом для экрана. */
 export async function setLangStage(i: { layer: Layer; lang: ReviewTaskLang; to: Stage; reason: string }): Promise<{ from: Stage; to: Stage }> {
   const actor = await requireActor("staff", { action: "platform_manage" }).catch(() => null);
-  if (!actor) throw new StageError("Ступень языка меняет только суперадмин (Данил).");
+  if (!actor) throw new StageError("Этап языка меняет только суперадмин (Данил).");
   if (!GATED.has(i.layer)) throw new StageError("У этого слоя нет лестницы.");
   const store = platformStore();
   if (!store) throw new StageError("Хранилище настроек не настроено на этом окружении (DATABASE_URL).");
   const cur = (await getStages()).get(stageKey(i.layer, i.lang)) ?? "off";
-  if (!canMove(cur, i.to)) throw new StageError(`Нельзя перейти «${cur} → ${i.to}»: только на следующую ступень или назад.`);
+  if (!canMove(cur, i.to)) throw new StageError(`Нельзя перейти «${cur} → ${i.to}»: только на следующий этап или назад.`);
   let r: { from: Stage; to: Stage };
   const at = new Date();
   try {

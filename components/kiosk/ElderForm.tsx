@@ -1,35 +1,16 @@
 "use client";
 // Карточка старейшины: имя, годы, место, фото с камеры планшета, кто из волонтёров ведёт запись.
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { FailNote, SlowNote } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { kField, kGhost, kLabel, kPrimary } from "./ui";
 import { KV3 } from "./v3";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
-
-const MAX_SIDE = 1280;
-
-/** Ужать снимок до JPEG ≤ 1280 px — камера планшета отдаёт 3–8 МБ. */
-async function shrinkPhoto(file: File): Promise<Blob> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.decoding = "async";
-    img.src = url;
-    await img.decode();
-    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", 0.85));
-    if (!blob) throw new Error("toBlob");
-    return blob;
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
+import { errorText } from "@/lib/net-error";
+import { pickPhoto } from "@/lib/photo/pick";
+import { repeatHeaders, repeatKeyFor, type RepeatKey } from "@/lib/start-once";
 
 /** #728: «Пол рассказчика» — одно нажатие, по желанию. Д4a: v3 — выбранный светлым на тёмном. */
 function GenderField({ v3 = false }: { v3?: boolean }) {
@@ -90,19 +71,17 @@ export function ElderForm({
   const [photoNote, setPhotoNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // #2076: ключ этой карточки — повтор после потерянного ответа вернёт ту же карточку, а не вторую
+  const sent = useRef<RepeatKey | null>(null);
 
   async function onPhoto(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     setPhotoNote(null);
     if (!file) return;
-    try {
-      const blob = await shrinkPhoto(file);
-      setPhoto({ blob, preview: URL.createObjectURL(blob) });
-    } catch {
-      if (file.type.startsWith("image/") && file.size <= 3.5 * 1024 * 1024) setPhoto({ blob: file, preview: URL.createObjectURL(file) });
-      else setPhotoNote(t("cb.person.photo.bad"));
-    }
+    const blob = await pickPhoto(file);
+    if (blob) setPhoto({ blob, preview: URL.createObjectURL(blob) });
+    else setPhotoNote(t("cb.person.photo.bad"));
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -124,13 +103,16 @@ export function ElderForm({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch("/api/kiosk/families", { method: "POST", body: form });
-      const data = (await res.json().catch(() => ({}))) as { url?: string; message?: string };
+      sent.current = repeatKeyFor(sent.current, String(form.get("name") ?? ""));
+      const res = await fetch("/api/kiosk/families", { method: "POST", headers: repeatHeaders(sent.current), body: form });
+      const data = (await res.json().catch(() => ({}))) as { url?: string; message?: string; error?: string };
       if (res.status === 401) return router.replace("/kiosk");
+      if (data.error === "key_used") sent.current = null;
       if (!res.ok || !data.url) throw new Error(data.message ?? "Не получилось сохранить карточку. Попробуйте ещё раз.");
+      sent.current = null;
       router.push(data.url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не получилось сохранить карточку. Попробуйте ещё раз.");
+      setError(errorText(err, t("ki.err.net"), "Не получилось сохранить карточку. Попробуйте ещё раз."));
       setBusy(false);
     }
   }
@@ -229,8 +211,9 @@ export function ElderForm({
         <p className={v3 ? KV3.soft : "text-sm text-muted"}>{t("cb.person.photo.text")}</p>
       </div>
 
-      {error && <p className={v3 ? `${KV3.error} lg:col-span-2` : cardCls("paper", "md", "text-elder text-danger lg:col-span-2", "border-danger/40")}>{error}</p>}
-      <button type="submit" disabled={busy} className={`${primary} lg:col-span-2`}>
+      {error && <FailNote text={error} className={v3 ? `${KV3.error} lg:col-span-2` : cardCls("paper", "md", "text-elder text-danger lg:col-span-2", "border-danger/40")} />}
+      <SlowNote busy={busy} className={`${v3 ? KV3.soft : "text-elder text-ink-soft"} lg:col-span-2`} />
+      <button type="submit" disabled={busy} aria-busy={busy || undefined} className={`${primary} lg:col-span-2`}>
         {busy ? "Сохраняем…" : (submitLabel ?? "Дальше — согласие и запись")}
       </button>
     </form>

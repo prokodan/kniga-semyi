@@ -7,9 +7,11 @@ import { otherRegionBooks, type RemoteBook } from "@/lib/regions/peer-server";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { getT } from "@/lib/i18n/server";
 import { flag } from "@/lib/flags";
+import { rodForMe } from "@/lib/rod/shown";
 import { lifecycleStore } from "@/lib/db/cabinet";
 import { setRemindersAction } from "./actions";
 import { LogoutButton } from "./_ui/LogoutButton";
+import { SupportEmailNotice } from "./_ui/SupportEmailNotice";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
@@ -23,14 +25,14 @@ import { familyTreeBooks } from "@/lib/account/family-tree";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("account.meta.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("account.meta.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // S1б (флаг accounts_v1): кабинет — мои книги и выход. S2d: у каждой книги — «Оплата, архив и удаление» (/account/books/<id>). Почта — только маской.
 // Т9 (#1081): «Открыть книгу» — личная ссылка участника (family_tokens вида member: права — роль в книге, убрали из книги —
 // ссылка отозвана; выводится из id строки и перца, открытым текстом не хранится). #1079: «Создать ещё книгу» внизу списка —
 // /start?from=<личная ссылка книги, где вы владелец>: вторая книга −20 % по существующим правилам (payments_v2, связь плательщика).
-type Search = Promise<{ joined?: string; reminders?: string; claim?: string }>;
+type Search = Promise<{ joined?: string; reminders?: string; claim?: string; sem?: string }>;
 
 /** S1г: вход через Google прошёл, а книга (кнопка на /start) не привязалась — почему (правило Р8, как у кода). */
 // Т14 (#1172): other_region — книга в другом регионе, чем аккаунт (вход через Google / код на хосте региона)
@@ -131,12 +133,14 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const moreHref = ownIdx >= 0 && links[ownIdx] ? `/start?from=${links[ownIdx]}` : "/start";
   // Р3в (флаг family_tree): «Как связаны книги» — когда своих книг две и больше
   // Р5в (rod_v1): «Ваш Род: позвать родню» — у владельца хотя бы одной книги
-  const rodShown = flag("rod_v1") && (await ownBooks(me).catch(() => [])).length > 0;
+  const rodShown = (await rodForMe()) && (await ownBooks(me).catch(() => [])).length > 0;
   const linksShown = (await familyTreeBooks(me).catch(() => [])).length > 1;
   const v3 = await designV3();
   const c = v3 ? V3 : LEGACY;
   const body = (
     <>
+      <SupportEmailNotice accountId={me.accountId} back="account" done={sp.sem} />
+
       {bouncedAt && (
         // Т7а (#1036): почта не принимает письма — тёплое предупреждение и путь к смене адреса
         <Link

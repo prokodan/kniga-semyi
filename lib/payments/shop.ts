@@ -60,13 +60,13 @@ function priced(i: TariffInput, sku: string): { total: number; credit: number; r
  * (editionItemFor, как сервер), «вторая книга −20 %», зачёт уплаченного. Без этого карточка показала бы цену каталога, а
  * итог — со скидкой. Карточки, которые нельзя выбрать (своя, ниже, после печати, «скоро»), — как есть.
  */
-export function pricedEditionCards<C extends { planId: string; state: string; payKzt: number }>(cards: readonly C[], i: Pick<TariffInput, "book" | "owned" | "paidBooks" | "rod">): C[] {
+export function pricedEditionCards<C extends { planId: string; state: string; payKzt: number }>(cards: readonly C[], i: Pick<TariffInput, "book" | "owned" | "paidBooks" | "rod"> & { community?: { ref: string; pct: number } | null }): C[] {
   return cards.map((c) => {
     if (c.state !== "buy" && c.state !== "upgrade") return c;
     const sku = editionItemFor(c.planId, i.owned);
     if (!sku) return c;
-    const line = quote({ items: [{ sku }], book: i.book, paidBooks: i.paidBooks, owned: i.owned, ...rodInputs(i.rod) }).lines[0];
-    return line ? { ...c, payKzt: line.totalKzt, secondBook: line.rule === "second_book", ...(line.rule === "rod" && i.rod?.rod ? { rodPct: i.rod.rod.pct } : {}) } : c;
+    const line = quote({ items: [{ sku }], book: i.book, paidBooks: i.paidBooks, owned: i.owned, community: i.community ?? null, ...rodInputs(i.rod) }).lines[0];
+    return line ? { ...c, payKzt: line.totalKzt, secondBook: line.rule === "second_book", ...(i.community && line.rule === `community:${i.community.ref}` ? { communityPct: i.community.pct } : {}), ...(line.rule === "rod" && i.rod?.rod ? { rodPct: i.rod.rod.pct } : {}) } : c;
   });
 }
 

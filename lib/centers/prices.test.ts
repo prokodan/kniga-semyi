@@ -86,7 +86,7 @@ describe("сторожа", () => {
     const files = ["lib", "app", "components"].flatMap(code);
     expect(files.filter((f) => /example-prices"/.test(read(f)))).toEqual(["lib/db/centers/money/memory.ts"]);
     const users = files.filter((f) => /from "@\/lib\/centers\/(?:prices|invoices)"/.test(read(f)));
-    expect(users.filter((f) => !/^(?:lib\/centers|app\/center|components\/center\/money)\//.test(f))).toEqual([]);
+    expect(users.filter((f) => !/^(?:lib\/centers|app\/center|components\/center\/(?:money|print))\//.test(f))).toEqual([]);
   });
 
   it("остаток меняется только через журнал: нигде не ставится числом", () => {

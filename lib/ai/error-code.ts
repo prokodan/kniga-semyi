@@ -77,6 +77,15 @@ export function isBudgetRefusal(e: unknown): boolean {
   return codes.includes("budget") && codes.every((c) => REFUSED.has(c));
 }
 
+/**
+ * #1715: шаг не выполнен потому, что семья не дала (или отозвала) согласие на передачу данных за рубеж. Причину пишет
+ * familyConsentBar (./region-policy.ts). Вызов без семьи — ошибка кода, а не решение семьи: сюда не относится.
+ */
+export function isConsentRefusal(e: unknown): boolean {
+  if (!(e instanceof AiUnavailableError)) return false;
+  return e.attempts.some((a) => /^передача за рубеж закрыта \((?:нет согласия семьи|семья отозвала согласие)\)/.test(a.reason)) && e.attempts.every((a) => REFUSED.has(reasonCode(a.reason)));
+}
+
 /** Любое исключение → код и описание без свободного текста. */
 export function describeError(e: unknown): ErrorCode {
   if (e instanceof ProviderError) return providerErrorCode(e);

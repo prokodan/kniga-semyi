@@ -17,7 +17,7 @@ export interface ChapterUnit {
 }
 
 /** Чат T: раздел закрыт — глава собирается сразу, как готов последний рассказ. */
-export const SECTION_NOTE = RU("iv.cu.note");
+export const sectionNote = (t: T = RU): string => t("iv.cu.note");
 
 /** Что интервью ответило после рассказа (подмножество AnswerResult экрана записи). */
 export interface AfterAnswer {
@@ -43,6 +43,6 @@ export function finishedChapter(r: AfterAnswer, ctx: { token: string; t?: T }): 
     label: title ? t("iv.cu.view", { title }) : t("iv.cu.viewNo"),
     href: sectionChapterHref(ctx.token, r.block),
     lead: title ? t("iv.cu.lead", { title }) : t("iv.cu.leadNo"),
-    note: t("iv.cu.note"),
+    note: sectionNote(t),
   };
 }

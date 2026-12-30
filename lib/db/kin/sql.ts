@@ -1,7 +1,7 @@
 // С2: ссылки и вопросы родных на Kysely — те же строки и правила, что у SupabaseKinStore (./store.ts). Берётся там, где
 // supabase-js нет (обычный Postgres, lib/db/plain.ts); с Supabase путь прежний.
 import type { DbOrTx } from "../sql/core";
-import { KinTableMissing, type KinLinkRow, type KinQuestionRow, type KinStatus, type KinStore, type NewKinQuestion } from "./store";
+import { KinTableMissing, type KinLinkRow, type KinQuestionRow, type KinStatus, type KinStore, type NewKinQuestion, type SealedFields } from "./store";
 
 const LINK_COLS = ["id", "family_id", "token_hash", "scope", "created_at", "revoked_at"] as const;
 const Q_COLS = [
@@ -93,6 +93,21 @@ export class SqlKinStore implements KinStore {
 
   setVerdict(familyId: string, id: string, verdict: string) {
     return this.patch("отметка вопроса родных", familyId, id, { verdict });
+  }
+
+  reseal(familyId: string, id: string, was: SealedFields, next: SealedFields) {
+    return step("новый ключ вопроса родных", async () => {
+      const rows = await this.db
+        .updateTable("kin_questions")
+        .set({ question_enc: next.question_enc, asker_enc: next.asker_enc })
+        .where("family_id", "=", familyId)
+        .where("id", "=", id)
+        .where("question_enc", "=", was.question_enc)
+        .where("asker_enc", "=", was.asker_enc)
+        .returning("id")
+        .execute();
+      return rows.length > 0;
+    });
   }
 
   private patch(what: string, familyId: string, id: string, set: { status?: string; removed_at?: string | null; answer_story_id?: string; verdict?: string }) {

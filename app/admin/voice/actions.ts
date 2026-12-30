@@ -14,6 +14,7 @@ import {
   regenerateLibraryText,
   resetVoiceCaches,
   upgradeStaleBatch,
+  vouchTake,
   wordClip,
 } from "@/lib/voice/synth";
 import { AUDIOBOOK_SETTING, NARRATORS, withNarrator } from "@/lib/audiobook/narrator";
@@ -22,7 +23,10 @@ import { env } from "@/lib/env";
 import { fireLibraryBatch, getLibraryJob, jobView, startLibraryJob, stopLibraryJob, ttsFirstProvider, type JobView } from "@/lib/voice/library-job";
 import { voiceUnity } from "@/lib/voice/unity";
 import { libraryTexts } from "@/lib/voice/library-texts";
+import { requireActor } from "@/lib/authz/server";
 import { digestRepo } from "../quality/findings/_lib/store";
+import { actorTag } from "../languages/_lib/stages";
+import { ASK_FIRST, confirmed } from "../_lib/confirm";
 import { isLab } from "../ai/_lib/session";
 import { BAD_MARKS, badVoiceDraft, filterQuery, isBadMark, listenFilter } from "./_lib/listen";
 
@@ -42,6 +46,7 @@ export async function saveStyleAction(fd: FormData): Promise<void> {
   await guard();
   const style = String(fd.get("style") ?? "").trim();
   if (style.length < 10) back("Опишите стиль хотя бы одной фразой.", "err");
+  if (!confirmed(fd)) back(ASK_FIRST, "err");
   const store = getVoiceStore();
   const cur = await getVoiceChoice(store);
   await store.setSetting("voice", parseChoice({ ...cur, style }));
@@ -54,6 +59,7 @@ export async function saveNarratorAction(fd: FormData): Promise<void> {
   await guard();
   const pick = NARRATORS.find((n) => n === fd.get("narrator"));
   if (!pick) back("Выберите диктора.", "err");
+  if (!confirmed(fd)) back(ASK_FIRST, "err");
   const store = getVoiceStore();
   await store.setSetting(AUDIOBOOK_SETTING, withNarrator(await store.getSetting(AUDIOBOOK_SETTING), pick));
   back("Диктор сохранён: им зазвучат новые аудиокниги, начатые и готовые не меняются.");
@@ -78,7 +84,7 @@ export async function libraryBatchAction(): Promise<{ total: number; ready: numb
 export async function startLibraryServerAction(takes = 3): Promise<JobView | { error: string }> {
   if (!(await isLab())) return { error: "Нужен вход в админку." };
   const secret = env.cronSecret();
-  if (!secret) return { error: "На этом окружении не задан CRON_SECRET — серверную генерацию запустить нечем. Ниже — запасная кнопка «из этой вкладки»." };
+  if (!secret) return { error: "Озвучка на сервере не настроена (CRON_SECRET). Напишите суперадмину. Ниже — запасная кнопка «из этой вкладки»." };
   try {
     const job = await startLibraryJob("admin", undefined, undefined, takes);
     if (job.status === "running") await fireLibraryBatch(await requestOrigin(), secret, 0);
@@ -110,13 +116,29 @@ export async function stopLibraryServerAction(): Promise<JobView | { error: stri
   }
 }
 
+/** #1822 «Звучит верно» у дубля «на слух» или с браком по словам. Кто — вид и 8 знаков id сотрудника, без имени. */
+export async function soundsRightAction(key: string, take: number): Promise<{ ok: boolean; message: string }> {
+  const actor = await requireActor("staff", { action: "lab" }).catch(() => null);
+  if (!actor) return { ok: false, message: "Нужен вход в админку." };
+  if (!/^[0-9a-f]{32}$/.test(key)) return { ok: false, message: "Не нашли фразу: обновите страницу." };
+  try {
+    const r = await vouchTake(key, take, actorTag(actor));
+    if (r === "no") return { ok: false, message: "Этот вариант одобрить нельзя: дело в голосе, а не в словах, или его уже нет. Озвучьте заново." };
+    revalidatePath(PATH);
+    return { ok: true, message: r === "already" ? "Вариант уже одобрен." : "Записано: звучит верно." };
+  } catch (e) {
+    console.error("[admin/voice] звучит верно:", e instanceof Error ? e.message : e);
+    return { ok: false, message: "Не удалось сохранить. Попробуйте ещё раз." };
+  }
+}
+
 // Выбор дубля — без перезагрузки страницы: POST /api/voice/take (app/admin/voice/_ui/TakePicker.tsx).
 
 export async function regenerateAction(fd: FormData): Promise<void> {
   await guard();
   const key = String(fd.get("key") ?? "");
   const r = await regenerateLibraryText(key);
-  back(r.ok ? "Три новых дубля готовы." : `Не все дубли синтезировались (${r.failed}) — повторите.`, r.ok ? "ok" : "err", `t-${key}`);
+  back(r.ok ? "Три новых варианта готовы." : `Не все варианты озвучились (${r.failed}) — повторите.`, r.ok ? "ok" : "err", `t-${key}`);
 }
 
 /**
@@ -126,10 +148,11 @@ export async function regenerateAction(fd: FormData): Promise<void> {
  * Без перезагрузки страницы (баг 04.12: плашка «запущен» висела и после конца): запуск помнит эти фразы (focus), плашка
  * опрашивает libraryServerStatusAction и показывает ход «готово N из M, ошибок K».
  */
-export async function resynthMismatchedAction(): Promise<{ n: number; job: JobView | null } | { error: string }> {
+export async function resynthMismatchedAction(sure?: boolean): Promise<{ n: number; job: JobView | null } | { error: string }> {
   if (!(await isLab())) return { error: "Нужен вход в админку." };
+  if (sure !== true) return { error: ASK_FIRST };
   const secret = env.cronSecret();
-  if (!secret) return { error: "На этом окружении не задан CRON_SECRET — серверную генерацию запустить нечем." };
+  if (!secret) return { error: "Озвучка на сервере не настроена (CRON_SECRET). Напишите суперадмину." };
   try {
     const view = await libraryView();
     const unity = voiceUnity(view.items, view.spec, await ttsFirstProvider(view.spec.model));
@@ -140,7 +163,7 @@ export async function resynthMismatchedAction(): Promise<{ n: number; job: JobVi
     if (job.status === "running") await fireLibraryBatch(await requestOrigin(), secret, 0);
     return { n, job: await jobView(job) };
   } catch (e) {
-    return { error: `Не удалось запустить пересинтез: ${e instanceof Error ? e.message.slice(0, 300) : "ошибка"}` };
+    return { error: `Не удалось запустить озвучку: ${e instanceof Error ? e.message.slice(0, 300) : "ошибка"}` };
   }
 }
 
@@ -151,10 +174,10 @@ export async function resynthMismatchedAction(): Promise<{ n: number; job: JobVi
 export async function resynthRetryAction(): Promise<JobView | { error: string }> {
   if (!(await isLab())) return { error: "Нужен вход в админку." };
   const secret = env.cronSecret();
-  if (!secret) return { error: "На этом окружении не задан CRON_SECRET — серверную генерацию запустить нечем." };
+  if (!secret) return { error: "Озвучка на сервере не настроена (CRON_SECRET). Напишите суперадмину." };
   try {
     const old = await getLibraryJob();
-    if (!old?.focus?.length) return { error: "Нечего повторять: пересинтез не запускали." };
+    if (!old?.focus?.length) return { error: "Нечего повторять: заново не озвучивали." };
     const job = await startLibraryJob("admin", undefined, undefined, undefined, old.focus);
     if (job.status === "running") await fireLibraryBatch(await requestOrigin(), secret, 0);
     return await jobView(job);

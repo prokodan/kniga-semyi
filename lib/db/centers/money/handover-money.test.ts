@@ -53,7 +53,12 @@ interface Made {
   remove(familyId: string): Promise<void>;
   /** Подарок начали 100 дней назад */
   old(linkId: string): Promise<void>;
+  /** Книгу передали (и отвязали) столько дней назад */
+  handedAgo(bookId: string, days: number): Promise<void>;
+  /** Сколько у семьи действующих прав на книгу */
+  rights(familyId: string): Promise<number>;
 }
+const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 
 function memory(): Made {
   const families = new MemoryFamilyStore();
@@ -72,7 +77,7 @@ function memory(): Made {
   });
   return {
     center,
-    money: new MemoryMoneyStore(center, { firstChapter: async (f) => chapters.get(f) ?? null, grant: async (f) => void rights.push(f), has: async () => false, revoke: async () => undefined, linkOrg: async () => undefined }),
+    money: new MemoryMoneyStore(center, { firstChapter: async (f) => chapters.get(f) ?? null, grant: async (f) => void rights.push(f), has: async (f) => rights.includes(f), revoke: async () => undefined, linkOrg: async () => undefined, families: () => families }),
     store: new MemoryHandoverStore(center, {
       families: () => families.families,
       tellers: () => families.storytellers.values(),
@@ -88,6 +93,11 @@ function memory(): Made {
     chapter: async (f) => void chapters.set(f, now()),
     remove: (f) => center.detachDeleted(f, chapters.get(f) ?? null),
     old: async (id) => void Object.assign(center.links.get(id)!, { started_at: longAgo() }),
+    async handedAgo(id, days) {
+      const r = center.rows.get(id)!;
+      Object.assign(r, { handed_at: ago(days), ...(r.detached_at ? { detached_at: ago(days) } : {}) });
+    },
+    rights: async (f) => rights.filter((x) => x === f).length,
   };
 }
 
@@ -106,6 +116,8 @@ function kysely(): Made {
       void (await pg.query("insert into book_chapters (family_id, storyteller_id, block, lang, status, source_hash) select $1, id, 'roots', 'ru', 'ready', 'x' from storytellers where family_id = $1", [f])),
     remove: async (f) => void (await new SqlFamilyDeleteRows(db).deleteFamily(f, false)),
     old: async (id) => void (await pg.query("update org_links set started_at = $2 where id = $1", [id, longAgo()])),
+    handedAgo: async (id, days) => void (await pg.query("update org_books set handed_at = $2, detached_at = case when detached_at is null then null else $2::timestamptz end where id = $1", [id, ago(days)])),
+    rights: async (f) => (await pg.query("select 1 from entitlements where family_id = $1 and revoked_at is null", [f])).rows.length,
   };
 }
 
@@ -202,6 +214,58 @@ describe.each([
     expect(await m.center.familyIds(org)).toEqual([]);
     expect(JSON.stringify(await m.money.history(org, 100))).not.toContain(b.family_id!);
     expect(await rest(org)).toEqual([0, 1, 0]);
+  });
+
+  it("#1849: передана без первой главы 90 дней — книга сама вернулась на баланс, право у семьи осталось; продолжили — отложена и списана один раз", async () => {
+    const org = await fill(1);
+    const { book: b } = await m.center.createBook(org, book());
+    const f = b.family_id!;
+    await hand(org, f);
+    const had = await m.rights(f);
+    await m.handedAgo(b.id, 89);
+    expect(await m.money.charge(100)).toMatchObject({ returned: 0 });
+    expect(await rest(org)).toEqual([0, 1, 0]);
+    await m.handedAgo(b.id, 91);
+    const both = await Promise.all([m.money.charge(100), m.money.charge(100)]);
+    expect(both.reduce((n, d) => n + d.returned, 0)).toBe(1);
+    expect(await m.money.charge(100)).toMatchObject({ returned: 0, spent: 0 });
+    expect(await rest(org)).toEqual([1, 0, 0]);
+    expect(await m.rights(f)).toBe(had);
+
+    await m.chapter(f);
+    expect(await m.money.charge(100)).toMatchObject({ again: 1 });
+    expect(await m.money.charge(100)).toMatchObject({ again: 0, spent: 0 });
+    expect(await rest(org)).toEqual([0, 0, 1]);
+    expect(await m.rights(f)).toBe(had);
+  });
+
+  it("#1849: отвязана без первой главы 90 дней — вернулась; главу записали, а баланс пуст — ждёт пополнения и списывается потом", async () => {
+    const org = await fill(1);
+    const { book: b } = await m.center.createBook(org, book());
+    const f = b.family_id!;
+    await m.store.detach(f, await hand(org, f));
+    await m.handedAgo(b.id, 91);
+    expect(await m.money.charge(100)).toMatchObject({ returned: 1 });
+    expect(await rest(org)).toEqual([1, 0, 0]);
+    await m.center.createBook(org, book());
+    await m.chapter(f);
+    expect(await m.money.charge(100)).toMatchObject({ again: 0, failed: 0 });
+    expect(await rest(org)).toEqual([0, 1, 0]);
+    await m.money.adjust(org, { id: randomUUID(), kind: "grant", unit: "book", n: 1, reason: "тест" }, { kind: "support", ref: null });
+    expect(await m.money.charge(100)).toMatchObject({ again: 1, failed: 0 });
+    expect(await rest(org)).toEqual([0, 1, 1]);
+    expect(await m.rights(f)).toBe(1);
+  });
+
+  it("#1849: книга у центра и книга с главой сами не возвращаются", async () => {
+    const org = await fill(2);
+    const [stays, told] = [(await m.center.createBook(org, book())).book, (await m.center.createBook(org, book())).book];
+    await hand(org, told.family_id!);
+    await m.chapter(told.family_id!);
+    await m.handedAgo(told.id, 200);
+    expect(await m.money.charge(100)).toMatchObject({ returned: 0, spent: 1 });
+    expect(await rest(org)).toEqual([0, 1, 1]);
+    expect(stays.paid).toBe("held");
   });
 
   it("отвязана, потом удалена семьёй до первой главы — книга вернулась на баланс, глава была — списана", async () => {

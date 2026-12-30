@@ -20,7 +20,7 @@ export const audiobookUi = {
   "abu.status.awaiting_confirm.reader": "Ждёт проверки владельца книги",
   "abu.status.queued": "В очереди — скоро начнём",
   "abu.status.building": "Собирается: {done} из {total} глав",
-  "abu.status.buildingStart": "Собирается: готовим главы",
+  "abu.status.buildingStart": "Готовим первую главу",
   "abu.status.ready": "Готово",
   "abu.status.failed": "Не получилось собрать. Мы уже разбираемся и напишем вам.",
   "abu.status.slow": "Сборка идёт дольше обычного. Мы следим — страницу можно закрыть, готовые главы появятся здесь.",

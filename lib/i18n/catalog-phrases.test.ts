@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { lineTitle, SKUS, skuTitle } from "@/lib/payments/catalog";
 import { LANG_LOCK_WARNING, addLangOffers } from "@/lib/payments/langs";
-import { EXTRA_OPTIONS, PLANS, PRODUCT_TITLES, SOON_EXTRAS } from "@/lib/payments/plans";
+import { EXTRA_OPTIONS, ONE_LANG_NOTE, PLANS, PRODUCT_TITLES, SOON_EXTRAS } from "@/lib/payments/plans";
 import { BOOK_LANG_CHOICES } from "@/lib/pipeline/langs";
 import { PHRASES_EN } from "./dict/en/phrases";
 import { PHRASES_KK } from "./dict/kk/phrases";
@@ -41,6 +41,7 @@ function strings(): string[] {
     out.add(c.hint);
   }
   out.add(LANG_LOCK_WARNING);
+  out.add(ONE_LANG_NOTE);
   for (const o of addLangOffers(["ru", "ko"], 0, { kk: true, any: true })) out.add(o.label);
   return [...out].filter((x) => /[А-Яа-яЁё]/.test(x));
 }

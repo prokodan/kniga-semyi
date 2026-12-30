@@ -382,6 +382,32 @@ describe("S3d: заявка на возврат и печать", () => {
     expect((await deps.store.ordersOf(f.id)).find((o) => o.id === p.id)?.print_stage).toBe("sent_to_print");
   });
 
+  it("#1994: печать со счёта центра держит книгу с заявки до отправки: удалить нельзя, и срок удаления её не сотрёт", async () => {
+    const f = await richFamily("печать центра");
+    await db.insertInto("orgs").values({ id: "cprint00000001", name: "Пример", kind: "museum", country: "KZ", status: "active", billing: "balance" }).execute();
+    const book = await db.insertInto("org_books").values({ org_id: "cprint00000001", number: 1, family_id: f.id, origin: "kiosk" }).returning("id").executeTakeFirstOrThrow();
+    const print = await db.insertInto("org_prints").values({ org_id: "cprint00000001", org_book_id: book.id, copies: 1, delivery_enc: "x" }).returning("id").executeTakeFirstOrThrow();
+    const to = (status: "printing" | "sent" | "cancelled") => db.updateTable("org_prints").set({ status }).where("id", "=", print.id).execute();
+    const center = { kind: "system" as const, id: "org:cprint00000001" };
+    for (const status of ["new", "printing"] as const) {
+      if (status === "printing") await to(status);
+      expect(await deps.store.inPrint(f.id), status).toBe(true);
+      await expect(scheduleDeletion(deps, { familyId: f.id, actor: center, reason: "center_request" })).rejects.toMatchObject({ code: "in_print" });
+    }
+    for (const status of ["cancelled", "sent"] as const) {
+      await to(status);
+      expect(await deps.store.inPrint(f.id), status).toBe(false);
+    }
+    await scheduleDeletion(deps, { familyId: f.id, actor: center, reason: "center_request" });
+    // удаление уже шло, а печать заказали: книгу не стираем
+    await to("printing");
+    clock = new Date(T0.getTime() + 8 * 86_400_000);
+    expect(await runDueDeletions(deps)).toMatchObject({ due: 1, deleted: 0, held: 1 });
+    expect(await deps.store.deletionState(f.id)).not.toBeNull();
+    await to("sent");
+    await db.updateTable("families").set({ deletion_scheduled_at: null }).where("id", "=", f.id).execute();
+  });
+
   it("#1005: книга в типографии — владелец удалить не может (тёплый текст), оператор — может; отправлена — снова можно", async () => {
     const f = await richFamily("печать удаление");
     const p = await printOrder(f.id, "sent_to_print");

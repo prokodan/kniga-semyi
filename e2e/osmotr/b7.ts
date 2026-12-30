@@ -184,12 +184,15 @@ const texts = (page: Page) =>
   }).catch(() => ({ out: [], vh: 0 }));
 
 /** Нажатие ссылки, а ответ сервера держим 3 с: что видит человек. */
-export async function perehod(osm: Osm, page: Page, name: string, from: string, link: string, o: { shot?: boolean; times?: number } = {}) {
+export async function perehod(osm: Osm, page: Page, name: string, from: string, link: string, o: { shot?: boolean; times?: number; menu?: string } = {}) {
   for (let i = 1; i <= (o.times ?? 2); i++) {
     await osm.check(`${name}: переход, раз ${i}`, async () => {
       await page.goto(from);
       await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => undefined);
       await page.waitForTimeout(700);
+      // на телефоне разделы свёрнуты в меню (3Б): открыть его, на компьютере его не видно
+      const menu = o.menu ? page.getByTestId(o.menu).locator("summary") : null;
+      if (menu && (await menu.isVisible().catch(() => false))) await menu.click();
       const l = page.locator(link).locator("visible=true").first();
       await l.waitFor({ timeout: 10_000 });
       await l.scrollIntoViewIfNeeded();

@@ -5,6 +5,8 @@ name: family-move
 # CRON_SECRET), сам переезд идёт заданиями очереди family.move (копия → сверка → указатель → 14 дней старая копия только
 # для чтения → уничтожение ключа и данных; откат — до уничтожения).
 # Только вручную. По умолчанию staging и dry run (план: числа строк по таблицам и файлов, ничего не пишет). Прод запускает Данил.
+# Центр целиком (#1819): действия center-*, вход org. Шаги: center-start → (через несколько минут) center-run, пока в отчёте «повторить»;
+# center-undo — отмена до копии центра. Порядок и проверки — docs/KZ1_MOVE.md §11.
 # На сайте цели нужен флаг regions_v1 и окружение обоих регионов (docs/REGIONS.md §3) — иначе в отчёте причина отказа.
 # Отчёт → Summary: только числа, коды и короткий id семьи. Полный id семьи — во входе (он не печатается).
 on:
@@ -16,15 +18,23 @@ on:
         options: [staging, prod]
         default: staging
       action:
-        description: "plan — план (числа), start — перевезти, status — где переезд, rollback — отменить (до уничтожения старой копии)"
+        description: "plan — план (числа), start — перевезти, status — где переезд, rollback — отменить (до уничтожения старой копии); center-* — центр целиком"
         type: choice
-        options: [plan, start, status, rollback]
+        options: [plan, start, status, rollback, center-plan, center-start, center-run, center-undo]
         default: plan
       family:
-        description: "Полный id семьи (uuid)"
-        required: true
+        description: "Полный id семьи (uuid); для center-* — пусто"
+        default: ""
+      org:
+        description: "Id центра (только для center-*)"
+        default: ""
+      from:
+        description: "Откуда едет центр (только для center-*)"
+        type: choice
+        options: [eu, kz1, ru1]
+        default: eu
       to:
-        description: "Регион-приёмник (для plan / start)"
+        description: "Регион-приёмник (для plan / start и center-*)"
         type: choice
         options: [kz1, eu, ru1]
         default: kz1
@@ -51,6 +61,8 @@ jobs:
       TARGET: ${{ inputs.target || 'staging' }}
       ACTION: ${{ inputs.action || 'plan' }}
       FAMILY: ${{ inputs.family }}
+      ORG: ${{ inputs.org }}
+      FROM: ${{ inputs.from || 'eu' }}
       TO: ${{ inputs.to || 'kz1' }}
       APPLY: ${{ inputs.apply && 'true' || 'false' }}
       REASON: ${{ inputs.reason || 'support' }}
@@ -62,6 +74,10 @@ jobs:
     steps:
       - name: Проверка входа
         run: |
+          if [[ "$ACTION" == center-* ]]; then
+            if ! [[ "$ORG" =~ ^[a-z][a-z0-9_]{1,29}$ ]]; then echo "::error::Нужен id центра (org)"; exit 1; fi
+            exit 0
+          fi
           if ! [[ "$FAMILY" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then echo "::error::Нужен полный id семьи (uuid)"; exit 1; fi
           if ! [[ "$REASON" =~ ^[a-z0-9_]{1,40}$ ]]; then echo "::error::Код причины — латиница, цифры и _"; exit 1; fi
           echo "::add-mask::$FAMILY"
@@ -79,7 +95,37 @@ jobs:
           if [ -z "$secret" ]; then echo "::error::Нет CRON_SECRET для $TARGET"; exit 1; fi
           echo "::add-mask::$secret"
           { echo "SITE=${site%/}"; echo "CRON_SECRET=$secret"; } >> "$GITHUB_ENV"
+      - name: Переезд центра
+        if: startsWith(inputs.action, 'center-')
+        run: |
+          set -euo pipefail
+          body=$(jq -nc --arg action "$ACTION" --arg org "$ORG" --arg from "$FROM" --arg to "$TO" --argjson apply "$APPLY" \
+            '{action: $action, org: $org, from: $from, to: $to, apply: $apply}')
+          code=$(curl -sS -o resp.json -w '%{http_code}' -X POST "$SITE/api/ops/family-move" \
+            -H "authorization: Bearer $CRON_SECRET" -H 'content-type: application/json' --max-time 70 -d "$body" || echo 000)
+          {
+            echo "### family-move · **$TARGET** · $ACTION · $([ "$APPLY" = true ] && echo '🔴 выполнить (apply)' || echo 'dry run — ничего не пишет') · $FROM → $TO"
+            echo
+            if [ "$code" != "200" ]; then
+              echo "Ручка ответила **$code**: $(jq -r '.error // "?"' resp.json 2>/dev/null || echo '?')"
+            elif [ "$(jq -r '.ok' resp.json)" != "true" ]; then
+              echo "**Отказ:** \`$(jq -r '.reason' resp.json)\` — $(jq -r '.message // ""' resp.json)"
+            else
+              echo "**Состояние:** \`$(jq -r '.state' resp.json)\`$([ "$(jq -r '.again // false' resp.json)" = true ] && echo ' · **шаг не последний: повторить через несколько минут**')"
+            fi
+            if [ "$code" = "200" ]; then
+              echo
+              jq -r 'select(.books) | "Книги: ещё здесь \(.books.left), едут \(.books.moving), уже там \(.books.moved); отказы: \(.books.refused | to_entries | map("\(.key) — \(.value)") | join(", ") | if . == "" then "нет" else . end)"' resp.json
+              jq -r 'select(.renumbered) | "Счета и обращения с новым номером: \(.renumbered)"' resp.json
+              echo
+              jq -r 'select(.rows) | "| таблица | строк |\n|---|---|\n" + ([.rows | to_entries[] | select(.value > 0) | "| \(.key) | \(.value) |"] | join("\n"))' resp.json
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          ok=$(jq -r '.ok // false' resp.json 2>/dev/null || echo false)
+          rm -f resp.json
+          if [ "$code" != "200" ] || [ "$ok" != "true" ]; then exit 1; fi
       - name: Переезд
+        if: ${{ !startsWith(inputs.action, 'center-') }}
         run: |
           set -euo pipefail
           body=$(jq -nc --arg action "$ACTION" --arg family "$FAMILY" --arg to "$TO" --argjson apply "$APPLY" --arg reason "$REASON" \

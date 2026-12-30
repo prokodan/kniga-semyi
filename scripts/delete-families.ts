@@ -28,6 +28,7 @@ import type { SqlKeyStore } from "../lib/db/keys/sql";
 import { collectFamilyFiles, executeFamilyDeletion, FAMILY_BUCKETS, listFamilyFolder, type FamilyDeleteRows, type FamilyFiles } from "../lib/db/family-delete/core";
 import { getObjectStore, type ObjectStore } from "../lib/db/storage";
 import { checkConfirm, confirmPhrase, familyDeleteFilter, parsePrefixes, selectFamilies, type FamilyRow, type VoiceClipRow } from "../lib/db/family-delete/plan";
+import { keystoreUrl } from "./delete-families.plan";
 import { deleteUnlinked, UNLINKED } from "./delete-families.unlinked";
 
 const SB = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
@@ -37,8 +38,8 @@ const APPLY = process.env.DELETE_APPLY === "1";
 const CONFIRM = process.env.DELETE_CONFIRM ?? "";
 const INCLUDE_DEMO = process.env.DELETE_INCLUDE_DEMO === "1";
 const TARGET = process.env.DELETE_TARGET === "prod" ? "prod" : "staging";
-/** А4-2: прямое подключение к базе цели — только для keystore (обёртки ключей семей; PostgREST их не видит). */
-const DB_URL = process.env.DELETE_DB_URL?.trim() ?? "";
+/** А4-2: прямое подключение к базе цели — только для keystore (обёртки ключей семей; PostgREST их не видит). #1137: сначала вход keystore_app. */
+const DB_URL = keystoreUrl(process.env);
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "content-type": "application/json" };
 /** Бакеты с папкой «<familyId>/» — список ядра (lib/db/family-delete/core.ts). */
 const BUCKETS = FAMILY_BUCKETS;

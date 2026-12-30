@@ -3,6 +3,8 @@
 // 2B: защищены только демо v2+ «Пак» и «Хан»; include_demo разрешает is_demo (старые демо v1) с «УДАЛИТЬ ДЕМО <N>».
 import { describe, expect, it } from "vitest";
 import { FIXTURE_FAMILY, FIXTURE_KIOSK_FAMILY } from "@/fixtures/sample/family";
+import { readFileSync } from "node:fs";
+import { keystoreUrl } from "./delete-families.plan";
 import { deleteUnlinked, UNLINKED } from "./delete-families.unlinked";
 import {
   cacheFileRefs,
@@ -256,5 +258,23 @@ describe("Ф1 #1621 · строки без FK (ссылка родных на а
   it("таблицы ещё нет (до migrate) — пропуск без ошибки; другая ошибка — наружу", async () => {
     expect(await deleteUnlinked(async () => Promise.reject(new Error("/rest/v1/audiobook_shares: HTTP 404 PGRST205")), ID)).toEqual([]);
     await expect(deleteUnlinked(async () => Promise.reject(new Error("HTTP 500 boom")), ID)).rejects.toThrow("HTTP 500");
+  });
+});
+
+describe("#1137: свой адрес keystore после полной изоляции", () => {
+  it("задан — берётся он, нет или пусто — общее подключение, как было", () => {
+    expect(keystoreUrl({ DELETE_DB_URL: "общий", DELETE_KEYSTORE_URL: " ключи " })).toBe("ключи");
+    expect(keystoreUrl({ DELETE_DB_URL: "общий", DELETE_KEYSTORE_URL: " " })).toBe("общий");
+    expect(keystoreUrl({ DELETE_KEYSTORE_URL: "ключи" })).toBe("ключи");
+    expect(keystoreUrl({})).toBe("");
+  });
+  it("workflow отдаёт секрет своей цели и прячет его в логе", () => {
+    const yml = readFileSync(".github/workflows/delete-families.yml", "utf8");
+    expect(yml).toContain("PROD_KEYSTORE_URL: ${{ secrets.KEYSTORE_DB_URL }}");
+    expect(yml).toContain("STG_KEYSTORE_URL: ${{ secrets.STAGING_KEYSTORE_DB_URL }}");
+    expect(yml).toMatch(/"staging" \]; then .*ks="\$STG_KEYSTORE_URL"; else .*ks="\$PROD_KEYSTORE_URL"/);
+    expect(yml).toContain('echo "::add-mask::$ks"');
+    // уборка staging удаляет тем же скриптом — ей адрес только staging
+    expect(readFileSync(".github/workflows/staging-tidy.yml", "utf8")).toContain("STG_KEYSTORE_DB_URL: ${{ secrets.STAGING_KEYSTORE_DB_URL }}");
   });
 });

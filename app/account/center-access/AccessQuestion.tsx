@@ -3,7 +3,7 @@
 import { buttonCls } from "@/components/ui/v3/Button";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { accountsOn, authService } from "@/lib/auth/server";
-import { centersOn } from "@/lib/centers/on";
+import { centerForMe, centersForMe } from "@/lib/centers/shown";
 import { centerBooksStore, type OpenRequest } from "@/lib/db/centers/books";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -30,7 +30,8 @@ const V3: typeof LEGACY = {
 async function question(familyId: string): Promise<OpenRequest | null> {
   try {
     const ask = (await centerBooksStore()?.openRequest(familyId)) ?? null;
-    if (!ask || !accountsOn()) return ask;
+    if (!ask || !(await centerForMe(ask.orgId))) return null; // Ф3 (§20): просьбу показанного центра видит только тот, кому центры открыты
+    if (!accountsOn()) return ask;
     const auth = authService();
     return auth.ok && (await auth.service.hasOwner(familyId)) ? null : ask;
   } catch (e) {
@@ -40,7 +41,7 @@ async function question(familyId: string): Promise<OpenRequest | null> {
 }
 
 export async function AccessQuestion({ familyId, token, note }: { familyId: string; token: string; note?: string }) {
-  if (!centersOn()) return null;
+  if (!(await centersForMe())) return null;
   const ask = await question(familyId);
   const said = isAccessNote(note) ? note : null;
   if (!ask && !said) return null;

@@ -45,6 +45,8 @@ export const centersDesk: Record<keyof typeof RU, string> = {
   "cd.p.f.address": "Adres: şehir, sokak, bina",
   "cd.p.what": "Her adet için bakiyenizden bir basılı kitap ayırırız. Sipariş yeniyken iptal edebilirsiniz; kitaplar bakiyeye döner.",
   "cd.p.pays": "Ödemeyi merkez yapar: bu basılı kitaplar zaten satın alındı. Aile ödeme yapmaz.",
+  "cd.p.pays.add": "Ödemeyi merkez yapar: bu kitabın baskısı için {add} daha gerekir. Aile ödeme yapmaz.",
+  "cd.p.pays.any": "Ödemeyi merkez yapar. Aile ödeme yapmaz.",
   "cd.p.free": "Şimdi ödeme gerekmez. Baskı başlamadan önce sizinle iletişime geçip ücreti konuşuruz.",
   "cd.p.left.one": "Bakiyenizde {n} basılı kitap var.",
   "cd.p.left.few": "Bakiyenizde {n} basılı kitap var.",

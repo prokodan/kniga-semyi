@@ -22,6 +22,14 @@ export const GLOSSARY_SURNAMES = [
   "Огай", "Хегай", "Югай", "Когай", "Лигай",
 ] as const;
 
+/** Корейские фамилии корё-сарам (глоссарий + частые), строчными и без «ё»: не склоняются, короткие. */
+export const SURNAME_WORDS: ReadonlySet<string> = new Set([...GLOSSARY_SURNAMES, "Тигай", "Кан", "Пан", "Лим", "Чен", "Де", "Ни", "Тё", "Чой", "О"].map((x) => x.toLowerCase().replace(/ё/g, "е")));
+/** #2020: в значении только фамилия («Пак») — именем не считаем. */
+export function surnameOnly(value: string | null | undefined): boolean {
+  const w = (value ?? "").toLowerCase().replace(/ё/g, "е").match(/\p{L}+/gu) ?? [];
+  return w.length === 1 && SURNAME_WORDS.has(w[0]!);
+}
+
 /** Слова корё мар из глоссария content/packs/koryo/glossary.ts (первый вариант написания + частые). */
 export const GLOSSARY_KORYO = [
   "кукси", "чимчи", "кимчи", "пигоди", "хансик", "ханщи", "асянди", "хвангаб", "аппади", "омани", "хальмони", "харабоджи",
@@ -314,8 +322,38 @@ export interface NameFix {
 export function reconcileNames(input: string, hints: string[]): { text: string; fixes: NameFix[] } {
   const glued = splitPrepositions(input, hints);
   const kin = kinVariants(glued.text, hints);
-  const res = reconcileWords(kin.text, hints);
-  return { text: res.text, fixes: [...glued.fixes, ...kin.fixes, ...res.fixes] };
+  const syl = koreanNames(kin.text, hints);
+  const res = reconcileWords(syl.text, hints);
+  return { text: res.text, fixes: [...glued.fixes, ...kin.fixes, ...syl.fixes, ...res.fixes] };
+}
+
+/** Слог, которого в корейском имени не бывает («Чоу», «Мив»): гласная + у в конце или согласная, на которую слог не кончается. */
+const NOT_SYLLABLE = /(?:[аеёиоуыэюя]у|[вфшщжзсчц])$/iu;
+
+/**
+ * #898: корейское имя из двух слогов через пробел, один слог расшифровка исказила: «Чоу Су» → «Чол Су». Правим, только
+ * если это имя уже есть в подсказках семьи, второй слог совпал, а услышанного слога в корейских именах не бывает.
+ * «Чон Су» рядом с «Чол Су» не трогаем: у братьев и сестёр общий слог — обычное дело. Две цели — не уверены, как есть.
+ */
+export function koreanNames(text: string, hints: string[]): { text: string; fixes: NameFix[] } {
+  const names = new Map<string, readonly [string, string]>();
+  for (const h of hints) {
+    const w = h.trim().split(/\s+/);
+    if (w.length < 2 || w.length > 3 || !w.every((x) => /^[А-ЯЁ][а-яё]{0,4}$/.test(x))) continue;
+    if (w.length === 2 && surnameOnly(w[0])) continue; // «Ким Чол» — фамилия и имя из одного слога
+    const [a, b] = w.slice(-2) as [string, string];
+    names.set(yo(`${a} ${b}`), [a, b]);
+  }
+  const fixes: NameFix[] = [];
+  if (!names.size) return { text, fixes };
+  const out = text.replace(/(?<![\p{L}-])([А-ЯЁ][а-яё]{1,4})(?=\s+([А-ЯЁ][а-яё]{0,6})(?![\p{L}-]))/gu, (a: string, _: string, b: string) => {
+    if (!NOT_SYLLABLE.test(a)) return a;
+    const hits = [...names.values()].filter(([x, y]) => yo(x)[0] === yo(a)[0] && levenshtein(yo(x), yo(a)) === 1 && new RegExp(`^${yo(y)}(?:а|у|ом|е|ы|и|ой)?$`, "u").test(yo(b)));
+    if (hits.length !== 1) return a;
+    fixes.push({ heard: `${a} ${b}`, fixed: `${hits[0]![0]} ${b}` });
+    return hits[0]![0];
+  });
+  return { text: out, fixes };
 }
 
 /**

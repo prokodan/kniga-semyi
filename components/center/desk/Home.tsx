@@ -1,13 +1,13 @@
 // Ц2 (docs/v3/CENTERS.md §12.2): сводка сотрудника и команды в админском режиме. Одно главное действие, четыре числа и то, что ждёт
 // человека. Центр ещё не работает или уже закрыт — вместо действия объяснение, что происходит. Имён здесь нет — только числа.
 import Link from "next/link";
-import { loadCenter } from "@/app/api/center/_lib/http";
 import { InviteCard } from "@/components/center/InviteCard";
 import { can } from "@/lib/authz/can";
 import type { OrgAction } from "@/lib/authz/types";
 import type { OrgEntry } from "@/lib/authz/server";
 import { AKNC } from "@/lib/centers/ids";
 import { CENTER } from "@/lib/centers/settings";
+import { loadReport } from "@/lib/centers/stats";
 import { orgInviteSummary } from "@/lib/community/server";
 import { requireDeskStore, type DeskHome, type OrgCounts } from "@/lib/db/centers/desk";
 import { getT } from "@/lib/i18n/server";
@@ -24,6 +24,7 @@ export const dayIn = (tz: string, now: Date = new Date()): string => new Intl.Da
 interface Numbers {
   recorded: number;
   ready: number;
+  handed: number;
   home: DeskHome;
   counts: OrgCounts;
 }
@@ -31,8 +32,9 @@ interface Numbers {
 async function numbersOf(org: OrgRow): Promise<Numbers | null> {
   try {
     const desk = requireDeskStore();
-    const [data, home, counts] = await Promise.all([loadCenter(org.id), desk.home(org.id, dayIn(org.tz)), desk.counts(org.id)]);
-    return { recorded: data.counters.families.total, ready: data.counters.books.ready, home, counts };
+    // #1954: числа — те же, что в «Статистике» за всё время: «Готово» — готовы все главы, а не собранный файл книги
+    const [{ all }, home, counts] = await Promise.all([loadReport(org), desk.home(org.id, dayIn(org.tz)), desk.counts(org.id)]);
+    return { recorded: all.recorded, ready: all.ready, handed: all.handed, home, counts };
   } catch (e) {
     console.error("[center] сводка:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
     return null;
@@ -57,7 +59,7 @@ export async function CenterHome({ actor, org }: OrgEntry) {
           <dl className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="center-numbers">
             <Num label={t("ce.home.n.recorded")} value={n.recorded} />
             <Num label={t("ce.home.n.ready")} value={n.ready} />
-            <Num label={t("ce.home.n.handed")} value={n.home.handed} />
+            <Num label={t("ce.home.n.handed")} value={n.handed} />
             <Num label={t("ce.home.n.balance")} value={org.billing === "free" ? t("ce.status.paid.none") : (n.home.balance ?? 0)} />
           </dl>
         </section>

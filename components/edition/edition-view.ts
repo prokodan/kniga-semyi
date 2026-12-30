@@ -103,6 +103,8 @@ export interface EditionCard extends EditionFacts {
   secondBook?: boolean;
   /** Р6б (флаг rod_discount): «к оплате» со скидкой Рода, % */
   rodPct?: number;
+  /** 2А (#1904): «к оплате» со скидкой по коду общины, % */
+  communityPct?: number;
 }
 
 export interface EditionSituation {

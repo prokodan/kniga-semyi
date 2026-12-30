@@ -55,7 +55,7 @@ export function setMaterials(pair: ReviewPair): Material[] {
         id: `${set.id}#${i}`,
         pair,
         origin,
-        originLabel: origin === "eval" ? `eval ${set.id.slice(5)}` : "демо",
+        originLabel: origin === "eval" ? `проверки ${set.id.slice(5)}` : "демо",
         title: item.title,
         persona: item.persona,
         tags: [...nuanceTags(item.source_text), `персонаж: ${item.persona}`],

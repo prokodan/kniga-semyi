@@ -101,6 +101,11 @@ export class MemoryPlatformStore implements PlatformStore {
   async setSetting(key: string, value: string) {
     this.settings.set(key, value);
   }
+  async swapSetting(key: string, from: string | null, to: string) {
+    if ((this.settings.get(key) ?? null) !== from) return false;
+    this.settings.set(key, to);
+    return true;
+  }
   async setRegionDefault(country: string, regionId: string) {
     this.regionDefaults.set(country, regionId);
   }

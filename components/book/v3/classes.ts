@@ -38,7 +38,7 @@ export const BOOK_V3 = {
   /** карточка-ссылка (подарок, вторая книга) */
   linkCard: "press flex min-h-14 items-center justify-between gap-3 rounded-card-v3 border bg-paper p-5 text-walnut active:bg-linen",
   /** тёмная карточка — обложка книги на /book */
-  cover: "flex flex-col items-center gap-2 rounded-card-v3 bg-walnut-deep px-6 py-10 text-center text-paper",
+  cover: "flex flex-col items-center gap-2 rounded-card-v3 bg-walnut-deep px-6 py-10 text-center text-paper wrap-anywhere",
 
   // ── кнопки
   primary: buttonCls("primary", "lg", "light", "w-full"),

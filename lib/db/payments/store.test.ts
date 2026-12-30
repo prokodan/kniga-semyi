@@ -131,6 +131,22 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       await expect(s.grant([{ family_id: gone, sku: "book.digital.standard", source: "order", order_id: a.order.id }])).rejects.toThrow();
     });
 
+    it("#2035: семью удалили, пока заказ ждал оплаты: «оплачено» — без прав, с запросом возврата; деньги возвращаются", async () => {
+      const f = await fam();
+      const [demo, alert] = [createDemoProvider({ secret: "s", flow: "instant", payPageUrl: () => "/pay" }), vi.fn(async () => undefined)];
+      const p = createPayments({ store: s, providers: { demo }, defaultProvider: "demo", priceBook: async () => defaultPriceBook(), alert });
+      const { order: o } = await p.createOrder({ familyId: f, items: [{ sku: "book.digital.standard" }], idempotencyKey: `k-${crypto.randomUUID()}` });
+      const ev = (await p.createPayment(o, { returnUrl: "/r", failUrl: "/f", resultUrl: "/w" })).confirmation!;
+      expect(await s.familyExists(f)).toBe(true);
+      await drop(f);
+      expect(await s.familyExists(f)).toBe(false);
+      for (let i = 0; i < 2; i++) expect(await p.handleWebhook("demo", ev.rawBody, ev.signature)).toMatchObject({ ok: true, status: "paid" });
+      expect(await s.getOrder(o.id)).toMatchObject({ status: "paid", refund_request_reason: "family_deleted" });
+      expect((await s.getOrder(o.id))?.refund_requested_at).toBeTruthy();
+      expect(alert).toHaveBeenCalledTimes(1);
+      expect(await p.refund(o.id, "family_request")).toMatchObject({ status: "refunded", refunded_kzt: o.amount_kzt });
+    });
+
     it("Т3 метрики: paidBookLines — только позиции книг оплаченных заказов окна, с зачётом, без id семей", async () => {
       const f = await fam();
       const o: NewOrder = {
@@ -296,6 +312,29 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       expect(after.kzt).toBe(before.kzt - 9_900);
       expect((await s.setPrintStage(o.id, [null], "sent_to_print", t))?.print_stage).toBe("sent_to_print");
       expect((await s.printQueue(500)).some((x) => x.id === o.id)).toBe(true);
+    });
+
+    it("#2052: заказ удалённой семьи и двойная оплата печатью не становятся: в очереди их нет, отметку «в типографии» не поставить", async () => {
+      const t = new Date().toISOString();
+      const put = async (reason: string | null) => {
+        const f = await fam();
+        const { order: o } = await s.insertOrder({ ...order(f, `k-${crypto.randomUUID()}`, 39_900), items: [{ sku: "book.print.standard", title: "Печатная · Стандарт", unitKzt: 39_900, discountKzt: 0, totalKzt: 39_900, rule: null }] });
+        await s.markPaid(o.id, ["created"], { status: "paid", paid_at: t, ...(reason ? { refund_requested_at: t, refund_request_reason: reason } : {}) }, []);
+        if (reason === "family_deleted") await drop(f);
+        return o.id;
+      };
+      const [gone, twice, asked, live] = [await put("family_deleted"), await put("duplicate"), await put("changed_mind"), await put(null)];
+      const queue = (await s.printQueue(1000)).map((o) => o.id);
+      expect(queue).toContain(live);
+      expect(queue).toContain(asked); // семья попросила вернуть — решает оператор, заказ на месте
+      expect(queue).not.toContain(gone);
+      expect(queue).not.toContain(twice);
+      const p = createPayments({ store: s, providers: {}, defaultProvider: "demo", priceBook: async () => defaultPriceBook() });
+      for (const id of [gone, twice]) {
+        await expect(p.setPrintStage(id, "sent_to_print")).rejects.toMatchObject({ code: "not_print" });
+        expect((await s.getOrder(id))?.print_stage ?? null).toBeNull();
+      }
+      expect((await p.setPrintStage(live, "sent_to_print")).print_stage).toBe("sent_to_print");
     });
 
     it("уведомление провайдера — один раз (provider, event_id)", async () => {

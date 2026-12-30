@@ -163,6 +163,35 @@ body {
   }
 }
 
+/* #2004: полоска перехода (app/_ui/NavBar.tsx). Идёт к концу и ждёт там: не крутится вечно и не обещает, сколько осталось.
+   Без анимаций — просто ровная полоска. */
+@keyframes nav-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+.nav-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  height: 4px;
+  pointer-events: none;
+  background: var(--v3-copper, var(--color-seal));
+  box-shadow: 0 0 0 1px rgb(251 247 240 / 0.7);
+  transform: scaleX(0.92);
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nav-bar {
+    animation: nav-bar 6s cubic-bezier(0.1, 0.7, 0.2, 1);
+  }
+}
+@media print {
+  .nav-bar {
+    display: none;
+  }
+}
+
 /* В слое base: классы Tailwind на элементе (utilities) сильнее этих правил. */
 @layer base {
   /* Д1a (#1196): значения v3 — только под атрибутом (корневой layout при флаге design_v3). Атрибут на <html> включает v3
@@ -246,6 +275,13 @@ body {
   [role="button"],
   a.button {
     min-height: 48px;
+  }
+
+  /* Нажатие видно сразу и у всех, и при «уменьшить движение»: чуть темнее. Сжатие .98 — ниже, для остальных (#2006, единые правила §5). */
+  button:not(:disabled):active,
+  a.button:active,
+  .press:active {
+    filter: brightness(0.94);
   }
 
   /* Раскрытие Disclosure: grid-rows 0fr → 1fr, 240 мс; стрелка поворачивается. Без поддержки ::details-content — как обычный <details>. */
@@ -395,4 +431,19 @@ body {
 }
 [data-design="v3"] [data-area="admin"] .press.bg-seal:active {
   filter: brightness(0.92);
+}
+
+/* #1915: список <select> в WebKit (iPhone, iPad) рисует себя сам — глянцевая серая плашка вместо поля. Снимаем системный вид: рамка,
+   фон и радиус берутся из классов поля, как у соседних input, а стрелка — цветом текста поля. Списки со своей стрелкой
+   (appearance-none), многострочные и multiple не трогаем. Вне слоёв: сильнее px-* и bg-* из классов поля. */
+select:not([multiple], [size], .appearance-none) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline-end: 2.75rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    right 1.375rem center,
+    right 1rem center;
+  background-size: 0.375rem 0.375rem;
+  background-repeat: no-repeat;
 }

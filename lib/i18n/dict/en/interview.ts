@@ -29,7 +29,7 @@ export const interview: Record<keyof typeof RU, string> = {
   "rcp.meta": "Family recipe · Family Book",
   "recr.screenOff": "The phone turned off the microphone while the screen was off. We saved what you had recorded — listen to it and send it.",
   "recr.noSupport": "This browser can't record sound. Upload a recording from your voice recorder with the button below.",
-  "recr.denied": "No access to the microphone. Allow it in your browser settings (Safari: “aA” in the address bar → Website Settings → Microphone) and tap again.",
+  "recr.denied": "No access to the microphone. Tap the icon on the left of the address bar (“aA” in Safari), allow the microphone for this site and try again.",
   "recr.micFail": "We couldn't turn on the microphone. Please try again or upload a recording as a file.",
   "recr.notSaved": "The recording wasn't saved. Please try again or upload a file.",
   "recr.limit": "{n} minutes have passed — the recording was stopped. You can record the rest as the next story.",

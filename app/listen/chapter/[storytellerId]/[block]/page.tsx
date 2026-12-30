@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { BLOCKS } from "@/content/questions/blocks";
 import { lifeYears, photoSignedUrl } from "@/lib/book/chapter";
 import { storytellerPhotoPath } from "@/lib/book/photo";
 import { isLifeBlock, loadChapterVoices } from "@/lib/book/chapters-db";
-import { listenPath, verifyChapterListen } from "@/lib/book/qr";
+import { chapterListenPath, listenPath, verifyChapterListen } from "@/lib/book/qr";
+import { listenRegionUrl } from "@/lib/regions/listen";
 import { LANG_UI, secondLang, uiLangs } from "@/lib/pipeline/langs";
 import { bookLangs } from "@/lib/book/texts";
 import { Quote } from "@/components/chapter/Quote";
@@ -15,6 +16,7 @@ import { ListenAlt, ListenFooter, ListenHeading, ListenPerson, ListenQuote, List
 import { LISTEN_THEME_COLOR, ListenPageStyle } from "../../../_v3/ListenPageStyle";
 import { designV3 } from "@/lib/flags/preview";
 import { blockTitle } from "@/lib/book/display";
+import { familySpeller, spellChapterVoices } from "@/lib/spelling";
 import type { BookLang } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -25,11 +27,15 @@ export const dynamic = "force-dynamic";
 // каждый открывается и своей страницей голоса (/listen/<id> — страницы историй остаются).
 // #516: плеер показывает, какой рассказ звучит, «Назад / Дальше» по рассказам; нажатие на рассказ — играть с него.
 // Без токена семьи и входа: подпись открывает голоса только этого раздела этого рассказчика; неверная подпись → 404.
-type Props = { params: Promise<{ storytellerId: string; block: string }>; searchParams: Promise<{ s?: string }> };
+type Props = { params: Promise<{ storytellerId: string; block: string }>; searchParams: Promise<{ s?: string; r?: string }> };
 
 const load = cache(async (storytellerId: string, block: string, sig: string | undefined) => {
   if (!isLifeBlock(block) || !verifyChapterListen(storytellerId, block, sig)) return null;
-  return loadChapterVoices(storytellerId, block);
+  const data = await loadChapterVoices(storytellerId, block);
+  if (!data) return null;
+  // #883: правки имён семьи — и здесь, как на странице голоса рассказа
+  const spell = await familySpeller({ familyId: data.family.id, labs: data.family.labs });
+  return spellChapterVoices(data, spell);
 });
 
 const blockOf = (id: string) => BLOCKS.find((b) => b.id === id);
@@ -53,8 +59,12 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 export default async function ChapterListenPage({ params, searchParams }: Props) {
-  const [{ storytellerId, block }, { s }] = await Promise.all([params, searchParams]);
+  const [{ storytellerId, block }, { s, r }] = await Promise.all([params, searchParams]);
   const data = await load(storytellerId, block, s);
+  if (isLifeBlock(block) && verifyChapterListen(storytellerId, block, s)) {
+    const away = await listenRegionUrl({ path: chapterListenPath(storytellerId, block), familyId: data?.family.id ?? null, tried: r }); // #1716
+    if (away) redirect(away);
+  }
   if (!data) notFound();
 
   const { storyteller, chapter, voices } = data;

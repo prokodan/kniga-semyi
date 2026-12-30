@@ -8,9 +8,10 @@ import { phrase } from "@/lib/i18n/phrases";
 import type { T } from "@/lib/i18n/translate";
 import { flagFor } from "@/lib/source-flag";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
-import { formatKzt, planOfOrder, soonExtrasFor } from "@/lib/payments/plans";
+import { EXTRA_OPTIONS, formatKzt, planOfOrder, soonExtrasFor } from "@/lib/payments/plans";
 import { loadPriceBook, paidBookView, paymentsV2, priceRecheckOn, serverPayments, soonFrom } from "@/lib/payments/server";
 import { getTaleView, type TaleView } from "@/lib/tale";
+import { thresholdVars } from "@/lib/tale/types";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { OwnerPaysNote } from "../../_ui/OwnerPays";
 import { TaleBuy } from "./TaleBuy";
@@ -55,6 +56,8 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
   const order = v2
     ? await paidBookView(view.family.id, locale)
     : legacyOrder && { title: planOfOrder(legacyOrder)?.fullTitle ?? t("tale.extras.bookFallback"), amountKzt: legacyOrder.amount_kzt };
+  // #1901: сумма заказа включает доп — называем и его
+  const taleWithBook = legacyOrder?.extras.includes("tale") ? (EXTRA_OPTIONS.find((e) => e.id === "tale")?.title ?? null) : null;
   // #532: две сказки — две страницы («История для самых маленьких» — у всех, «Сказка» — флаг tales_v2)
   const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };
   const tale2 = flagFor("tales_v2", ctx);
@@ -66,6 +69,8 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
     tale2 ? await getTaleView(view.family.id, "tale2").catch((e: unknown) => (console.warn(`[extras] сказка: ${e instanceof Error ? e.message : e}`), null)) : null;
   const t2Open = Boolean(t2?.access?.open);
   const t2Threshold = t2?.threshold ?? null;
+  // #1901: оплачена вместе с книгой, но историй пока мало — называем её и второй раз не продаём
+  const t2Paid = Boolean(t2?.access?.paid);
   const sp = await searchParams;
   const justBought = t2Open && sp.tale === "ok";
   // Д3c (флаг design_v3): те же действия и порядок — карточками v3
@@ -103,7 +108,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
         justBought={justBought}
         justPaid={sp.paid === "1"}
         little={Boolean(little?.access?.open)}
-        langs={extraBookLangs(view.family).map((l) => LANG_UI[l].name)}
+        langs={extraBookLangs(view.family).map((l) => phrase(locale, LANG_UI[l].name))}
         audiobook={audiobook}
         ownerPays={ownerPays}
         v3={v3}
@@ -149,7 +154,8 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
           <p className="text-sm tracking-widest text-jade uppercase">{t("tale.extras.paid")}</p>
           {v3 ? null : <h1 className="font-serif text-3xl leading-tight">{heading}</h1>}
           <p className={v3 ? k.title : "text-ink-soft"}>
-            {order.title} · {formatKzt(order.amountKzt)}
+            {order.title}
+            {taleWithBook ? ` + ${phrase(locale, taleWithBook)}` : ""} · {formatKzt(order.amountKzt)}
           </p>
           <p className="text-sm text-muted">{t("tale.extras.demo")}</p>
         </section>
@@ -180,13 +186,22 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
           <article id="tale" className={`${k.card} scroll-mt-4`}>
             <div className="flex items-baseline justify-between gap-3">
               <p className={k.title}>{t("tale.tale2.title")}</p>
-              <span className="whitespace-nowrap text-jade">{t2Open ? t("tale.extras.done") : formatKzt(tale2Price)}</span>
+              <span className="whitespace-nowrap text-jade">{t2Open || t2Paid ? t("tale.extras.done") : formatKzt(tale2Price)}</span>
             </div>
             <p className="text-ink-soft">{t("tale.extras.tale2Blurb")}</p>
             {t2Open ? (
               <Link href={`/extras/${token}/tale2`} className={k.cta}>
                 {t("tale.openTale")}
               </Link>
+            ) : t2Paid && t2Threshold ? (
+              <>
+                <p data-testid="tale-paid-later" className="text-ink">
+                  {t("tale.extras.paidLater")} {t("api.tale.threshold", thresholdVars(t2Threshold))}
+                </p>
+                <Link href={`/extras/${token}/tale2`} className={k.more}>
+                  {t("tale.extras.more")}
+                </Link>
+              </>
             ) : (
               <>
                 {ownerPays ? (

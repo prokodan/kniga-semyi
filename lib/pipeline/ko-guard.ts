@@ -11,7 +11,7 @@ import { exactYearsRu } from "./years";
 import { fitParticle } from "./cyrillic";
 import { sameEntity } from "./entities";
 import type { NamePair } from "./names";
-import { mentions, siblingCues, siblingsIn } from "./sibling-cues";
+import { type KnownSiblings, type SiblingInSource, mentions, siblingCues, siblingsIn } from "./sibling-cues";
 import type { BookLang } from "@/lib/types";
 
 export interface KoGuardFlag {
@@ -66,14 +66,22 @@ const koOf = (names: readonly NamePair[], ru: string) => names.find((n) => sameE
 const OLDER_WORD = "(오빠|누나|언니|형님|형)";
 const YOUNGER_WORD = "((?:남|여)?동생)";
 
+/** #2017: к сказанному в рассказе — что о человеке знает словарь семьи; рассказ главнее. */
+const withKnown = (said: SiblingInSource[], other: SiblingInSource[], known: readonly SiblingInSource[] = []) => [
+  ...said,
+  ...known.filter((k) => ![...said, ...other].some((x) => sameEntity(x.name, k.name))),
+];
+
 /** Что в корейском переводе не так относительно русского оригинала (только годы и родство — #468). */
-export function koGuardFlags(ru: string, ko: string, names: readonly NamePair[] = [], from: BookLang = "ru"): KoGuardFlag[] {
+export function koGuardFlags(ru: string, ko: string, names: readonly NamePair[] = [], from: BookLang = "ru", known?: KnownSiblings): KoGuardFlag[] {
   const flags: KoGuardFlag[] = [];
   for (const y of missingYears(ru, ko, from)) flags.push({ rule: "year", detail: `год ${y} из оригинала не написан в переводе цифрами (${y}년)` });
 
   const cues = siblingCues(from);
-  const younger = cues ? siblingsIn(ru, cues.younger, cues) : [];
-  const older = cues ? siblingsIn(ru, cues.older, cues) : [];
+  const saidYounger = cues ? siblingsIn(ru, cues.younger, cues) : [];
+  const saidOlder = cues ? siblingsIn(ru, cues.older, cues) : [];
+  const younger = withKnown(saidYounger, saidOlder, known?.younger);
+  const older = withKnown(saidOlder, saidYounger, known?.older);
   for (const s of younger) {
     const k = koOf(names, s.name);
     if (!k) continue;
@@ -116,7 +124,7 @@ export interface KoFix {
 }
 
 /** Однозначные исправления без ИИ: обрезанный год, старшинство рядом с именем, опечатка 아버들 / 어머들. */
-export function fixKo(ru: string, ko: string, names: readonly NamePair[] = [], from: BookLang = "ru"): { text: string; fixed: KoFix[] } {
+export function fixKo(ru: string, ko: string, names: readonly NamePair[] = [], from: BookLang = "ru", known?: KnownSiblings): { text: string; fixed: KoFix[] } {
   const fixed: KoFix[] = [];
   let text = ko;
 
@@ -135,7 +143,7 @@ export function fixKo(ru: string, ko: string, names: readonly NamePair[] = [], f
 
   // младший брат / сестра рядом с именем: «게슈카 오빠는» → «남동생 게슈카는», «오빠 게슈카» → «남동생 게슈카»
   const cues = siblingCues(from);
-  for (const s of cues ? siblingsIn(ru, cues.younger, cues) : []) {
+  for (const s of cues ? withKnown(siblingsIn(ru, cues.younger, cues), siblingsIn(ru, cues.older, cues), known?.younger) : []) {
     const k = koOf(names, s.name);
     if (!k) continue;
     const word = s.sister ? "여동생" : "남동생";
@@ -172,11 +180,19 @@ export function fixKoOut<T extends { text_ko: string; title_ko: string; quote_ko
   names: readonly NamePair[] = [],
   /** Л6b: язык оригинала (по умолчанию ru — как всегда) */
   from: BookLang = "ru",
+  /** #2017: старшинство из словаря семьи */
+  known?: KnownSiblings,
 ): { out: T; fixed: KoFix[] } {
   // каждое поле — со своим оригиналом: год из текста не должен «найтись» в заголовке
-  const t = fixKo(ru.text, out.text_ko, names, from);
-  const h = fixKo(ru.title, out.title_ko, names, from);
-  const q = fixKo(ru.quote, out.quote_ko, names, from);
+  // #2017: старшинство — одно на весь рассказ: в заголовке и цитате «моложе на три года» не повторят
+  const cues = siblingCues(from);
+  const all = `${ru.title}\n${ru.text}\n${ru.quote}`;
+  const sib: KnownSiblings | undefined = cues
+    ? { younger: withKnown(siblingsIn(all, cues.younger, cues), siblingsIn(all, cues.older, cues), known?.younger), older: withKnown(siblingsIn(all, cues.older, cues), siblingsIn(all, cues.younger, cues), known?.older) }
+    : known;
+  const t = fixKo(ru.text, out.text_ko, names, from, sib);
+  const h = fixKo(ru.title, out.title_ko, names, from, sib);
+  const q = fixKo(ru.quote, out.quote_ko, names, from, sib);
   return { out: { ...out, text_ko: t.text, title_ko: h.text, quote_ko: q.text }, fixed: [...t.fixed, ...h.fixed, ...q.fixed] };
 }
 
@@ -199,9 +215,11 @@ export async function retryKoIfFlagged<T extends KoOut>(
   extra?: (out: T) => { note: string | null; count: number },
   /** Л6b: язык оригинала (по умолчанию ru — как всегда) */
   from: BookLang = "ru",
+  /** #2017: старшинство из словаря семьи */
+  known?: KnownSiblings,
 ): Promise<{ out: T; flags: KoGuardFlag[]; left: number; retried: boolean; error?: string }> {
   const ruAll = `${ru.title}\n${ru.text}\n${ru.quote}`;
-  const flagsOf = (o: T) => koGuardFlags(ruAll, `${o.title_ko}\n${o.text_ko}\n${o.quote_ko}`, [...dictionary, ...(o.names ?? [])], from);
+  const flagsOf = (o: T) => koGuardFlags(ruAll, `${o.title_ko}\n${o.text_ko}\n${o.quote_ko}`, [...dictionary, ...(o.names ?? [])], from, known);
   const flags = flagsOf(first);
   const more = extra?.(first) ?? { note: null, count: 0 };
   const note = [koRetryNote(flags), more.note].filter(Boolean).join(" ").slice(0, 600) || null;

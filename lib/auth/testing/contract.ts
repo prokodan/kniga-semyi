@@ -419,8 +419,8 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
         ["editor", "c•••@t•••.kz", true],
       ]);
       expect(p.invites).toEqual([]);
-      // повторно тот же код не подходит — приглашение погашено
-      expect(await svc.acceptInvite({ session: co, code, ip })).toEqual({ ok: false, error: "none" });
+      // #1973: второе нажатие с тем же кодом — человек уже в книге, а не «приглашений нет»; чужому тот же код ничего не говорит
+      expect(await svc.acceptInvite({ session: co, code, ip })).toEqual({ ok: true, familyId: fam, already: true, role: "editor" });
       // уже участник — второе приглашение не нужно
       expect(await svc.invite({ session: owner, familyId: fam, email: "co@t9.kz", url: "u" })).toEqual({ ok: false, error: "member" });
       expect(await svc.invite({ session: owner, familyId: fam, email: "owner@t9.kz", url: "u" })).toEqual({ ok: false, error: "self" });
@@ -508,7 +508,8 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       await svc.invite({ session: owner, familyId: fam, email: "co6@t10.kz", url: "u" });
       tick(2 * 60_000);
       const co = await sessionOf("co6@t10.kz");
-      await svc.acceptInvite({ session: co, code: mail.lastInviteCode("co6@t10.kz")!, ip });
+      const coCode = mail.lastInviteCode("co6@t10.kz")!;
+      await svc.acceptInvite({ session: co, code: coCode, ip });
       await svc.invite({ session: co, familyId: fam, email: "rd6@t10.kz", url: "u", role: "viewer" });
       tick(2 * 60_000);
       const reader = await sessionOf("rd6@t10.kz");
@@ -531,6 +532,9 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       expect(await svc.removeMember(fam, co.accountId, owner.accountId)).toBe("ok");
       expect(await svc.revokeInvite(fam, pending!.id, owner.accountId)).toBe(true);
       expect(await svc.role(fam, reader.accountId)).toBeNull();
+      expect(await svc.role(fam, co.accountId)).toBeNull();
+      // #1973: сняли доступ — прежний код больше не «вы уже в книге» и назад не пускает
+      expect(await svc.acceptInvite({ session: co, code: coCode, ip })).toEqual({ ok: false, error: "none" });
       expect(await svc.role(fam, co.accountId)).toBeNull();
 
       // журнал: кто что сделал (id аккаунтов, роль — в resource), почт и кодов в нём нет

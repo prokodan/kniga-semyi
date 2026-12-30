@@ -5,21 +5,19 @@ import path from "node:path";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { failKind } from "@/lib/net-error";
+import { errorText, failKind } from "@/lib/net-error";
+import { payFailText } from "@/lib/payments/screen";
 import { ActionForm, runAction } from "./ActionForm";
 import { FormFailContext } from "./context";
 import { isPressed, SubmitButton } from "./SubmitButton";
+import { useAnswer } from "./useAnswer";
 
 const ROOT = path.resolve(__dirname, "../../..");
 
 /** Пока без общей кнопки — и почему. Файл переведён — строку удалить: сторож проверяет и это. */
 const LATER: Readonly<Record<string, string>> = {
-  "app/account/books/[id]/page.tsx": "2А · оплата и адрес печати",
-  "app/account/orders/page.tsx": "2А · оплата и адрес печати",
   "app/_ui/PreviewBar.tsx": "инструмент команды",
 };
-/** Админка, киоск и страница книги — волна 3 */
-const LATER_DIRS = ["app/admin/", "components/admin/", "app/kiosk/", "components/kiosk/", "app/(family)/f/[token]/BookHubPage.tsx"];
 
 function files(dir: string): string[] {
   return readdirSync(path.join(ROOT, dir)).flatMap((n) => {
@@ -37,7 +35,7 @@ const rawSubmit = (s: string) => [...s.matchAll(/<button\b(?:=>|[^>])*?>/g)].fil
 describe("сторож: форма с действием отвечает на нажатие", () => {
   const all = [...files("app"), ...files("components")].map((f) => ({ f, src: readFileSync(path.join(ROOT, f), "utf8") }));
   /** Сама ActionForm — единственное место, где простая форма и живёт */
-  const later = (f: string) => f === "components/ui/form/ActionForm.tsx" || f in LATER || LATER_DIRS.some((d) => f.startsWith(d));
+  const later = (f: string) => f === "components/ui/form/ActionForm.tsx" || f in LATER;
 
   it("в каждой форме — SubmitButton, а не простая кнопка", () => {
     const bad = all.filter(({ f }) => !later(f)).flatMap(({ f, src }) => {
@@ -46,9 +44,11 @@ describe("сторож: форма с действием отвечает на �
     });
     expect(bad).toEqual([]);
   });
-  it("простая <form action={…}> — только там, где форма сама показывает ответ действия (useActionState)", () => {
-    const bad = all.filter(({ f, src }) => !later(f) && plainForms(src).length > 0 && !/useActionState|onSubmit=/.test(src)).map(({ f }) => f);
+  it("простой <form action={…}> нет нигде: обрыв связи на нём стирает введённое; ответ действия — useAnswer", () => {
+    const bad = all.filter(({ f, src }) => !later(f) && plainForms(src).length > 0 && !/onSubmit=/.test(src)).map(({ f }) => f);
     expect(bad).toEqual([]);
+    const state = all.filter(({ f, src }) => !later(f) && /\buseActionState[<(]/.test(src)).map(({ f }) => f);
+    expect(state).toEqual([]);
   });
   it("список «потом» не устарел", () => {
     const stale = Object.keys(LATER).filter((f) => !all.some((x) => x.f === f && plainForms(x.src).length > 0));
@@ -113,5 +113,49 @@ describe("кнопка", () => {
     expect(out).toContain("<form");
     expect(out).toContain('data-testid="f"');
     expect(out).toContain('value="1"');
+  });
+  it("useAnswer: до отправки — начальное состояние, без JavaScript — обычная форма с тем же действием", () => {
+    function Invite() {
+      const [state, form] = useAnswer(async () => "отправлено", "ещё не отправляли");
+      return createElement(ActionForm, { ...form, "data-testid": "invite" } as never, createElement("p", null, state));
+    }
+    const out = html(createElement(Invite));
+    expect(out).toContain("ещё не отправляли");
+    expect(out).toMatch(/<form[^>]*data-testid="invite"/);
+  });
+});
+
+describe("сторож: отказ слышно диктору (#2011), молчание сервера — не навсегда (#2007)", () => {
+  const all = [...files("app"), ...files("components")].map((f) => ({ f, src: readFileSync(path.join(ROOT, f), "utf8") }));
+  /** {error && <p …>{error}</p>} без role="alert": для диктора после нажатия ничего не произошло */
+  const mute = (src: string) => [...src.matchAll(/\{\(?(?:error|err)\b[^{}<>=]*(?:&&|\?)\s*\(?\s*<p\b(?![^>]*role="alert")/g)].length;
+
+  it("текст ошибки помечен role=alert", () => {
+    expect(all.filter(({ src }) => mute(src)).map(({ f }) => f)).toEqual([]);
+  });
+  it.each([
+    "app/(auth)/_ui/EmailCodeForm.tsx",
+    "app/(family)/consent/[token]/langs/LangConsentForm.tsx",
+    "app/(family)/checkout/[token]/audiobook/AudiobookForm.tsx",
+    "app/(family)/checkout/[token]/lang/AddLangForm.tsx",
+    "app/(family)/checkout/[token]/CheckoutForm.tsx",
+    "app/(family)/checkout/[token]/gift/GiftForm.tsx",
+    "app/(family)/checkout/[token]/pay/PayDemo.tsx",
+    "app/(family)/extras/[token]/TaleBuy.tsx",
+  ])("%s: у каждого запроса предел, при ожидании — «Дольше обычного»", (f) => {
+    const { src } = all.find((x) => x.f === f)!;
+    expect(src.match(/signal: (answerIn\(|AbortSignal)/g)).toHaveLength(src.match(/\bfetch\(/g)!.length);
+    expect(src).toContain("<SlowNote busy={");
+  });
+  it("оплата без ответа: сначала проверить покупку, а не «попробуйте ещё раз»", () => {
+    const late = Object.assign(new Error("signal timed out"), { name: "TimeoutError" });
+    const t = ((k: string) => k) as unknown as Parameters<typeof payFailText>[1];
+    expect(payFailText(late, t, "pay.err.retry")).toBe("act.err.latePay");
+    expect(payFailText(new Error("Код уже использован"), t, "pay.err.retry")).toBe("Код уже использован");
+    expect(payFailText(new TypeError("Failed to fetch"), t, "pay.err.retry")).toBe("pay.err.net");
+  });
+  it("не дождались ответа — свои слова, без английского текста браузера", () => {
+    for (const name of ["TimeoutError", "AbortError"]) expect(errorText(Object.assign(new Error("The operation timed out"), { name }), "нет сети", "не вышло", "долго")).toBe("долго");
+    expect(errorText(Object.assign(new Error("x"), { name: "TimeoutError" }), "нет сети", "не вышло")).toBe("не вышло");
   });
 });

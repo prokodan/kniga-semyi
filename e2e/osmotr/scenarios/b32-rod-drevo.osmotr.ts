@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { db, eshche, glava, type Kniga, must, peredat, rows, uchastnik } from "../b32-support";
 import { chelovek, chislo, coupleBook, DYADYA, drevo, imena, inlawBook, itog, lavanda, nashi, OPEN, pisma, priglasit, prishla, put, rodId, vRod, zapros } from "../b32-rod";
 import { E2E_ENV } from "../../support";
+import { settle } from "../b33";
 import { expect, osmotr } from "../stand";
 
 const upravlenie = async (page: Page, h: Kniga) => {
@@ -116,7 +117,7 @@ osmotr("Древо Рода: ветви, подсказки, вопросы", { 
   await osm.check("4-23 Люди без родства стоят отдельно с пояснением", async () => {
     await drevo(guest, g, OPEN);
     osm.note(`островков: ${await guest.getByTestId("rod-island").count()}`);
-    await guest.getByTestId("rod-island").first().scrollIntoViewIfNeeded().catch(() => undefined);
+    await guest.getByTestId("rod-island").first().scrollIntoViewIfNeeded({ timeout: 5_000 }).catch(() => undefined);
   }, { page: guest });
 });
 
@@ -281,6 +282,7 @@ osmotr("Древо Рода: скрыть, дети, линия, «уберит�
   await osm.check("4-30 «Передать просьбу»: родня сразу его не видит", async () => {
     await guest.getByTestId("rod-remove-yes").click();
     await expect(guest.getByText(/уже скрыт/)).toBeVisible();
+    await settle(guest); // страница сама перечитывает древо: следующий переход не должен с этим столкнуться
     await vidyat();
     expect(await guest.content()).not.toContain("Денис");
   }, { page: guest });

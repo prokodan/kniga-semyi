@@ -17,7 +17,8 @@ RUN npm ci --no-audit --no-fund
 # --- 2. сборка: next build → .next/standalone (next.config.ts: output "standalone", когда нет VERCEL)
 FROM node:${NODE_VERSION}-bookworm-slim AS build
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
+# #1796: APP_CONTAINER=1 — непонятное или пустое APP_ENV считается production (lib/hosting): опечатка не откроет флаги и замки.
+ENV NEXT_TELEMETRY_DISABLED=1 APP_CONTAINER=1
 # Не секрет: публичный адрес Supabase нужен клиентскому коду (preconnect к хранилищу) — его Next зашивает в сборку.
 # Не задан — сайт работает, только без подсказки браузеру.
 ARG NEXT_PUBLIC_SUPABASE_URL
@@ -31,6 +32,7 @@ FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 WORKDIR /app
 ARG GIT_SHA
 ENV NODE_ENV=production \
+    APP_CONTAINER=1 \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0 \

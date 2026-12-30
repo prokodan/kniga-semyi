@@ -27,6 +27,8 @@ export interface NewFamily {
   /** #415: gender — поле «Укажите пол рассказчика» на /start (флаг storyteller_gender); нет — колонку не пишем */
   storyteller: { name: string; name_ko: string | null; birth_year: number | null; birth_place: string | null; gender?: "f" | "m" | null };
   photo: { bytes: Uint8Array; contentType: string } | null;
+  /** #2076: id и ссылка книги из ключа повтора (lib/db/family/repeat.ts). Нет — случайные, как раньше. Книга с таким id есть — ошибка families_pkey. */
+  repeat?: { id: string; token: string } | null;
   /**
    * #233 (флаг culture_packs): выбор на /start — культурные пакеты, язык рассказа, языки книги.
    * Нет — языки по умолчанию базы (ru + корё мар; ru,ko), а традиции — `packs`.
@@ -34,6 +36,9 @@ export interface NewFamily {
   langs?: { culture_packs: string[]; spoken_langs: SpokenLang[]; book_langs: BookLang[] };
   /** А5: традиции книги без анкеты (киоск, центр). Нет ни их, ни `langs` — общие вопросы (packsToWrite). */
   packs?: readonly string[];
+  /** #1892: язык книги и язык рассказа книги центра без анкеты (lib/db/centers/book-defaults.ts). Нет и `langs` — умолчание базы. */
+  bookLangs?: readonly BookLang[];
+  spokenLangs?: readonly SpokenLang[];
   /** Приглашение команды (`/start?invite=`, решение Данила 01.12): флаги v2 семье сразу → `families.labs`. Пусто — не пишем. */
   labs?: string[];
   /** Чат 2C-1 (флаг family_region): страна рассказчика (lib/family-region.ts). Нет — колонку не пишем (до миграции база без неё). */
@@ -46,6 +51,13 @@ export interface NewFamily {
  */
 export function packsToWrite(input: Pick<NewFamily, "langs" | "packs">): string[] {
   return input.langs ? [...input.langs.culture_packs] : normalizePacks(input.packs);
+}
+
+/** Языки новой книги: анкета, затем умолчания центра; ни того ни другого — колонку не пишем, решает умолчание базы. */
+export function langsToWrite(input: Pick<NewFamily, "langs" | "bookLangs" | "spokenLangs">): { family: { book_langs?: BookLang[] }; storyteller: { spoken_langs?: SpokenLang[] } } {
+  const book = input.langs?.book_langs ?? input.bookLangs;
+  const spoken = input.langs?.spoken_langs ?? input.spokenLangs;
+  return { family: book ? { book_langs: [...book] } : {}, storyteller: spoken ? { spoken_langs: [...spoken] } : {} };
 }
 
 export type AudioKind = "story" | "consent";
@@ -86,4 +98,6 @@ export interface FamilyStore {
   photoUrl(path: string): Promise<string | null>;
   saveConsent(storytellerId: string, audioPath: string): Promise<Storyteller>;
   createStory(familyId: string, input: NewStory): Promise<Story>;
+  /** #816: рассказ этой записи (путь в bucket audio), если он уже создан и не failed: повтор отправки не заводит второй. */
+  storyByAudio(familyId: string, storytellerId: string, audioPath: string): Promise<Pick<Story, "id" | "status"> | null>;
 }

@@ -2,25 +2,29 @@
 // каждом (число < 3 — «<3», порог k), регион по умолчанию для новых семей по стране (region_defaults).
 // А5-1 (флаг staff_v1): суперадмин меняет регион по умолчанию по стране здесь же (только активные регионы, право
 // platform_manage); «перевезти семью» — кнопка в карточке семьи в /admin/families (А6). Подробно — docs/REGIONS.md.
+// Ф5 (#1717, флаг regions_v1): там же — «Кому пора переезжать»: письмо семьям и переезд выбранных книг (_ui/MoveQueue.tsx).
 // Вход — /admin (PIN или сотрудник кодом на почту).
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, Notice, Section, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { allowed } from "@/lib/authz/server";
 import { staffOn } from "@/lib/staff/server";
 import { activeRegions } from "@/lib/regions";
 import { setRegionDefaultAction } from "./actions";
+import { MoveQueue } from "./_ui/MoveQueue";
+import { moveQueue } from "@/lib/regions/move/server";
 import { getDbOrNull } from "@/lib/db";
 import { countFamiliesByRegion, readRegionDefaults } from "@/lib/db/regions";
 import { regionOptions } from "@/lib/family-region";
 import { closedCountryTotals, countryGateOn } from "@/lib/regions/country-gate-server";
 import { defaultRegionFor, defaultsMap, kCount, regionInfo } from "@/lib/regions";
 import { regionsHealth } from "@/lib/regions/server";
+import { dataRegion } from "@/lib/hosting";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Регионы · админка · Книга семьи", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Где хранятся данные · админка · Книга семьи", robots: { index: false, follow: false } };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -36,6 +40,10 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
   const gate = countryGateOn();
   const closed = gate ? await closedCountryTotals(30) : null;
 
+  // Ф5 (#1717): список переезда — суперадмину, когда маршрутизация включена и есть куда везти
+  const targets = canEdit && regionsHealth().routing ? active.filter((r) => r.id !== dataRegion()) : [];
+  const queues = await Promise.all(targets.map(async (r) => ({ id: r.id, name: r.name, queue: await moveQueue(r.id) })));
+
   const db = getDbOrNull();
   const [rows, counts] = db ? await Promise.all([readRegionDefaults(db, { fresh: true }), countFamiliesByRegion(db)]) : [null, null];
   const health = regionsHealth();
@@ -47,11 +55,8 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
       <header className="flex min-h-14 items-center justify-between gap-3 border-b border-line pb-3">
         <div>
           <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
-          <h1 className="font-serif text-2xl">Регионы данных</h1>
+          <h1 className="font-serif text-2xl">Где хранятся данные</h1>
         </div>
-        <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4">
-          ← Пульт
-        </Link>
       </header>
 
       {one(sp.ok) ? <Notice tone="ok">{one(sp.ok)}</Notice> : null}
@@ -97,7 +102,7 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
                   {!set && rows ? <span className="text-sm text-muted"> · строки нет</span> : null}
                 </span>
                 {canEdit ? (
-                  <form action={setRegionDefaultAction} className="flex gap-2" data-region-form={o.id}>
+                  <ActionForm action={setRegionDefaultAction} className="flex gap-2" data-region-form={o.id}>
                     <input type="hidden" name="country" value={o.id} />
                     <select name="region" defaultValue={effective} className={inputCls} aria-label={`Регион для ${o.label}`}>
                       {active.map((r) => (
@@ -106,16 +111,20 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
                         </option>
                       ))}
                     </select>
-                    <button type="submit" className={btnGhostCls}>
+                    <SubmitButton busy="save" className={btnGhostCls}>
                       Сохранить
-                    </button>
-                  </form>
+                    </SubmitButton>
+                  </ActionForm>
                 ) : null}
               </li>
             );
           })}
         </ul>
       </Section>
+
+      {queues.map((x) => (
+        <MoveQueue key={x.id} to={x.id} name={x.name} queue={x.queue} />
+      ))}
 
       {gate ? (
         <Section title="Экран «Пока не открылись»" hint="Сколько раз его показали за 30 дней: только страна и день, без имён, почты, телефона и IP.">

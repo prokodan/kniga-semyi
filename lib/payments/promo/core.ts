@@ -106,6 +106,13 @@ export function personalCode(rand: (n: number) => number = randomInt): string {
   return s;
 }
 
+/** Личный код по ключу повтора (#2051): тот же ключ — тот же код. Угадать нельзя: без перца его не посчитать. */
+export function repeatCode(pepper: string, key: string): string {
+  const bytes = createHmac("sha256", pepper).update(`promo-repeat:${key}`, "utf8").digest();
+  let i = 0;
+  return personalCode((n) => bytes[i++]! % n); // знаков в алфавите 32 — остаток от байта распределён ровно
+}
+
 /** Код для человека: «ABCDE-FGHJK» (личный); кампания — как есть. Ввод с дефисом и без принимается одинаково. */
 export const prettyCode = (code: string) => (code.length === PERSONAL_LEN && !code.includes("-") ? `${code.slice(0, 5)}-${code.slice(5)}` : code);
 

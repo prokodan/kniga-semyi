@@ -22,7 +22,7 @@ afterAll(async () => {
 
 const DAY = 86_400_000;
 const ago = (d: number) => new Date(Date.now() - d * DAY).toISOString();
-const STALE = { closedBefore: ago(1), shippedBefore: ago(30) };
+const STALE = { closedBefore: ago(1), shippedBefore: ago(30), partlyBefore: ago(60) };
 
 async function printOrder(set: Record<string, unknown> = {}) {
   const family_id = crypto.randomUUID();
@@ -54,7 +54,7 @@ describe("print_deliveries", () => {
     expect(await s.get(o.order_id)).toBeNull();
   });
 
-  it("срок: закрытые больше суток и отправленные больше 30 дней — стёрты, остальные живы", async () => {
+  it("срок: закрытые больше суток и отправленные больше 30 дней, частично возвращённые без движения 60 дней — стёрты, остальные живы", async () => {
     const cases: [Record<string, unknown>, boolean][] = [
       [{ status: "paid" }, true],
       [{ status: "expired", updated_at: ago(2) }, false],
@@ -63,6 +63,12 @@ describe("print_deliveries", () => {
       [{ status: "paid", print_stage: "sent_to_print", print_stage_at: ago(90) }, true],
       [{ status: "paid", print_stage: "shipped", print_stage_at: ago(31) }, false],
       [{ status: "paid", print_stage: "shipped", print_stage_at: ago(29) }, true],
+      // #2052: часть денег вернули, а книгу так и не отправили
+      [{ status: "partially_refunded", updated_at: ago(61) }, false],
+      [{ status: "partially_refunded", updated_at: ago(59) }, true],
+      [{ status: "partially_refunded", print_stage: "sent_to_print", print_stage_at: ago(90), updated_at: ago(61) }, false],
+      [{ status: "partially_refunded", print_stage: "shipped", print_stage_at: ago(5), updated_at: ago(61) }, true],
+      [{ status: "paid", updated_at: ago(200) }, true],
     ];
     const rows = await Promise.all(cases.map(async ([set]) => printOrder(set)));
     for (const r of rows) await s.put({ ...r, delivery_enc: "e1:1:x" });

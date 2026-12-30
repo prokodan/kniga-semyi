@@ -17,6 +17,7 @@ import type { Story } from "@/lib/types";
 import { castCard, dropFinale, firstNameKo, taleThreshold } from "./base";
 import { pdfFriendly, sniffMime } from "./image";
 import { grantTaleAccess } from "./access";
+import { getDemoOrderStore } from "@/app/api/checkout/orders";
 import { adminTalePlans, buyTale, createTale, dedicationNames, getTaleView, illustratePage, taleForPdf, thresholdMessage, translateTale, writeTale, writeTaleSteps } from "./index";
 import { pickTale2Stories, type TaleStory } from "./pick";
 import { TALE2_MIN_SECTIONS, TALE2_MIN_STORIES, TALE2_PAGES, TALE_COVER_PAGE, TALE_STYLE, TALE_STYLE_PORTRAIT } from "./types";
@@ -191,6 +192,35 @@ describe("#474: корейское посвящение — имена ханг�
     expect(dedicationNames(base, "ru")).toEqual(["Алина", "Тимур", "Әлихан"]);
     expect(dedicationNames({ grandchildren: ["Алина"] }, "ko")).toEqual(["Алина"]);
     expect(dedicationNames(undefined, "ko")).toEqual([]);
+  });
+});
+
+describe("#1901: доп «Сказка для внуков» оплачен вместе с книгой (старый путь оплаты, как в проде)", () => {
+  const withBook = (id: string) => getDemoOrderStore().save({ family_id: id, product: "digital", extras: ["plan:digital-2", "tale"], amount_kzt: 21_800, status: "paid_demo", provider: "demo" } as Parameters<ReturnType<typeof getDemoOrderStore>["save"]>[0]);
+
+  it("до порога — «оплачена», но не открыта; второй раз не покупается; порог набран — открыта и пишется", async () => {
+    flags("tales_v2");
+    const few = await family(3);
+    await withBook(few);
+    expect((await getTaleView(few, "tale2")).access).toMatchObject({ open: false, paid: true });
+
+    const many = await family(12);
+    await withBook(many);
+    const view = await getTaleView(many, "tale2");
+    expect(view.threshold?.open).toBe(true);
+    expect(view.access).toMatchObject({ open: true, source: "order" });
+    const orders = (globalThis as { __taleOrders?: { family_id: string }[] }).__taleOrders ?? [];
+    await buyTale(many); // нажали «Оформить» на старом экране — второго заказа нет
+    expect(orders.filter((o) => o.family_id === many)).toHaveLength(0);
+    expect((await getTaleView(many, "tale2")).access).toMatchObject({ open: true, source: "order", rewritesLeft: 1 });
+  });
+
+  it("без допа — как было: сказка не оплачена", async () => {
+    flags("tales_v2");
+    const id = await family(12);
+    const { access } = await getTaleView(id, "tale2");
+    expect(access).toMatchObject({ open: false });
+    expect(access).not.toHaveProperty("paid");
   });
 });
 

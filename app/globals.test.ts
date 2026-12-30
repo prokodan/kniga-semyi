@@ -33,6 +33,23 @@ describe("globals.css: min-height кнопок (#886)", () => {
   });
 });
 
+describe("списки <select> (#1915)", () => {
+  // Без этого правила Safari рисует список системной плашкой — рядом с полями киоска и кабинета он выглядит чужим
+  const rule = blockOf(css, "select:not([multiple], [size], .appearance-none)");
+
+  it("системный вид снят и для старого WebKit, стрелка — цветом текста поля", () => {
+    expect(rule).toMatch(/-webkit-appearance:\s*none/);
+    expect(rule).toMatch(/[^-]appearance:\s*none/);
+    expect(rule).toMatch(/background-image:[^;]*currentColor/);
+    expect(rule).toMatch(/background-repeat:\s*no-repeat/);
+  });
+
+  it("правило вне слоёв (сильнее px-* поля) и оставляет место под стрелку", () => {
+    expect(blockOf(css, "@layer base")).not.toContain("select:not(");
+    expect(rule).toMatch(/padding-inline-end:\s*2\.75rem/);
+  });
+});
+
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     if (e.name === "node_modules" || e.name.startsWith(".")) return [];

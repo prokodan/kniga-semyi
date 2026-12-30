@@ -6,6 +6,7 @@
 // Приватность №1: в письме и в логе — вид новости; имён, адресов, чисел и текста подсказки нет.
 import type { NoticeStore } from "@/lib/db/rod/notices";
 import { REMIND_HOURS } from "@/lib/rod/limits";
+import type { RodOpen } from "@/lib/rod/shown";
 import type { RodWorld } from "@/lib/rod/state";
 import type { RodEvent, RodEventType } from "@/lib/types";
 import { isQuietHour } from "../lifecycle/rules";
@@ -37,6 +38,8 @@ export interface RodNoticeDeps {
   send<T extends MailTemplate>(template: T, to: string, params: MailParams[T]): Promise<unknown>;
   /** Р6б: что принятая книга получила в деньгах — скидку, зачёт за оплаченную раньше или ничего (в том числе при выключенном rod_discount). */
   perk?(familyId: string): Promise<"discount" | "credit" | null>;
+  /** Ф3: кому открыт Род (lib/rod/shown.ts). Не передали — всем */
+  open?(): Promise<RodOpen>;
   /** Кнопка письма */
   url(): string;
   unsubscribeUrl(accountId: string): string;
@@ -119,8 +122,13 @@ export async function runRodNotices(d: RodNoticeDeps, o: { maxSend: number; read
     if (gone.length) await close(gone);
     if (!matters.length) continue;
     const account = w.owners.get(family) ?? null;
-    const to = account ? await d.recipient(family).catch(() => null) : null;
-    for (const l of letters(matters)) {
+    // Ф3: письмо — только когда Род открыт и получателю, и той семье, о которой событие; событие подождёт и через три дня закроется
+    const open = await d.open?.();
+    const shut = (o: string | null | undefined) => Boolean(o && open && !open.to(o));
+    const to = account && !shut(account) ? await d.recipient(family).catch(() => null) : null;
+    const ours = matters.filter((e) => !shut(e.about_family && w.owners.get(e.about_family)));
+    sum.skipped += matters.length - ours.length;
+    for (const l of letters(ours)) {
       if (sum.sent >= o.maxSend || Date.now() >= o.deadline) return { ...sum, cutOff: true };
       if (!to || !account) {
         sum.skipped++; // событие ждёт: появится почта — напишем, не появится — закроется через три дня

@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { brothersFamily } from "@/lib/tree/fixtures/brothers";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
-import { db, eshche, glava, karta, type Kniga, list, must, peredat, rows, uchastnik, vladelec } from "../b32-support";
+import { db, eshche, glava, karta, type Kniga, list, must, otkryt, peredat, rows, uchastnik, vladelec } from "../b32-support";
 import { expect, osmotr, type Osm } from "../stand";
 
 const HERE = "Лоскутов Игорь Фёдорович";
@@ -21,7 +21,7 @@ const babushka = (osm: Osm, page: Page) => vladelec(osm, { what: "бабушки
 const dedushka = (osm: Osm, page: Page, email: string) => eshche(osm, { what: "дедушкина", narrator: "Фёдор", page, email, src: ownBook("grandfather") });
 /** Пока древо семьи перечитывается, прежний лист закрывается сам */
 const semya = async (page: Page, b: Kniga, q = "") => {
-  await page.goto(`/f/${b.token}/tree?layer=family${q}`);
+  await otkryt(page, `/f/${b.token}/tree?layer=family${q}`);
   await expect(page.getByTestId("tree-person").first()).toBeVisible();
 };
 
@@ -150,6 +150,9 @@ osmotr("Древо «Семья»: бабушка и дедушка", { role: "�
   await osm.check("3-39 Снова два человека", async () => {
     await page.getByRole("dialog").getByTestId("family-split-yes").click();
     await expect(page.getByText("Разъединили. Теперь это разные люди.")).toBeVisible();
+    // страница обновляется сама: уйти раньше значит оборвать её загрузку, и она откроет прежний адрес поверх нашего
+    await expect(page.getByTestId("tree-list").getByRole("button", { name: /Игорь/ })).toHaveCount(2);
+    await osm.quiet(page);
     await semya(page, g);
     await expect(karta(page, "Игорь")).toHaveCount(2);
   });
@@ -311,6 +314,7 @@ osmotr("Братья: вопросы, права, показ рассказчи�
   await osm.check("3-37 Разъединили: «Эти книги пока не связаны»", async () => {
     await page.getByTestId("links-split").first().locator("summary").click();
     await page.getByTestId("links-split-yes").first().click();
+    await notice(page, "split");
     await page.goto("/account/links");
     await expect(page.getByRole("heading", { name: "Эти книги пока не связаны" })).toBeVisible();
   });

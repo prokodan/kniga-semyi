@@ -10,7 +10,8 @@ import { env, isAiUsageSinkEnabled, supabaseRef, usageEnv } from "@/lib/env";
 import { withStageFallback } from "@/lib/stage";
 import * as hosting from "@/lib/hosting";
 import { isRegionId, type RegionId } from "@/lib/regions";
-import { aiPolicyFor } from "./region-policy";
+import { crossBorderConsent } from "@/lib/consent";
+import { aiPolicyFor, familyConsentBar } from "./region-policy";
 import { createRouter, type AiRouter } from "./router";
 import { SharedUsageStore } from "./shared-usage";
 import { MemoryStore, type AiStore } from "./store";
@@ -45,7 +46,7 @@ const regionPolicy = (region: string) => aiPolicyFor([region, hosting.dataRegion
 function getRouter(): AiRouter {
   const region = routedRegion(familyRegion());
   let router = routers.get(region);
-  if (!router) routers.set(region, (router = createRouter({ store: getAiStore(), policy: regionPolicy(region) })));
+  if (!router) routers.set(region, (router = createRouter({ store: getAiStore(), policy: regionPolicy(region), familyPolicy: familyConsentBar(crossBorderConsent) })));
   return router;
 }
 

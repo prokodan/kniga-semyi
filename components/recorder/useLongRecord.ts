@@ -8,6 +8,7 @@ import { recorderLimits, type RecorderLimits } from "./long";
 import { useT } from "@/lib/i18n/client";
 import { uploadAudio, uploadBlob } from "./upload";
 import { usePostJson } from "./usePostJson";
+import { uploadOnce } from "./uploaded";
 import type { RecorderOptions, Take } from "./useRecorder";
 
 export interface UploadedTake {
@@ -17,7 +18,7 @@ export interface UploadedTake {
   parts?: { path: string; durationSec: number }[];
 }
 
-export function useLongRecord({ token, storytellerId }: { token: string; storytellerId: string }) {
+export function useLongRecord({ token, storytellerId, draftKey }: { token: string; storytellerId: string; draftKey?: string }) {
   const { t } = useT();
   const postJson = usePostJson();
   // загрузки частей по их файлу: дубль сбросили («Записать заново») — записи сами уходят вместе с файлами
@@ -37,7 +38,7 @@ export function useLongRecord({ token, storytellerId }: { token: string; storyte
   );
 
   /** Отправка дубля: ждём последнюю часть (остальные уже на сервере); обычная запись — как раньше. */
-  const upload = useCallback(
+  const sendAll = useCallback(
     async (take: Take, onProgress?: (p: number) => void): Promise<UploadedTake> => {
       const parts = take.parts;
       if (!parts || parts.length < 2) return { path: await uploadAudio({ token, storytellerId, kind: "story", take, t, onProgress }) };
@@ -54,6 +55,8 @@ export function useLongRecord({ token, storytellerId }: { token: string; storyte
     },
     [storytellerId, token, t],
   );
+  // #816: повтор после потерянного ответа — тот же путь: по нему сервер узнаёт уже созданный рассказ
+  const upload = useCallback((take: Take, onProgress?: (p: number) => void): Promise<UploadedTake> => uploadOnce(take, draftKey, () => sendAll(take, onProgress)), [draftKey, sendAll]);
 
   /** Свойства для <Recorder>: 20 минут частями по 5 и `onPart`. */
   const recorder = useMemo<Partial<RecorderLimits> & { onPart?: RecorderOptions["onPart"] }>(() => ({ ...recorderLimits(true), onPart }), [onPart]);

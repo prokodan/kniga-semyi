@@ -20,6 +20,19 @@ describe("lib/hosting: окружение", () => {
     expect(appEnv({ APP_ENV: "staging" })).toBe("development");
     expect(appEnv({ APP_ENV: "  " , VERCEL_ENV: "production" })).toBe("production");
   });
+  it("#1796 собранный контейнер: непонятное или пустое APP_ENV — production, а не «всё открыто»", () => {
+    for (const bad of [undefined, "", "  ", "prod", "staging", "Продакшен"]) {
+      const src = { APP_CONTAINER: "1", APP_ENV: bad };
+      expect(appEnv(src), String(bad)).toBe("production");
+      expect(appEnvRaw(src), String(bad)).toBe("production");
+    }
+    expect(appEnv({ APP_CONTAINER: "1", APP_ENV: "Preview" })).toBe("preview");
+    expect(appEnv({ APP_CONTAINER: "1", APP_ENV: "development" })).toBe("development"); // явно — можно
+    expect(appEnv({ APP_ENV: "prod" })).toBe("development"); // локально и в CI — как было
+    // метка стоит в обоих собираемых слоях образа: страницы, собранные заранее, тоже закрыты
+    const steps = readFileSync(join(process.cwd(), "Dockerfile"), "utf8").split("\n").filter((l) => !l.startsWith("#"));
+    expect(steps.filter((l) => l.includes("APP_CONTAINER=1"))).toHaveLength(2);
+  });
   it("isVercel — только по VERCEL", () => {
     expect(isVercel({ VERCEL: "1" })).toBe(true);
     expect(isVercel({ APP_ENV: "production" })).toBe(false);

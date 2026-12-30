@@ -24,7 +24,7 @@ export async function assembleNowAction(fd: FormData): Promise<void> {
   const db = adminChapters();
   if (!db) back("База не настроена — собирать нечего.", "err");
   const secret = env.cronSecret();
-  if (!secret) back("На этом окружении не задан CRON_SECRET — шаги сборки (/api/cron/assemble) запустить нечем.", "err");
+  if (!secret) back("Сборка глав на этом сайте не настроена (CRON_SECRET). Напишите суперадмину.", "err");
   let res: Awaited<ReturnType<typeof assembleFamilyNow>>;
   try {
     res = await assembleFamilyNow(db, family, { origin: await requestOrigin(), secret, force: fd.get("force") === "on" });

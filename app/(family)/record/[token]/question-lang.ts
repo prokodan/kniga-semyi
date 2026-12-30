@@ -1,8 +1,7 @@
 // Л1d (флаг lang_live): язык вопросов на экране записи — чистые функции без сервера (проверяются тестом).
 // «Язык вопросов» = язык рассказа семьи (storytellers.spoken_langs): от него зависят язык вопроса, клипы голоса и подсказка
 // языка для распознавания. Варианты — те же, что в листе «На каком языке рассказывает?» на /start (реестр языков + spoken_kk).
-import { questionVoiceLang, SPOKEN_CHOICES, spokenChoicesV3, type SpokenOn } from "@/lib/interview/start-choices";
-import type { SpokenLang } from "@/lib/types";
+import { questionVoiceLang, SPOKEN_CHOICES } from "@/lib/interview/start-choices";
 import type { FlagName } from "@/lib/flags/registry";
 import { voicedSpokenLangs, type AskLangCode } from "@/lib/i18n/languages";
 import { isPhraseLang, type PhraseLang } from "@/lib/interview/phrases/types";
@@ -26,13 +25,6 @@ export function spokenIdOf(langs: readonly string[] | null | undefined): string 
   if (set.has("kk")) return "ru,kk";
   if (set.has("koryo")) return "ru,koryo";
   return "ru";
-}
-
-/** Языки рассказа по id варианта; нет такого варианта или он закрыт реестром / флагом spoken_kk — null. */
-export function spokenLangsOf(id: string, spokenKkOn: SpokenOn): SpokenLang[] | null {
-  if (!spokenChoicesV3(spokenKkOn).some((c) => c.id === id)) return null;
-  const c = SPOKEN_CHOICES.find((x) => x.id === id);
-  return c ? [...c.langs] : null;
 }
 
 /** Язык вопросов варианта — из реестра языков (#1676: слои spoken и questions). */

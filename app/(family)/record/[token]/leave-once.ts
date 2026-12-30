@@ -22,3 +22,13 @@ export function createLeaveOnce(send: () => void): LeaveOnce {
     },
   };
 }
+
+/**
+ * Что сказать серверу, когда человек ушёл. На уточнении — всегда (глава ждёт ответа, #321). На любом другом экране
+ * (П3 № 7) — только если за этот визит записан рассказ, о котором ещё не говорили: открыли и закрыли страницу — глава не
+ * трогается. null — говорить нечего.
+ */
+export function leaveBody(o: { token: string; onFollowup: boolean; answered: string | null }): { token: string; storyId?: string } | null {
+  if (o.onFollowup) return { token: o.token };
+  return o.answered ? { token: o.token, storyId: o.answered } : null;
+}

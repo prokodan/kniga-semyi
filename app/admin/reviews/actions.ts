@@ -2,14 +2,18 @@
 // #232: действия /admin/reviews. Каждое проверяет cookie админа (ADMIN_PIN) на сервере.
 // Токен новой ссылки возвращается только в ответе действия (показываем один раз) — не в адресе, не в логах.
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requestOrigin } from "@/lib/book/chapter";
 import { env } from "@/lib/env";
 import { isLab } from "../ai/_lib/session";
 import { MODES, isReviewPair, reviewerLabel } from "./_lib/core";
 import { ReviewLinkError, createReviewLink, reviewStore } from "./_lib/store";
 import { flag } from "@/lib/flags";
+import { repeatFormToken } from "@/lib/repeat-key";
 import { isTaskLang, isTaskSize, isTaskType } from "@/app/review/_lib/v2/core";
 import { TaskError, createTask } from "@/app/review/_lib/v2/store";
+import { ASK_FIRST, confirmed } from "../_lib/confirm";
+import { NO_RIGHT } from "../_lib/texts";
 
 export type CreateState =
   | { kind: "idle" }
@@ -22,7 +26,7 @@ const str = (fd: FormData, k: string) => {
 };
 
 export async function createLinkAction(_prev: CreateState, fd: FormData): Promise<CreateState> {
-  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
+  if (!(await isLab())) return { kind: "err", message: NO_RIGHT };
   const pair = str(fd, "pair");
   const mode = str(fd, "mode");
   if (!isReviewPair(pair)) return { kind: "err", message: "Выберите языковую пару." };
@@ -34,6 +38,7 @@ export async function createLinkAction(_prev: CreateState, fd: FormData): Promis
       setId: str(fd, "set"),
       reviewer: str(fd, "reviewer"),
       days: Number(str(fd, "days") || 14),
+      token: repeatFormToken(fd),
     });
     const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
     revalidatePath("/admin/reviews");
@@ -41,12 +46,13 @@ export async function createLinkAction(_prev: CreateState, fd: FormData): Promis
   } catch (e) {
     if (e instanceof ReviewLinkError) return { kind: "err", message: e.message };
     console.error("[admin/reviews] создание ссылки:", e instanceof Error ? e.message : e);
-    return { kind: "err", message: "Не удалось создать ссылку. Проверьте, прошла ли миграция (workflow migrate), и попробуйте ещё раз." };
+    return { kind: "err", message: "Не удалось создать ссылку. Попробуйте ещё раз." };
   }
 }
 
 export async function revokeLinkAction(fd: FormData): Promise<void> {
-  if (!(await isLab())) return;
+  if (!(await isLab())) redirect("/admin");
+  if (!confirmed(fd)) redirect(`/admin/reviews?tone=err&msg=${encodeURIComponent(ASK_FIRST)}`);
   const id = str(fd, "id");
   if (!/^[0-9a-f-]{36}$/i.test(id)) return;
   await reviewStore().store.revokeLink(id);
@@ -61,8 +67,8 @@ export type TaskState =
   | { kind: "err"; message: string };
 
 export async function createTaskAction(_prev: TaskState, fd: FormData): Promise<TaskState> {
-  if (!flag("review_v2")) return { kind: "err", message: "Проверка носителями v2 выключена (флаг review_v2)." };
-  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
+  if (!flag("review_v2")) return { kind: "err", message: "Задания носителям на этом сайте выключены." };
+  if (!(await isLab())) return { kind: "err", message: NO_RIGHT };
   const lang = str(fd, "lang");
   const type = str(fd, "type");
   const size = str(fd, "size");
@@ -75,13 +81,13 @@ export async function createTaskAction(_prev: TaskState, fd: FormData): Promise<
   const days = Number(str(fd, "days") || 14);
   if (!Number.isFinite(days) || days < 1) return { kind: "err", message: "Срок — число дней от 1 до 90." };
   try {
-    const r = await createTask({ lang, type, size, reviewer, days });
+    const r = await createTask({ lang, type, size, reviewer, days, token: repeatFormToken(fd) });
     const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
     revalidatePath("/admin/reviews");
     return { kind: "ok", url: `${origin}/review/${r.token}`, cards: r.cards, controls: r.controls, lang, type };
   } catch (e) {
     if (e instanceof TaskError) return { kind: "err", message: e.message };
     console.error("[admin/reviews] задание v2:", e instanceof Error ? e.message : e);
-    return { kind: "err", message: "Не удалось создать задание. Проверьте, прошла ли миграция (workflow migrate), и попробуйте ещё раз." };
+    return { kind: "err", message: "Не удалось создать задание. Попробуйте ещё раз." };
   }
 }

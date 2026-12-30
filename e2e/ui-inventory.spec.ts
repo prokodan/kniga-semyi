@@ -19,6 +19,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { adminLogin, audioFile, centerLogin, E2E_ENV, firstStoryLink, reloadUntil, SAVED_ANY, SAVED_WAIT, skipWelcome } from "./support";
 import { AUDIT, auditScreen, writeAuditReport } from "./ui-audit";
+import { enterCode } from "./auth-code";
 
 const BASELINE = "e2e/ui-inventory.baseline.json";
 const UPDATE = process.env.UI_INVENTORY_UPDATE === "1";
@@ -39,7 +40,23 @@ const RENAMED_V3: Record<string, Record<string, string>> = {
  * (флаг включён). А-шапка (#1663, флаг account_nav, решение Данила 20.12): «Напоминания» — из /account в «Настройки».
  */
 const SETTINGS_DOOR = { "testid:account-reminders-toggle": "testid:account-settings-link" };
+/** 2А (#1918): у книги с версиями (флаг book_editions) тариф показан один раз — карточкой версии, без второй такой же строки. */
+const EDITION_CARDS = {
+  "testid:shop-cta[digital-1]": "testid:edition-choose-short",
+  "testid:shop-cta[digital-2]": "testid:edition-choose-standard",
+  "testid:shop-cta[digital-3]": "testid:edition-choose-full",
+};
+/** П1 (#2064, флаг narrator_link): одна ссылка стала двумя — «Отправить рассказчику» (сразу вопросы) и «Отправить родным» (книга). */
+const SHARE_TWO = { "button «Отправить семье»": "button «Отправить родным»" };
+/** П1 (#2064, флаг pay_one_screen): версии — прямо на оплате; «Тариф и покупки» — ссылкой на языки, аудиокнигу и сказку. */
+const PAY_ONE = { "link «← Тариф и покупки» → /checkout/:token/plan": "testid:checkout-extras" };
 const MOVED: Record<string, Record<string, string>> = {
+  "checkout@390": PAY_ONE,
+  "checkout@1280": PAY_ONE,
+  "book-owner@390": SHARE_TWO,
+  "book-owner@1280": SHARE_TWO,
+  "checkout-plan@390": EDITION_CARDS,
+  "checkout-plan@1280": EDITION_CARDS,
   "account@390": SETTINGS_DOOR,
   "account@1280": SETTINGS_DOOR,
 };
@@ -174,8 +191,7 @@ const context = (browser: Browser, ip: number): Promise<BrowserContext> =>
 async function enterDevCode(page: Page) {
   const hint = page.getByTestId("dev-code");
   await expect(hint).toBeVisible();
-  await page.getByTestId("auth-code").fill(((await hint.locator("strong").textContent()) ?? "").trim());
-  await page.getByTestId("auth-verify").click();
+  await enterCode(page, ((await hint.locator("strong").textContent()) ?? "").trim());
 }
 
 test("опись действий: ни одна кнопка и ссылка не пропала", async ({ browser }) => {
@@ -423,7 +439,7 @@ test("опись действий: ни одна кнопка и ссылка н
 
   // Д4d: админка — вход и главные страницы. PIN — запасной вход сотрудника: видит всё меню и не заводит строк в staff
   // (соседним спекам это не мешает). Разметка админки с design_v3 и без него одна — меняются только токены.
-  await test.step("админка: вход по PIN, пульт, семьи, сотрудники, письма", async () => {
+  await test.step("админка: вход по PIN, «Сегодня», семьи, сотрудники, письма", async () => {
     // свой браузер: у anon уже есть вход киоска и центра
     const adminContext = await context(browser, 54);
     const admin = await adminContext.newPage();
@@ -431,17 +447,21 @@ test("опись действий: ни одна кнопка и ссылка н
     await expect(admin.getByLabel("PIN администратора")).toBeVisible();
     await snapshot(actual, admin, "admin-login");
     await adminLogin(admin, "/admin");
-    await expect(admin.getByTestId("admin-ops")).toBeVisible();
+    await expect(admin.getByTestId("admin-today")).toBeVisible();
     // ссылки фикстуры (токены, названия глав) в опись не берём: только шапка, меню и кнопки форм
+    // 3А: ссылки главной ушли в меню из 8 разделов: на телефоне в описи все пункты, на широком экране — разделы
     await snapshot(actual, admin, "admin", "main > header, main form, [data-testid^=admin-]");
+    await admin.goto("/admin?view=tools");
+    await expect(admin.getByRole("heading", { name: "Тестовые инструменты" })).toBeVisible();
+    await snapshot(actual, admin, "admin-tools", "main form");
     await admin.goto("/admin/families");
     await expect(admin.getByRole("navigation", { name: "Источник семьи" })).toBeVisible();
     await snapshot(actual, admin, "admin-families", "main > header, main > nav[aria-label='Источник семьи']");
     await admin.goto("/admin/staff");
-    await expect(admin.getByRole("heading", { name: "Сотрудники и роли" })).toBeVisible();
+    await expect(admin.getByRole("heading", { name: "Сотрудники", level: 1 })).toBeVisible();
     await snapshot(actual, admin, "admin-staff", "main > header, main form:has(input[name=email])");
     await admin.goto("/admin/mail-preview");
-    await expect(admin.getByRole("heading", { name: "Письма", level: 1 })).toBeVisible();
+    await expect(admin.getByRole("heading", { name: "Как выглядят письма", level: 1 })).toBeVisible();
     await snapshot(actual, admin, "admin-mail-preview", "main > a, main > nav");
     await adminContext.close();
   });

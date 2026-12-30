@@ -104,6 +104,8 @@ export const ipHash = (pepper: string, ip: string) => mac(pepper, `ip:${ip}`);
 export const googleSubHmac = (pepper: string, sub: string) => mac(pepper, `google-sub:${sub}`);
 /** А2 (#1667): ссылка подтверждения передачи владения из письма — в базе только HMAC. */
 export const transferHmac = (pepper: string, token: string) => mac(pepper, `owner-transfer:${token}`);
+/** Ф9 (#2042): смена почты через поддержку — ссылка и код письма на новый адрес, ссылка «Это не я», IP. Код привязан к своей ссылке. */
+export const supportEmailHmac = (pepper: string, kind: "confirm" | "code" | "cancel" | "ip", value: string) => mac(pepper, `support-email:${kind}:${value}`);
 /** А2 (#1666): ключ лимита повторного чека — HMAC id (заказа или аккаунта), чтобы в auth_rate не лежали id открыто. */
 export const rateKeyHmac = (pepper: string, kind: "order" | "account", id: string) => mac(pepper, `rate:${kind}:${id}`);
 

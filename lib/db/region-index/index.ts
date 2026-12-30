@@ -341,6 +341,12 @@ export async function moveFamilyIndex(m: IndexMove): Promise<boolean> {
   return moved;
 }
 
+/** #1819: вход людей переехавшего центра — в его новом регионе. Ошибка — исключение, как у переезда семьи. */
+export async function moveLoginIndex(loginHmacs: readonly string[], region: string): Promise<void> {
+  await regionIndexStore().moveAccounts(loginHmacs, region);
+  forget(loginHmacs.map((h) => `login:${h}`));
+}
+
 // ---------------------------------------------------------------- глобальная часть принимает запись из региона (#1095)
 
 /**

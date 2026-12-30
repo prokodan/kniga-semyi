@@ -12,6 +12,7 @@ import type { MemberRole, OrgRow } from "@/lib/types";
 import { getMailer } from "@/lib/mail";
 import { centerMailUrl, sendCenterMail } from "@/lib/mail/centers/send";
 import { CENTER } from "./settings";
+import { centerOpen } from "./shown";
 
 /** Живых приглашений разом: больше — кто-то ошибся или рассылает. */
 export const MAX_INVITES = 20;
@@ -71,7 +72,8 @@ export async function openInvite(token: string): Promise<(OrgInviteRow & { org: 
   if (!store || !pepper || !/^[0-9a-f]{64}$/.test(token)) return null;
   const row = await store.inviteByHash(hashToken(token, pepper));
   if (!row || row.accepted_at || row.revoked_at || Date.parse(row.expires_at) <= Date.now()) return null;
-  return row.org.status === "closed" || row.org.status === "declined" ? null : row;
+  if (row.org.status === "closed" || row.org.status === "declined") return null;
+  return (await centerOpen(row.org.id)) ? row : null; // Ф3 (§20): центр не показан — ссылки как будто нет
 }
 
 export type JoinResult = "ok" | "gone" | "other";

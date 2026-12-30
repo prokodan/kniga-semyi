@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { familyForAction } from "@/lib/authz/server";
-import { kinLinkFor, kinOn, kinQuestions } from "@/lib/db/kin";
+import { kinOn } from "@/lib/db/kin";
 import { getT } from "@/lib/i18n/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
-import { KinManage, type KinRow } from "./KinManage";
+import { kinWithVoices, voicesOn } from "@/lib/voices/flag";
+import { KinManage } from "./KinManage";
+import { loadKin } from "./load";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -24,19 +26,9 @@ export default async function KinManagePage({ params }: { params: Promise<{ toke
   if (!view) return <LinkNotFound token={token} />;
   const { family } = view;
   if (!(await kinOn(family))) notFound();
-  const [link, questions] = await Promise.all([kinLinkFor(family.id), kinQuestions(family.id)]);
-  const names = new Map(view.storytellers.map((s) => [s.id, s.name.trim().split(/\s+/)[0] ?? ""]));
-  const rows: KinRow[] = questions
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map((q) => ({
-      id: q.id,
-      text: q.text,
-      by: q.by,
-      age: q.age,
-      to: q.storytellerId ? (names.get(q.storytellerId) ?? null) : null,
-      hard: q.verdict !== "ok" && q.verdict !== "declined",
-      state: q.status === "removed" ? "removed" : q.answerStoryId ? "answered" : q.verdict === "declined" ? "declined" : q.verdict === "ok" ? "waiting" : "hard",
-    }));
+  // П1 (#2064, флаг kin_one_screen): обе ссылки для родных — на одном экране «Голосов семьи»
+  if (kinWithVoices(family) && (await voicesOn(family))) redirect(`/f/${encodeURIComponent(token)}/voices#kin`);
+  const { link, rows } = await loadKin(view);
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
       <nav>

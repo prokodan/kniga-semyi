@@ -71,3 +71,16 @@ describe("POST /api/voice/vertex-probe?mode=sample", () => {
     expect(await res.json()).toMatchObject({ error: "mock" });
   });
 });
+
+describe("#1749: проба в регионе, где зарубежный ИИ закрыт", () => {
+  it.each(["", "mode=burst", "mode=sample"])("kz1 «%s» — 403 до любого обращения к Google", async (mode) => {
+    vi.stubEnv("CRON_SECRET", "s3cret");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("DATA_REGION", "kz1");
+    const net = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("сеть закрыта"));
+    const res = await call(mode);
+    expect([res.status, ((await res.json()) as { error: string }).error]).toEqual([403, "region_closed"]);
+    expect(net).not.toHaveBeenCalled();
+    net.mockRestore();
+  });
+});

@@ -3,7 +3,7 @@
 // открывают ссылки сами; книгу забирает только нажатие вошедшего человека.
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { LogoutButton } from "@/app/account/_ui/LogoutButton";
@@ -12,7 +12,8 @@ import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { authService, currentAccount } from "@/lib/auth/server";
 import { markOpened, NAME_MAX, openTake, type TakeState } from "@/lib/centers/handover";
-import { centersOn } from "@/lib/centers/on";
+import { movedLinkUrl } from "@/lib/centers/moved";
+import { centersForMe } from "@/lib/centers/shown";
 import { requireHandoverStore } from "@/lib/db/centers/handover";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n/translate";
@@ -22,18 +23,22 @@ export const dynamic = "force-dynamic";
 /** Одно и то же для любого кода: превью в мессенджере не выдаёт ни имени, ни того, действует ли код. */
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: `${t("ch.take.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: `${t("ch.take.meta")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 const OVER = { busy: "busy", used: "used", refused: "refused", expired: "expired", gone: "gone" } as const satisfies Partial<Record<TakeState, string>>;
 const isOver = (s: TakeState): s is keyof typeof OVER => Object.hasOwn(OVER, s);
 
 export default async function TakePage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ r?: string }> }) {
-  if (!centersOn()) notFound();
+  if (!(await centersForMe())) notFound();
   const { token } = await params;
   const { r } = await searchParams;
   const [me, { t }] = await Promise.all([currentAccount(), getT()]);
   const { state, view } = await openTake(token, me?.accountId ?? null);
+  if (state === "gone") {
+    const url = await movedLinkUrl("org_handovers", token, `/take/${token}`); // #1819: центр теперь в другом регионе
+    if (url) redirect(url);
+  }
   const email = me ? ((await me.service.maskedEmail(me.accountId).catch(() => null)) ?? "—") : null;
 
   if (isOver(state) || !view) {
@@ -68,7 +73,7 @@ export default async function TakePage({ params, searchParams }: { params: Promi
     const ask = (await Promise.all(mine.map((b) => requireHandoverStore().showUnasked(b.familyId!)))).some(Boolean);
     const center = view.org.name;
     return (
-      <EntryShellV3 title={t(many ? "ch.take.mine.title.many" : "ch.take.mine.title")} lead={t("ch.take.mine.lead", { center })} testId="take-mine">
+      <EntryShellV3 title={t(many ? "ch.take.mine.title.many" : "ch.take.mine.title")} lead={t(many ? "ch.take.mine.lead.many" : "ch.take.mine.lead", { center })} testId="take-mine">
         {r === "saved" ? (
           <p role="status" className={ENTRY_V3.note}>
             {t("ch.take.show.saved")}

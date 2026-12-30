@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { CV3 } from "@/components/center/v3";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { MAX_QTY, orderLines, tierFor, totalOf, type ItemKey, type Order, type PriceItem } from "@/lib/centers/prices";
 import { useT } from "@/lib/i18n/client";
 import { formatKzt } from "@/lib/payments/plans";
@@ -15,10 +16,15 @@ export function BuyForm({ items, formKey, action }: { items: PriceItem[]; formKe
   const { t } = useT();
   const [order, setOrder] = useState<Order>({});
   const set = (key: ItemKey, n: number) => setOrder((o) => ({ ...o, [key]: Math.max(0, Math.min(MAX_QTY, Math.trunc(n) || 0)) }));
+  // #2092: количество, набранное до загрузки скриптов, — в сумму
+  const early = useEarlyFields((name, value) => {
+    const item = items.find((x) => `q_${x.key}` === name);
+    if (item) set(item.key, Number(value));
+  });
   const lines = orderLines(items, order, (k) => k);
   const total = lines ? totalOf(lines) : 0;
   return (
-    <ActionForm action={action} className="flex flex-col gap-5" data-testid="buy-form">
+    <ActionForm ref={early} action={action} className="flex flex-col gap-5" data-testid="buy-form">
       <input type="hidden" name="key" value={formKey} />
       <input type="hidden" name="seen" value={total} />
       <ul className="flex flex-col gap-3">

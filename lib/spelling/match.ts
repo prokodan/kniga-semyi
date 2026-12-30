@@ -10,8 +10,9 @@
 // Корейский: целое слово, после — ничего или частица (тот же список частиц, что у словаря).
 // Цепочки «А → Б, Б → В» схлопываются в «А → В»; «А → Б, Б → А» — правок нет. Все замены — за один проход по тексту.
 import { fold } from "@/lib/book/assemble/metrics";
-import { KO_PARTICLES, normName } from "@/lib/entities/replace";
+import { KO_PARTICLES, normName, obliqueBase } from "@/lib/entities/replace";
 import { replaceNames } from "@/lib/book/names";
+import { GOVERNS, redecline } from "./decline";
 
 /** Одна правка семьи: русское и / или корейское написание (что поменялось). */
 export interface SpellingEdit {
@@ -190,11 +191,59 @@ function prepareRu(rules: readonly SpellingRule[]): PreparedRu[] {
   });
 }
 
+/** Слово перед i-м — вместе с «из-» у «из-под». */
+function prevWord(text: string, toks: readonly Token[], i: number): string {
+  const p = toks[i - 1];
+  if (!p || !/^[ \t\u00a0]+$/.test(text.slice(p.end, toks[i]!.start))) return "";
+  const before = toks[i - 2];
+  const dash = before && text.slice(before.end, p.start) === "-" ? `${before.text}-` : "";
+  return `${dash}${p.text}`.toLowerCase();
+}
+
+/** «Ерлан» → «Ерлан Касымов», а в тексте уже «Ерлана Касымова»: дописывать фамилию второй раз нельзя. */
+function alreadyFull(text: string, toks: readonly Token[], i: number, p: PreparedRu): boolean {
+  if (p.from.length !== 1 || p.to.length < 2) return false;
+  const at = p.to.findIndex((w) => key(w) === key(p.from[0]!));
+  if (at < 0) return false;
+  const near = (j: number, w: string | undefined) => {
+    const t = toks[j];
+    return Boolean(t && w && fold(t.text).startsWith(fold(VOWEL_END.test(w) ? w.slice(0, -1) : w)) && !/[.!?\n]/.test(text.slice(Math.min(t.end, toks[i]!.end), Math.max(t.start, toks[i]!.start))));
+  };
+  return near(i + 1, p.to[at + 1]) || near(i - 1, p.to[at - 1]);
+}
+
+/**
+ * #777: правка одного слова, при которой меняется склонение, — когда падеж слова в тексте известен:
+ *  • прежнее записано в косвенном падеже («из Посьета», запись «Посьета» → «Посьет»): окончание остаётся — «из Посьета»;
+ *  • другое склонение («у Вовы» → «Владимир Петрович») — новое имя в том же падеже (decline.ts).
+ */
+function byCase(text: string, toks: readonly Token[], i: number, p: PreparedRu): string | null {
+  if (p.from.length !== 1 || !isUpper(p.from[0]!.charAt(0)) || !isUpper(toks[i]!.text.charAt(0))) return null;
+  const word = toks[i]!.text;
+  const prev = prevWord(text, toks, i);
+  if (p.to.length === 1 && !VOWEL_END.test(p.to[0]!)) {
+    const base = obliqueBase(p.from[0]!, p.to[0]!);
+    const oblique = base !== null && (/(?:[уюе]|[оеыи]м|ой|ей|ами|ями|ах|ях)$/iu.test(p.from[0]!) || (key(word) === key(p.from[0]!) && GOVERNS.has(prev)));
+    if (oblique && fold(word).startsWith(fold(base))) {
+      const ending = word.slice(base.length).toLowerCase();
+      if (!ending || ENDINGS.has(fold(ending))) return withCase(word, p.to[0]! + ending);
+    }
+  }
+  return key(word) === key(p.from[0]!) ? null : redecline(word, p.from[0]!, p.rule.to, prev);
+}
+
 /** Совпадение правила с текстом с токена i: замена фразы или null. */
 function matchAt(text: string, toks: readonly Token[], i: number, p: PreparedRu): { end: number; repl: string; last: number } | null {
   const n = p.from.length;
   if (!n || i + n > toks.length) return null;
   for (let j = 1; j < n; j++) if (!gapOk(text.slice(toks[i + j - 1]!.end, toks[i + j]!.start), p.seps[j - 1] ?? " ")) return null;
+  if (alreadyFull(text, toks, i, p)) return null;
+  const cased = byCase(text, toks, i, p);
+  if (cased !== null) {
+    // таблицы ниже знают больше форм (казахские окончания, «Вовы» → «Володи») — им первое слово
+    const known = p.aligned && key(toks[i]!.text) !== key(p.from[0]!) ? convertWord(toks[i]!.text, p.from[0]!, p.to[0]!) : null;
+    if (known === null) return { end: toks[i]!.end, repl: cased, last: i };
+  }
   if (p.aligned) {
     const parts: string[] = [];
     for (let j = 0; j < n; j++) {

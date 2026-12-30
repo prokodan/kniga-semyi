@@ -1,21 +1,28 @@
 import "server-only";
 // Ц7 (docs/v3/CENTERS.md §8): прайс, баланс, счета и ссылки центра на Kysely. Контракт — ./types.ts, двойник — ./memory.ts.
 // Порядок замков: orgs → org_links → org_books → org_balance. Остаток меняет только lib/centers/balance.ts.
+import type { ExpressionBuilder } from "kysely";
 import { addPurchased, adjust, holdBook, holdGift, releaseBook, releaseGift, spendBook, sqlLedger, takeUnit } from "@/lib/centers/balance";
-import { AKNC, isOrgId } from "@/lib/centers/ids";
+import { AKNC, isOrgId, orgIdOf } from "@/lib/centers/ids";
 import type { BookLedger } from "@/lib/centers/print-add";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
 import { CENTER_EXTRAS_FLAGS, CENTER_EXTRAS_LAB } from "@/lib/source-rules";
-import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
+import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgLinkRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
+import { familyDataRegion, finishFamily, insertFamily } from "../../family/sql";
+import type { NewFamily } from "../../family/types";
 import { addKioskLab, hasLineForBook } from "../../sql/centers";
 import { json, withTx, type DbOrTx, type Tx } from "../../sql/core";
+import type { DB } from "../../sql/schema";
 import { writeEvent } from "../sql";
 import { firstChapter, JOB, now, revokeRight } from "./returns";
 import { bestPrices, countMismatches } from "./sums";
+import { SqlTokenRows } from "../../family/tokens-sql";
+import { newToken } from "../../token-core";
+import { tokenConfig, TokenService } from "../../tokens";
 import type { CenterActor } from "../types";
 import {
-  daysAgo, INVOICE_COLS, LINK_COLS, PRICE_REF, UUID,
+  daysAgo, giftRevocable, INVOICE_COLS, LINK_COLS, PRICE_REF, UUID,
   type Adjust, type CenterLink, type Charged, type ExtraResult, type MoneyStore, type NewExtra, type NewInvoice, type NewLink, type OpenLink, type TeamInvoice,
 } from "./types";
 
@@ -103,7 +110,7 @@ export class SqlMoneyStore implements MoneyStore {
           .where("status", "<>", "cancelled")
           .where(hasLineForBook(forBook))
           .executeTakeFirst();
-        if (has) return asInvoice(has);
+        if (has) return { ...asInvoice(has), repeat: true as const };
       }
       const made = await tx
         .insertInto("org_invoices")
@@ -116,7 +123,7 @@ export class SqlMoneyStore implements MoneyStore {
         return asInvoice(made);
       }
       const before = await tx.selectFrom("org_invoices").select(INVOICE_COLS).where("idem", "=", i.idem).where("org_id", "=", orgId).executeTakeFirst();
-      return before ? asInvoice(before) : null;
+      return before ? { ...asInvoice(before), repeat: true as const } : null;
     });
   }
 
@@ -144,12 +151,13 @@ export class SqlMoneyStore implements MoneyStore {
       .selectFrom("org_links")
       .leftJoin("org_books", "org_books.id", "org_links.org_book_id")
       .select(LINK_COLS.map((c) => `org_links.${c}` as const))
-      .select("org_books.number as bookNumber")
+      .leftJoin("families", "families.id", "org_books.family_id")
+      .select(["org_books.number as bookNumber", "org_books.first_chapter_at as chapterAt", "org_books.charge_family_id as chargeFamily", "families.moved_to as movedTo"])
       .where("org_links.org_id", "=", orgId)
       .orderBy("org_links.created_at", "desc")
       .limit(500)
       .execute();
-    return rows as CenterLink[];
+    return rows.map(({ chapterAt, chargeFamily, movedTo, ...l }) => ({ ...l, revocable: giftRevocable(l as OrgLinkRow, Boolean(chapterAt || chargeFamily || movedTo)) })) as CenterLink[];
   }
 
   async createGift(orgId: string, i: NewLink & { recipientEnc: string }, actor: CenterActor) {
@@ -326,24 +334,33 @@ export class SqlMoneyStore implements MoneyStore {
     await this.db.updateTable("org_links").set({ status: "opened", opened_at: now() }).where("id", "=", linkId).where("status", "=", "created").execute();
   }
 
-  async joinCommunity(linkId: string, familyId: string, orgRef: string) {
-    await this.db
-      .insertInto("org_families")
-      .values({ family_id: familyId, org_ref: orgRef, link_id: linkId })
-      .onConflict((oc) => oc.column("family_id").doNothing())
-      .execute();
+  async startCommunity(linkId: string, orgRef: string, input: NewFamily) {
+    const dataRegion = await familyDataRegion(this.db, input);
+    const token = input.repeat?.token ?? newToken();
+    const made = await withTx(this.db, async (tx) => {
+      const fam = await insertFamily(tx, input, { token, dataRegion });
+      if (tokenConfig().pepper) await new TokenService(new SqlTokenRows(tx), tokenConfig()).register(fam.family.id, token);
+      await tx.insertInto("org_families").values({ family_id: fam.family.id, org_ref: orgRef, link_id: linkId }).execute();
+      return fam;
+    });
+    return finishFamily(this.db, made, input);
   }
 
   async communityOf(familyId: string) {
     if (!UUID.test(familyId)) return null;
     const row = await this.db
       .selectFrom("org_families")
-      .innerJoin("org_links", "org_links.id", "org_families.link_id")
-      .innerJoin("orgs", "orgs.id", "org_links.org_id")
-      .select(["orgs.id as orgId", "orgs.name as name"])
+      .leftJoin("org_links", "org_links.id", "org_families.link_id")
+      .leftJoin("orgs", "orgs.id", "org_links.org_id")
+      .select(["orgs.id as orgId", "orgs.name as name", "org_families.org_ref"])
       .where("org_families.family_id", "=", familyId)
+      .where("org_families.link_id", "is not", null)
       .executeTakeFirst();
-    return row ?? null;
+    if (!row) return null;
+    if (row.orgId) return { orgId: row.orgId, name: row.name };
+    // #1848: ссылок не удаляют, значит книга приехала из региона центра (переезд или билет) — обещанная скидка едет с ней
+    const orgId = orgIdOf(row.org_ref);
+    return orgId ? { orgId, name: null } : null;
   }
 
   // ── команда и задания ──
@@ -392,21 +409,15 @@ export class SqlMoneyStore implements MoneyStore {
       .innerJoin("orgs", "orgs.id", "org_books.org_id")
       .leftJoin("org_balance", (j) => j.onRef("org_balance.org_id", "=", "org_books.org_id").on("org_balance.unit", "=", "book"))
       .select("org_books.id")
+      .where((eb) => eb.not(away(eb, "org_books.org_id")))
       .where("org_books.first_chapter_at", "is", null)
       .where((eb) =>
         eb.or([
           // А2: семья отвязала книгу до первой главы — ждём главу по служебной ссылке. Ссылки уже нет (книга уехала в другой регион, и старую
           // копию убрали) — главу отсюда не увидеть, а право осталось у семьи: книга потрачена
+          eb.and([eb("org_books.family_id", "is", null), eb("org_books.paid", "=", "held"), eb("org_books.charge_family_id", "is", null)]),
           eb.and([
-            eb("org_books.family_id", "is", null),
-            eb("org_books.paid", "=", "held"),
-            eb.or([
-              eb("org_books.charge_family_id", "is", null),
-              eb.exists(eb.selectFrom("book_chapters").select("book_chapters.id").whereRef("book_chapters.family_id", "=", "org_books.charge_family_id").where("book_chapters.status", "=", "ready")),
-            ]),
-          ]),
-          eb.and([
-            eb.exists(eb.selectFrom("book_chapters").select("book_chapters.id").whereRef("book_chapters.family_id", "=", "org_books.family_id").where("book_chapters.status", "=", "ready")),
+            eb.exists(readyChapter(eb)),
             // освобождённую книгу продолжили, а баланс пуст: ждёт пополнения и очередь не занимает
             eb.or([eb("org_books.paid", "<>", "none"), eb("orgs.billing", "=", "free"), eb("org_balance.available", ">", 0), eb.not(eb.exists(eb.selectFrom("org_balance_log").select("org_balance_log.id").whereRef("org_balance_log.org_book_id", "=", "org_books.id").where("org_balance_log.kind", "=", "release")))]),
           ]),
@@ -428,6 +439,7 @@ export class SqlMoneyStore implements MoneyStore {
     const gifts = await this.db
       .selectFrom("org_links")
       .select(["id", "org_id", "org_book_id"])
+      .where((eb) => eb.not(away(eb, "org_links.org_id")))
       .where("kind", "=", "gift")
       .where("status", "=", "revoked")
       .where((eb) => eb.exists(eb.selectFrom("org_balance_log").select("org_balance_log.id").whereRef("org_balance_log.link_id", "=", "org_links.id").where("kind", "=", "hold")))
@@ -437,6 +449,20 @@ export class SqlMoneyStore implements MoneyStore {
     for (const g of gifts) {
       await withTx(this.db, (tx) => releaseGift(sqlLedger(tx), g.org_id, g.id, JOB, g.org_book_id));
       done.returned += 1;
+    }
+    // #1849: книга у семьи, а первой главы нет давно — отложенная книга возвращается. Право у семьи остаётся: продолжат — отложим и спишем
+    const idle = await handedIdle(this.db).select("org_books.id").orderBy("org_books.created_at").limit(limit).execute();
+    for (const b of idle) {
+      const back = await withTx(this.db, async (tx) => {
+        await tx.selectFrom("org_books").select("id").where("id", "=", b.id).forUpdate().executeTakeFirst();
+        const row = await handedIdle(tx).select("org_books.org_id").where("org_books.id", "=", b.id).executeTakeFirst();
+        if (!row) return false;
+        await tx.updateTable("org_books").set({ paid: "none" }).where("id", "=", b.id).execute();
+        await releaseBook(sqlLedger(tx), row.org_id, b.id, JOB);
+        await writeEvent(tx, row.org_id, JOB, "book_released", `book:${b.id}`);
+        return true;
+      });
+      if (back) done.returned += 1;
     }
     return done;
   }
@@ -485,6 +511,33 @@ const stale = (db: DbOrTx, orgId: string, before: string) =>
     .where("org_books.created_at", "<", before)
     .where((eb) => eb.not(eb.exists(eb.selectFrom("book_chapters").select("book_chapters.id").whereRef("book_chapters.family_id", "=", "org_books.family_id").where("book_chapters.status", "=", "ready"))));
 
+/** Готовые главы книги; отвязанную до первой главы узнаём по charge_family_id. */
+const readyChapter = (eb: ExpressionBuilder<DB, "org_books">) =>
+  eb
+    .selectFrom("book_chapters")
+    .select("book_chapters.id")
+    .whereRef("book_chapters.family_id", "=", eb.fn.coalesce("org_books.family_id", "org_books.charge_family_id"))
+    .where("book_chapters.status", "=", "ready");
+
+/** #1849: отложены, но давно у семьи, а первой главы нет. Подарок отзывает руководитель; книгу, уехавшую в другой регион, отсюда не видно. */
+/** #1819: центр переезжает в другой регион или уже там — его баланс считают там. Признак — тот же, что в lib/db/sql/move-center.ts. */
+const away = (eb: ExpressionBuilder<DB, "org_books"> | ExpressionBuilder<DB, "org_links">, org: "org_books.org_id" | "org_links.org_id") =>
+  (eb as ExpressionBuilder<DB, "org_books" | "org_links">).exists((q) =>
+    q.selectFrom("orgs").select("orgs.id").whereRef("orgs.id", "=", org).where("orgs.status", "=", "closed").where("orgs.closed_at", "is", null),
+  );
+
+const handedIdle = (db: DbOrTx) =>
+  db
+    .selectFrom("org_books")
+    .where((eb) => eb.not(away(eb, "org_books.org_id")))
+    .where("org_books.paid", "=", "held")
+    .where("org_books.origin", "<>", "gift")
+    .where("org_books.custody", "in", ["family", "detached"])
+    .where("org_books.first_chapter_at", "is", null)
+    .where((eb) => eb(eb.fn.coalesce("org_books.detached_at", "org_books.handed_at"), "<=", daysAgo(CENTER.releaseFamilyDays)))
+    .where((eb) => eb.exists(eb.selectFrom("families").select("families.id").whereRef("families.id", "=", eb.fn.coalesce("org_books.family_id", "org_books.charge_family_id")).where("families.moved_to", "is", null)))
+    .where((eb) => eb.not(eb.exists(readyChapter(eb))));
+
 /** Одна книга: спишет её только один — под замком строки (ссылка, книга, остаток). null — менять было нечего или баланс пуст. */
 async function chargeOne(tx: Tx, bookId: string): Promise<"spent" | "again" | null> {
   const link = await tx.selectFrom("org_links").select("id").where("org_book_id", "=", bookId).where("kind", "=", "gift").where("status", "=", "started").forUpdate().executeTakeFirst();
@@ -504,7 +557,9 @@ async function chargeOne(tx: Tx, bookId: string): Promise<"spent" | "again" | nu
     const again = await holdBook(l, org as Pick<OrgRow, "id" | "billing">, bookId, JOB);
     if (!again) return null;
     if (again === "held") done = "again";
-    await tx.insertInto("entitlements").values({ family_id: book.family_id!, sku: CENTER.bookSku, source: "org" }).execute();
+    // право, которое осталось у семьи (#1849), второй раз не пишем
+    const has = await tx.selectFrom("entitlements").select("id").where("family_id", "=", familyId!).where("sku", "=", CENTER.bookSku).where("revoked_at", "is", null).executeTakeFirst();
+    if (!has) await tx.insertInto("entitlements").values({ family_id: familyId!, sku: CENTER.bookSku, source: "org" }).execute();
   }
   if (done) {
     await spendBook(l, book.org_id, bookId, link?.id ?? null, JOB);

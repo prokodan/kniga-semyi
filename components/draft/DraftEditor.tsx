@@ -246,7 +246,7 @@ export function DraftEditor({
         </section>
       ) : saving ? (
         <section className={cardCls("deep", "none", "flex items-center gap-3 p-5")} aria-live="polite">
-          <span aria-hidden className="size-4 shrink-0 animate-pulse rounded-full bg-seal" />
+          <span aria-hidden className="size-4 shrink-0 motion-safe:animate-pulse rounded-full bg-seal" />
           <p className="text-elder">{t("dr.saved")}</p>
         </section>
       ) : (

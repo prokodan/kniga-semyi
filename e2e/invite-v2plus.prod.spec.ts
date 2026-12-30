@@ -44,7 +44,7 @@ test("семья по приглашению — без labs (чат 2C-7), вы
   await createInvited(page, book);
   const row = await adminRow(page, book);
   await expect(page.getByRole("region", { name: "Режим семьи по приглашению" })).toHaveCount(0);
-  await expect(row).not.toContainText("labs:");
+  await expect(row).not.toContainText("Свои настройки функций:");
   expect((await flagsOn(row)).sort()).toEqual(alwaysOnFlags().sort());
 });
 
@@ -53,6 +53,6 @@ test("семья обычного /start прода — без labs, флаги 
   const res = await page.request.post("/api/families", { multipart: { name: plain, storytellerName: "Бабушка Анна" } });
   expect(res.status()).toBe(201);
   const row = await adminRow(page, plain);
-  await expect(row).not.toContainText("labs:");
+  await expect(row).not.toContainText("Свои настройки функций:");
   expect((await flagsOn(row)).sort()).toEqual(alwaysOnFlags().sort());
 });

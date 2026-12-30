@@ -5,7 +5,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { buttonCls } from "@/components/ui/v3/Button";
+import { mustTick } from "../../must-tick";
 
 export const CHECKS = ["chapters", "people", "places", "dates"] as const;
 export type Check = (typeof CHECKS)[number];
@@ -31,7 +33,9 @@ export function ConfirmForm({
   const [names, setNames] = useState<Names>({ state: "idle" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const all = CHECKS.every((k) => checked[k]);
+  // пункты, отмеченные до загрузки скриптов
+  const early = useEarlyFields<HTMLElement>((k, value) => setChecked((c) => (k in c ? { ...c, [k]: value === "true" } : c)));
+  const all = items.every((it) => checked[it.key] || !mustTick(it.key, it.shown)) // #1981: «в книге нет» отмечать не просим;
   const base = `/api/families/${encodeURIComponent(token)}/audiobook/${encodeURIComponent(id)}`;
 
   const listen = async () => {
@@ -81,12 +85,18 @@ export function ConfirmForm({
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-3" data-testid="ab-checklist">
+      <section ref={early} className="flex flex-col gap-3" data-testid="ab-checklist">
         <h2 className="font-display text-2xl font-bold text-walnut">{labels.list}</h2>
-        {items.map((it) => (
+        {items.map((it) => !mustTick(it.key, it.shown) ? (
+          <p key={it.key} className="flex flex-col gap-1 rounded-card-v3 border border-line bg-paper p-5 text-walnut" data-testid={`ab-check-${it.key}`}>
+            <span className="font-semibold">{it.title}</span>
+            <span className="text-ink-soft">{labels.empty}</span>
+          </p>
+        ) : (
           <label key={it.key} className="press flex min-h-12 cursor-pointer gap-4 rounded-card-v3 border border-line bg-paper p-5 text-walnut has-[:checked]:border-jade" data-testid={`ab-check-${it.key}`}>
             <input
               type="checkbox"
+              name={it.key}
               className="mt-1 size-6 shrink-0 accent-copper"
               checked={checked[it.key]}
               onChange={(e) => setChecked((c) => ({ ...c, [it.key]: e.target.checked }))}

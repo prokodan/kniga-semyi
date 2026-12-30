@@ -7,18 +7,23 @@ import "server-only";
 // запроса нет). Флаг regions_v1 — рубильник: выключен — переезд не запрашивается и задание не берётся.
 import { regionAuthKeys } from "@/lib/auth/config";
 import type { Actor } from "@/lib/authz";
+import { AKNC } from "@/lib/centers/ids";
+import { newRules } from "@/lib/centers/old-cabinet";
 import { centersOn } from "@/lib/centers/on";
 import { RegionUnavailableError, regionsRouting } from "@/lib/db";
 import { keystoreFor, sealedKeystoreFor } from "@/lib/db/keys/server";
+import { crossBorderStates, type CrossBorderState } from "@/lib/db/move/consent";
+import { moveCandidates, movesStartedSince, type MoveCandidate } from "@/lib/db/move/queue";
 import { familyExists } from "@/lib/db/move/rows";
+import { getVercelEnv } from "@/lib/env";
 import { SqlMoveStore } from "@/lib/db/move/store";
-import { moveFamilyIndex, payerHmac, payerIndex, regionIndexStore } from "@/lib/db/region-index";
+import { moveFamilyIndex, moveLoginIndex, payerHmac, payerIndex, regionIndexStore } from "@/lib/db/region-index";
 import { runInRegion } from "@/lib/db/region-scope";
 import { tokenConfig } from "@/lib/db/token-service";
 import { dataRegion } from "@/lib/hosting";
 import { envLabel, sendAccessAlert } from "@/lib/privacy/server";
 import { sqlFor } from "@/lib/db/sql";
-import { withRegionKeys } from "@/lib/db/storage/files-enc";
+import { filesEncGuard, withRegionKeys } from "@/lib/db/storage/files-enc";
 import { objectStoreFor } from "@/lib/db/storage/server";
 import { jobStore } from "@/lib/jobs/client";
 import { toRow } from "@/lib/jobs/queue";
@@ -26,6 +31,8 @@ import { askRegionKey, askRegionKeyCheck } from "@/lib/regions/peer-server";
 import { regionInfo } from "@/lib/regions/registry";
 import { rodService } from "@/lib/rod/service";
 import { MOVE_ALERT_WINDOWS, moveAlertStats, type MoveAlertStats } from "./alerts";
+import { centerKeeps } from "./center";
+import { planCenterMove, runCenterMove, startCenterMove, undoCenterMove, type CenterAnswer, type CenterMoveDeps } from "./center-move";
 import {
   familyMoveStatus,
   planFamilyMove,
@@ -67,6 +74,7 @@ function regionSide(id: string): RegionSide {
   const info = regionInfo(id)!;
   const auth = regionAuthKeys(id, dataRegion(), info.envPrefix || null);
   const store = objectStoreFor(id);
+  if (sealed && !filesEncGuard()) throw new RegionUnavailable("no_media_secret"); // #1749
   return { db, store: sealed ? withRegionKeys(store, id, sealed.keys) : store, keys: k ? { store: k.store, kms: k.kms, keys: k.keys, ...(check ? { check } : {}) } : null, accountKey: auth?.key ?? null };
 }
 
@@ -89,6 +97,7 @@ export function moveDeps(): StartDeps | null {
     index: { family: (id) => index.family(id), putFamily: (id, r) => index.putFamily(id, r), move: moveFamilyIndex },
     region: regionSide,
     now: Date.now,
+    crossBorder: (db, ids) => crossBorderStates(db, ids, getVercelEnv() === "production"),
     log: (line) => console.info(line),
     payers: payersPort(),
     // #1114 п. 6 / #1116: тревога сразу (неудачный откат) — обезличенно, мимо bot_v2, как аудит суперадминки
@@ -119,6 +128,22 @@ export async function moveFamily(familyId: string, toRegion: string, actor: Acto
 export async function rollbackFamilyMove(familyId: string, actor: Actor, reason: string): Promise<MoveAnswer> {
   const d = moveDeps();
   return d ? requestRollback(d, familyId, actor, reason) : noDeps();
+}
+
+export type CenterStep = "plan" | "start" | "run" | "undo";
+const CENTER_STEPS = { plan: planCenterMove, start: startCenterMove, run: runCenterMove, undo: undoCenterMove } as const satisfies Record<CenterStep, unknown>;
+
+/** #1819: переезд центра целиком, один шаг. null — глобальной базы нет. */
+export async function moveCenter(step: CenterStep, r: { org: string; from: string; to: string }): Promise<CenterAnswer | null> {
+  const base = moveDeps();
+  if (!base) return null;
+  const d: CenterMoveDeps = {
+    ...base,
+    moveLogins: moveLoginIndex,
+    // АКНЦ на прежнем кабинете строку центра не читает: киоск и кабинет работали бы и во время переезда
+    oldCabinet: async (org) => org === AKNC && !(await newRules(true, AKNC)),
+  };
+  return CENTER_STEPS[step](d, r);
 }
 
 /** Статус последнего переезда семьи (кнопка А5-1, экран семьи) или null. */
@@ -158,4 +183,28 @@ export async function healRodsHere(region: string, now = Date.now()): Promise<Aw
     service,
     now,
   });
+}
+
+/** #1717: сколько книг в день перевозим в один регион (docs/KZ1_MOVE.md §3) — чтобы проверить каждую руками. */
+export const MOVES_PER_DAY = 3;
+const QUEUE_LIMIT = 50;
+
+export interface MoveQueue {
+  /** Книги страны, которые ещё лежат не там; heldByCenter — у центра, по одной не ездит (docs/v3/CENTERS.md §3.9). */
+  rows: (MoveCandidate & { heldByCenter: boolean; crossBorder: CrossBorderState })[];
+  total: number;
+  /** Сколько ещё можно начать сегодня (за последние 24 часа). */
+  left: number;
+}
+
+/** Кому пора переезжать в регион to: семьи его стран, чьи книги остались в этом регионе. Нет базы или региона — null. */
+export async function moveQueue(to: string, now = Date.now()): Promise<MoveQueue | null> {
+  const d = moveDeps();
+  const country = regionInfo(to)?.countries[0];
+  if (!d || !country) return null;
+  const from = dataRegion();
+  const db = d.region(from).db;
+  const { rows, total } = await moveCandidates(db, { country, from, limit: QUEUE_LIMIT });
+  const [held, consent] = await Promise.all([Promise.all(rows.map((r) => centerKeeps(d, db, r.id))), d.crossBorder(db, rows.map((r) => r.id))]);
+  return { rows: rows.map((r, i) => ({ ...r, heldByCenter: held[i]!, crossBorder: consent.get(r.id) ?? "none" })), total, left: Math.max(0, MOVES_PER_DAY - (await movesStartedSince(db, to, new Date(now - 24 * 3_600_000)))) };
 }

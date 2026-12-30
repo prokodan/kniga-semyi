@@ -33,7 +33,7 @@ export const nameLine = (p: Pick<PersonSide, "name" | "years">) => [p.name, p.ye
 
 /** Своя книга для экрана: вход, владелец, регион. Чужая, выдуманная и выключенный флаг — одинаково «нет такой страницы». */
 export async function bookOf(book: string | undefined, here: string) {
-  const s = rodScreens();
+  const s = await rodScreens();
   if (!s) notFound();
   const id = idOf(book);
   const me = await requireAccount(id ? here : "/account/rod");

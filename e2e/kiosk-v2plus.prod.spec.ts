@@ -101,7 +101,7 @@ test("киоск — всегда v2+: без labs, пол на карточке
   await test.step("чат 2C-7: семья киоска без labs (языки закрывает правило по источнику, не labs)", async () => {
     const row = await adminRow(page, elder);
     await expect(row).toBeVisible();
-    await expect(row).not.toContainText("labs:");
+    await expect(row).not.toContainText("Свои настройки функций:");
   });
 
   const centerV2 = async () => {

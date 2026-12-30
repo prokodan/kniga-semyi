@@ -3,6 +3,7 @@
 // Р0 (#1760): раньше тест жил в book-any-lang.family.spec.ts и пропускал себя и на iphone, и на pixel — не шёл нигде.
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { openStartCard } from "./support";
 
 const WIDTHS = [
   { width: 390, height: 844 },
@@ -20,6 +21,7 @@ test("/start: лист «Книга для внуков» — 1 / 2 касани
   for (const size of WIDTHS) {
     await page.setViewportSize(size);
     await page.goto("/start?country=KZ");
+    await openStartCard(page);
     const change = page.getByTestId("start-row-book-change");
     await expect(change, "карточка /start v3 на втором сайте включена").toBeVisible();
     await change.click();

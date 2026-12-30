@@ -104,8 +104,36 @@ export function properName(name: string, source: string | null | undefined, refe
   const s = seenIn(source, first);
   // со строчной в расшифровке и ни разу с заглавной посреди фразы — бытовое слово; не нашли вовсе (расшифровка написала
   // иначе, казахскими буквами) — оставляем: потерять человека хуже, чем лишняя строка словаря
-  return s.capital || !s.lower;
+  if (s.capital || !s.lower) return true;
+  // #800: название из нескольких слов — не только по первому: «шахта имени Ленина», «улица Бая Жорокова»
+  const rest = name.trim().split(/\s+/).slice(1);
+  if (rest.length && /(?:^|\s)(?:имени|им\.)\s+\p{Lu}/u.test(name)) return true;
+  const known = [...REFERENCE, ...reference];
+  return rest.some((w) => w.length > 2 && (seenIn(source, w).capital || known.some((r) => sameEntity(r, w))));
 }
+
+/** Слово родства или «звали» прямо перед именем: в расшифровке без заглавных «бабка пелагея» — человек, а не бытовое слово */
+const BEFORE_NAME =
+  "(?:баб(?:к|ушк|ул)\\p{L}{0,3}|дед(?:а|у|ом|ушк\\p{L}{1,2})?|т[её]т(?:я|и|е|ю|ей|к\\p{L}{1,2})|дяд(?:я|и|е|ю|ей|ьк\\p{L}{1,2})|брат(?:а|у|ом|ишк\\p{L})?|сестр(?:а|ы|е|у|ой)|сестр[её]нк\\p{L}{1,2}|мам(?:а|ы|е|у|ой)|пап(?:а|ы|е|у|ой)|мать|отец|отца|муж(?:а|у|ем)?|жен(?:а|ы|е|у|ой)|сын(?:а|у|ом|ок)?|доч(?:ь|ка|ку|ки|ери)|внук(?:а|у)?|внучк\\p{L}|звали|зовут|назвали)";
+
+/**
+ * #800: человек, чьё имя расшифровка записала со строчной («бабка пелагея»), — всё же человек, если он уже есть в словаре
+ * семьи (`people`, и записи автоматики) или его имя стоит сразу за словом родства. Иначе — как properName.
+ */
+export function properPerson(name: string, source: string | null | undefined, reference: readonly string[] = [], people: readonly string[] = []): boolean {
+  if (properName(name, source, [...reference, ...people])) return true;
+  const first = name.trim().split(/\s+/)[0] ?? "";
+  if (!/^\p{Lu}/u.test(first) || first.length < 3) return false;
+  const base = yo(/[аеиоуыэюяйь]$/iu.test(first) ? first.slice(0, -1) : first).replace(/[^\p{L}-]/gu, "");
+  return base.length > 2 && new RegExp(`(?<!\\p{L})${BEFORE_NAME}\\s+${base}\\p{L}{0,3}(?!\\p{L})`, "iu").test(yo(source ?? ""));
+}
+
+/** То же слово в другом падеже — и короткое («рис» ↔ «рисе»), которое sameEntity не сравнивает. */
+const sameWord = (a: string, b: string): boolean => {
+  if (sameEntity(a, b)) return true;
+  const [x, y] = [yo(a), yo(b)].sort((p, q) => p.length - q.length) as [string, string];
+  return x.length === 3 && y.startsWith(x) && /^(?:[аеиоуыюя]|ом|ем|ой|ам|ах|ов)$/u.test(y.slice(3));
+};
 
 /**
  * U3: бытовое слово, которое редактор написал с заглавной («бригадир на Рисе»), — со строчной, как в расшифровке.
@@ -130,9 +158,9 @@ export function lowerCommonWords(
     if (w[0] === w[0]!.toLowerCase() || w.length < 3 || /^[А-ЯЁA-Z]{2,}$/u.test(w)) return w;
     if (at === 0 || SENTENCE_END.test(text.slice(0, at)) || /[«"—–:]\s*$/.test(text.slice(0, at))) return w;
     const y = yo(w);
-    if (only && !only.some((o) => sameEntity(o, y))) return w;
-    if (!lower.has(y) && ![...lower].some((l) => sameEntity(l, y))) return w;
-    if (capital.some((c) => c === y || sameEntity(c, y))) return w;
+    if (only && !only.some((o) => sameWord(o, y))) return w;
+    if (!lower.has(y) && ![...lower].some((l) => sameWord(l, y))) return w;
+    if (capital.some((c) => c === y || sameWord(c, y))) return w;
     if (ref.some((r) => sameEntity(r, w) || yo(r).split(" ").includes(y))) return w;
     fixed.push(w);
     return w[0]!.toLowerCase() + w.slice(1);
@@ -179,7 +207,7 @@ export function lowerDroppedPlaces(
  * место или человек, которых нет ни в справочнике, ни с заглавной в расшифровке, выпадают («Товарнике», «Рисе»).
  * Слово родства без имени («Амани») остаётся фактом: это мама без имени для древа, в словарь людей оно не идёт.
  */
-export function cleanFacts<T extends Pick<StoryFact, "type" | "value" | "relation">>(facts: readonly T[], source: string | null | undefined, reference: readonly string[] = []): T[] {
+export function cleanFacts<T extends Pick<StoryFact, "type" | "value" | "relation">>(facts: readonly T[], source: string | null | undefined, reference: readonly string[] = [], /** #800: люди словаря семьи (и записи автоматики) */ people: readonly string[] = []): T[] {
   const out: T[] = [];
   for (const f of facts ?? []) {
     if (f.type === "person") {
@@ -191,7 +219,7 @@ export function cleanFacts<T extends Pick<StoryFact, "type" | "value" | "relatio
         out.push(f);
         continue;
       }
-      const names = splitNames(value).filter((n) => properName(n, source, reference));
+      const names = splitNames(value).filter((n) => properPerson(n, source, reference, people));
       if (!names.length) continue;
       const relation = f.relation?.trim() || (kin ? KIN_RU[kin] : undefined);
       const whole = splitNames(value).length === names.length;
@@ -221,6 +249,8 @@ export function entitiesFromChapter(
    * Нет — как раньше.
    */
   source?: string | null,
+  /** #800: люди словаря семьи — имя, которое эта расшифровка записала со строчной, всё равно человек */
+  people: readonly string[] = [],
 ): EntityDraft[] {
   const out: EntityDraft[] = [];
   const seen = new Set<string>();
@@ -240,7 +270,7 @@ export function entitiesFromChapter(
         add({ kind: "word", name_ru: kin, description: null });
         continue;
       }
-      if (!properName(n, source)) continue;
+      if (!(f.type === "person" ? properPerson(n, source, [], people) : properName(n, source))) continue;
       add({ kind: f.type, name_ru: n, description: f.type === "person" && f.relation && names.length === 1 ? clean(f.relation).slice(0, 120) : null });
     }
   }

@@ -50,4 +50,14 @@ describe("global-error (#838)", () => {
     expect(src).not.toMatch(/from "next\/(navigation|link)"/);
     expect(src).toMatch(/^"use client"/);
   });
+
+  it("#1929: пропал интернет — страница говорит об интернете, а не «сбой на нашей стороне»", () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    const net = render();
+    vi.unstubAllGlobals();
+    expect(net).toContain("Нет связи");
+    expect(net).toContain("Проверьте интернет");
+    expect(net).not.toContain("сбой на нашей стороне");
+    expect(render("Failed to fetch")).toContain("Нет связи");
+  });
 });

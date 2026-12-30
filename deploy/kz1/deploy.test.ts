@@ -88,6 +88,43 @@ describe("файлы kz1", () => {
     for (const f of scripts) expect(statSync(join(DIR, f)).mode & 0o111, f).not.toBe(0);
   });
 
+  it("#1749 пароля базы нет в аргументах psql, pg_dump, pg_restore: подключение — переменными PG*", () => {
+    for (const f of readdirSync(join(DIR, "ops")).filter((x) => x.endsWith(".sh"))) {
+      const code = read(`ops/${f}`).split("\n").filter((l) => !l.trim().startsWith("#"));
+      for (const l of code) expect(/\b(psql|pg_dump|pg_restore)\b.*\$\{?\w*DATABASE_URL/.test(l), `${f}: ${l}`).toBe(false);
+    }
+    for (const f of ["backup.sh", "migrate.sh", "restore.sh"]) expect(read(`ops/${f}`), f).toMatch(/^pg_env "\$\w*DATABASE_URL"$/m);
+  });
+
+  describe("#1749 pg.sh: строка подключения → PG*", () => {
+    const NAMES = ["PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE", "PGSSLROOTCERT", "PGTARGETSESSIONATTRS", "PGOPTIONS"];
+    const run = (url: string) => {
+      const show = NAMES.map((n) => `printf '%s=%s\\0' ${n} "\${${n}-}"`).join("; ");
+      const r = spawnSync("bash", ["-c", `set -euo pipefail; . "$1"; pg_env "$URL"; ${show}`, "x", join(DIR, "ops/pg.sh")], { env: { PATH: process.env.PATH, URL: url } as unknown as NodeJS.ProcessEnv, encoding: "utf8" });
+      const out = Object.fromEntries(r.stdout.split("\0").filter(Boolean).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]).filter(([, v]) => v));
+      return { status: r.status, out, err: r.stderr };
+    };
+    it("обычная строка стенда", () => {
+      expect(run(FULL.DATABASE_URL!)).toMatchObject({ status: 0, out: { PGHOST: "h", PGPORT: "6432", PGUSER: "u", PGPASSWORD: "p$x", PGDATABASE: "d", PGSSLMODE: "require" } });
+    });
+    it("знаки пароля, два хоста, сертификат и параметры", () => {
+      const pass = "a:b/c@d%e&f=g?h\\n'\"\$(id) пробел*";
+      const r = run(`postgresql://k%40x:${encodeURIComponent(pass)}@h1:6432,h2/книга-1?sslmode=verify-full&sslrootcert=%2Fca%2Froot.crt&target_session_attrs=read-write&options=-c%20a%3D1`);
+      expect(r).toMatchObject({
+        status: 0,
+        out: { PGHOST: "h1,h2", PGPORT: "6432,5432", PGUSER: "k@x", PGPASSWORD: pass, PGDATABASE: "книга-1", PGSSLMODE: "verify-full", PGSSLROOTCERT: "/ca/root.crt", PGTARGETSESSIONATTRS: "read-write", PGOPTIONS: "-c a=1" },
+      });
+    });
+    it("непонятное — отказ без значений в ошибке", () => {
+      for (const bad of ["host=h password=секрет", "postgres://u:секрет@h/d?hostaddr=секрет", "postgres://u:секрет%zz@h/d", "postgres://u:секрет@/d"]) {
+        const r = run(bad);
+        expect(r.status, bad).not.toBe(0);
+        expect(r.err).toContain("✗");
+        expect(r.err).not.toContain("секрет");
+      }
+    });
+  });
+
   it("секретов в файлах нет: закрытых ключей, строк подключения с паролем", () => {
     const files = readdirSync(DIR, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.endsWith(".test.ts"));
     expect(files.length).toBeGreaterThan(10);

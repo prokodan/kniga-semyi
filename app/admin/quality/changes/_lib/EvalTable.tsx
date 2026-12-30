@@ -10,7 +10,7 @@ const TONE: Record<RowTone, { cls: string; mark: string }> = {
 };
 
 export function EvalTable({ before, after }: { before: PairEval | null; after: PairEval | null }) {
-  if (!after) return <p className="text-sm text-muted">eval по паре ещё не записан — ждём комментарий eval на PR.</p>;
+  if (!after) return <p className="text-sm text-muted">Отчёта проверок ещё нет, ждём его после прогона.</p>;
   const rows = evalRows(before, after);
   const g = after.golden;
   return (
@@ -36,8 +36,8 @@ export function EvalTable({ before, after }: { before: PairEval | null; after: P
             </tr>
           ))}
           <tr className="border-t border-line" data-metric="golden">
-            <td className="py-1.5 pr-2" title="Новый перевод абзацев, которые правил носитель: ближе к его правке или дальше (судья ИИ по смыслу, иначе chrF)">
-              Золотой набор: ближе к правке носителя
+            <td className="py-1.5 pr-2" title="Новый перевод абзацев, которые правил носитель: ближе к его правке или дальше (сравнивает ИИ по смыслу)">
+              Эталонные примеры: ближе к правке носителя
             </td>
             <td className="py-1.5 pr-2 text-muted">—</td>
             <td className="py-1.5 pr-2 font-medium" colSpan={2}>
@@ -56,13 +56,13 @@ export function EvalTable({ before, after }: { before: PairEval | null; after: P
       <p className="mt-1 text-xs text-muted">
         Только персонажи пары ({after.personas.join(", ") || "—"}), глав {after.chapters}
         {after.meaning_how === "back_facts" ? " · смысл kk — по фактам обратного перевода" : ""}
-        {after.mock ? " · mock — не показательно" : ""}
+        {after.mock ? " · учебный прогон, не показательно" : ""}
         {after.run_url ? (
           <>
             {" "}
             ·{" "}
             <a href={after.run_url} className="underline">
-              запуск eval
+              прогон проверок
             </a>
           </>
         ) : null}
@@ -73,7 +73,7 @@ export function EvalTable({ before, after }: { before: PairEval | null; after: P
 
 /** Одна строка для истории и списка: «смысл 4.1 → 4.4 · флажков 7 → 3 · золотой лучше 5 / хуже 0». */
 export function evalBrief(before: PairEval | null, after: PairEval | null): string {
-  if (!after) return "eval не записан";
+  if (!after) return "отчёта проверок нет";
   const rows = evalRows(before, after);
   const pick = (k: string) => rows.find((r) => r.key === k);
   const parts: string[] = [];
@@ -86,7 +86,7 @@ export function evalBrief(before: PairEval | null, after: PairEval | null): stri
     const r = pick(k);
     if (r && r.after !== null) parts.push(`${name} ${fmtMetric(r.before, r.score)} → ${fmtMetric(r.after, r.score)}`);
   }
-  if (after.golden?.total) parts.push(`золотой набор лучше ${after.golden.closer} / хуже ${after.golden.farther}`);
+  if (after.golden?.total) parts.push(`эталонные примеры лучше ${after.golden.closer} / хуже ${after.golden.farther}`);
   const v = evalVerdict(before, after);
   if (v.red) parts.push(`🔴 ${v.reasons.join("; ")}`);
   return parts.join(" · ") || "без цифр";

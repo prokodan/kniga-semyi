@@ -8,7 +8,7 @@ import { useId, useState, type ReactNode } from "react";
 import { TaleFontFaces, taleFontFamily } from "@/components/tale/TaleBase";
 import { useT } from "@/lib/i18n/client";
 import { formatKzt } from "@/lib/payments/plans";
-import type { TaleThreshold } from "@/lib/tale/types";
+import { thresholdVars, type TaleThreshold } from "@/lib/tale/types";
 
 export interface LittleCard {
   /** Подарок открыт (книга целиком / доп с книгой) или сказка 1.0 без флага little_story */
@@ -28,6 +28,8 @@ export interface Tale2Card {
   price: number;
   threshold: TaleThreshold | null;
   href: string;
+  /** #1901: оплачена вместе с книгой, материала пока мало */
+  paid?: boolean;
   /** Карточка «Сказка» в допах — покупка только там */
   buyHref: string;
   /** Ф2 (флаг payments_v2): покупка — на экране «Тариф и покупки» */
@@ -36,9 +38,9 @@ export interface Tale2Card {
 
 const card = "overflow-hidden rounded-2xl border border-line bg-paper";
 const primary =
-  "flex min-h-12 items-center justify-center gap-2 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper transition-transform duration-[120ms] active:scale-[.98] active:bg-seal-dark motion-reduce:transition-none";
+  "press flex min-h-12 items-center justify-center gap-2 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark";
 const outline =
-  "flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink transition-transform duration-[120ms] active:scale-[.98] motion-reduce:transition-none";
+  "press flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink";
 
 function Lock() {
   const { t: tt } = useT();
@@ -110,7 +112,7 @@ function Inside({ items }: { items: string[] }) {
   );
 }
 
-export function TalesCards({ familyName, hubHref, ko, little, tale2 }: { familyName: string; hubHref: string; ko: boolean; little: LittleCard; tale2: Tale2Card | null }) {
+export function TalesCards({ familyName, hubHref, ko, little, tale2, readOnly = false }: { familyName: string; hubHref: string; ko: boolean; little: LittleCard; tale2: Tale2Card | null; readOnly?: boolean }) {
   const { t: tt } = useT();
   const pct = little.sectionsDone === null ? 0 : Math.round((little.sectionsDone / Math.max(little.sectionsTotal, 1)) * 100);
   const th = tale2?.threshold;
@@ -179,9 +181,11 @@ export function TalesCards({ familyName, hubHref, ko, little, tale2 }: { familyN
                   </span>
                 </div>
               ) : null}
-              <Link href={little.recordHref} className={`${outline} mt-1`}>
-                {tt("tale.cards.continue")}
-              </Link>
+              {readOnly ? null : (
+                <Link href={little.recordHref} className={`${outline} mt-1`}>
+                  {tt("tale.cards.continue")}
+                </Link>
+              )}
             </div>
           )}
           <Inside
@@ -217,6 +221,14 @@ export function TalesCards({ familyName, hubHref, ko, little, tale2 }: { familyN
                   {tt("tale.openTale")}
                 </Link>
               </div>
+            ) : readOnly ? (
+              <p data-testid="tale-reader-none" className="px-5 pb-4 text-ink-soft">
+                {tt("tale.reader.none")}
+              </p>
+            ) : tale2.paid && th ? (
+              <p data-testid="tale-paid-later" className="px-5 pb-4 text-ink">
+                {tt("tale.extras.paidLater")} {tt("api.tale.threshold", thresholdVars(th))}
+              </p>
             ) : (
               <div className="flex flex-col gap-2 px-5 pb-4">
                 <p className="text-sm text-ink-soft">

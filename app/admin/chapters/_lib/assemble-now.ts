@@ -12,7 +12,7 @@ import { familyTitle } from "@/lib/privacy/label";
 import { pseudoSalt } from "@/lib/privacy/pseudo";
 import { LIFE_BLOCKS, type BookChapter, type BookLang, type LifeBlock } from "@/lib/types";
 
-/** Столько разделов запускаем разом — как таймер за один заход (ASSEMBLE_MAX_PER_RUN). */
+/** Столько разделов запускаем разом: одна семья не забивает очередь остальным. */
 export const FIRE_BATCH = 4;
 
 export interface FamilyOption {

@@ -54,7 +54,7 @@ export function ChapterEdit({ token, block, langs }: { token: string; block: str
     <details id="chapter-edit" data-testid="chapter-edit" className="group flex flex-col gap-3 rounded-card border border-line bg-paper-deep p-4" open={shown} onToggle={(e) => setShown(e.currentTarget.open)}>
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-serif text-xl">
         <span id="chapter-edit-title">{t("bookAny.edit.title")}</span>
-        <span aria-hidden className="text-seal transition-transform duration-200 group-open:rotate-90 motion-reduce:transition-none">
+        <span aria-hidden className="text-seal transition-transform duration-[240ms] group-open:rotate-90 motion-reduce:transition-none">
           ›
         </span>
       </summary>

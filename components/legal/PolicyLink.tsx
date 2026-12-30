@@ -1,6 +1,6 @@
 // #577 (флаг consent_v2): ссылка «Политика конфиденциальности» в подвале страниц семьи и /start.
 // Открывается в новой вкладке: введённое на странице не теряется.
-export function PolicyFooter({ from, label = "Политика конфиденциальности" }: { from: string; /** I1: подпись на языке интерфейса */ label?: string }) {
+export function PolicyFooter({ from, label }: { from: string; /** подпись на языке интерфейса — t("policy.link") */ label: string }) {
   return (
     <footer className="mt-4 border-t border-line pt-4 text-center text-sm text-muted">
       <a href={legalHref("privacy", from)} target="_blank" rel="noopener" className="inline-flex min-h-12 items-center underline underline-offset-4 in-data-[design=v3]:text-body-v3 in-data-[design=v3]:text-ink-soft">

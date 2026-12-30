@@ -12,9 +12,17 @@ export interface RequestView {
   late: boolean;
   canAnswer: boolean;
   canClose: boolean;
+  /** #2001: сразу к форме доступа этой семьи — только тому, кто может открыть данные */
+  access: string | null;
 }
 
-export function requestView(r: PersonRequest, now: Date): RequestView {
+/** #2001: открыть данные семьи может только суперадмин, поэтому оператору подсказка называет, что передать и кому. */
+const contact = (r: PersonRequest, canOpen: boolean) =>
+  canOpen
+    ? "Свяжитесь с владельцем. Почта и телефон — в данных семьи: откройте их на час с причиной."
+    : `Свяжитесь с владельцем. Почту и телефон открывает суперадмин: передайте ему номер просьбы ${r.id.slice(0, 8)}.`;
+
+export function requestView(r: PersonRequest, now: Date, o: { canOpen: boolean }): RequestView {
   const answerBy = new Date(Date.parse(r.created_at) + PERSON_REQUEST.answerMs).toISOString();
   const [title, hint] =
     r.state === "open"
@@ -26,8 +34,8 @@ export function requestView(r: PersonRequest, now: Date): RequestView {
           : r.state === "operator" && !r.person_id
             ? ["Записи о человеке в книге больше нет", "Проверьте у владельца, что её удалили, а не объединили с другой."]
             : r.state === "operator" && !r.decided_at
-              ? ["Владелец не ответил за неделю", "Свяжитесь с владельцем: данные семьи открываются с причиной, в «Журнале доступа»."]
-              : ["Владелец просит связаться с ним", "Свяжитесь с владельцем: данные семьи открываются с причиной, в «Журнале доступа»."];
+              ? ["Владелец не ответил за неделю", contact(r, o.canOpen)]
+              : ["Владелец просит связаться с ним", contact(r, o.canOpen)];
   return {
     title: title!,
     hint: hint!,
@@ -35,6 +43,7 @@ export function requestView(r: PersonRequest, now: Date): RequestView {
     late: !r.answered_at && now.getTime() > Date.parse(answerBy),
     canAnswer: r.state !== "closed" && !r.answered_at,
     canClose: r.state !== "closed" && r.state !== "open",
+    access: o.canOpen && r.state === "operator" && r.person_id ? `/admin/access?family=${r.family_id}` : null,
   };
 }
 

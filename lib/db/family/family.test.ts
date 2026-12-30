@@ -11,6 +11,7 @@ import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
 import { hashToken, newToken } from "@/lib/db/token-core";
 import { MemoryTokenRows, TokenService, TokenTableMissing, type TokenRows } from "@/lib/db/token-service";
 import { SqlFamilyStore, sqlAccessRowsSince, sqlAppendAccessLog, sqlFamilyDemoFlag, sqlFamilyRef, sqlRecentRead } from "./sql";
+import { repeatOf } from "./repeat";
 import { SqlTokenRows } from "./tokens-sql";
 import type { FamilyStore, NewFamily } from "./types";
 
@@ -75,6 +76,21 @@ function familyContract(name: string, make: () => Promise<Made>) {
       expect(byId?.storytellers.map((s) => s.id)).toEqual([storyteller.id]);
     });
 
+    it("#2076: ключ повтора — id и ссылка из него; с тем же ключом вторая книга не создаётся", async () => {
+      const { store } = m;
+      const key = randomUUID();
+      const repeat = repeatOf(key)!;
+      const { family } = await store.createFamily(input({ repeat }));
+      expect([family.id, family.access_token]).toEqual([repeat.id, repeat.token]);
+      expect(repeatOf(key.toUpperCase())).toEqual(repeat);
+      await expect(store.createFamily(input({ repeat: repeatOf(key) }))).rejects.toThrow(/families_pkey/);
+      const view = await store.getFamilyByToken(repeat.token);
+      expect(view?.family.id).toBe(repeat.id);
+      expect(view?.storytellers).toHaveLength(1);
+      expect(repeatOf(randomUUID())!.token).not.toBe(repeat.token);
+      expect([null, "", "key-12345678", "0".repeat(36)].map(repeatOf)).toEqual([null, null, null, null]);
+    });
+
     it("чужая ссылка, неверная форма, неизвестный и «не uuid» id — null", async () => {
       const { store } = m;
       expect(await store.getFamilyByToken("не-токен")).toBeNull();
@@ -131,6 +147,14 @@ function familyContract(name: string, make: () => Promise<Made>) {
       expect(a).toMatchObject({ family_id: family.id, status: "uploaded", audio_url: "a.m4a", block: "childhood" });
       expect(typeof a.duration_sec).toBe("number");
       expect(a.duration_sec).toBe(61.5);
+      // #816: повтор отправки той же записи узнаётся по пути; чужая книга, чужой рассказчик и failed — нет
+      expect(await store.storyByAudio(family.id, storyteller.id, "a.m4a")).toEqual({ id: a.id, status: "uploaded" });
+      expect(await store.storyByAudio(family.id, storyteller.id, "нет.m4a")).toBeNull();
+      expect(await store.storyByAudio(crypto.randomUUID(), storyteller.id, "a.m4a")).toBeNull();
+      const c = await store.createStory(family.id, { ...base, audio_path: "c.m4a" });
+      await setStatus(c.id, "failed");
+      expect(await store.storyByAudio(family.id, storyteller.id, "c.m4a")).toBeNull();
+      await setStatus(c.id, "skipped");
       await setStatus(b.id, "skipped");
       const view = await store.getFamilyById(family.id);
       expect(view?.stories.map((s) => s.id)).toEqual([a.id]);

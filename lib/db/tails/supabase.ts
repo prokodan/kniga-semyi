@@ -11,16 +11,16 @@ export class SupabaseConsentStore implements ConsentStore {
   async list(familyId: string) {
     const { data, error } = await this.db.from("family_consents").select("*").eq("family_id", familyId).order("created_at", { ascending: true });
     if (error) throw new Error(`согласия семьи: ${error.message}`);
-    return (data ?? []) as FamilyConsent[];
+    return (data ?? []).map((r) => ({ ...r, action: r.action ?? "given" })) as FamilyConsent[]; // до migrate колонки нет
   }
-  async add(input: NewConsent) {
+  async add({ action = "given", ...input }: NewConsent) {
     const { data, error } = await this.db
       .from("family_consents")
-      .insert({ ...input, kind: "recording" })
+      .insert({ kind: "recording", ...input, ...(action === "given" ? {} : { action }) })
       .select("*")
       .single();
     if (error || !data) throw new Error(`сохранение согласия: ${error?.message ?? "нет данных"}`);
-    return data as FamilyConsent;
+    return { ...data, action } as FamilyConsent;
   }
 }
 

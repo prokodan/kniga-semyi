@@ -188,6 +188,6 @@ export function parseOptionalNumber(
 
 /** Порог в процентах из формы (10–100) → доля (0.1–1). */
 export function parseThresholdPct(raw: FormDataEntryValue | null): number | null {
-  const pct = parseOptionalNumber(raw, { min: 10, max: 100, label: "Порог" });
+  const pct = parseOptionalNumber(raw, { min: 10, max: 100, label: "Порог перехода" });
   return pct === null ? null : Math.round(pct * 10) / 1000;
 }

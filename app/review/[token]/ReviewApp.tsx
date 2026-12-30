@@ -2,6 +2,7 @@
 // #232: экран носителя — тексты по одному: абзац оригинала | абзац перевода, тап → правка, оценки 1–5, комментарий,
 // «не знаю, пропустить». Каждое действие сразу уходит в POST /api/review (токен — в заголовке), можно закрыть и вернуться.
 import { useMemo, useState } from "react";
+import { scrollMotion } from "@/components/ui/motion/scroll";
 import type { BookLang, ReviewAxis, ReviewRatings } from "@/lib/types";
 import type { L, ReviewDictionary } from "../_lib/strings";
 
@@ -22,6 +23,8 @@ export interface ClientFeedback {
 
 const AXES: ReviewAxis[] = ["meaning", "grammar", "natural", "respect", "names"];
 const btn = "flex min-h-12 items-center justify-center rounded-button px-5 text-base";
+/** #1907: на медной кнопке вторая строка (русская) — тем же светлым, серая на ней не читалась. */
+const primary = `${btn} bg-seal text-paper [&_[lang=ru]]:text-paper`;
 
 function Bi({ l, className = "" }: { l: L; className?: string }) {
   return (
@@ -127,7 +130,7 @@ export function ReviewApp({
   const go = (i: number) => {
     setEditing(null);
     setIndex(i);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: scrollMotion() });
   };
 
   return (
@@ -187,7 +190,7 @@ export function ReviewApp({
                       autoFocus
                     />
                     <textarea
-                      className="min-h-16 w-full rounded-card border border-line bg-paper p-3"
+                      className="min-h-28 w-full rounded-card border border-line bg-paper p-3"
                       value={draftComment}
                       onChange={(e) => setDraftComment(e.target.value)}
                       placeholder={`${dict.commentPara.native} · ${dict.commentPara.ru}`}
@@ -196,7 +199,7 @@ export function ReviewApp({
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        className={`${btn} bg-seal text-paper`}
+                        className={primary}
                         onClick={async () => {
                           const text = draft.trim();
                           const ok = await save(item.id, i, {
@@ -310,11 +313,11 @@ export function ReviewApp({
           <Bi l={whole.skipped ? dict.unskip : dict.skip} />
         </button>
         {index + 1 < items.length ? (
-          <button type="button" className={`${btn} ml-auto bg-seal text-paper`} onClick={() => go(index + 1)}>
+          <button type="button" className={`${primary} ml-auto`} onClick={() => go(index + 1)}>
             <Bi l={dict.next} className="mr-2" /> →
           </button>
         ) : (
-          <button type="button" className={`${btn} ml-auto bg-seal text-paper`} onClick={() => setDone(true)}>
+          <button type="button" className={`${primary} ml-auto`} onClick={() => setDone(true)}>
             <Bi l={dict.done} />
           </button>
         )}

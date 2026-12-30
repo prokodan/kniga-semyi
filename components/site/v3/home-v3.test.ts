@@ -1,11 +1,15 @@
-// Д2a (#1196, #1197, флаг design_v3): главная v3 — языки только из реестра, цена из каталога, прежние кнопки на месте,
+// Д2a (#1196, флаг design_v3): главная v3 — языки только из флагов и реестра (Ф4), цена из каталога, прежние кнопки на месте,
 // в разметке и CSS-модуле только токены, движение — только transform / opacity / filter и только без prefers-reduced-motion.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { canBook, canTell, LANG_CODES, LANGUAGES, languagesFor, layerStatus, uiLocales, type LangCode } from "@/lib/i18n/languages";
+import type { FlagName } from "@/lib/flags/registry";
+import { LANGUAGES } from "@/lib/i18n/languages";
+import { storyAndBookLangs } from "@/lib/i18n/story-and-book";
+import { translate } from "@/lib/i18n/translate";
 import { DEFAULT_PRICES, defaultPriceBook, SKUS } from "@/lib/payments/catalog";
-import { chipStatus, HERO_QUOTES, HOW_SAMPLE, langRows, minBookKzt, PART_LAYER, spokenNames } from "./home-v3";
+import { LOCALES } from "@/lib/i18n/locales";
+import { HERO_QUOTES, heroQuotes, homeLangCards, homeLangs, HOW_SAMPLE, minBookKzt } from "./home-v3";
 
 const ROOT = join(__dirname, "../../..");
 const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
@@ -17,49 +21,73 @@ const HEADER = strip(read("../../ui/v3/SiteHeaderV3.tsx"));
 const FOOTER = strip(read("../../ui/v3/SiteFooterV3.tsx"));
 const GLOBALS = readFileSync(join(ROOT, "app/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
-const STATUS = { on: "ready", beta: "soon", off: "preparing" } as const;
+const all = () => true;
+const none = () => false;
+const only =
+  (...names: FlagName[]) =>
+  (f: FlagName) =>
+    names.includes(f);
 
-describe("«Языки и культуры» — только реестр языков (#1197)", () => {
-  const rows = langRows();
+describe("блок «Языки» (Ф4): где включены и рассказ, и книга", () => {
+  const codes = (on: (f: FlagName) => boolean) => homeLangs(on).map((l) => l.code);
+  const block4 = (on: (f: FlagName) => boolean) => homeLangCards(homeLangs(on)).map((c) => c.text);
+  const but = (off: FlagName) => (f: FlagName) => f !== off;
 
-  it("статус чипа = статус слоя реестра: on → есть, beta → скоро, off → готовим", () => {
-    for (const r of rows)
-      for (const c of r.chips) expect(c.status, `${r.code} ${c.part}`).toBe(STATUS[layerStatus(r.code, PART_LAYER[c.part])]);
-    for (const code of LANG_CODES) expect(chipStatus(code, "book")).toBe(STATUS[layerStatus(code, "book")]);
+  it("все флаги — шесть языков своими названиями, в порядке реестра; корё мар отдельно не пишем", () => {
+    const all6 = homeLangs(all);
+    expect(all6.map((l) => l.code).sort()).toEqual(["en", "kk", "ko", "ru", "tr", "uk"]);
+    expect(all6.map((l) => l.code)).toEqual(storyAndBookLangs(all));
+    expect(Object.fromEntries(all6.map((l) => [l.code, l.name]))).toEqual({ ru: "Русский", kk: "Қазақша", ko: "한국어", en: "English", uk: "Українська", tr: "Türkçe" });
+    expect(all6.map((l) => l.name)).not.toContain(LANGUAGES.koryo.native);
   });
 
-  it("чип есть, если слой открыт (canTell / canBook / переключатель) или по нему заведена работа; иначе чипа нет", () => {
-    const ui = uiLocales() as readonly string[];
-    for (const code of LANG_CODES) {
-      const row = rows.find((r) => r.code === code);
-      const parts = new Set(row?.chips.map((c) => c.part) ?? []);
-      const layers = LANGUAGES[code].layers as unknown as Record<string, { status: string; issues?: readonly number[] }>;
-      const planned = (l: string) => (layers[l]?.issues?.length ?? 0) > 0;
-      expect(parts.has("story"), `${code} story`).toBe(canTell(code) || planned("spoken"));
-      expect(parts.has("book"), `${code} book`).toBe(canBook(code) || planned("book"));
-      expect(parts.has("ui"), `${code} ui`).toBe(ui.includes(code) || layers.ui?.status !== "off" || planned("ui"));
-    }
+  it("нет одной половины — языка в списке нет: рассказ без книги, книга без рассказа", () => {
+    expect(codes(none)).toEqual(["ru"]);
+    expect(codes(only("spoken_kk", "interview_lang_full"))).toEqual(["ru"]);
+    expect(codes(only("lang_kk", "book_any_lang", "lang_tr"))).toEqual(["ru"]);
+    expect(codes(but("lang_tr"))).not.toContain("tr");
+    expect(codes(but("spoken_uk"))).not.toContain("uk");
+    expect(codes(only("lang_kk", "spoken_kk", "interview_lang_full"))).toEqual(["ru", "kk"]);
   });
 
-  it("порядок и названия — как в реестре; корё мар без книги и интерфейса (не язык книги, работы нет)", () => {
-    expect(rows.map((r) => r.code)).toEqual(LANG_CODES.filter((c) => rows.some((r) => r.code === c)));
-    for (const r of rows) expect(r.name).toBe(LANGUAGES[r.code as LangCode].native);
-    expect(rows.find((r) => r.code === "ru")?.chips).toEqual([
-      { part: "story", status: "ready" },
-      { part: "book", status: "ready" },
-      { part: "ui", status: "ready" },
-    ]);
-    expect(rows.find((r) => r.code === "koryo")?.chips.map((c) => c.part)).toEqual(["story"]);
+  it("в разметке — заголовок, названия, «включён» и карточки: без вводных слов, таблиц, вкладок, чипов и «скоро»", () => {
+    const block = TSX.slice(TSX.indexOf('id="langs"'), TSX.indexOf('aria-labelledby="inside-title"'));
+    expect([...block.matchAll(/\bt\("([^"]+)"\)/g)].map((m) => m[1])).toEqual(["v3home.langs.title", "v3home.langs.on"]);
+    expect(block).not.toMatch(/eyebrow=|lead=|<table|role="tab|overflow-|LangStatusChip/);
+    expect(TSX).toMatch(/homeLangs\(/);
+    expect(LOCALES.map((l) => translate(l, "v3home.langs.title"))).toEqual(expect.arrayContaining(["Языки", "Тілдер", "언어", "Languages", "Мови", "Diller"]));
   });
 
-  it("строка «Рассказ: …» первого экрана — языки рассказа из реестра", () => {
-    expect(spokenNames().map((l) => l.code)).toEqual(languagesFor("spoken"));
+  it("четыре карточки под списком — на каждом языке; украинские и турецкие традиции — только когда оба языка включены", () => {
+    expect(block4(all)).toEqual(["v3home.langs.1.text", "v3home.langs.2.all", "v3home.langs.3.text", "v3home.langs.4.text"]);
+    for (const on of [none, but("spoken_uk"), but("lang_tr")]) expect(block4(on)[1]).toBe("v3home.langs.2.text");
+    expect(translate("ru", "v3home.langs.2.text")).not.toMatch(/Святвечер|байрам/);
+    // общая главная нейтральна (e2e/start-v2, e2e/site): «корейск…» на ней нет — языки зовём их именами из списка
+    for (const c of homeLangCards(homeLangs(all))) expect(translate("ru", c.text)).not.toMatch(/корейск|우리/i);
+    for (const l of LOCALES)
+      for (const c of homeLangCards(homeLangs(all))) {
+        if (l !== "ru") expect(translate(l, `v3home.langs.${c.n}.title`), l).not.toBe(translate("ru", `v3home.langs.${c.n}.title`));
+        // коротко: текст карточки — не длиннее 160 знаков
+        expect(translate(l, c.text).length, `${l} ${c.text}`).toBeLessThanOrEqual(160);
+      }
   });
 
-  it("на экране статусы руками не пишутся — только данные langRows()", () => {
-    expect(TSX).not.toMatch(/status=["{]\s*["']?(ready|soon|preparing)/);
-    expect(TSX).toMatch(/langRows\(\)/);
-    expect(TSX).toMatch(/<LangStatusChip[^>]*status=\{c\.status\}/);
+  it("обратный перевод обещаем ровно там, где он есть: с русского на казахский и корейский", () => {
+    // правило конвейера: поменяется — менять и карточку
+    const job = readFileSync(join(ROOT, "lib/book/assemble/job.ts"), "utf8");
+    expect(job).toContain('return from === "ru" && (to === "ko" || to === "kk");');
+    expect(translate("ru", "v3home.langs.4.text")).toMatch(/на Қазақша и 한국어 .*обратно на русский/);
+  });
+
+  it("цитаты первого экрана: три языка — только когда включены все три, иначе одна русская", () => {
+    expect(heroQuotes(homeLangs(all)).map((q) => q.lang)).toEqual(["ru", "kk", "ko"]);
+    expect(heroQuotes(homeLangs(none)).map((q) => q.lang)).toEqual(["ru"]);
+    expect(heroQuotes(homeLangs(but("spoken_kk"))).map((q) => q.lang)).toEqual(["ru"]);
+  });
+
+  it("«скоро» на главной нет: без демо-книги место примера голоса пустое", () => {
+    const LANDING = strip(read("../Landing.tsx"));
+    for (const src of [TSX, LANDING]) expect(src).not.toMatch(/\.soon\b|скоро/);
   });
 });
 
@@ -79,7 +107,7 @@ describe("цена на главной — из каталога", () => {
 
 describe("образцы и прежние действия главной", () => {
   it("вопрос — настоящий из банка, номер и название главы — из блоков карты жизни", () => {
-    expect(HOW_SAMPLE.question.length).toBeGreaterThan(5);
+    for (const l of LOCALES) expect(HOW_SAMPLE.question[l]?.length, l).toBeGreaterThan(5); // Ф2: на языке страницы
     expect(HOW_SAMPLE.chapterNo).toBe(2);
     expect(HOW_SAMPLE.blockRu).toBe("Детство");
     expect(HERO_QUOTES.map((q) => q.lang)).toEqual(["ru", "kk", "ko"]);

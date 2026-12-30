@@ -1,9 +1,14 @@
 "use client";
 // Кнопка записи с таймером, паузой, прослушиванием и запасным путём «загрузить файл».
 import { useT } from "@/lib/i18n/client";
-import { useEffect, useRef, useState } from "react";
+import { errorText } from "@/lib/net-error";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { FailNote, SlowNote } from "@/components/ui/form";
+import { ProgressFill } from "@/components/ui/motion/ProgressFill";
+import { AutoSend } from "./AutoSend";
+import { autoSendable } from "./auto-send";
 import type { DraftMeta } from "./draft";
 import { setLiveTake } from "./live-take";
 import { timerView } from "./long";
@@ -43,6 +48,17 @@ export interface RecorderProps {
    * Логика, кнопки, их порядок, тексты и data-testid те же. Не задан — прежняя разметка.
    */
   v3?: boolean;
+  /** #816 (флаг send_on_done): «Готово» само отправляет рассказ через 10 секунд, если не нажали «Отменить». Не задан — как раньше. */
+  autoSend?: boolean;
+  /** #816: идёт отсчёт или отправка — экран закрывает кнопки, которые увели бы от записи */
+  onAutoSend?: (busy: boolean) => void;
+  /** #816: планшет центра — «Завершить» во время отсчёта отправляет запись сразу */
+  sendNowRef?: RefObject<(() => void) | null>;
+  /**
+   * П1 (флаг kin_one_screen): согласие и запись на одном экране — пока согласие не дано, начать запись, выбрать файл и отправить
+   * нельзя; текст (что осталось заполнить) стоит под кнопкой. Идущую запись остановить и прослушать можно всегда. Не задан — как раньше.
+   */
+  locked?: string | null;
 }
 
 /** #677 D: прослушать запись из нескольких частей подряд — один плеер, части сменяются сами. */
@@ -141,7 +157,7 @@ function WaveV3({ paused }: { paused: boolean }) {
 }
 
 // Плавная смена подписи: обе строки лежат в одной ячейке, меняется прозрачность (prefers-reduced-motion — сразу).
-const FADE = "col-start-1 row-start-1 transition-opacity duration-700 ease-out motion-reduce:transition-none";
+const FADE = "col-start-1 row-start-1 transition-opacity duration-[240ms] ease-out motion-reduce:transition-none";
 
 export function Recorder({
   maxSec = 300,
@@ -156,8 +172,19 @@ export function Recorder({
   draftMeta,
   onTakeChange,
   v3 = false,
+  autoSend = false,
+  onAutoSend,
+  sendNowRef,
+  locked = null,
 }: RecorderProps) {
   const { t } = useT();
+  const lockId = useId();
+  const lock = locked ? { "aria-describedby": lockId } : {};
+  const lockNote = locked ? (
+    <p id={lockId} data-testid="record-locked" className={v3 ? REC_V3.soft : "text-ink-soft"}>
+      {locked}
+    </p>
+  ) : null;
   const sendLabel = sendLabelProp ?? t("rec.send");
   const startLabel = startLabelProp ?? t("rec.start");
   const r = useRecorder({ maxSec, draftKey, draftMeta, partSec, onPart });
@@ -173,6 +200,18 @@ export function Recorder({
   const [progress, setProgress] = useState(0);
   const [sendError, setSendError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // #816: отсчёт — один раз на запись: отменили или отправка не удалась — дальше прежняя карточка с «Отправить»
+  const [handled, setHandled] = useState<Take | null>(null);
+  const counting = autoSend && !locked && !sending && handled !== ready && autoSendable(ready);
+  const autoBusy = counting || (autoSend && sending);
+  const onAutoRef = useRef(onAutoSend);
+  useEffect(() => {
+    onAutoRef.current = onAutoSend;
+  });
+  useEffect(() => {
+    onAutoRef.current?.(autoBusy);
+  }, [autoBusy]);
+  useEffect(() => () => onAutoRef.current?.(false), []);
   // Р2б: пока запись идёт или не отправлена, лист переключения книг в другую книгу не ведёт (live-take.ts)
   const live = sending || r.state === "requesting" || r.state === "recording" || r.state === "paused" || Boolean(ready);
   const [liveId] = useState(() => Symbol("take"));
@@ -182,7 +221,8 @@ export function Recorder({
   useEffect(() => () => setLiveTake(liveId, false), [liveId]);
 
   async function send() {
-    if (!r.take || sending) return;
+    if (!r.take || sending || locked) return;
+    setHandled(r.take);
     setSending(true);
     setSendError(null);
     setProgress(0);
@@ -190,11 +230,20 @@ export function Recorder({
       await onSend(r.take, setProgress);
       r.reset();
     } catch (e) {
-      setSendError(e instanceof Error ? e.message : t("rec.err.send"));
+      setSendError(errorText(e, t("act.err.net"), t("rec.err.send")));
     } finally {
       setSending(false);
     }
   }
+
+  useEffect(() => {
+    if (!sendNowRef) return;
+    sendNowRef.current = counting ? () => void send() : null;
+    return () => {
+      sendNowRef.current = null;
+    };
+  });
+  const auto = counting && <AutoSend v3={v3} onDue={() => void send()} onCancel={() => setHandled(r.take)} onAgain={r.reset} />;
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -216,6 +265,12 @@ export function Recorder({
 
   const recording = r.state === "recording";
   const paused = r.state === "paused";
+  // #2011: отказ — один, над кнопкой записи или отправки, и слышен диктору
+  const reason = sendError ?? r.error;
+  const fail = reason ? <FailNote text={reason} testId="record-fail" className={v3 ? REC_V3.error : cardCls("paper", "md", "text-danger", "border-danger/40")} /> : null;
+  const pct = Math.round(progress * 100);
+  // #2007: молчит — это когда проценты стоят: длинная запись на медленной связи идёт дольше 12 секунд, но идёт
+  const slow = <SlowNote key={pct} busy={sending} className={v3 ? REC_V3.soft : "text-ink-soft"} />;
   const left = Math.max(0, maxSec - r.elapsed);
   // #677 D: до мягкого предела — «/ 5:00», после — «/ 20:00», другой цвет таймера и подсказка
   const long = softSec != null && softSec < maxSec;
@@ -226,8 +281,9 @@ export function Recorder({
   if (v3) {
     return (
       <div className="flex flex-col gap-4" data-testid="recorder-v3" data-state={r.state}>
+        {fail}
         {(r.state === "idle" || r.state === "error" || r.state === "requesting") && (
-          <button data-testid="record-start" type="button" onClick={() => void r.start()} disabled={r.state === "requesting"} className={REC_V3.round} data-rec-main="start">
+          <button data-testid="record-start" type="button" onClick={() => void r.start()} disabled={r.state === "requesting" || Boolean(locked)} {...lock} className={REC_V3.round} data-rec-main="start">
             <span aria-hidden className={REC_V3.circle} data-rec-circle>
               <span className="size-8 rounded-full bg-paper" />
             </span>
@@ -242,7 +298,7 @@ export function Recorder({
               <span
                 data-testid="rec-timer"
                 data-extended={extended ? "true" : "false"}
-                className={`${REC_V3.timer} transition-colors duration-1000 ease-out motion-reduce:transition-none ${extended ? "text-copper-light" : "text-paper"}`}
+                className={`${REC_V3.timer} transition-colors duration-[240ms] ease-out motion-reduce:transition-none ${extended ? "text-copper-light" : "text-paper"}`}
               >
                 {formatTime(r.elapsed)}
               </span>
@@ -294,7 +350,8 @@ export function Recorder({
           </div>
         )}
 
-        {r.state === "stopped" && r.take && (
+        {auto}
+        {r.state === "stopped" && r.take && !counting && (
           <div className={REC_V3.card} data-rec-main="take">
             <p className={REC_V3.text}>
               {r.take.source === "file" ? t("rec.fileChosen") : t("rec.takeReady")}
@@ -302,12 +359,13 @@ export function Recorder({
             </p>
             {r.take.parts ? <PartsPlayer parts={r.take.parts} v3 /> : <audio controls src={r.take.url} className="w-full" preload="metadata" />}
             {sending && (
-              <div className="h-2 w-full overflow-hidden rounded-full bg-line-dark" role="progressbar" aria-valuenow={Math.round(progress * 100)}>
-                <div className="h-full bg-copper-light transition-all motion-reduce:transition-none" style={{ width: `${Math.round(progress * 100)}%` }} />
+              <div className="h-2 w-full overflow-hidden rounded-full bg-line-dark" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={t("rec.sending", { p: pct })}>
+                <ProgressFill value={progress} className="bg-copper-light" />
               </div>
             )}
-            <button data-testid="record-send" type="button" onClick={() => void send()} disabled={sending} className={REC_V3.primary}>
-              {sending ? t("rec.sending", { p: Math.round(progress * 100) }) : sendLabel}
+            {slow}
+            <button data-testid="record-send" type="button" onClick={() => void send()} disabled={sending || Boolean(locked)} aria-busy={sending || undefined} {...lock} className={REC_V3.primary}>
+              {sending ? t("rec.sending", { p: pct }) : sendLabel}
             </button>
             <button data-testid="record-again" type="button" onClick={r.reset} disabled={sending} className={REC_V3.secondary}>
               {t("rec.again")}
@@ -315,12 +373,12 @@ export function Recorder({
           </div>
         )}
 
+        {!recording && !paused && lockNote}
         {r.notice && <p className={REC_V3.warn}>{r.notice}</p>}
-        {(r.error || sendError) && <p className={REC_V3.error}>{sendError ?? r.error}</p>}
 
-        {allowFile && !recording && !paused && !sending && (
+        {allowFile && !recording && !paused && !sending && !counting && (
           <>
-            <button data-testid="record-upload" type="button" onClick={() => fileInput.current?.click()} className={`${REC_V3.quiet} underline`}>
+            <button data-testid="record-upload" type="button" onClick={() => fileInput.current?.click()} disabled={Boolean(locked)} className={`${REC_V3.quiet} underline`}>
               {t("rec.upload")}
             </button>
             <input ref={fileInput} type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.aac" className="hidden" onChange={(e) => void onFile(e)} />
@@ -332,11 +390,13 @@ export function Recorder({
 
   return (
     <div className="flex flex-col gap-4">
+      {fail}
       {(r.state === "idle" || r.state === "error" || r.state === "requesting") && (
         <button data-testid="record-start"
           type="button"
           onClick={() => void r.start()}
-          disabled={r.state === "requesting"}
+          disabled={r.state === "requesting" || Boolean(locked)}
+          {...lock}
           className={buttonCls("primary", "lg", `gap-3 py-5 text-elder ${MAIN}`)}
           data-rec-main="start"
         >
@@ -348,11 +408,11 @@ export function Recorder({
       {(recording || paused) && (
         <div className={cardCls("paper", "md", "flex flex-col items-center gap-4")} data-rec-main="live">
           <div className="flex items-center gap-3" aria-live="polite">
-            <span aria-hidden className={`inline-block size-4 rounded-full ${recording ? "animate-pulse bg-seal" : "bg-muted"}`} />
+            <span aria-hidden className={`inline-block size-4 rounded-full ${recording ? "motion-safe:animate-pulse bg-seal" : "bg-muted"}`} />
             <span
               data-testid="rec-timer"
               data-extended={extended ? "true" : "false"}
-              className={`font-serif text-4xl tabular-nums transition-colors duration-1000 ease-out motion-reduce:transition-none ${extended ? "text-jade" : "text-ink"}`}
+              className={`font-serif text-4xl tabular-nums transition-colors duration-[240ms] ease-out motion-reduce:transition-none ${extended ? "text-jade" : "text-ink"}`}
             >
               {formatTime(r.elapsed)}
             </span>
@@ -403,7 +463,8 @@ export function Recorder({
         </div>
       )}
 
-      {r.state === "stopped" && r.take && (
+      {auto}
+      {r.state === "stopped" && r.take && !counting && (
         <div className={cardCls("paper", "md", "flex flex-col gap-3")} data-rec-main="take">
           <p className="text-ink-soft">
             {r.take.source === "file" ? t("rec.fileChosen") : t("rec.takeReady")}
@@ -411,17 +472,20 @@ export function Recorder({
           </p>
           {r.take.parts ? <PartsPlayer parts={r.take.parts} /> : <audio controls src={r.take.url} className="w-full" preload="metadata" />}
           {sending && (
-            <div className="h-2 w-full overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={Math.round(progress * 100)}>
-              <div className="h-full bg-jade transition-all" style={{ width: `${Math.round(progress * 100)}%` }} />
+            <div className="h-2 w-full overflow-hidden rounded-full bg-line" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={t("rec.sending", { p: pct })}>
+              <ProgressFill value={progress} className="bg-jade" />
             </div>
           )}
+          {slow}
           <button data-testid="record-send"
             type="button"
             onClick={() => void send()}
-            disabled={sending}
+            disabled={sending || Boolean(locked)}
+            aria-busy={sending || undefined}
+            {...lock}
             className={buttonCls("primary", "lg", `py-4 text-elder ${MAIN}`)}
           >
-            {sending ? t("rec.sending", { p: Math.round(progress * 100) }) : sendLabel}
+            {sending ? t("rec.sending", { p: pct }) : sendLabel}
           </button>
           <button data-testid="record-again" type="button" onClick={r.reset} disabled={sending} className={buttonCls("secondary", "md", "text-ink-soft")}>
             {t("rec.again")}
@@ -429,12 +493,12 @@ export function Recorder({
         </div>
       )}
 
+      {!recording && !paused && lockNote}
       {r.notice && <p className={cardCls("paper", "md", "text-ink", "border-warning/40")}>{r.notice}</p>}
-      {(r.error || sendError) && <p className={cardCls("paper", "md", "text-danger", "border-danger/40")}>{sendError ?? r.error}</p>}
 
-      {allowFile && !recording && !paused && !sending && (
+      {allowFile && !recording && !paused && !sending && !counting && (
         <>
-          <button data-testid="record-upload" type="button" onClick={() => fileInput.current?.click()} className={buttonCls("quiet", "md", "underline")}>
+          <button data-testid="record-upload" type="button" onClick={() => fileInput.current?.click()} disabled={Boolean(locked)} className={buttonCls("quiet", "md", "underline")}>
             {t("rec.upload")}
           </button>
           <input ref={fileInput} type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.aac" className="hidden" onChange={(e) => void onFile(e)} />

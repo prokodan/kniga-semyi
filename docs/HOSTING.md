@@ -33,7 +33,7 @@ curl -s localhost:3000/api/health                                     # {"status
 
 | Переменная | Что делает | Вместо (Vercel) | Если нет |
 | --- | --- | --- | --- |
-| `APP_ENV` | `production` \| `preview` \| `development` — прод, staging, локально | `VERCEL_ENV` | `development` |
+| `APP_ENV` | `production` \| `preview` \| `development` — прод, staging, локально | `VERCEL_ENV` | `development`; в собранном контейнере — `production`, как и любое непонятное значение (#1796, метка `APP_CONTAINER=1` в Dockerfile) |
 | `APP_ORIGIN` | **единый адрес сайта** (Л1): QR книги, письма, canonical / sitemap, ссылки в админке и киоске; на Vercel-проде — домен и редирект `*.vercel.app` → домен (`docs/LAUNCH.md`) | на превью Vercel — всегда `VERCEL_BRANCH_URL` / `VERCEL_URL` (даже при заданном `APP_ORIGIN`), иначе `PROD_URL` | `PROD_URL` |
 | `APP_COMMIT` | коммит выкладки; в `/api/health` — первые 7 знаков | `VERCEL_GIT_COMMIT_SHA` | `local` (образ: `--build-arg GIT_SHA`) |
 | `REGION` | регион хоста (`kz1`, `eu1` …); в `/api/health` → `region` | `VERCEL_REGION` | `local` |

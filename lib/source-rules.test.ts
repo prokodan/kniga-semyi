@@ -79,7 +79,7 @@ const ALLOWED = new Map<string, string>([
   ["lib/source-flag.ts", "обёртка над flag()"],
   ["app/(family)/start/page.tsx", "форма /start: семьи ещё нет, источник — family"],
   ["app/api/families/route.ts", "создание семьи с /start, источник — family"],
-  ["app/admin/tales/page.tsx", "подпись в админке: окружение без семьи"],
+  ["app/admin/chapters/Tales.tsx", "подпись в админке: окружение без семьи"],
   ["scripts/repair-chapters.ts", "служебный скрипт, свой хелпер familyFlag"],
 ]);
 

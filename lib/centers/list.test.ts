@@ -16,7 +16,7 @@ const row = (over: Partial<OrgBookRow> = {}): OrgBookRow =>
     paid: "held", asked_at: null, created_at: "2026-12-20T00:00:00Z", ...over,
   }) as OrgBookRow;
 const listed = (over: Partial<CenterListRow> = {}): CenterListRow => ({
-  row: row(), familyId: "f1", name: "Пример Рассказчик", demo: false, archive: false, progress: { stories: 3, ready: 2, total: 8 }, hasOwner: false, handoverWaiting: false, asked: false,
+  row: row(), familyId: "f1", name: "Пример Рассказчик", demo: false, archive: false, progress: { stories: 3, ready: 2, total: 8 }, hasOwner: false, handoverWaiting: false, asked: false, deletionAt: null,
   createdAt: "2026-12-20T00:00:00Z", lastAt: "2026-12-22T00:00:00Z", ...over,
 });
 const seen = (r: CenterListRow, hidden = false) => bookItem(r, { hidden, now });
@@ -33,7 +33,7 @@ describe("три ответа на показ", () => {
 
   it("в строке нет ничего, кроме имени, чисел, статусов и дат: ни глав, ни почты, ни ссылки", () => {
     expect(Object.keys(seen(listed())).sort()).toEqual(
-      ["ask", "createdAt", "demo", "familyId", "hasOwner", "lastAt", "name", "number", "paid", "plan", "progress", "row", "screenOn", "show", "staffOn", "staffReads", "status"].sort(),
+      ["ask", "createdAt", "demo", "eraseOn", "familyId", "hasOwner", "lastAt", "name", "number", "paid", "plan", "progress", "row", "screenOn", "show", "staffOn", "staffReads", "status"].sort(),
     );
   });
 
@@ -58,6 +58,13 @@ describe("книги без имени", () => {
     expect(page.gone).toEqual(gone);
     expect(page.toFamily).toBe(1);
   });
+});
+
+it("#1953: книга удаляется — виден день, когда исчезнет; «ждёт семью» её не считает", () => {
+  const doomed = listed({ deletionAt: "2026-12-24T09:00:00Z" });
+  expect(seen(doomed).eraseOn).toBe("2026-12-31T09:00:00.000Z");
+  expect(seen(listed()).eraseOn).toBeNull();
+  expect(booksPage([doomed, listed()], [], { hidden: false, now }).toFamily).toBe(1);
 });
 
 describe("«Попросить доступ»", () => {

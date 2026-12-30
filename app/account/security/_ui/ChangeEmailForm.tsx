@@ -153,7 +153,7 @@ export function ChangeEmailForm() {
             data-testid="change-email-input"
           />
         </label>
-        {error && <p className={c.error}>{error}</p>}
+        {error && <p role="alert" className={c.error}>{error}</p>}
         <button type="submit" disabled={busy || !email.trim() || wait > 0} className={c.primary} data-testid="change-email-send">
           {busy ? t("acc.mail.sending") : wait > 0 ? t("acc.mail.wait", { n: wait }) : t("acc.mail.send")}
         </button>
@@ -202,7 +202,7 @@ export function ChangeEmailForm() {
           data-testid="change-email-new-code"
         />
       </label>
-      {error && <p className={c.error}>{error}</p>}
+      {error && <p role="alert" className={c.error}>{error}</p>}
       <button
         type="submit"
         disabled={busy || oldCode.replace(/\D/g, "").length !== 6 || newCode.replace(/\D/g, "").length !== 6}

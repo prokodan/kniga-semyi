@@ -15,6 +15,13 @@ const expectAll = (phrases: string[], signal: "refuses" | "emotional" | null) =>
   for (const t of phrases) expect(detectSignal(t), `«${t}»`).toBe(signal);
 };
 
+describe("2В (#2016): украинский порядок слов", () => {
+  it("«Не хочу я про це говорити», «Не хочеться про це згадувати» — отказ; «мамі не хотілося» — рассказ", () => {
+    for (const t of ["Не хочу я про це говорити.", "Не хочеться про це згадувати.", "Давайте краще про інше."]) expect(detectSignal(t), t).toBe("refuses");
+    expect(detectSignal("Мамі не хотілося про це говорити.")).toBeNull();
+  });
+});
+
 describe("отказ: ko, en, uk", () => {
   it("en: «I don't want to talk about it» и формы — отказ", () => {
     expectAll(

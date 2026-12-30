@@ -24,6 +24,29 @@ export function parsePosition(raw: string | null | undefined): Position | null {
   }
 }
 
+/** Запись места: глава, секунда и когда слушали — по времени находим дорожку, на которой остановились (#1971). */
+export const packPosition = (pos: Position, now: number): string => JSON.stringify({ n: pos.n, t: Math.floor(pos.t), at: now });
+
+/** Когда слушали эту дорожку: мс; место записано до #1971 (без времени) — 0; места нет или мусор — null. */
+export function listenedAt(raw: string | null | undefined): number | null {
+  if (!raw || !parsePosition(raw)) return null;
+  const at = (JSON.parse(raw) as { at?: unknown }).at;
+  return typeof at === "number" && Number.isFinite(at) && at > 0 ? at : 0;
+}
+
+/**
+ * #1971: дорожка (голос и язык), которую слушали последней, — с неё открывается плеер. Нигде не останавливались — null
+ * (первая по порядку). У мест без времени (старые записи) побеждает первая по порядку.
+ */
+export function lastListened<T extends { id: string }>(tracks: readonly T[], read: (key: string) => string | null): T | null {
+  let best: { track: T; at: number } | null = null;
+  for (const track of tracks) {
+    const at = listenedAt(read(posKey(track.id)));
+    if (at !== null && (!best || at > best.at)) best = { track, at };
+  }
+  return best?.track ?? null;
+}
+
 /** С какой главы и секунды начать: сохранённое место, если глава готова; иначе первая готовая. */
 export function startAt(chapters: readonly PlayerChapter[], saved: Position | null): Position | null {
   const ready = chapters.filter((c) => c.done && c.src);

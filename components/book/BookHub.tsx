@@ -11,7 +11,7 @@ import type { ChapterRecordStatus } from "@/lib/book/view/record-status";
 import type { BookView, SectionStatus, SectionView } from "@/lib/book/view/types";
 import { Chevron } from "@/components/ui/Disclosure";
 import { groupListCls, groupRowCls } from "@/components/ui/GroupList";
-import { hubTiles } from "./hub-tiles";
+import { hubTiles, type HubRow } from "./hub-tiles";
 import { ScrollMemory } from "./ScrollMemory";
 
 // D2: статус главы — курсивом Noto Serif, без рамки-чипа (из направления B); цвет — по статусу.
@@ -44,6 +44,7 @@ export function BookHub({
   bottom,
   locale = "ru",
   reader = false,
+  kin = null,
 }: {
   view: BookView;
   caps: BookCapabilities;
@@ -52,6 +53,8 @@ export function BookHub({
   locale?: Locale;
   /** #1206: открыл читатель — без «Пригласить родных» и покупок (components/book/hub-tiles.ts) */
   reader?: boolean;
+  /** #1898: «Внуки спрашивают» — тому, кто раздаёт ссылку вопросов (kin_manage); иначе null */
+  kin?: HubRow | null;
 }) {
   const t = makeT(locale);
   const tiles = hubTiles(view, caps, locale, { reader });
@@ -149,6 +152,23 @@ export function BookHub({
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-ink">{view.familyVoices.title}</span>
                   <span className="text-sm text-muted">{view.familyVoices.note}</span>
+                </span>
+                <Chevron />
+              </Link>
+            </li>
+          </ol>
+        ) : null}
+        {/* #1898: «Внуки спрашивают» — вопросы родных рядом с их голосами, а не только в конце «Переплёта» */}
+        {kin ? (
+          <ol className={groupListCls}>
+            <li data-section="kin">
+              <Link href={kin.href} data-testid="toc-kin" className={`press ${groupRowCls("md", "scroll-mt-4")} active:bg-paper-deep`}>
+                <span aria-hidden className="w-6 shrink-0 text-right font-serif text-lg text-seal">
+                  ·
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-ink">{kin.title}</span>
+                  <span className="text-sm text-muted">{kin.note}</span>
                 </span>
                 <Chevron />
               </Link>

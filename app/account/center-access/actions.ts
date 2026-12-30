@@ -3,7 +3,7 @@
 // отвечает рассказчик, а у него такого ответа нет; ссылка, открытая у центра (сотрудник, планшет), — тоже не семья.
 import { redirect } from "next/navigation";
 import { AuthzError, requireFamilyLink } from "@/lib/authz/server";
-import { centersOn } from "@/lib/centers/on";
+import { centerForMe, centersForMe } from "@/lib/centers/shown";
 import { AccessError } from "@/lib/db/access";
 import { requireCenterBooksStore } from "@/lib/db/centers/books";
 import type { AccessNote } from "./notes";
@@ -11,11 +11,12 @@ import type { AccessNote } from "./notes";
 export async function answerByLinkAction(fd: FormData): Promise<void> {
   const token = String(fd.get("token") ?? "");
   const yes = fd.get("yes") === "yes";
-  if (!centersOn() || !token) redirect("/");
+  if (!(await centersForMe()) || !token) redirect("/");
   let note: AccessNote = "err";
   try {
     const { actor, familyId } = await requireFamilyLink(token, "edit");
-    if (actor.kind !== "link" || actor.narrator) note = "gone";
+    const ask = await requireCenterBooksStore().openRequest(familyId);
+    if (actor.kind !== "link" || actor.narrator || !ask || !(await centerForMe(ask.orgId))) note = "gone";
     else {
       const done = await requireCenterBooksStore().answer(familyId, String(fd.get("request") ?? ""), { yes, by: "narrator", accountId: null, actor: { kind: "family", ref: null } });
       note = done ? (yes ? "yes" : "no") : "gone";

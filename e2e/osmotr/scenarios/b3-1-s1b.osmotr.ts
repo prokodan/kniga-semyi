@@ -61,7 +61,8 @@ osmotr("П-05 Сказка 2.0 на турецком: предложена и п
 });
 
 osmotr("П-16 Турецкий — второй язык книги: глава собирается", { role: "семья", timeoutMin: 7 }, async ({ page, osm }) => {
-  const f = await newBook(osm, page, { what: "глава tr" });
+  const f = await newBook(osm, page, { what: "язык tr" });
+  await readyStories(f, 1, { block: "roots" }); // «Добавить язык» появляется после первой готовой главы
   await osm.step("Язык книги «Türkçe» предлагают добавить", async () => {
     await page.goto(`/f/${f.token}`);
     await page.getByTestId("lang-add-open").first().click();
@@ -70,7 +71,7 @@ osmotr("П-16 Турецкий — второй язык книги: глава 
   for (const lang of ["uk", "tr"]) {
     const g = await newBook(osm, page, { what: `глава ${lang}` });
     await must("языки", db().from("families").update({ book_langs: ["ru", lang] }).eq("id", g.familyId));
-    await readyStories(g, 3, { block: "roots" });
+    await readyStories(g, 4, { own: true, extra: { block: "roots" } }); // четыре разных рассказа: из одного короткого главу не связывают (#530)
     await osm.check(`Глава «Корни» собрана по-русски и на ${lang}`, async () => {
       let last = "";
       for (let i = 0; i < 12; i++) {
@@ -114,15 +115,17 @@ osmotr("П-04 Читатель на странице рассказа: нет к
       await v.page.waitForLoadState("load");
       osm.note(`открылось: ${(await seen(v.page)).slice(0, 240)}`);
     }, { page: v.page });
-  await osm.check("Читатель меняет заголовок и сохраняет: отказ понятный", async () => {
+  await osm.check("Адрес правки у читателя открывает рассказ, а не форму", async () => {
     await v.page.goto(`/draft/${ids[0]!.id}?token=${v.token}`);
-    await v.page.getByLabel("Заголовок главы").fill("Правка читателя");
-    await v.page.getByRole("button", { name: "Сохранить", exact: true }).click();
-    await v.page.getByRole("button", { name: "Да, сохранить" }).click();
-    await v.page.waitForTimeout(3_000);
-    osm.note(`после сохранения: ${(await seen(v.page)).slice(0, 500)}`);
-    const row = await must<{ title: string }[]>("рассказ", db().from("stories").select("title").eq("id", ids[0]!.id));
-    osm.note(`заголовок в базе: ${row[0]!.title}`);
-    expect(row[0]!.title).not.toBe("Правка читателя");
+    await v.page.waitForURL(/\/chapter\//, { timeout: 20_000 });
+    await expect(v.page.getByText("Откуда мы").first()).toBeVisible();
+    await expect(v.page.getByLabel("Заголовок главы")).toHaveCount(0);
   }, { page: v.page });
+  await osm.check("Прямая правка читателя — отказ, заголовок прежний", async () => {
+    const res = await v.page.request.patch(`/api/stories/${ids[0]!.id}/edit`, { headers: { "x-family-token": v.token }, data: { title: "Правка читателя", quote: "", text_ru: "Чужой текст" } });
+    osm.note(`ответ ${res.status()}`);
+    expect([401, 403]).toContain(res.status());
+    const row = await must<{ title: string }[]>("рассказ", db().from("stories").select("title").eq("id", ids[0]!.id));
+    expect(row[0]!.title).not.toBe("Правка читателя");
+  }, { page: v.page, shot: false });
 });

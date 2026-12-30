@@ -1,3 +1,4 @@
+import { brokenWords, moralIsList, moralOf, shortKnown } from "./didactic";
 import { describe, expect, it } from "vitest";
 import { DIDACTIC_RETRY_MIN, didacticCount, didacticIn, didacticKind, didacticOutsideMoral, latinKnown, latinWords, moralPageIndex } from "./didactic";
 import { checkText, textNotes } from "./plan";
@@ -97,5 +98,40 @@ describe("страницы сказки", () => {
     const v = checkText(["Птицы помнили добрые tradition старых времён.", "Конец."], { stories, heroes: [{ name: "Ласточка" }] });
     expect(v.map((x) => `${x.code}:${x.page}`)).toEqual(["latin:1"]);
     expect(v[0]!.message).toContain("«tradition»");
+  });
+});
+
+describe("#674: обрывки слов и мораль-перечень", () => {
+  it("обрывок — слово в одну-две буквы, которого в русском нет", () => {
+    expect(brokenWords("Он летел за ле птицами и нес ув зерно.")).toEqual(["ле", "ув"]);
+  });
+  it("служебные слова, междометия, звуки, части через дефис и многоточие — не обрывки", () => {
+    const text = "Ох, эй! Он и я — мы, ты, вы. Ну, же, ли, бы, ль, во, со, ко, об, от, до, за, из, на, не, ни, но, по, да. Ел ёж ус. Ле-ля, кар-р… Ш-ш, тс! ку-ку, ля-ля. Му! Ме! Ку… Ей, им, их, её, ею, уж, то, та, те, ту. Ил, яд, юг, ум, ад.";
+    expect(brokenWords(text)).toEqual([]);
+  });
+  it("короткое слово из историй семьи — не обрывок; заглавная — имя, не судим", () => {
+    const known = shortKnown([{ title: "Дом", text_ru: "Дед говорил: ув, внучка." }]);
+    expect(brokenWords("Он сказал: ув. Ли Ен пришёл.", known)).toEqual([]);
+  });
+  it("checkText просит повтор у русской сказки, у другой кириллицы — нет", () => {
+    const ctx = { stories: [{ title: "Дом", text_ru: "Мы строили дом." }], heroes: [{ name: "Барсучок" }] };
+    const pages = ["Барсучок побежал за ле птицами.", "Все уснули."];
+    const v = checkText(pages, ctx);
+    expect(v.map((x) => `${x.code}:${x.page}`)).toEqual(["broken:1"]);
+    expect(v[0]!.message).toContain("«ле»");
+    expect(checkText(pages, { ...ctx, lang: "uk" }).filter((x) => x.code === "broken")).toEqual([]);
+  });
+  it("мораль-перечень: три и больше разных добродетелей", () => {
+    expect(moralIsList("Труд, терпение и поддержка близких помогают в пути.")).toBe(true);
+    expect(moralIsList("Верность, смелость и дружба сильнее бури")).toBe(true);
+    expect(moralIsList("Вместе и ветер не страшен.")).toBe(false);
+    expect(moralIsList("Дружба не боится бури, а дружбу бережёт доброта.")).toBe(false);
+  });
+  it("вместо перечня — фраза героя со страницы морали; нет её — мораль как есть", () => {
+    const list = "Труд, терпение и поддержка близких помогают в пути.";
+    const pages = ["Он сказал: «Пойдём со мной дальше».", "Барсучок обнял брата: «Вдвоём и ночь короче», — сказал он.", "Доброй ночи."];
+    expect(moralOf(list, pages)).toBe("Вдвоём и ночь короче.");
+    expect(moralOf("Вместе и ветер не страшен.", pages)).toBe("Вместе и ветер не страшен.");
+    expect(moralOf(list, ["Он шёл.", "Он пришёл.", "Доброй ночи."])).toBe(list);
   });
 });

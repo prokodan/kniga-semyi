@@ -1,3 +1,4 @@
+import type { RegionHealthRow } from "./alerts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { normalizeMetrics, type ProductMetrics } from "@/lib/analytics/metrics";
 import type { BotConfig } from "./config";
@@ -131,6 +132,7 @@ const STATS: DigestStats = {
   new_families: 0,
 };
 let stats: DigestStats | null = STATS;
+let regionsHealth: RegionHealthRow[] = [];
 let previewEnv: string | null = null;
 
 let ops: Ops;
@@ -147,6 +149,7 @@ function bot(over: Partial<{ gh: GithubApi; now: Date; cfg: BotConfig }> = {}) {
     v2: () => v2on,
     flags: () => ({ on: ["bot_v2", "kiosk_v2", "lang_kk"], source: "FLAGS_ON", env: "production" }),
     fetchHealth: async () => ({ ok: true, http: 200, json: { status: "ok", db: "ok", ai_mode: "auto", commit: "abcdef1" } }),
+    fetchRegionsHealth: async () => regionsHealth,
     fetchUrlHealth: async () => ({ ok: true, http: 200, json: previewEnv ? { status: "ok", env: previewEnv } : { status: "ok" } }),
   });
 }
@@ -708,6 +711,17 @@ describe("P1a: пульт сервиса (bot_v2)", () => {
     await bot({ now: new Date(night.getTime() + 15 * 60_000) }).alertsTick({ ok: true, http: 200, json: { status: "ok" } });
     expect(tg.sent.at(-1)!.html).toContain("✅ Прошло");
     expect(await store.getAlertState()).toEqual({});
+  });
+
+  it("#1719: старая копия базы kz1 доходит до чата и уходит, когда копию сняли", async () => {
+    const at = (h: number) => [{ region: "kz1", health: { ok: true, http: 200, json: { status: "ok", regions: { upkeep: { backup: "ok", backup_h: h, tick_min: 0 } } } } }];
+    regionsHealth = at(30);
+    await bot({}).alertsTick({ ok: true, http: 200, json: {} });
+    expect(tg.sent.at(-1)!.html).toContain("последней копии базы <b>30 ч</b>");
+    regionsHealth = at(1);
+    await bot({ now: new Date(NOON.getTime() + 5 * 60_000) }).alertsTick({ ok: true, http: 200, json: {} });
+    expect(tg.sent.at(-1)!.html).toContain("✅ Прошло");
+    regionsHealth = [];
   });
 
   it("тревоги: сводка не ушла к 09:15, ошибки и расход ИИ, лимиты 80 % → 90 %", async () => {

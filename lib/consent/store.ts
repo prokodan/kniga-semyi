@@ -2,7 +2,7 @@ import "server-only";
 // #577: таблица family_consents (миграция 20261202110000). База — lib/db/tails (А3-9); память — тесты и локально без базы.
 import { randomUUID } from "node:crypto";
 import { consentStoreDb } from "@/lib/db/tails";
-import type { ConsentMethod, FamilyConsent } from "./rules";
+import type { ConsentAction, ConsentKind, ConsentMethod, FamilyConsent } from "./rules";
 
 export interface NewConsent {
   family_id: string;
@@ -10,6 +10,10 @@ export interface NewConsent {
   policy_version: string;
   consent_version: string;
   method: ConsentMethod;
+  /** Нет — recording. */
+  kind?: ConsentKind;
+  /** Нет — given. withdrawn — отзыв (только cross_border). */
+  action?: ConsentAction;
 }
 
 export interface ConsentStore {
@@ -23,7 +27,7 @@ export class MemoryConsentStore implements ConsentStore {
     return structuredClone(this.rows.filter((r) => r.family_id === familyId));
   }
   async add(input: NewConsent) {
-    const row: FamilyConsent = { id: randomUUID(), kind: "recording", created_at: new Date().toISOString(), ...input };
+    const row: FamilyConsent = { id: randomUUID(), kind: "recording", action: "given", created_at: new Date().toISOString(), ...input };
     this.rows.push(row);
     return structuredClone(row);
   }

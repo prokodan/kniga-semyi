@@ -88,8 +88,8 @@ async function book(org: string) {
   if (made.repeated) throw new Error("повтор");
   return { id: made.family.id, number: made.book.number };
 }
-async function html(search: Record<string, string>): Promise<string> {
-  const stream = await renderToReadableStream(createElement(Page as never, { params: Promise.resolve({ id: A }), searchParams: Promise.resolve(search) }) as ReactElement);
+async function html(search: Record<string, string>, id: string = A): Promise<string> {
+  const stream = await renderToReadableStream(createElement(Page as never, { params: Promise.resolve({ id }), searchParams: Promise.resolve(search) }) as ReactElement);
   await stream.allReady;
   return new Response(stream).text();
 }
@@ -122,7 +122,17 @@ it("случай 20: команда находит книгу закрытого
   expect(asks).toContain('data-testid="admin-closed-answer"');
   expect(asks).toContain("Внучка Выдуманная");
   const handover = /name="handover" value="([^"]+)"/.exec(asks)![1]!;
-  expect(await press(closedAnswerAction, { book: n, handover, yes: "yes" })).toContain("Книга у семьи");
+  // передача без возврата: без отметки книга остаётся на месте
+  expect(await press(closedAnswerAction, { book: n, handover, yes: "yes" })).toContain("поставьте отметку");
+  expect((await center.rowsOf([mine.id])).get(mine.id)?.custody).not.toBe("family");
+  expect(await press(closedAnswerAction, { book: n, handover, yes: "yes", confirm: "yes" })).toContain("Книга у семьи");
   expect((await center.rowsOf([mine.id])).get(mine.id)).toMatchObject({ custody: "family" });
   expect((await center.rowsOf([foreign.id])).get(foreign.id)).toMatchObject({ custody: "center" });
+});
+
+it("#1952: дата «отменить можно до» — с одной точкой", async () => {
+  expect(await requireHandoverStore().leave(B, new Date(Date.now() - DAY).toISOString(), { kind: "manager", ref: null })).toBeTruthy();
+  const page = (await html({}, B)).replaceAll("<!-- -->", "");
+  expect(page).toMatch(/Отменить можно до [^<]*\d{4}/);
+  expect(page).not.toContain("г..");
 });

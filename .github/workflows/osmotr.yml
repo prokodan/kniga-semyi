@@ -9,7 +9,7 @@ name: osmotr
 #   • снимки: артефакт запуска и git-ссылка refs/osmotr/<номер запуска>.<попытка> — её забирают чаты, которым хранилище артефактов
 #     закрыто. Vercel такие ссылки не собирает. Старше 7 дней — удаляются следующим запуском;
 #   • репозиторий публичный: секретов здесь нет, снимки и тексты проверяет e2e/osmotr/finish.ts до выгрузки. Не проверено — не выложено.
-run-name: "Осмотр · ${{ inputs.place || 'mock' }} · ${{ inputs.scenarios || 'proba' }} · ${{ inputs.devices || 'основные' }}"
+run-name: "Осмотр · ${{ inputs.place || 'mock' }} · ${{ startsWith(inputs.flags, 'партия') && inputs.flags || 'флаги' }} · ${{ inputs.scenarios || 'proba' }} · ${{ inputs.devices || 'основные' }}"
 on:
   workflow_dispatch:
     inputs:
@@ -25,9 +25,9 @@ on:
         options: [mock, staging-read, staging-live]
         default: mock
       flags:
-        description: "Только mock: все флаги включены (как staging) или как в проде"
+        description: "Только mock: все (как staging); как в проде — ни одного из списка; партия N — прод и партии 1…N (docs/FLAGS_LAUNCH.md)"
         type: choice
-        options: [все, как в проде]
+        options: [все, как в проде, партия 0, партия 1, партия 2, партия 3, партия 4, партия 5]
         default: все
       version:
         description: "Только mock: версия продукта — ветка, тег или коммит. Пусто — последний main"
@@ -69,6 +69,7 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       scenarios: ${{ steps.plan.outputs.scenarios }}
       place: ${{ steps.plan.outputs.place }}
+      flags: ${{ steps.plan.outputs.flags }}
       sha: ${{ steps.version.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
@@ -82,6 +83,7 @@ jobs:
           IN_SCENARIOS: ${{ inputs.scenarios }}
           IN_PARTS: ${{ inputs.parts }}
           IN_CONFIRM: ${{ inputs.confirm }}
+          IN_FLAGS: ${{ inputs.flags }}
         run: node e2e/osmotr/plan.mjs
       - name: Версия продукта — одна на весь прогон
         id: version
@@ -119,7 +121,8 @@ jobs:
       KIOSK_PIN: "1357"
       LISTEN_SECRET: e2e-only-listen-secret
       E2E_MODE: ${{ inputs.flags == 'как в проде' && 'prod' || '' }}
-      FLAGS_ON: ${{ inputs.flags == 'как в проде' && 'none' || '' }}
+      FLAGS_ON: ${{ inputs.flags == 'как в проде' && 'none' || needs.plan.outputs.flags }}
+      OSM_FLAGS: ${{ needs.plan.outputs.flags }}
       OSM_PLACE: ${{ needs.plan.outputs.place }}
       OSM_SCENARIOS: ${{ needs.plan.outputs.scenarios }}
       OSM_DEVICE: ${{ matrix.device }}
@@ -213,7 +216,7 @@ jobs:
           docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
             -e CI -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET \
-            -e E2E_MODE -e FLAGS_ON -e OSM_URL -e OSM_PLACE -e OSM_SCENARIOS -e OSM_DEVICE -e OSM_RETRIES -e OSM_CHAT -e OSM_RUN \
+            -e E2E_MODE -e FLAGS_ON -e OSM_FLAGS -e OSM_URL -e OSM_PLACE -e OSM_SCENARIOS -e OSM_DEVICE -e OSM_RETRIES -e OSM_CHAT -e OSM_RUN \
             "$PW_IMAGE" npx playwright test -c e2e/osmotr/playwright.config.ts "${args[@]}"
       - name: Снимки без секретов
         id: finish

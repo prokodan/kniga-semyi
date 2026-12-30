@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { chapterAudioParts, lifeYears, loadChapter, photoSignedUrl } from "@/lib/book/chapter";
 import { familySpeller, spellStory, spellStoryText } from "@/lib/spelling";
 import { chapterText, type StoryTextRow } from "@/lib/book/texts";
 import { LANG_UI, secondLang, targetLangs, type SecondLang } from "@/lib/pipeline/langs";
 import type { BookLang } from "@/lib/types";
-import { verifyListen } from "@/lib/book/qr";
+import { listenPath, verifyListen } from "@/lib/book/qr";
+import { listenRegionUrl } from "@/lib/regions/listen";
 import { cardCls } from "@/components/ui/Card";
 import { Quote } from "@/components/chapter/Quote";
 import { VoicePlayer } from "@/components/chapter/VoicePlayer";
@@ -27,7 +28,7 @@ export const dynamic = "force-dynamic";
 // #374 (флаг lang_change, решение Данила 28.11): докупленный третий язык — название и цитата на всех языках книги
 // (вторая, третья строка под русской); подпись «우리 이야기» и подвал — по второму языку, как было.
 // Л8b (A-08, #1401): служебные подписи — на основном языке книги (mainLang; ключи listen.* словаря). Прежний путь — ru.
-type Props = { params: Promise<{ storyId: string }>; searchParams: Promise<{ s?: string }> };
+type Props = { params: Promise<{ storyId: string }>; searchParams: Promise<{ s?: string; r?: string }> };
 
 const load = cache(async (storyId: string, sig: string | undefined) => {
   if (!verifyListen(storyId, sig)) return null;
@@ -87,8 +88,13 @@ export async function generateViewport(): Promise<Viewport> {
 }
 
 export default async function ListenPage({ params, searchParams }: Props) {
-  const [{ storyId }, { s }] = await Promise.all([params, searchParams]);
+  const [{ storyId }, { s, r }] = await Promise.all([params, searchParams]);
   const data = await load(storyId, s);
+  // #1716: книга живёт в другом регионе (переехала; старая копия цела или уже уничтожена) — рассказ открывает её хост
+  if (verifyListen(storyId, s)) {
+    const away = await listenRegionUrl({ path: listenPath(storyId), familyId: data?.family.id ?? null, tried: r });
+    if (away) redirect(away);
+  }
   if (!data) notFound();
 
   const { story, storyteller, second, alts, mainLang } = data;

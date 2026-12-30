@@ -37,7 +37,7 @@ export function SpendSection({ s }: { s: AdminSummary }) {
         <p className="mt-1 text-sm text-muted">
           {s.scope === "staging"
             ? "Итог и бюджеты — по базе превью: у превью свои ключи ИИ и свой бюджет."
-            : "Итог, бюджеты, квоты и остывание — только прод. Превью — для информации: у него свои ключи ИИ и свой бюджет."}
+            : "Итог, бюджеты, квоты и паузы после сбоя — только прод. Превью — для информации: у него свои ключи ИИ и свой бюджет."}
         </p>
       </Card>
       {s.spend.map((p) => (
@@ -133,7 +133,7 @@ export function QuotaSection({ s }: { s: AdminSummary }) {
     <Section
       id="quotas"
       title="Бесплатные квоты"
-      hint="Модели и лимиты — из таблицы ai_routes. Черта — порог, после которого роутер переходит к следующему."
+      hint="Черта — порог, после которого переходим к следующей модели."
     >
       {s.quotas.length === 0 ? <p className="text-sm text-muted">В маршрутах нет моделей с суточной квотой.</p> : null}
       {s.quotas.map((q) => (
@@ -172,7 +172,7 @@ export function QuotaSection({ s }: { s: AdminSummary }) {
 
 export function CacheCoolingSection({ s }: { s: AdminSummary }) {
   return (
-    <Section id="cache" title="Кэш и остывание">
+    <Section id="cache" title="Кэш и паузы после сбоя">
       <div className="grid grid-cols-2 gap-2">
         {(
           [

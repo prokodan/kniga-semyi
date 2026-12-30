@@ -8,7 +8,7 @@ import { Notice, Section } from "@/components/admin/ui";
 import { flag } from "@/lib/flags";
 import { isAdminConfigured, isLab } from "../ai/_lib/session";
 import { overview } from "./_lib/data";
-import { settlePrompts } from "./_lib/decisions";
+import { promptQueue } from "./_lib/decisions";
 import { kvReady } from "./_lib/kv";
 import { rewardsReady } from "./_lib/rewards";
 import { LANGS, LANG_RU, LAYERS, LAYER_RU, candidatesOf, type Cell } from "./_lib/model";
@@ -40,7 +40,8 @@ export default async function LanguagesPage({ searchParams }: { searchParams: Se
         <Notice tone="info">Экран включается флагом review_v2 (превью / staging).</Notice>
       </Shell>
     );
-  const settled = await settlePrompts().catch(() => []);
+  // только чтение: в прод правка уходит кнопкой на «Правки перед выпуском»
+  const prompts = (await promptQueue().catch(() => [])).filter((p) => p.state !== "wait").length;
   const o = await overview();
   const done = o.tasks.filter((t) => t.status === "done");
   const rewards = await rewardsOf([...new Set(done.map((t) => t.linkId))]).catch(() => new Map());
@@ -48,7 +49,7 @@ export default async function LanguagesPage({ searchParams }: { searchParams: Se
   const sig = await langSignals(LANGS);
   const candidates = sig.signals.flatMap(candidatesOf);
   const dbReady = kvReady() && rewardsReady();
-  const waiting = o.waiting + sessions;
+  const waiting = o.waiting + sessions + prompts;
 
   return (
     <Shell title="Языки: готовность" sub="Все решения по языкам — здесь. Обзор → слой → карточка." msg={one(sp.msg)} tone={one(sp.tone)}>
@@ -63,11 +64,6 @@ export default async function LanguagesPage({ searchParams }: { searchParams: Se
 
       <DbHint ready={dbReady} />
       {o.errors.length ? <Notice tone="err">Не всё прочиталось: {o.errors.join("; ")}. Прошла ли миграция (workflow migrate)?</Notice> : null}
-      {settled.filter((s) => s.result !== "wait").map((s) => (
-        <Notice key={s.pr} tone={s.result === "merged" ? "ok" : "err"}>
-          PR #{s.pr} {s.result === "merged" ? "слит — правка промпта в main." : `не слит, карточка вернулась: ${s.reason}`}
-        </Notice>
-      ))}
 
       <section className="overflow-x-auto rounded-card border border-line bg-paper" aria-label="Матрица языков">
         <table className="w-full min-w-[720px] border-collapse text-sm" data-testid="languages-matrix">

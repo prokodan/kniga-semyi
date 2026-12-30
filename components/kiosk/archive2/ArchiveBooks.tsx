@@ -483,7 +483,7 @@ export function ArchiveBooks({
 
   return (
     <>
-      <div data-archive2 data-ready={view ? "1" : "0"} className={`transition-opacity duration-300 ${view ? "opacity-100" : "opacity-0"}`}>
+      <div data-archive2 data-ready={view ? "1" : "0"} className={`transition-opacity duration-[180ms] ${view ? "opacity-100" : "opacity-0"}`}>
         {shelf && <Shelves rows={rows} layout={shelf} lifted={lifted} onOpen={(i, el) => void openBook(i, el)} className="flex flex-col gap-8 pb-8" v3={v3} openLabel={(name) => say(`Открыть книгу: ${name}`, "ki.read.open", { name })} />}
       </div>
 

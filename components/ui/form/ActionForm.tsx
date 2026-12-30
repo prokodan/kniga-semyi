@@ -28,7 +28,15 @@ export async function runAction(action: FormAction, data: FormData): Promise<For
   }
 }
 
-export function ActionForm({ action, onSubmit, children, ...rest }: Omit<ComponentProps<"form">, "action"> & { action: FormAction }) {
+type Props = Omit<ComponentProps<"form">, "action"> & {
+  action: FormAction;
+  /** Чем отправлять, когда JavaScript есть (useAnswer); нет — тем же action */
+  send?: FormAction;
+  /** Не очищать поля и после ответа: отказ сервера показан рядом, написанное остаётся */
+  keep?: boolean;
+};
+
+export function ActionForm({ action, send = action, keep = false, onSubmit, children, ...rest }: Props) {
   const [fail, setFail] = useState<FormFail | null>(null);
   const [pending, start] = useTransition();
 
@@ -42,10 +50,10 @@ export function ActionForm({ action, onSubmit, children, ...rest }: Omit<Compone
     const data = new FormData(form, submitter);
     setFail(null);
     start(async () => {
-      const kind = await runAction(action, data);
+      const kind = await runAction(send, data);
       startTransition(() => {
         if (kind) setFail({ kind, by: submitter?.dataset.submit ?? null });
-        else if (form.isConnected) requestFormReset(form); // как у обычной формы: после удачи поля снова пустые
+        else if (!keep && form.isConnected) requestFormReset(form); // как у обычной формы: после удачи поля снова пустые
       });
     });
   }

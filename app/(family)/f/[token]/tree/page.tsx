@@ -16,6 +16,7 @@ import { treeAction, treePhotoAction } from "./actions";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { getT } from "@/lib/i18n/server";
 import { flag } from "@/lib/flags";
+import { rodBuilt, rodForMe } from "@/lib/rod/shown";
 import { currentAccount } from "@/lib/auth/server";
 import { newBookOffer } from "@/lib/payments/second-book";
 import { bookHrefs, hasFamilyLayer } from "@/lib/account/family-tree";
@@ -61,11 +62,11 @@ export default async function TreePage({
   // #277: большие семьи — ветки «сбоку» свёрнуты; ?open=<id>,<id> — развёрнутые, ?open=all — все
   const opened = open === "all" ? "all" : (open ?? "").split(",").filter((x) => /^[0-9a-f-]{8,40}$/i.test(x)).slice(0, 50);
   const collapse: { open: string[] | "all" } = { open: opened };
-  const me = flag("family_tree") || flag("rod_v1") ? await currentAccount() : null;
+  const me = flag("family_tree") || rodBuilt() ? await currentAccount() : null;
   const hasLayers = await hasFamilyLayer(token);
   const layer = hasLayers && wanted === "family" ? await readLayer(token, { viewer, opened, layout: { collapse } }) : null;
   // Р5г (флаг rod_v1): слой «Род» — владельцу и соавтору книги, которая в Роде; остальным null, и на странице ничего не меняется
-  const rod = flag("rod_v1") ? await rodOnTree(me, { token, familyId: family.id, wanted: wanted === "rod", hint: isId(hint), rodId: isId(rodId), viewer, opened, layout: { collapse } }, t) : null;
+  const rod = (await rodForMe()) ? await rodOnTree(me, { token, familyId: family.id, wanted: wanted === "rod", hint: isId(hint), rodId: isId(rodId), viewer, opened, layout: { collapse } }, t) : null;
   const rodLayer = rod?.layer ?? null;
   const model = rodLayer?.model ?? layer?.model ?? (await loadTree(family.id, { write: true, viewer, layout: { collapse } })).model;
 

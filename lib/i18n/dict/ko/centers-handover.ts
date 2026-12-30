@@ -37,6 +37,7 @@ export const centersHandover: Record<keyof typeof RU, string> = {
   "ch.take.mine.title": "이제 가족의 책이에요",
   "ch.take.mine.title.many": "이제 모두 가족의 책이에요",
   "ch.take.mine.lead": "고치는 것도, 보여 줄 사람을 정하는 것도 직접 하실 수 있어요. ‘{center}’ 센터는 이제 아무것도 바꿀 수 없어요",
+  "ch.take.mine.lead.many": "책들을 고치는 것도, 보여 줄 사람을 정하는 것도 직접 하실 수 있어요. ‘{center}’ 센터는 이제 아무것도 바꿀 수 없어요",
   "ch.take.open": "책 열기",
   "ch.take.open.of": "책 열기: {name}",
   "ch.take.show.title": "‘{center}’ 센터에서 책을 보여 줘도 될까요?",

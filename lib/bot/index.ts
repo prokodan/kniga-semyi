@@ -5,6 +5,7 @@ import { getBotConfig } from "./config";
 import { createGithub } from "./github";
 import { createBot } from "./handler";
 import { paymentsStore } from "@/lib/db/payments";
+import type { RegionHealthRow } from "./alerts";
 import { createOps, stagingDbFromEnv } from "./ops";
 import { evaluatePulse, type KickStatus, type PulseResult } from "./pulse";
 import { analyticsRepo } from "@/lib/db/analytics";
@@ -13,6 +14,8 @@ import { getVoiceStore } from "@/lib/voice/store";
 import { botOpsData, botStore } from "@/lib/db/bot";
 import { communityStore } from "@/lib/db/community";
 import { MemoryBotStore, type BotStore } from "./store";
+import { dataRegion } from "@/lib/hosting";
+import { DEFAULT_DATA_REGION, regionHostsInfo, REGIONS } from "@/lib/regions";
 import { createTelegram } from "./telegram";
 import type { HealthResult } from "./texts";
 
@@ -41,6 +44,13 @@ export async function fetchHealth(baseUrl: string | undefined, timeoutMs = 10_00
   }
 }
 
+/** #1719: сайты других регионов из REGION_HOSTS (kz1). Не заданы — пусто, запросов нет. */
+export async function fetchRegionsHealth(src: Record<string, string | undefined> = process.env): Promise<RegionHealthRow[]> {
+  const own = dataRegion(src);
+  const others = [...regionHostsInfo(src, REGIONS).hosts].filter(([id]) => id !== own && id !== DEFAULT_DATA_REGION);
+  return Promise.all(others.map(async ([region, origin]) => ({ region, health: await fetchHealth(origin, 5_000) })));
+}
+
 export function getBot() {
   const cfg = getBotConfig();
   if (!cfg.telegramToken) return null;
@@ -52,6 +62,7 @@ export function getBot() {
       gh: createGithub({ repo: cfg.repo, token: cfg.githubToken }),
       store: getStore(),
       fetchHealth: () => fetchHealth(cfg.prodUrl),
+      fetchRegionsHealth: () => fetchRegionsHealth(),
       fetchUrlHealth: (url) => fetchHealth(url, 5_000),
       // В Production тревоги ИИ считают только строки прода (превью пишут свои строки в прод с env = 'staging').
       ops: createOps(getDbOrNull(), stagingDbFromEnv(), {

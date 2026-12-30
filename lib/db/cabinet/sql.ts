@@ -25,7 +25,7 @@ export interface CabinetOrder {
   number: number;
   mode: string;
   status: string;
-  items: { sku?: string; title?: string; totalKzt?: number }[];
+  items: { sku?: string; title?: string; unitKzt?: number; totalKzt?: number }[];
   amount_kzt: number;
   discount_kzt: number;
   created_at: string;
@@ -169,7 +169,17 @@ export class SqlCabinetStore {
       .where("print_stage", "=", "sent_to_print")
       .limit(1)
       .executeTakeFirst();
-    return Boolean(r);
+    if (r) return true;
+    // #1994: печать со счёта центра лежит в своей таблице; оплачена она сразу, поэтому держит книгу с заявки до отправки
+    const center = await this.db
+      .selectFrom("org_prints")
+      .innerJoin("org_books", "org_books.id", "org_prints.org_book_id")
+      .select("org_prints.id")
+      .where("org_books.family_id", "=", familyId)
+      .where("org_prints.status", "in", ["new", "printing"])
+      .limit(1)
+      .executeTakeFirst();
+    return Boolean(center);
   }
 
   /**

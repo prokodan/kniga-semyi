@@ -95,6 +95,19 @@ function contract(name: string, make: () => PromoStore) {
       expect((await s.getCampaign(c.id))?.budget_used_kzt).toBe(2000);
     });
 
+    it("сколько бюджета уже держит сама семья (или её аккаунт): только живые брони", async () => {
+      const c = await camp({ budget_kzt: 5000 });
+      const code = (await s.insertCode({ campaign_id: c.id, code_hash: hex(), max_uses: 50 }))!;
+      const fam = crypto.randomUUID();
+      const acc = crypto.randomUUID();
+      const a = await s.reserve(res(code.id, fam, { accountId: acc, discountKzt: 3000 }));
+      expect(await s.heldBy(c.id, fam, null)).toBe(3000);
+      expect(await s.heldBy(c.id, crypto.randomUUID(), acc)).toBe(3000);
+      expect(await s.heldBy(c.id, crypto.randomUUID(), null)).toBe(0);
+      if (a.ok) await s.release(a.redemption.id, at(1));
+      expect(await s.heldBy(c.id, fam, null)).toBe(0);
+    });
+
     it("один код кампании на семью и на аккаунт: повтор брони той же семьи — замена; после оплаты — нельзя", async () => {
       const c = await camp();
       const code = (await s.insertCode({ campaign_id: c.id, code_hash: hex(), max_uses: 50 }))!;

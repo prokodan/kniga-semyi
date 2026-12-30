@@ -92,7 +92,7 @@ export const centersCommon = {
   "ce.state.write": "Написать нам",
   "ce.login.title": "Кабинет центра",
   "ce.login.lead": "Войдите по почте, на которую пришло приглашение центра.",
-  "ce.login.pin": "Войти по общему коду {center}",
+  "ce.login.pin": "Войти по общему коду центра",
   "ce.login.byMail": "Войти по почте",
   "ce.login.unavailable": "Вход по почте сейчас не работает. Попробуйте позже.",
   "ce.none.title": "Эта почта не подключена ни к одному центру",

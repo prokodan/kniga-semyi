@@ -16,12 +16,14 @@ import { ai } from "@/lib/ai";
 import { getDb } from "@/lib/db";
 import { bookRepoFor } from "@/lib/db/book";
 import type { EnqueueSpec, JobDef } from "@/lib/jobs/types";
-import { dueChapterStamps, runChapterUnit } from "./job";
+import { dueChapterPlan, runChapterUnit } from "./job";
 import { closeStuckRefreshes, closedLine, countClosed, markDirty, maxAgeMs, refreshQueueEmpty, sqlRefreshStore } from "./refresh";
 import { keyFrom, keyPayload, markTimer, refreshRunKey, refreshSpec, refreshTick, timerKey, type RefreshKey } from "./refresh-core";
 
 /** Как в /api/cron/assemble: сборка → повтор → оценщик → переводы → обратные переводы → связка → переводы связки → «Наказ» */
 export const REFRESH_MAX_CHAIN = 18;
+/** Таймер: сколько разделов просмотреть за заход, чтобы найти ещё не поставленные (один лёгкий запрос на раздел) */
+const DUE_LOOK = 100;
 const short = (k: RefreshKey) => `${k.familyId.slice(0, 8)}/${k.block}`;
 
 export function chapterJobs(): JobDef[] {
@@ -35,9 +37,11 @@ export function chapterJobs(): JobDef[] {
       maxAttempts: 1,
       async run(_p, ctx) {
         const db = getDb();
-        const due = await dueChapterStamps(db, ctx.now());
+        // П3 № 10: мест — room, и занимает их только раздел, который правда встал в очередь: уже поставленные пропускаем
+        const { due, room } = await dueChapterPlan(db, ctx.now());
         let queued = 0;
-        for (const k of due) {
+        for (const k of due.slice(0, DUE_LOOK)) {
+          if (queued >= room) break;
           const state = await bookRepoFor(db).chapterState(k); // А3-5: область book
           if ((await ctx.enqueue({ kind: "chapter.due", key: timerKey(k, state, ctx.now()), payload: keyPayload(k) })) === "queued") queued++;
         }

@@ -72,6 +72,31 @@ describe("что видно: имя, годы, родство", () => {
   });
 });
 
+describe("#1938: мама из второй книги, пока не ответили «Это один человек?»", () => {
+  const father = same(uncle, "father", couple, "father");
+  const label = (t: RodTree, name: string) => node(t, name)?.label?.ru;
+
+  it("«родня», а не «жена отца»; своя мама — «мама»", () => {
+    const t = mumRod();
+    expect(label(t, "Югай Вера")).toBe("мама");
+    expect(label(t, "Вера Югай")).toBe("родня");
+    expect(JSON.stringify(t)).not.toContain("жена отца");
+  });
+
+  it("спросили и ждём ответа — тоже «родня»; «Да» — одна карточка «мама»", () => {
+    expect(label(mumRod({ links: [father, same(uncle, "mother", couple, "mother", "pending")] }), "Вера Югай")).toBe("родня");
+    const yes = mumRod({ links: [father, same(uncle, "mother", couple, "mother")] });
+    expect(names(yes).filter((x) => /Вера/.test(x))).toHaveLength(1);
+  });
+
+  it("другая жена отца — по-прежнему «жена отца»", () => {
+    const step = rodBook(77, "me", { me: ["Югай Нина", "f", 1970], father: ["Степан Югай", "m", 1930, 2001], mother: ["Ли Раиса", "f", 1941] }, [["father", "parent", "me"], ["mother", "parent", "me"], ["father", "spouse", "mother"]]);
+    const guest = projectBook(open(step.src), { rules: ALL, now, hidden: new Set(), deceased: new Set(), consented: new Set(), hideChildren: false, mode: "all", anchors: [] });
+    const t = assembleRod(open(uncle.src), [guest], { links: [same(uncle, "father", step, "father")], claims: [] }, { limit: 600 });
+    expect(label(t, "Ли Раиса")).toBe("жена отца");
+  });
+});
+
 // ---------------- что не утекает ----------------
 
 const SETTINGS: [string, DisplayRules][] = [

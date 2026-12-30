@@ -43,7 +43,7 @@ function memory(): Made {
   center.addOrg({ id: "cother000001", name: "Другой центр", billing: "free" });
   return {
     center,
-    money: new MemoryMoneyStore(center, { firstChapter: async () => null, grant: async () => undefined, has: async () => false, revoke: async () => undefined, linkOrg: async () => undefined }),
+    money: new MemoryMoneyStore(center, { firstChapter: async () => null, grant: async () => undefined, has: async () => false, revoke: async () => undefined, linkOrg: async () => undefined, families: () => families }),
     async labs(id, set) {
       const f = families.families.get(id)!;
       if (set) f.labs = set;

@@ -3,13 +3,13 @@
 import { redirect } from "next/navigation";
 import { requireAccount } from "@/lib/auth/server";
 import { centerChoices } from "@/lib/centers/members";
-import { centersOn } from "@/lib/centers/on";
+import { centersForMe } from "@/lib/centers/shown";
 
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false } };
 
 export default async function EnterPage() {
-  if (!centersOn()) redirect("/account");
+  if (!(await centersForMe())) redirect("/account");
   const me = await requireAccount("/account");
   const centers = await centerChoices();
   // список книг не прочитался — не гадаем, показываем кабинет семьи

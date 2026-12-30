@@ -5,7 +5,7 @@ export const account: Record<keyof typeof RU, string> = {
   "account.title": "My books",
   "account.signedInAs": "You are signed in as {email}",
   "account.bounced.title": "Your email isn't accepting our messages",
-  "account.bounced.text": "Change your address in “Security” to receive notifications about your book",
+  "account.bounced.text": "See how to change the address in “Security”",
   "account.joined.viewer": "Done: you are now a reader of the book — it is in the list below.",
   "account.joined.editor": "Done: you are now a co-author of the book — it is in the list below.",
   "account.inviteCode": "I have an invitation code",

@@ -1,5 +1,5 @@
 "use server";
-// #352: действия вкладки «Банк» /admin/quality. Каждое проверяет cookie админа (ADMIN_PIN) и флаг quality_loop на сервере.
+// #352: действия «Примеров для проверки». Каждое проверяет cookie админа (ADMIN_PIN) и флаг quality_loop на сервере.
 // Только вымышленные данные: ручной ввод, генерация quality_generate и сид — никогда не главы семей.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -10,6 +10,7 @@ import { cleanFocus, cleanTags, defaultPack, validateManualPersona, validateManu
 import { generateBank } from "@/lib/quality/generate";
 import { NUANCE_TAGS, isQualityPair, type QualityKind, type QualityPair } from "@/lib/quality/types";
 import { isLab } from "../ai/_lib/session";
+import { QUALITY_OFF } from "../_lib/texts";
 import { QUALITY_RUN_WORKFLOW, qualityRepo } from "./_lib/store";
 
 const str = (fd: FormData, k: string) => {
@@ -26,7 +27,7 @@ function back(pair: string, msg: string, tone: "ok" | "err" = "ok"): never {
 async function guard(fd: FormData): Promise<QualityPair> {
   const pair = str(fd, "pair");
   if (!(await isLab())) redirect("/admin");
-  if (!flag("quality_loop")) back(pair, "Контур качества выключен (флаг quality_loop).", "err");
+  if (!flag("quality_loop")) back(pair, QUALITY_OFF, "err");
   if (!isQualityPair(pair)) back("ru-ko", "Выберите языковую пару.", "err");
   return pair;
 }
@@ -42,7 +43,7 @@ export async function addPersonaAction(fd: FormData): Promise<void> {
     await qualityRepo().repo.addPersona({ pair, pack: str(fd, "pack") || defaultPack(pair), ...input, tags: tagsOf(fd), source: "manual" });
   } catch (e) {
     console.error("[admin/quality] личность:", e instanceof Error ? e.message : e);
-    back(pair, "Не удалось сохранить личность. Прошла ли миграция (workflow migrate)?", "err");
+    back(pair, "Не удалось сохранить личность. Попробуйте ещё раз.", "err");
   }
   back(pair, `Личность «${input.name}» добавлена в «Новые».`);
 }
@@ -66,7 +67,7 @@ export async function addTextAction(fd: FormData): Promise<void> {
     });
   } catch (e) {
     console.error("[admin/quality] текст:", e instanceof Error ? e.message : e);
-    back(pair, "Не удалось сохранить текст. Прошла ли миграция (workflow migrate)?", "err");
+    back(pair, "Не удалось сохранить текст. Попробуйте ещё раз.", "err");
   }
   back(pair, "Текст добавлен в «Новые».");
 }
@@ -88,14 +89,14 @@ export async function generateAction(fd: FormData): Promise<void> {
     const what = kind === "persona" ? "личностей" : "текстов";
     msg = r.added ? `Сгенерировано ${what}: ${r.added} — они в «Новых».` : `Ничего не сгенерировано.`;
     // #478: оценщик «живая речь» — что не пустил в банк и почему (первая причина; остальные — числом)
-    if (r.rejected.length) msg += ` Оценщик не пустил в банк: ${r.rejected.length} (${r.rejected[0]}).`;
+    if (r.rejected.length) msg += ` Проверка не пропустила: ${r.rejected.length} (${r.rejected[0]}).`;
     if (r.failed) {
       msg += ` Не получилось вызовов: ${r.failed} (${r.errors[0] ?? "ошибка ИИ"}).`;
       if (!r.added) tone = "err";
     }
   } catch (e) {
     console.error("[admin/quality] генерация:", e instanceof Error ? e.message : e);
-    msg = "Генерация не удалась — ИИ недоступен или нет миграции. Попробуйте ещё раз или меньше N.";
+    msg = "ИИ сейчас недоступен. Попробуйте ещё раз или попросите меньше.";
     tone = "err";
   }
   back(pair, msg, tone);
@@ -115,13 +116,13 @@ export async function runAction(fd: FormData): Promise<void> {
   const pair = await guard(fd);
   const kind = ["persona", "text"].includes(str(fd, "kind")) ? str(fd, "kind") : "all";
   const token = process.env.GITHUB_TOKEN;
-  if (!token) back(pair, "На этом окружении нет GITHUB_TOKEN — запустите Actions → quality-run вручную (кнопка «Run workflow»).", "err");
+  if (!token) back(pair, "С этого сайта прогон не запустить. Нажмите «Запустить вручную» рядом с кнопкой.", "err");
   try {
     const gh = createGithub({ repo: process.env.GITHUB_REPO ?? "prokodan/kniga-semyi", token });
     await gh.dispatch(QUALITY_RUN_WORKFLOW, { action: "run", target: "staging", pair, kind });
   } catch (e) {
     console.error("[admin/quality] quality-run:", e instanceof Error ? e.message : e);
-    back(pair, "GitHub не принял запуск (нет прав на Actions у токена?) — запустите Actions → quality-run вручную.", "err");
+    back(pair, "Прогон не запустился. Попробуйте ещё раз или нажмите «Запустить вручную».", "err");
   }
-  back(pair, `Прогон ${pair} запущен на staging. Итог — через 5–15 минут в «Последних прогонах» и в Actions → quality-run.`);
+  back(pair, "Прогон запущен. Итог появится через 5–15 минут внизу, в «Последних прогонах».");
 }

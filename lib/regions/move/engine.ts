@@ -7,6 +7,8 @@
 // Точка фиксации — switch (moveFamilyIndex: сравнение-и-замена по epoch). До неё любой сбой → failed (запись источника
 // открыта, приёмник очищен); после — только повторы (старая копия, уничтожение).
 // Приватность №1: в журнал, курсор, отчёт и лог — коды, числа и короткий id; ни имён, ни путей наружу, ни содержимого.
+import { needsCrossBorder } from "@/lib/ai/region-policy";
+import type { CrossBorderState } from "@/lib/db/move/consent";
 import type { FamilyIndexRow, IndexMove } from "@/lib/db/region-index/store";
 import {
   accountHmacs,
@@ -34,13 +36,14 @@ import {
   tokenHashes,
 } from "@/lib/db/move/rows";
 import { tokenConfig } from "@/lib/db/token-service";
+import { keepCenterRow, returnAway, settleCenterMark } from "@/lib/db/move/center";
 import type { MovePatch, MoveRow, SqlMoveStore } from "@/lib/db/move/store";
 import { MOVE_TABLES, ROW_BATCH, SINGLE_MAX_ROWS } from "@/lib/db/move/tables";
 import type { DbOrTx } from "@/lib/db/sql/core";
 import type { ObjectStore } from "@/lib/db/storage/types";
 import { AccountMoveError, accountMerges, digestOpts, hasEmails, prepareRows, touchesAccounts, verifyEmails } from "./accounts";
 import { copyFile, familyManifest, fileKey, fileSha, folderCount, removeFiles } from "./files";
-import { centerKeeps } from "./center";
+import { bringCenterBook, centerKeeps, centerLeaves } from "./center";
 import { destroyKey, KeyConflictError, liveKeyProblem, transferFamilyKey, type RegionKeys } from "./keys";
 import { rodHere, rodLeft, rodPark } from "./rod";
 import { DRAIN_MAX_MS, GRACE_MS, KEY_RECHECK_MS, MOVE_MAX_MS, short, VERIFY_ATTEMPTS, type MoveCursor, type MoveReport, type MoveState, type MoveStep } from "./types";
@@ -81,6 +84,8 @@ export interface MoveDeps {
   /** Порты региона; регион недоступен (planned, не настроен, нет DATABASE_URL) — исключение RegionUnavailable. */
   region(id: string): RegionSide;
   now(): number;
+  /** #1715: решение семей о передаче данных за рубеж (lib/db/move/consent.ts). Обязателен: забыли подключить — не соберётся. */
+  crossBorder(db: DbOrTx, familyIds: readonly string[]): Promise<Map<string, CrossBorderState>>;
   log?(line: string): void;
   /** А6-2 (#1114 п. 4): глобальный индекс плательщиков; нет — связь с книгой другого региона не переносится (отказ preflight). */
   payers?: PayerIndexPort | null;
@@ -104,7 +109,7 @@ export class MoveFail extends Error {
 
 /** Регион недоступен (для preflight: target_unavailable / target_planned / no_sql). */
 export class RegionUnavailable extends Error {
-  constructor(readonly code: "target_planned" | "target_unavailable" | "no_sql" | "target_unknown") {
+  constructor(readonly code: "target_planned" | "target_unavailable" | "no_sql" | "target_unknown" | "no_media_secret") {
     super(`move: регион ${code}`);
     this.name = "RegionUnavailable";
   }
@@ -163,6 +168,13 @@ function sides(d: MoveDeps, m: MoveRow): { src: RegionSide; dst: RegionSide; src
 
 type StepResult = { row: MoveRow | null; next?: Next };
 
+/** #1715: книги, которым в регион to нельзя: там зарубежный ИИ только со второго согласия, а его нет или его отозвали. */
+export async function withoutConsent(d: Pick<MoveDeps, "crossBorder">, db: DbOrTx, to: string, familyIds: readonly string[]): Promise<string[]> {
+  if (!needsCrossBorder(to) || familyIds.length === 0) return [];
+  const state = await d.crossBorder(db, familyIds);
+  return familyIds.filter((id) => state.get(id) !== "given");
+}
+
 async function preflight(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   let s: ReturnType<typeof sides>;
   try {
@@ -174,6 +186,10 @@ async function preflight(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   if (!(await familyExists(s.src.db, F))) throw new MoveFail("preflight:no_family");
   // К1 (#1819): пока переезд ждал очереди, владелец мог исчезнуть — книга снова у центра
   if (await centerKeeps(d, s.src.db, F)) throw new MoveFail("preflight:center");
+  // #1819: центр переезжает целиком — его книга едет только туда, где его уже ждут
+  if (!m.rollback && !(await centerLeaves(d, s.src.db, s.dst.db, F))) throw new MoveFail("preflight:center");
+  // #1715: пока переезд ждал очереди, согласие могли отозвать. Откат согласия не ждёт: книга возвращается туда, где была
+  if (!m.rollback && (await withoutConsent(d, s.src.db, m.to, [F])).length) throw new MoveFail("preflight:consent");
   // А6-2 (#1114 п. 4): связанные книги в другом регионе не блокируют переезд — связь уйдёт в глобальный индекс плательщиков
   const linked = await linkedFamilies(s.src.db, F);
   if ((await presentIds(s.dst.db, "families", linked)).length < linked.length && !d.payers?.hmac(F)) throw new MoveFail("preflight:payer_index");
@@ -383,6 +399,12 @@ async function doSwitch(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   const tokenHmacs = [...(await tokenHashes(src.db, F)), ...(await relativeLinkHmacs(src.db, F, tokenConfig().pepper))];
   await linkPayers(d, m, src, dst, srcId, dstId);
   await rodPark(src.db, F); // Р5е: Род ждёт книгу здесь; не вышло — переезд не переключается, abort вернёт всё как было
+  if (d.centers?.() && !m.rollback) {
+    await keepCenterRow(src.db, F); // #1879
+    // #1819: переезд центра отменили, пока книга ехала, — она остаётся с центром; не отменили — встаёт в приёмнике сразу книгой центра
+    if ((await d.index.family(F))?.region !== dstId && (await centerKeeps(d, src.db, F))) throw new MoveFail("preflight:center");
+    if (!(await bringCenterBook(d, src.db, dst.db, F))) throw new MoveFail("preflight:center");
+  }
   let cur = await d.index.family(F);
   if (!cur) {
     await d.index.putFamily(F, srcId); // семья до индекса — физически в источнике
@@ -401,6 +423,7 @@ async function doSwitch(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   } else {
     await openAsPrimary(dst.db, F, dstId); // прошлая попытка успела переключить указатель — довести копию
   }
+  if (d.centers?.()) await settleCenterMark(dst.db, F); // #1879
   const at = new Date(d.now());
   await markMoved(src.db, F, dstId, at);
   d.log?.(`[move] ${short(m.id)}: указатель ${srcId} → ${dstId}`);
@@ -457,6 +480,16 @@ async function waitPurge(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   return { row: await save(d, m, { step: "purge_key" }) };
 }
 
+/** #1879: положить ключ книги в регион, где она живёт, ещё раз. Удалось — та же проверка, что и перед уничтожением, проходит. */
+async function handOverAgain(old: RegionSide, live: RegionSide, familyId: string): Promise<boolean> {
+  try {
+    await transferFamilyKey(old.keys, live.keys, familyId);
+  } catch {
+    // регион, где книга уже открыта, ключ наружу не отдаёт — сверка переноса там отвечает отказом; решает проверка ниже
+  }
+  return (await liveKeyProblem(old.keys, live.keys, familyId)) === null;
+}
+
 /** Старая копия (источник плеча): сначала ключ (crypto-shredding), затем файлы и строки. */
 async function purgeKey(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   const { src, dst, srcId, dstId } = sides(d, m);
@@ -464,12 +497,19 @@ async function purgeKey(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   // проверять нечего, старая копия уничтожается в срок.
   const bad = (await familyExists(dst.db, m.familyId)) ? await liveKeyProblem(src.keys, dst.keys, m.familyId) : null;
   if (bad) {
+    // #1879: ключа в новом регионе нет вовсе — передаём его заново из старой копии: место пустое, затереть нечего. Старую копию держим
+    // ещё сутки: следующая проверка подтвердит. Не открывается или другой — сами не трогаем (docs/KZ1_MOVE.md §6)
+    const again = bad === "none" && (await handOverAgain(src, dst, m.familyId));
     const purgeAfter = new Date(d.now() + KEY_RECHECK_MS);
-    const row = await save(d, m, { step: "wait_purge", purgeAfter }, `key_check:${bad}`);
-    d.log?.(`[move] ${short(m.id)}: ключ в ${dstId} не прошёл проверку (${bad}) — старая копия остаётся`);
+    const row = await save(d, m, { step: "wait_purge", purgeAfter }, again ? "key_restored" : `key_check:${bad}`);
+    d.log?.(`[move] ${short(m.id)}: ключ в ${dstId} не прошёл проверку (${bad})${again ? ", передан заново" : ""} — старая копия остаётся`);
     if (row) {
       await d
-        .alert?.(`🚚🔴 Переезд ${short(m.id)}: ключ книги в ${dstId} не открывается (${bad}). Прежняя копия в ${srcId} не уничтожена, проверим снова через сутки. Нужен ручной разбор.`)
+        .alert?.(
+          again
+            ? `🚚🟠 Переезд ${short(m.id)}: ключа книги в ${dstId} не было, передали его заново из прежней копии. Она в ${srcId} цела, проверим снова через сутки.`
+            : `🚚🔴 Переезд ${short(m.id)}: ключ книги в ${dstId} не открывается (${bad}). Прежняя копия в ${srcId} не уничтожена, проверим снова через сутки. Что делать — docs/KZ1_MOVE.md §6.`,
+        )
         .catch(() => undefined);
     }
     return { row, next: { kind: "at", at: purgeAfter.getTime() } };
@@ -485,7 +525,9 @@ async function purgeFiles(d: MoveDeps, m: MoveRow): Promise<StepResult> {
 }
 
 async function purgeRows(d: MoveDeps, m: MoveRow): Promise<StepResult> {
-  const { src, srcId } = sides(d, m);
+  const { src, dst, srcId, dstId } = sides(d, m);
+  // #1879: семья удалила книгу в новом регионе (а не увезла её дальше) — у центра это то же удаление
+  if (d.centers?.() && !m.rollback && !(await familyExists(dst.db, m.familyId)) && ((await d.index.family(m.familyId))?.region ?? dstId) === dstId) await returnAway(src.db, m.familyId);
   const r = await deleteFamilyRows(src.db, m.familyId, keepIn(m, srcId));
   const state: MoveState = m.rollback ? "rolled_back" : "destroyed";
   return {

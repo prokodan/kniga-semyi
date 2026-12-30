@@ -53,7 +53,7 @@ test("/admin/families: режимов версий нет; флаг «всем»
     await expect(page.getByRole("group", { name: /Режим/ })).toHaveCount(0);
     await expect(row).not.toContainText("Версия:");
     await expect(row.getByRole("button", { name: /^(✓ )?(v1|v2|новая v2|новая v2\+)$/ })).toHaveCount(0);
-    await expect(row).not.toContainText("labs:");
+    await expect(row).not.toContainText("Свои настройки функций:");
     expect(((await row.getAttribute("data-flags-on")) ?? "").split(" ")).toEqual(expect.arrayContaining(["lang_kk", "spoken_kk", "lang_change", "tales_v2"]));
     // чат 2C-7: кнопки только у живых флагов семьи
     for (const gone of ["record_loop", "book_nav", "book_assembler", "demo_flag"]) await expect(row.getByRole("button", { name: new RegExp(`\\b${gone}\\b`) })).toHaveCount(0);
@@ -62,7 +62,7 @@ test("/admin/families: режимов версий нет; флаг «всем»
   await test.step("«выключить семье» lang_change — запись «!lang_change», флаг у семьи выключен", async () => {
     await press(page, await adminRow(page, book), "✓ lang_change — выключить семье");
     const row = await adminRow(page, book);
-    await expect(row).toContainText("labs: !lang_change");
+    await expect(row).toContainText("Свои настройки функций: !lang_change");
     expect(((await row.getAttribute("data-flags-on")) ?? "").split(" ")).not.toContain("lang_change");
   });
 

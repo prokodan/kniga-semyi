@@ -76,9 +76,10 @@ const rest = async (org = A) => {
 };
 async function gift(org = A): Promise<{ id: string; token: string }> {
   await money.adjust(org, { id: randomUUID(), kind: "grant", unit: "book", n: 1, reason: "тест" }, { kind: "support", ref: null });
-  const id = randomUUID();
-  expect(await giveBook(org, { id, name: NAME, contact: "", by: null }, boss)).toBe("gift");
-  return { id, token: (await linkViews(org)).find((l) => l.id === id)!.path!.split("/")[2]! };
+  const before = new Set((await linkViews(org)).map((l) => l.id)); // номер подарка — не ключ формы, а ключ вместе с именем (#1923)
+  expect(await giveBook(org, { id: randomUUID(), name: NAME, contact: "", by: null }, boss)).toBe("gift");
+  const { id, path } = (await linkViews(org)).find((l) => !before.has(l.id))!;
+  return { id, token: path!.split("/")[2]! };
 }
 async function community(org = A): Promise<{ id: string; token: string }> {
   const id = randomUUID();

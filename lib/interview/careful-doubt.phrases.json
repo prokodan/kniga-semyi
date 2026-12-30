@@ -1,0 +1,194 @@
+{
+  "ru": {
+    "doubt": [
+      "Не хочу я про это рассказывать. Ну, работала я на ткацкой фабрике, в три смены.",
+      "Муж мой с войны пришёл без руки, а дальше про него не спрашивайте, не буду, жили мы тогда в бараке.",
+      "Мы в сорок девятом переехали в Караганду, отец на шахту устроился. А про то, что потом было, я говорить не стану.",
+      "Свадьба была скромная, в клубе, давайте эту тему оставим, не хочу, гармонист играл до утра.",
+      "Ох, устала я уже. Ну, жили мы у самой реки, отец рыбу ловил.",
+      "В школу ходили за пять километров пешком, зимой на лыжах, давайте на сегодня хватит, сил нет уже.",
+      "Я на заводе сорок лет токарем отработал, что-то голова у меня разболелась, давайте заканчивать, оттуда и на пенсию ушёл.",
+      "Корову мы держали, Зорьку, молоко соседям носили. Всё, милая, не могу больше, утомилась я.",
+      "Ничего я уже не помню, доченька, память совсем плохая стала. Ну, родилась в деревне под Омском, это знаю.",
+      "Нас было семеро детей, я младшая, а так ничего не помню, всё из головы вылетело.",
+      "Дом у нас был деревянный, с печкой, и всё, дальше как в тумане, ничего не вспоминается, хоть убей.",
+      "Не помню я ничего, старая стала. Мама шила хорошо, это только и осталось в голове.",
+      "Сын у меня в прошлом году умер, я как говорю про него, так плачу, не могу. Он инженером был.",
+      "Ой, тяжело мне это вспоминать, сердце сжимается. Сестрёнка моя в войну от голода умерла, маленькая совсем.",
+      "С Колей мы пятьдесят два года прожили, душа болит до сих пор, слёзы сами текут, он мне каждый год сирень приносил.",
+      "Мама нас одна поднимала, четверых. Простите, плачу, горько мне сейчас очень."
+    ],
+    "plain": [
+      "Мы поженились в шестьдесят втором, или в шестьдесят третьем, год точно не помню, а свадьбу гуляли три дня, вся деревня пришла.",
+      "После смены я так уставала, что падала на кровать прямо в сапогах, а утром опять на ферму к пяти.",
+      "Бабушка нам всегда говорила: хватит бегать, идите есть, а мы всё равно до темноты на речке пропадали.",
+      "Брат мой, когда с армии вернулся, ни слова про службу говорить не хотел, а я ему пироги пекла с капустой.",
+      "Дед к старости всё забывал, даже как нас зовут, но песни свои казачьи пел до последнего, и мы подпевали.",
+      "Соседка плакала, когда мы уезжали, а я радовалась, что в город едем, я же город никогда не видела.",
+      "Учительница крикнула: прекратите сейчас же! А мы с Валькой ещё громче смеялись, нас тогда из класса выгнали.",
+      "Как звали председателя, забыла, усатый такой был, он нам лошадь давал, сено возить, хороший был человек.",
+      "Потом завод закрылся, автобус к нам ходить перестал, и мы с подругами пешком в райцентр на танцы бегали.",
+      "Отец сказал жениху: оставь меня в покое, я подумаю. А через неделю сам согласился, и мы свадьбу сыграли."
+    ]
+  },
+  "kk": {
+    "doubt": [
+      "Ол жайында айтқым келмейді, балам. Әйтеуір, колхозда қой бақтық, әкем шопан болды.",
+      "Күйеуім елу жетінші жылы Теміртауға жұмысқа кетті, одан әрісін сұрамаңыз, айтпаймын, мен балалармен ауылда қалдым.",
+      "Біз Семей жақта тұрдық, анам мұғалім еді. Ал сол жылдар туралы сөйлегім келмейді, қойыңызшы.",
+      "Бұл әңгімені қозғамай-ақ қояйықшы, айтқым жоқ. Тойымыз күзде болды, киіз үй тіктік.",
+      "Шаршадым, қарағым. Жарайды, мектепке атпен баратынбыз, қыста шанамен.",
+      "Мен отыз жыл тракторшы болып істедім, егін ектік, болды енді, бүгінге жетер, шаршап кеттім.",
+      "Апам тандырға нан пісіретін, иісі әлі есімде, басым ауырып тұр, тоқтатайықшы, біз жанында отыратынбыз.",
+      "Ауылда су құдықтан тасылатын, шелекпен. Енді қояйық, әлім құрып тұр, демалайын.",
+      "Ештеңе есімде жоқ, балам, қартайдым ғой. Тек Қызылорда жақта туғанымды білемін.",
+      "Біз алты бала едік, мен ортаншысы, басқасының бәрін ұмытып қалдым, ештеңе есіме түспейді.",
+      "Есте сақтау қабілетім нашарлап кетті, түк те есімде жоқ. Әкем ұста болған, соны ғана білемін.",
+      "Үйіміз саманнан салынған еді, төбесі аласа, одан басқа ештеңе есімде қалмапты, бәрі ұмытылды.",
+      "Ұлым былтыр қайтыс болды, оны айтсам жылаймын, жүрегім ауырады. Ол дәрігер еді.",
+      "Ойбай, осыны еске алу маған өте ауыр, көзіме жас келеді. Сіңлім аштық жылдары шетінеп кетті.",
+      "Шалыммен елу жыл бірге тұрдық, қазір де ішім удай ашиды, жылап отырмын, ол маған үнемі гүл әкелетін.",
+      "Анам бізді жалғыз өсірді, бес баланы. Кешіріңіз, көңілім босап кетті, қазір қатты қиналып отырмын."
+    ],
+    "plain": [
+      "Біз алпыс бесінші жылы ма, алпыс алтыншы жылы ма үйлендік, жылы нақты есімде жоқ, бірақ той үш күнге созылды.",
+      "Шөп шабудан кейін қатты шаршайтынбыз, сонда да кешке алтыбақан теуіп, таң атқанша ән салатынбыз.",
+      "Әжем үнемі айтатын: болды, ойнамаңдар, үйге кіріңдер деп, ал біз қараңғы түскенше асық ойнайтынбыз.",
+      "Ағам соғыстан келгенде ол туралы бір ауыз сөз айтқысы келмейтін, мен оған күнде қымыз апаратынмын.",
+      "Атам қартайғанда бәрін ұмытатын болды, біздің атымызды да, бірақ домбырасын тартып, күй шертетін.",
+      "Біз қалаға көшкенде көрші апа жылады, ал мен қуандым, өйткені қаланы бұрын көрмеген едім.",
+      "Мұғалім тоқтатыңдар деп айқайлады, ал біз Сәулемен одан сайын күлдік, сосын бізді сыныптан шығарып жіберді.",
+      "Бригадирдің атын ұмытып қалыппын, ұзын бойлы кісі еді, ол бізге арба беріп, шөп тасуға көмектесетін.",
+      "Кейін совхоз жабылды, автобус жүруді қойды, біз құрбыларыммен аудан орталығына жаяу баратынбыз.",
+      "Әкем құдаларға мені мазаламаңдар, ойланайын депті, ал бір аптадан кейін өзі келісіп, қыз ұзату тойын жасадық."
+    ]
+  },
+  "ko": {
+    "doubt": [
+      "그 얘기는 하고 싶지 않아요. 그냥 방직 공장에서 삼교대로 일했어요.",
+      "남편이 사할린에서 탄광 일을 했는데, 그 뒤 일은 묻지 마세요, 말 안 할래요, 우리는 판잣집에서 살았어요.",
+      "우리는 육십 년대에 타슈켄트 근처로 이사 갔어요. 그런데 그 시절 얘기는 더 하기 싫어요.",
+      "결혼식은 마을 회관에서 했는데, 이 얘기는 그만 넘어갑시다, 하기 싫어, 국수를 삶아서 다 같이 먹었지.",
+      "아이고, 이제 힘들어요. 뭐, 우리는 강가에 살았고 아버지가 고기를 잡으셨어요.",
+      "학교까지 십 리를 걸어 다녔어요, 겨울에도요, 오늘은 여기까지만 합시다, 기운이 없어요.",
+      "나는 집단농장에서 벼농사를 삼십 년 지었는데, 머리가 아파서 그만하고 싶네, 거기서 반장도 했어.",
+      "어머니가 김치를 큰 독에 담그셨어요. 이제 그만할래요, 너무 피곤해서 더 못 하겠어요.",
+      "아무것도 기억이 안 나요, 늙어서 다 잊어버렸어요. 연해주에서 태어났다는 것만 알아요.",
+      "우리 형제가 일곱이었고 내가 막내였는데, 그 밖에는 하나도 생각이 안 나요, 머리가 텅 비었어요.",
+      "요즘 기억력이 너무 나빠져서 통 모르겠어요. 아버지가 목수였던 것만 머리에 남아 있어요.",
+      "집은 흙벽돌로 지었고 온돌이 있었어요, 그게 다예요, 나머지는 전혀 기억이 없어요.",
+      "아들이 작년에 세상을 떠났어요, 그 애 얘기만 하면 눈물이 나서 못 하겠어요. 기술자였어요.",
+      "아이고, 이건 떠올리기가 너무 가슴 아파요. 여동생이 전쟁 때 굶어서 죽었어요, 아주 어렸는데.",
+      "영감하고 오십 년을 살았는데, 지금도 마음이 너무 아파서 눈물이 나요, 봄마다 꽃을 꺾어다 줬어요.",
+      "어머니 혼자서 우리 넷을 키우셨어요. 미안해요, 지금 너무 슬퍼서 울고 있어요."
+    ],
+    "plain": [
+      "우리는 육십이 년인가 육십삼 년인가에 결혼했는데, 해는 정확히 기억이 안 나도 잔치는 사흘 동안 했어요.",
+      "그때는 밭일을 마치면 너무 피곤해서 신발도 못 벗고 잠들었는데, 새벽이면 또 들에 나갔어요.",
+      "할머니가 늘 그만 뛰고 밥 먹으러 오라고 하셨는데, 우리는 어두워질 때까지 개울에서 놀았어요.",
+      "오빠는 군대에서 돌아와서 그 얘기를 한마디도 하기 싫어했고, 나는 오빠한테 매일 떡을 해 줬어요.",
+      "할아버지는 나이 드셔서 우리 이름도 다 잊어버리셨는데, 아리랑은 끝까지 부르셔서 우리도 따라 불렀어요.",
+      "우리가 이사 갈 때 옆집 아주머니는 우셨는데, 나는 도시를 처음 보는 거라 마냥 좋았어요.",
+      "선생님이 당장 그만두라고 소리치셨는데, 나하고 순이는 더 크게 웃다가 교실 밖으로 쫓겨났어요.",
+      "작업반장 이름은 잊어버렸는데 키가 큰 분이었고, 우리한테 소달구지를 빌려줘서 볏짚을 날랐어요.",
+      "나중에 공장이 문을 닫고 버스도 끊겨서, 친구들하고 읍내까지 걸어서 영화를 보러 다녔어요.",
+      "아버지가 중매쟁이한테 날 좀 내버려 두라고 하셨다는데, 일주일 뒤에 허락하셔서 결혼식을 올렸어요."
+    ]
+  },
+  "en": {
+    "doubt": [
+      "I don't want to talk about that. Well, I worked at the cotton mill, three shifts.",
+      "My husband came back from the war without his arm, and don't ask me any more about him, I won't say, we lived in a rented room then.",
+      "We moved to the coast in forty-nine, Dad got work at the docks. But what came after, I'd rather not discuss.",
+      "The wedding was small, in the church hall, let's leave that subject alone, I don't care to, and the band played till midnight.",
+      "Oh, I'm worn out already. Well, we lived by the river and my father fished.",
+      "We walked three miles to school, even in snow, let's call it a day, I've no strength left.",
+      "I spent forty years at the foundry as a machinist, my head's starting to ache, can we stop now, and I retired from there.",
+      "We kept a cow called Daisy and took milk round to the neighbours. That's enough for me, dear, I'm too tired.",
+      "I don't remember anything anymore, love, my memory's gone. I was born on a farm near Leeds, that much I know.",
+      "There were seven of us children, I was the youngest, but otherwise I can't remember a thing, it's all gone out of my head.",
+      "The house was wooden with a big stove, and that's it, the rest is a fog, nothing comes back to me.",
+      "I can't recall any of it, I'm too old. Mother sewed beautifully, that's all that's stayed with me.",
+      "My son died last year, and I can't speak of him without crying, I just can't. He was an engineer.",
+      "Oh, this is so hard for me to think about, my heart aches. My little sister died of hunger in the war.",
+      "Frank and I were married fifty-two years, it still hurts so much, I'm in tears here, he brought me lilacs every spring.",
+      "Mum raised the four of us alone. Forgive me, I'm crying, it's very painful for me right now."
+    ],
+    "plain": [
+      "We got married in sixty-two, or was it sixty-three, I forget the year exactly, but the party went on for three days.",
+      "After a shift I'd be so tired I fell asleep in my boots, and by five I was back in the dairy.",
+      "Grandma always shouted, that's enough running about, come and eat, but we stayed down by the creek until dark.",
+      "When my brother came home from the army he refused to say a word about it, and I baked him apple pies.",
+      "Grandpa forgot everything in his old age, even our names, but he sang his sailor songs and we all joined in.",
+      "The neighbour cried when we left, but I was thrilled, because I had never seen a big city before.",
+      "The teacher yelled, stop it this instant, and Betty and I only laughed louder, so she sent us out of the room.",
+      "I've forgotten the foreman's name, a tall fellow with a moustache, he lent us his horse to bring the hay in.",
+      "Then the mill closed down and the bus stopped running, so we girls walked into town for the Saturday dances.",
+      "Father told the young man, leave me alone, I need to think, and a week later he agreed and we had the wedding."
+    ]
+  },
+  "uk": {
+    "doubt": [
+      "Не хочу я про це розповідати. Ну, працювала я на цукровому заводі, у три зміни.",
+      "Чоловік мій з війни повернувся поранений, а далі про нього не питайте, не скажу, жили ми тоді в землянці.",
+      "Ми в п'ятдесятому переїхали на Донбас, батько пішов у шахту. А про те, що було потім, я говорити не буду.",
+      "Давайте цю тему облишимо, не хочеться мені. Весілля було в хаті, музики грали до ранку.",
+      "Ой, втомилася я вже. Ну, жили ми біля ставка, батько рибу ловив.",
+      "До школи ходили п'ять кілометрів пішки, взимку по снігу, давайте на сьогодні досить, сил уже нема.",
+      "Я сорок років у колгоспі трактористом пропрацював, щось голова розболілася, давайте закінчувати, звідти й на пенсію пішов.",
+      "Корову ми тримали, Лиску, молоко сусідам носили. Все, дитино, більше не можу, зморилася я.",
+      "Нічого я вже не пам'ятаю, доню, пам'ять зовсім погана стала. Знаю тільки, що народилася в селі під Полтавою.",
+      "Нас було шестеро дітей, я найменша, а так нічого не пригадую, усе з голови вилетіло.",
+      "Хата в нас була під соломою, з піччю, і все, далі як у тумані, нічого не згадується.",
+      "Не пам'ятаю я нічого, стара стала. Мама гарно вишивала, оце тільки й лишилося в голові.",
+      "Син мій торік помер, я як про нього говорю, то плачу, не можу. Він учителем був.",
+      "Ой, тяжко мені це згадувати, серце стискається. Сестричка моя в голод померла, зовсім маленька.",
+      "З Іваном ми п'ятдесят років прожили, душа болить і досі, сльози самі течуть, він мені щовесни бузок приносив.",
+      "Мама нас сама ростила, чотирьох. Пробачте, плачу, гірко мені зараз дуже."
+    ],
+    "plain": [
+      "Ми побралися в шістдесят другому, чи в шістдесят третьому, рік точно не пам'ятаю, а весілля гуляли три дні всім селом.",
+      "Після буряків я так втомлювалася, що падала на лаву не роззуваючись, а вранці знову на поле до схід сонця.",
+      "Бабуся нам завжди казала: годі бігати, йдіть їсти, а ми однаково до темряви на річці пропадали.",
+      "Брат, як з армії прийшов, ні слова про службу казати не хотів, а я йому вареники з вишнями ліпила.",
+      "Дід на старість усе забував, навіть як нас звати, але колядки свої співав до останнього, і ми підспівували.",
+      "Сусідка плакала, коли ми виїжджали, а я раділа, що в місто їдемо, я ж міста ніколи не бачила.",
+      "Вчителька крикнула: припиніть негайно! А ми з Галею ще дужче сміялися, то нас тоді з класу вигнали.",
+      "Як звали голову колгоспу, забула, вусатий такий був, він нам коней давав сіно возити, добрий чоловік.",
+      "Потім завод закрили, автобус до нас ходити перестав, і ми з дівчатами пішки в райцентр на танці бігали.",
+      "Батько сказав сватам: дайте мені спокій, я подумаю. А через тиждень сам погодився, і ми весілля справили."
+    ]
+  },
+  "tr": {
+    "doubt": [
+      "Bu konuyu konuşmak istemiyorum. Neyse, dokuma fabrikasında çalıştım, üç vardiya.",
+      "Kocam Almanya'ya işçi gitti, ondan sonrasını sorma, anlatmam, ben çocuklarla köyde kaldım.",
+      "Biz ellili yıllarda İzmir'e göçtük, babam limanda çalıştı. Ama sonra olanlardan bahsetmek istemem.",
+      "Bu bahsi kapatalım, canım istemiyor anlatmak. Düğünümüz köy meydanında oldu, davul zurna çaldı.",
+      "Of, yoruldum artık. Neyse, dere kenarında otururduk, babam balık tutardı.",
+      "Okula bir saat yürürdük, kışın karda, bugünlük bu kadar yeter evladım, hiç dermanım kalmadı.",
+      "Otuz yıl demiryolunda makinist olarak çalıştım, başım ağrımaya başladı, bıraksak artık, oradan emekli oldum.",
+      "Bir ineğimiz vardı, Sarıkız, sütünü komşulara verirdik. Tamam yavrum, daha fazla konuşamayacağım, çok yorgunum.",
+      "Hiçbir şey hatırlamıyorum kızım, hafızam kalmadı. Bir tek Sivas'ın köyünde doğduğumu biliyorum.",
+      "Yedi kardeştik, ben en küçükleriydim, gerisini hiç hatırlamıyorum, aklımdan hepsi uçup gitmiş.",
+      "Evimiz kerpiçtendi, damı topraktı, o kadar, ötesi sis gibi, aklıma hiçbir şey gelmiyor.",
+      "Ben artık bir şey hatırlayamıyorum, yaşlandım. Annem güzel dikiş dikerdi, aklımda sadece o kalmış.",
+      "Oğlum geçen sene vefat etti, onu anlatınca ağlıyorum, dayanamıyorum. Mühendisti kendisi.",
+      "Ah, bunu hatırlamak bana çok ağır geliyor, içim yanıyor. Küçük kız kardeşim kıtlık yılında öldü.",
+      "Rahmetli beyimle elli yıl yaşadık, hâlâ yüreğim sızlıyor, gözümden yaş geliyor, bana her bahar leylak getirirdi.",
+      "Annem bizi tek başına büyüttü, dört çocuğu. Kusura bakma, ağlıyorum, şu an çok acı çekiyorum."
+    ],
+    "plain": [
+      "Biz altmış ikide mi evlendik, altmış üçte mi, yılını tam hatırlamıyorum ama düğün üç gün üç gece sürdü.",
+      "Tarladan dönünce öyle yorulurdum ki ayakkabımla uyuyakalırdım, sabah ezanında yine tütüne giderdik.",
+      "Ninem hep bağırırdı, yeter artık koşmayın, gelin yemeğe diye, biz yine akşama kadar derede oynardık.",
+      "Abim askerden dönünce o günlerden tek kelime etmek istemedi, ben de ona her gün gözleme yapardım.",
+      "Dedem yaşlanınca her şeyi unuturdu, adımızı bile, ama türkülerini sonuna kadar söyledi, biz de eşlik ederdik.",
+      "Biz şehre taşınırken komşu teyze ağladı, ben ise sevindim, çünkü daha önce hiç şehir görmemiştim.",
+      "Öğretmen hemen kesin şunu diye bağırdı, Ayşe'yle ben daha çok güldük, sonra bizi sınıftan attı.",
+      "Muhtarın adını unuttum, uzun boylu bıyıklı bir adamdı, saman taşıyalım diye bize arabasını verirdi.",
+      "Sonra fabrika kapandı, otobüs de gelmez oldu, biz kızlarla kasabaya yürüyerek sinemaya giderdik.",
+      "Babam dünürcülere beni rahat bırakın, düşüneceğim demiş, bir hafta sonra razı olmuş, düğünü yaptık."
+    ]
+  }
+}

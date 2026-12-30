@@ -32,6 +32,7 @@ osmotr("8-01 8-03 Код подключения: срок вышел, невер
   await osm.check("Без интернета: «Нет связи», введённое не пропало", async () => {
     await kiosk.goto("/kiosk/connect");
     await kiosk.getByTestId("kiosk-connect-input").fill("AAAAAA");
+    await kiosk.waitForLoadState("networkidle").catch(() => undefined); // скрипты страницы нужны до обрыва сети
     await kiosk.context().setOffline(true);
     await kiosk.getByRole("button", { name: "Подключить" }).click();
     await expect(kiosk.getByText("Нет связи. Проверьте интернет и попробуйте ещё раз")).toBeVisible();
@@ -122,6 +123,11 @@ osmotr("8-04 8-05 8-06 8-07 8-09 8-40 Код волонтёра: пауза, с�
   });
   await osm.check("П-15: пауза прошла, экран сам вернул ввод кода (ждём минуту)", async () => {
     await must("паузе конец", db().from("org_tablets").update({ paused_until: ago(1000), bad_codes: 0 }).eq("id", id));
+    // минуты планшет считает по своим часам (components/kiosk/center/countdown.ts): в базе срок вышел, сдвигаем и часы страницы
+    await kiosk.evaluate(() => {
+      const now = Date.now;
+      Date.now = () => now() + 16 * 60_000;
+    });
     await expect(kiosk.getByTestId("kiosk-code-input")).toBeVisible({ timeout: 65_000 });
   }, { page: kiosk });
   await osm.check("После перезагрузки верный код открывает день", async () => {
@@ -206,6 +212,8 @@ osmotr("8-08 8-28 8-41 8-43 8-54 Прямые адреса, чужая и заб
       await k.goto(from);
       await expect(k).toHaveURL(new RegExp(`${to}$`));
       expect(await k.content()).not.toContain("Чужая Ольга");
+      // режим меняет сам экран запросом после загрузки: вернуть «запись» раньше него — планшет останется в показе
+      await expect.poll(async () => (await must<{ mode: string }[]>("режим", db().from("org_tablets").select("mode").eq("id", a.id)))[0]!.mode).toBe(to.endsWith("read") ? "read" : "show");
       await must("режим записи", db().from("org_tablets").update({ mode: "work" }).eq("id", a.id));
     }, { page: k });
   await osm.check("Ночь: день закрыт заданием, экран очереди сам просит код (ждём минуту)", async () => {

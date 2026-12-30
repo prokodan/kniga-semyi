@@ -35,8 +35,8 @@ export const REC_V3 = {
   info: cardCls("dark", "md", `${TEXT} text-on-dark`),
   /** «Спасибо! Рассказ сохранён.» */
   saved: `rounded-card-v3 border border-copper-light/60 bg-walnut-soft p-4 ${TEXT} text-paper`,
-  /** З1 (#2): та же плашка — поверх экрана сверху (под вырезом iPhone), без сдвига вёрстки; исчезает сама через 2,5 с */
-  toast: `pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto w-[calc(100%-2.5rem)] max-w-xl rounded-card-v3 border border-copper-light/60 bg-walnut-soft p-4 shadow-card ${TEXT} text-paper`,
+  /** З1 (#2): та же плашка — поверх экрана сверху, под строкой «Книга: …» (#1998), без сдвига вёрстки; исчезает сама через 2,5 с */
+  toast: `pointer-events-none fixed inset-x-0 top-[calc(4rem+env(safe-area-inset-top))] z-50 mx-auto w-[calc(100%-2.5rem)] max-w-xl rounded-card-v3 border border-copper-light/60 bg-walnut-soft p-4 shadow-card ${TEXT} text-paper`,
   /** ошибка — светлая плашка: цвет danger на орехе не читается */
   error: `rounded-card-v3 border border-danger/40 bg-paper p-4 ${TEXT} text-danger`,
   /** «Запись не отправлена. Пропустить вопрос и удалить её?» — рамка gold */
@@ -49,7 +49,7 @@ export const REC_V3 = {
   secondarySelf: buttonCls("secondary", "lg", "dark", "self-start"),
   /** тихая кнопка текстом (Пропустить, Вернуться позже, загрузить файл) */
   quiet:
-    "press inline-flex min-h-14 items-center justify-center rounded-button px-4 text-center text-lg text-on-dark underline-offset-4 hover:underline active:bg-walnut-soft disabled:opacity-50",
+    "press inline-flex min-h-14 items-center justify-center rounded-button px-2 text-center text-lg text-on-dark underline-offset-4 hover:underline active:bg-walnut-soft disabled:opacity-50",
   // ── низ экрана — запись (зона большого пальца)
   /** З1 (#2): низ с записью закреплён над нижней панелью Safari (safe-area) — круглая кнопка видна без прокрутки на 390×844 */
   bottom:
@@ -58,7 +58,7 @@ export const REC_V3 = {
   round:
     "group flex flex-col items-center gap-2 self-center rounded-card-v3 px-6 pt-2 pb-1 text-xl font-semibold text-paper focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-copper-light disabled:opacity-60",
   circleBox: "relative grid size-28 place-items-center",
-  circle: "relative grid size-28 place-items-center rounded-full bg-copper shadow-card transition-transform group-active:scale-95 motion-reduce:transition-none",
+  circle: "relative grid size-28 place-items-center rounded-full bg-copper shadow-card",
   /** статус записи и время; время — Inter (как в макете): у Cormorant «1» похожа на «I» («0:0I»), пожилому человеку не прочесть */
   status: `${TEXT} text-center text-on-dark`,
   timer: "font-sans text-5xl leading-none font-semibold tabular-nums",

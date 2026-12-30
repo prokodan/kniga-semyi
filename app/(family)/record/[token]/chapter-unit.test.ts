@@ -1,6 +1,6 @@
 // #414 п. 5: «Посмотреть главу» — глава = раздел (сборщик #407).
 import { describe, expect, it } from "vitest";
-import { finishedChapter, SECTION_NOTE, sectionChapterHref } from "./chapter-unit";
+import { finishedChapter, sectionNote, sectionChapterHref } from "./chapter-unit";
 
 const token = "a".repeat(64);
 
@@ -12,7 +12,7 @@ describe("finishedChapter — глава = раздел (сборщик #407)", 
     expect(u.href).toBe(`/f/${token}/chapter/roots`);
     // #436 / чат T: глава-раздел собирается не сразу — экран честно говорит, что будет по ссылке
     expect(u.lead).toBe("Глава «Корни» записана.");
-    expect(u.note).toBe(SECTION_NOTE);
+    expect(u.note).toBe(sectionNote());
   });
 
   it("история закончена, а раздел ещё нет — без кнопки; ещё уточняем или трудная тема — сразу дальше", () => {

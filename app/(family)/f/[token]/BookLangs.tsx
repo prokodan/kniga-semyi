@@ -11,7 +11,9 @@ import { useState } from "react";
 import { formatKzt } from "@/lib/payments/plans";
 import { LANG_LOCK_WARNING, type AddLangOffer } from "@/lib/payments/langs";
 import { BOOK_LANG_CHOICES, type BookLangChoice } from "@/lib/pipeline/langs";
+import type { BookLangRow } from "@/lib/book/lang-rows";
 import { useT } from "@/lib/i18n/client";
+import { errorText } from "@/lib/net-error";
 import { phrase } from "@/lib/i18n/phrases";
 
 export interface BookLangsChange {
@@ -20,6 +22,8 @@ export interface BookLangsChange {
   /** Докупленные языки: «казахский» */
   extras: string[];
   offers: AddLangOffer[];
+  /** #1932: варианты — нынешняя пара семьи (с галочкой), прежние и обычные (lib/book/lang-rows.ts) */
+  rows: BookLangRow[];
 }
 
 export function BookLangs({
@@ -35,12 +39,12 @@ export function BookLangs({
   compact?: boolean;
 }) {
   if (change?.locked && compact) return <BookLangsAddOnly token={token} change={change} />;
-  if (change) return <BookLangsChangeable token={token} current={current} change={change} />;
+  if (change) return <BookLangsChangeable token={token} change={change} />;
   return <BookLangsFree token={token} current={current} />;
 }
 
 /** #306: «Языки книги» с согласием, блокировкой и «Добавить язык». */
-function BookLangsChangeable({ token, current, change }: { token: string; current: BookLangChoice | null; change: BookLangsChange }) {
+function BookLangsChangeable({ token, change }: { token: string; change: BookLangsChange }) {
   const { t, locale } = useT();
   const enc = encodeURIComponent(token);
   return (
@@ -59,15 +63,15 @@ function BookLangsChangeable({ token, current, change }: { token: string; curren
         </p>
       )}
       <div role="radiogroup" aria-labelledby="book-langs" className="flex flex-col gap-2">
-        {BOOK_LANG_CHOICES.map((c) => {
-          const on = current === c.id;
+        {change.rows.map((c) => {
+          const on = c.on;
           const body = (
             <>
               <span className="text-lg font-semibold">
                 {on ? "✓ " : ""}
-                {phrase(locale, c.label)}
+                {c.hint ? phrase(locale, c.label) : c.label}
               </span>
-              <span className="text-sm text-muted">{phrase(locale, c.hint)}</span>
+              {c.hint ? <span className="text-sm text-muted">{phrase(locale, c.hint)}</span> : null}
             </>
           );
           const cls = `flex min-h-12 flex-col items-start rounded-card border px-4 py-3 text-left ${on ? "border-seal bg-paper-deep" : "border-line bg-paper"}`;
@@ -153,7 +157,7 @@ function BookLangsFree({ token, current }: { token: string; current: BookLangCho
       });
       router.refresh();
     } catch (e) {
-      setNote({ ok: false, text: e instanceof Error ? e.message : t("pay.err.net") });
+      setNote({ ok: false, text: errorText(e, t("act.err.net"), t("pay.err.save")) });
     } finally {
       setBusy(false);
     }

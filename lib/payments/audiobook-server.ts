@@ -26,7 +26,9 @@ import {
   type AudiobookRights,
 } from "./audiobook";
 import type { AudiobookSalePort } from "./audiobook-port";
+import { audiobookFailPath, paidPath } from "./paths";
 import { sumKey } from "./rod/view";
+import { startPayment } from "./start";
 import { orderWithPromo, promoView, type PromoCtx, type PromoView } from "./promo/checkout";
 import { familyDataRegion, loadPriceBook, paymentsV2, serverPayments } from "./server";
 import { PaymentError } from "./service";
@@ -193,9 +195,9 @@ export async function buyAudiobook(i: {
   promo?: PromoCtx | null;
   /** Р6б: сумма с экрана (экраны с Родом) */
   expectKzt?: number;
-}): Promise<{ orderId: string; amountKzt: number; demo: boolean; repeated: boolean; promo?: PromoView }> {
+}): Promise<{ orderId: string; amountKzt: number; demo: boolean; repeated: boolean; redirectUrl: string | null; promo?: PromoView }> {
   const item = await sellableItem(i.family, i.kind, i.lang);
-  const p = serverPayments();
+  const p = serverPayments({ payPage: (id) => `/checkout/${encodeURIComponent(i.token)}/pay?order=${id}` });
   const cart = {
     familyId: i.family.id,
     items: [item],
@@ -204,25 +206,14 @@ export async function buyAudiobook(i: {
     audiobookMain: familyBookLangs(i.family)[0] ?? null,
   };
   const r = i.promo ? await orderWithPromo(p, i.promo, cart) : await p.createOrder(cart);
-  let order = r.order;
-  if (order.status === "created" || order.status === "pending") {
-    const t = encodeURIComponent(i.token);
-    const start = await p.createPayment(order, {
-      returnUrl: `${i.origin}/extras/${t}`,
-      failUrl: `${i.origin}/checkout/${t}/plan`,
-      resultUrl: `${i.origin}/api/payments/webhook/${order.provider}`,
-    });
-    order = start.order;
-    if (start.confirmation) {
-      const w = await p.handleWebhook(order.provider, start.confirmation.rawBody, start.confirmation.signature);
-      if (!w.ok) throw new Error(`payments: уведомление демо не принято (${w.code})`);
-      order = (await p.getStatus(order.id)) ?? order;
-    }
-  }
+  const { order, redirectUrl } = await startPayment(p, r.order, { origin: i.origin, paid: paidPath(i.token), failed: audiobookFailPath(i.token, i.kind, i.lang) });
+  const done = { orderId: order.id, amountKzt: order.amount_kzt, demo: order.mode === "demo", repeated: !r.created, ...("promo" in r && r.promo ? { promo: r.promo as PromoView } : {}) };
+  // банк: запись откроет его уведомление (onPaid → audiobookAfterPaid)
+  if (order.status !== "paid" && redirectUrl) return { ...done, redirectUrl };
   if (order.status !== "paid") throw PaymentError.of("not_paid", "api.pay.failed");
   // права — правда: запись аудиокниги досоздаётся и при повторе (onPaid мог не дойти до порта)
   await syncAudiobooks(i.family.id, audiobookSalePort({ origin: i.origin })).catch((e: unknown) => console.warn(`[audiobook] записи после оплаты: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`));
-  return { orderId: order.id, amountKzt: order.amount_kzt, demo: order.mode === "demo", repeated: !r.created, ...("promo" in r && r.promo ? { promo: r.promo as PromoView } : {}) };
+  return { ...done, redirectUrl: null };
 }
 
 /** Расчёт с промокодом для экрана — тот же расчёт, что у заказа. */

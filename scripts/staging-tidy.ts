@@ -43,6 +43,7 @@ async function main() {
   out(`### Тестовые семьи staging\n\n- **Удалить сейчас:** ${plan.remove.length}\n- **Ждут ${KEEP_DAYS} дней:** ${plan.young}\n- **Отложено до завтра:** ${plan.left}\n- **Без метки, не трогаем:** ${plan.unmarked}\n`);
   if (!plan.remove.length || e.TIDY_APPLY !== "1") return;
   assertStagingDb(e.STG_DB_URL);
+  if (e.STG_KEYSTORE_DB_URL?.trim()) assertStagingDb(e.STG_KEYSTORE_DB_URL);
   const res = spawnSync("npx", ["tsx", "scripts/delete-families.ts"], {
     stdio: "inherit",
     env: {
@@ -51,6 +52,7 @@ async function main() {
       NEXT_PUBLIC_SUPABASE_URL: e.STG_SB_URL,
       SUPABASE_SERVICE_ROLE_KEY: e.STG_SB_KEY,
       DELETE_DB_URL: e.STG_DB_URL,
+      DELETE_KEYSTORE_URL: e.STG_KEYSTORE_DB_URL,
       DELETE_FAMILIES: plan.remove.join(","),
       DELETE_APPLY: "1",
       DELETE_CONFIRM: confirmPhrase(plan.remove.length),

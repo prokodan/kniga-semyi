@@ -238,6 +238,17 @@ describe("три способа передают книгу", () => {
     expect(await owner(b.id)).toBe(family.id);
   });
 
+  it("«кому книга» решает передача: «пока в центре» становится «семье позже», выбор сотрудника не трогаем", async () => {
+    const [b, own] = [await book(), await book(A, "Пример Второй")];
+    await employee(A);
+    expect(b.row().plan).toBe("center");
+    await made("card", b.id);
+    expect(b.row()).toMatchObject({ plan: "later", custody: "center" });
+    own.row().plan = "now";
+    await made("link", own.id);
+    expect(own.row().plan).toBe("now");
+  });
+
   it("ссылка: письмо семье с адресом /take, не больше трёх; плохой адрес не уходит", async () => {
     const b = await book();
     await employee(A);
@@ -373,6 +384,19 @@ describe("согласие на показ, связанные книги, от�
     expect([b.row().show_staff, b.row().show_screen]).toEqual([true, false]);
   });
 
+  it("#1952: забрали две книги разом — и текст о них во множественном числе", async () => {
+    const [b, c] = [await book(), await book()];
+    const id = randomUUID();
+    const tokenHmac = hashToken(tokenOf(id), PEPPER);
+    expect((await hand.open(A, { id, tokenHmac, kind: "tablet", familyIds: [b.id, c.id], expiresAt: new Date(Date.now() + 600_000).toISOString(), by: null, actor: { kind: "manager", ref: null } })).r).toBe("ok");
+    const me = await login();
+    expect((await hand.claim(tokenHmac, { accountId: me.id, nameEnc: null }, new Date().toISOString())).r).toBe("done");
+    const page = await take(tokenOf(id));
+    expect(page).toContain("Книги теперь ваши");
+    expect(page).toContain("Правите и показываете их только вы");
+    expect(page).not.toContain("показываете её только вы");
+  });
+
   it("не связанную книгу вместе не передать", async () => {
     const [b, c] = [await book(), await book()];
     await employee(A);
@@ -418,9 +442,15 @@ describe("удаление и уход центра", () => {
     expect(await deletionScheduledAt(b.id)).toBeNull();
     expect(await went(eraseAction(form({ book: b.id, asked: "on" })))).toContain("r=erase_on");
     expect(await deletionScheduledAt(b.id)).not.toBeNull();
+    // #1953: в списке и вверху карточки — «Книга удаляется», а не «Ждёт передачи семье»
+    const shown = await open("app/center/books/page.tsx");
+    expect(shown).toContain('data-testid="book-erasing"');
+    expect(shown).toMatch(/Книга удаляется\. Исчезнет \d/);
+    expect(await open("app/center/books/[id]/page.tsx", { id: b.id })).toContain('data-testid="book-erasing"');
     expect((await live(A, b.id))!.status).toBe("revoked");
     expect(await went(createAction(form({ book: b.id, kind: "card" })))).toContain("r=deleting");
     expect(await went(keepAction(form({ book: b.id })))).toContain("r=erase_off");
+    expect(await open("app/center/books/page.tsx")).not.toContain("book-erasing");
     expect(await deletionScheduledAt(b.id)).toBeNull();
     expect(log.map((l) => [l.actor_id, l.action])).toEqual([[`org:${A}`, "delete_request"], [`org:${A}`, "delete_cancel"]]);
     expect(b.row().show_screen).toBe(false);
@@ -453,6 +483,29 @@ describe("удаление и уход центра", () => {
     expect(await owner(given.id)).toBe(family.id);
     boss.back();
     expect(await went(createAction(form({ book: mine.id, kind: "card" })))).toBe("→ /center");
+  });
+
+  it("#1871: семья ждёт книгу закрытого центра — руководителю письма нет, команде уходит строка в бот без имён", async () => {
+    const b = await book();
+    await employee(A, "manager");
+    const { token } = await made("card", b.id);
+    center.orgs.get(A)!.status = "closed";
+    mail.mockClear();
+    const said: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_u: unknown, init?: { body?: unknown }) => (said.push(String(init?.body)), Response.json({ ok: true, result: { message_id: 1 } }))));
+    for (const k of ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"]) vi.stubEnv(k, "1");
+    try {
+      const family = await login();
+      expect(await went(takeAction(form({ token, name: "Пример Внук" })))).toBe(`→ /take/${token}`);
+      expect(letters()).toEqual([]);
+      expect(said).toHaveLength(1);
+      expect(said[0]).toContain("Семья ждёт книгу закрытого центра");
+      expect(said[0]).toContain(`/admin/centers/${A}/leave`);
+      expect(said[0]).not.toMatch(new RegExp(`Внук|Рассказчик|${token}|${family.email}`));
+    } finally {
+      vi.unstubAllGlobals();
+      center.orgs.get(A)!.status = "active";
+    }
   });
 
   it("передумали: 30 дней можно, потом нет", async () => {

@@ -3,9 +3,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Badge, btnCls, btnGhostCls, Card, fmtTime, Notice } from "@/components/admin/ui";
-import { flag } from "@/lib/flags";
-import { requireActor } from "@/lib/authz/server";
+import { Confirm } from "@/components/admin/Confirm";
+import { Badge, btnCls, Card, fmtTime, Notice } from "@/components/admin/ui";
+import { ActionForm, SubmitButton } from "@/components/ui/form";
+import { rodBuilt } from "@/lib/rod/shown";
+import { allowed, requireActor } from "@/lib/authz/server";
 import { isAdminConfigured } from "../ai/_lib/session";
 import { loadRequests } from "./_lib/load";
 import { daysLeft, requestView, sortRequests } from "./_lib/view";
@@ -15,11 +17,12 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Просьбы «уберите меня» · админка · Книга семьи", robots: { index: false, follow: false } };
 
 export default async function RodRequestsPage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string }> }) {
-  if (!flag("rod_v1")) notFound();
+  if (!rodBuilt()) notFound();
   if (!isAdminConfigured() || !(await requireActor("staff", { action: "service_view" }).then(() => true, () => false))) redirect("/admin");
   const sp = await searchParams;
   const { rows, broken } = await loadRequests();
   const now = new Date();
+  const canOpen = await allowed("staff", { action: "open_grant" });
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-4 px-4 py-6 sm:px-6">
       <header className="flex min-h-14 items-center justify-between gap-3 border-b border-line pb-3">
@@ -27,9 +30,6 @@ export default async function RodRequestsPage({ searchParams }: { searchParams: 
           <p className="text-xs tracking-widest text-muted uppercase">Книга семьи · админка</p>
           <h1 className="font-serif text-2xl">Просьбы «уберите меня»</h1>
         </div>
-        <Link href="/admin" className="flex min-h-12 items-center rounded-button border border-line bg-paper px-4">
-          ← Пульт
-        </Link>
       </header>
       {sp.ok ? <Notice tone="ok">{sp.ok}</Notice> : null}
       {sp.err ? <Notice tone="err">{sp.err}</Notice> : null}
@@ -42,19 +42,24 @@ export default async function RodRequestsPage({ searchParams }: { searchParams: 
       {rows.length > 0 ? (
         <ul className="flex flex-col gap-3" data-testid="rod-requests">
           {sortRequests(rows).map((r) => {
-            const v = requestView(r, now);
+            const v = requestView(r, now, { canOpen });
             return (
               <li key={r.id} data-testid="rod-request">
                 <Card>
                   <p className="text-sm text-muted">
                     № <span className="font-mono">{r.id.slice(0, 8)}</span> · книга{" "}
-                    <Link className="font-mono underline" href={`/admin/families#family-${r.family_id}`}>
+                    <Link className="font-mono underline" href={`/admin/families?family=${r.family_id.slice(0, 8)}#family-${r.family_id}`}>
                       {r.family_id.slice(0, 8)}
                     </Link>{" "}
                     · {r.region} · {fmtTime(r.created_at)}
                   </p>
                   <p className="font-semibold">{v.title}</p>
                   <p className="text-ink-soft">{v.hint}</p>
+                  {v.access ? (
+                    <Link href={v.access} className="flex min-h-12 items-center underline">
+                      Открыть данные семьи
+                    </Link>
+                  ) : null}
                   <p className="text-sm">
                     {r.answered_at ? (
                       <Badge tone="ok">Просившему ответили {fmtTime(r.answered_at)}</Badge>
@@ -63,21 +68,29 @@ export default async function RodRequestsPage({ searchParams }: { searchParams: 
                     )}
                   </p>
                   {v.canAnswer || v.canClose ? (
-                    <form action={personRequestAction} className="flex flex-wrap gap-2">
-                      <input type="hidden" name="id" value={r.id} />
-                      <input type="hidden" name="family" value={r.family_id} />
-                      <input type="hidden" name="region" value={r.region} />
+                    <div className="flex flex-wrap items-start gap-2">
                       {v.canAnswer ? (
-                        <button name="act" value="answered" className={btnCls}>
-                          Ответили просившему
-                        </button>
+                        <ActionForm action={personRequestAction}>
+                          <input type="hidden" name="id" value={r.id} />
+                          <input type="hidden" name="family" value={r.family_id} />
+                          <input type="hidden" name="region" value={r.region} />
+                          <input type="hidden" name="act" value="answered" />
+                          <SubmitButton busy="save" className={btnCls}>
+                            Ответили просившему
+                          </SubmitButton>
+                        </ActionForm>
                       ) : null}
                       {v.canClose ? (
-                        <button name="act" value="closed" className={btnGhostCls}>
-                          Закрыть просьбу
-                        </button>
+                        <Confirm
+                          action={personRequestAction}
+                          label="Закрыть просьбу"
+                          question="Просьба уйдёт из очереди, открыть её снова нельзя. Закрывайте, когда всё сделано или просьба ошибочная."
+                          yes="Да, закрыть"
+                          busy="save"
+                          fields={{ id: r.id, family: r.family_id, region: r.region, act: "closed" }}
+                        />
                       ) : null}
-                    </form>
+                    </div>
                   ) : null}
                 </Card>
               </li>

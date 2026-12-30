@@ -123,3 +123,48 @@ test("/legal/consent: короткий текст, версия и «Назад�
   // неизвестный документ — 404
   expect((await page.request.get("/legal/unknown")).status()).toBe(404);
 });
+
+// #1715 (флаг consent_v3): семье из Казахстана предлагаем второе согласие. Книга открыта и без него; дать и отозвать — на одном экране
+test("второе согласие: карточка в книге → отдельная пустая галочка → согласие есть → отозвали", async ({ page }) => {
+  await page.setViewportSize(SIZE);
+  const res = await page.request.post("/api/families", { multipart: { region: "KZ", name: `Книга семьи E2E за рубеж ${Date.now().toString(36)}`, storytellerName: "Бабушка Роза" } });
+  const { token, storytellerId } = (await res.json()) as { token: string; storytellerId: string };
+  expect((await page.request.post("/api/consent/agree", { headers: { "x-family-token": token }, data: { storytellerId, agree: true } })).status()).toBe(200);
+
+  const card = page.getByTestId("hub-abroad");
+  await page.goto(`/f/${token}`);
+  await expect(card).toHaveAttribute("data-state", "none");
+  await card.click();
+  await page.waitForURL(new RegExp(`/consent/${token}$`));
+  await expect(page.getByRole("heading", { level: 1, name: "Ещё одно согласие" })).toBeVisible();
+  const box = page.getByTestId("cross-border").getByRole("checkbox");
+  await expect(page.getByRole("checkbox")).toHaveCount(1);
+  await expect(box).not.toBeChecked();
+  const agree = page.getByRole("button", { name: "Согласиться" });
+  await expect(agree).toBeDisabled();
+  expect((await agree.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(SIZE.width);
+  await shot(page, "07-abroad");
+  await expect(async () => {
+    await box.check();
+    await expect(agree).toBeEnabled({ timeout: 1_000 });
+  }).toPass();
+  await agree.click();
+  await page.waitForURL(new RegExp(`/f/${token}$`));
+  await expect(card).toHaveAttribute("data-state", "given");
+
+  await page.goto(`/consent/${token}`);
+  const given = page.getByTestId("cross-border-given");
+  const yes = given.getByRole("button", { name: "Да, отозвать" });
+  await expect(async () => {
+    await given.getByRole("button", { name: "Отозвать согласие" }).click({ timeout: 1_000 });
+    await expect(yes).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await shot(page, "08-abroad-withdraw");
+  await yes.click();
+  await expect(page.getByText("Вы отозвали это согласие.", { exact: false })).toBeVisible();
+  await expect(box).not.toBeChecked();
+  // запись открыта: книга хранится не в Казахстане
+  await page.goto(`/record/${token}`);
+  await expect(page).toHaveURL(new RegExp(`/record/${token}`));
+});

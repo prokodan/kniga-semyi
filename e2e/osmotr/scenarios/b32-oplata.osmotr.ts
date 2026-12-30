@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { promoHash } from "@/lib/payments/promo/core";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
 import { E2E_ENV } from "../../env";
+import { openPromo } from "../../plan-shop";
 import { skipWelcome } from "../../support";
 import { FEDOR, nashi, priglasit, prishla, put, zapros } from "../b32-rod";
 import { ANGL, admin, db, eshche, glava, must, rows, setEst, setiNet, skazano, ushlo, vidno, vladelec, type Kniga } from "../b32-support";
@@ -21,7 +22,7 @@ const kupit = async (page: Page, b: Kniga, sum?: number) => {
   if (sum) await expect(page.getByTestId("checkout-total")).toHaveText(kzt(sum));
   const n = (await oplachennye(b.id)).length;
   await page.getByTestId("checkout-pay").click();
-  await page.waitForURL(/\/extras\/[^/?]+\?paid=1/);
+  await page.waitForURL(/\/f\/[^/?]+\?paid=1/);
   const all = await oplachennye(b.id);
   expect(all).toHaveLength(n + 1);
   if (sum) expect(all.at(-1)!.amount_kzt).toBe(sum);
@@ -82,7 +83,7 @@ osmotr("Нет сети и двойное нажатие: язык, аудиок
     if (dva) await k.dblclick();
     else await k.click();
   };
-  await bezSeti("11-27", "Книга", () => naOplatu(page, T), nazhat("checkout-pay"), () => page.waitForURL(/\/extras\/[^/?]+\?paid=1/), "")();
+  await bezSeti("11-27", "Книга", () => naOplatu(page, T), nazhat("checkout-pay"), () => page.waitForURL(/\/f\/[^/?]+\?paid=1/), "")();
   // до языка: пока главы переводятся, сказка закрыта (#1944)
   await bezSeti("11-28", "Сказка", async () => void (await page.goto(`/checkout/${T}/plan`)), nazhat("tale-buy"), () => page.waitForURL(/tale=ok/), "extra.tale")();
   await osm.check("11-28 Сказка написана", async () => {
@@ -153,7 +154,7 @@ osmotr("Оплата: закрыли вкладку, ответ потерян, 
   });
   await osm.step("11-09 Нажали «Оплатить» ещё раз: заказ тот же", async () => {
     if (!/paid=1/.test(page.url())) await page.getByTestId("checkout-pay").click();
-    await page.waitForURL(/\/extras\/[^/?]+\?paid=1/);
+    await page.waitForURL(/\/f\/[^/?]+\?paid=1/);
   });
   await osm.check("11-09 11-21 Один заказ, одно списание", async () => {
     const z = await zakazy(b.id);
@@ -256,8 +257,14 @@ osmotr("Двойная сборка PDF", { role: "владелец", timeoutMin
   await glava(b.id);
   await osm.step("11-30 Двойное нажатие сборки", async () => {
     await page.goto(`/book/${b.token}`);
-    await page.getByRole("button", { name: /Собрать/ }).first().dblclick();
-    await expect(page.getByRole("link", { name: /Открыть/ }).first()).toBeVisible({ timeout: 180_000 });
+    // steps_forward: первый PDF собирается сам, как только открыли страницу, — тогда нажимать нечего
+    const knopka = page.getByRole("button", { name: /Собрать/ }).first();
+    const gotovo = page.getByRole("link", { name: /Открыть/ }).first();
+    const sama = page.getByRole("progressbar").or(gotovo);
+    await expect(knopka.or(sama).first()).toBeVisible({ timeout: 30_000 });
+    if (await knopka.isVisible()) await knopka.dblclick();
+    else osm.note("собирается сама, кнопки «Собрать» нет");
+    await expect(gotovo).toBeVisible({ timeout: 180_000 });
   });
   await osm.check("11-30 Второе устройство тоже нажало: «уже собирается», файл один", async () => {
     const h = { "x-family-token": b.token };
@@ -441,8 +448,8 @@ osmotr("Письмо с промокодом", { role: "команда", timeout
     const email = komu;
     const b = await vladelec(osm, { what: "промокод", narrator: "Анна", page: p, email });
     await naOplatu(p, b.token);
-    await p.getByTestId("promo-open").click();
-    await p.locator("main").getByRole("textbox").last().fill(code);
+    await openPromo(p);
+    await p.locator("#promo-code").fill(code);
     await p.getByTestId("promo-apply").click();
     await expect(p.getByTestId("checkout-total")).toHaveText(kzt(7_450));
   }, { page: p });

@@ -1,7 +1,7 @@
 // Б3-3, область 10: «Качество» — 10-75…10-84, А-2.
 import { randomUUID } from "node:crypto";
 import { test, type Page } from "@playwright/test";
-import { db, expect, must, press, seen, team, where, settle } from "../b33";
+import { db, expect, must, press, pressAsked, seen, team, where, settle } from "../b33";
 import { osmotr } from "../stand";
 
 test.describe.configure({ mode: "default" });
@@ -29,16 +29,16 @@ const statusOf = async (id: string) => {
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const idle = (p: Page) => settle(p);
 
-osmotr("10-75 Качество «Сейчас»: готовые наборы и напоминание", { role: "лаборатория" }, async ({ osm }) => {
-  const { page: p } = await team(osm, "lab", "/admin/quality");
-  await osm.check("Экран «Сейчас»", async () => {
-    await p.goto("/admin/quality");
-    await expect(p.getByTestId("quality-now")).toBeVisible();
+osmotr("10-75 «Задания носителям»: готовые наборы и напоминание", { role: "лаборатория" }, async ({ osm }) => {
+  const { page: p } = await team(osm, "lab", "/admin/reviews");
+  await osm.check("«Проверка перевода: ссылка на 10 минут»", async () => {
+    await p.goto("/admin/reviews");
+    await expect(p.getByRole("heading", { name: "Проверка перевода: ссылка на 10 минут" })).toBeVisible();
     osm.note(`кнопки: ${flat((await p.getByRole("button", { name: /Выдать/ }).allInnerTexts()).join(" | "))}`);
   }, { page: p });
   await osm.check("«Выдать: …» — ссылка и текст для WhatsApp", async () => {
     await idle(p);
-    await p.locator("input[name=reviewer]").first().fill("Бота Т.");
+    await p.getByTestId("preset-reviewer").fill("Бота Т.");
     await p.locator('[data-testid^="preset-"]').filter({ hasText: /Выдать/ }).first().click();
     const made = p.getByTestId("preset-created");
     await expect(made).toBeVisible({ timeout: 40_000 });
@@ -57,40 +57,48 @@ osmotr("10-75 Качество «Сейчас»: готовые наборы и 
     await p.getByRole("button", { name: /Ещё ссылку/ }).click();
     await expect(p.getByTestId("preset-created")).toBeHidden();
     await idle(p);
-    osm.note(flat(await p.getByTestId("reviewer-progress").first().innerText()));
+    osm.note(flat(await p.getByTestId("check-progress").first().innerText()));
     await p.locator('[data-testid^="remind-"]').filter({ hasText: /Напомин/ }).first().click();
     osm.note(`напоминание: ${flat(await p.getByTestId("remind-text").first().innerText()).replace(/https?:\S+/g, "<ссылка>")}`);
   }, { page: p });
 });
 
-osmotr("10-76 Находки: принять, отклонить, второй, вернуть, собрать · А-2", { role: "лаборатория" }, async ({ osm }) => {
-  const { page: p } = await team(osm, "lab", "/admin/quality");
+osmotr("10-76 Находки: принять, отклонить, второй, вернуть, собрать · А-2", { role: "суперадмин, лаборатория" }, async ({ osm }) => {
+  const LIST = "/admin/languages/decisions?view=list";
+  const { page: lab } = await team(osm, "lab", LIST);
+  const { page: p } = await team(osm, "superadmin", LIST);
   const [a, b, c] = [await finding("обращение к внукам"), await finding("порядок слов"), await finding("имя с ошибкой", { component: "names" })];
   const card = (id: string) => p.locator(`[data-finding-card="${id}"]`);
   await osm.check("Три находки на экране", async () => {
-    await p.goto("/admin/quality");
+    await p.goto(LIST);
     await expect(card(a)).toBeVisible();
     osm.note(flat(await card(a).innerText()));
   }, { page: p });
-  await osm.check("А-2: лаборатория принимает, отклоняет, спрашивает второго", async () => {
+  await osm.check("А-2: лаборатория видит, но не решает", async () => {
+    await lab.goto(LIST);
+    await expect(lab.locator(`[data-finding-card="${a}"]`)).toBeVisible();
+    await expect(lab.getByText("Принимает и отклоняет замечания только суперадмин")).toBeVisible();
+    await expect(lab.locator('[data-testid^="decide-"], [data-testid^="propose-"]')).toHaveCount(0);
+  }, { page: lab });
+  await osm.check("Суперадмин принимает, отклоняет, спрашивает второго", async () => {
     osm.note(`принять: ${await press(p, card(a).getByTestId("decide-accept"))} → ${await statusOf(a)}`);
     osm.note(`отклонить: ${await press(p, card(b).getByTestId("decide-reject"))} → ${await statusOf(b)}`);
     osm.note(`второй: ${await press(p, card(c).getByTestId("decide-second"))} → ${await statusOf(c)}`);
   }, { page: p });
   await osm.check("«Вернуть к решению»", async () => {
-    await p.goto("/admin/quality");
+    await p.goto(LIST);
     const back = p.getByRole("button", { name: "Вернуть к решению" });
     osm.note(`кнопок «Вернуть»: ${await back.count()}`);
     osm.note(`вернуть: ${await press(p, back.first())} → ${await statusOf(a)}, ${await statusOf(c)}`);
-    await p.goto("/admin/quality");
+    await p.goto(LIST);
   }, { page: p });
   await osm.check("«Собрать предложение … из N принятых»", async () => {
     if ((await card(a).count()) > 0) osm.note(await press(p, card(a).getByTestId("decide-accept")));
-    await p.goto("/admin/quality");
+    await p.goto(LIST);
     osm.note(`ответ: ${await press(p, p.getByTestId("propose-ru-kk"))}`);
   }, { page: p });
-  await osm.check("Решения в «Истории»", async () => {
-    await p.goto("/admin/quality/history");
+  await osm.check("«Правки перед выпуском» → «Прошлые»", async () => {
+    await p.goto("/admin/quality/changes?view=past");
     osm.note(await seen(p, "main", 600));
   }, { page: p });
 });
@@ -136,12 +144,13 @@ osmotr("10-77 Банк: личность, текст, архив, непонят
   }, { page: p });
   await osm.check("«Непонятен оригинал»: «Текст в архив» и «Оставить»", async () => {
     const link = randomUUID();
-    await must("ссылка", db().from("review_links").insert({ id: link, token_hash: randomUUID(), pair: "ru-kk", mode: "texts", reviewer_label: "Б. З.", items_set: "bank", expires_at: new Date(Date.now() + 86_400_000).toISOString() }));
+    await must("ссылка", db().from("review_links").insert({ id: link, token_hash: randomUUID(), pair: "ru-kk", kind: "text", mode: "texts", reviewer_label: "Б. З.", items_set: "bank", expires_at: new Date(Date.now() + 86_400_000).toISOString() }));
     const items = [randomUUID(), randomUUID()];
     await must("тексты", db().from("review_items").insert(items.map((id, i) => ({ id, link_id: link, position: i, kind: "chapter", source_lang: "ru", target_lang: "kk", title: `Непонятный ${i + 1}`, source_text: "Первый абзац оригинала.\n\nВторой абзац.", model_text: "Бірінші абзац.\n\nЕкінші абзац.", persona: "bank:b33" }))));
-    await must("отзывы", db().from("review_feedback").insert(items.map((item_id) => ({ item_id, paragraph: -1, terms: { skip: "orig_unclear", orig: true }, comment: "Выдумка: оригинал непонятен", skipped: true }))));
-    await p.goto("/admin/quality");
+    await must("отзывы", db().from("review_feedback").insert(items.map((item_id) => ({ item_id, paragraph: -1, terms: { $: { skip: "orig_unclear", orig: true } }, comment: "Выдумка: оригинал непонятен", skipped: true }))));
+    await p.goto("/admin/quality/bank");
     const cards = p.locator("[data-bank-card]");
+    await expect(cards.first()).toBeVisible();
     osm.note(`карточек банка: ${await cards.count()}; отзывы: ${await seen(p, "#bank", 200).catch(() => "нет раздела")}`);
     if (await cards.count()) osm.note(`архив: ${await press(p, p.getByTestId("bank-archive").first())}`);
     if (await cards.count()) osm.note(`оставить: ${await press(p, p.getByTestId("bank-keep").first())}`);
@@ -154,13 +163,16 @@ osmotr("10-77 Банк: личность, текст, архив, непонят
 });
 
 osmotr("10-79 Проверки: выбор материала, срок, отзыв ссылки", { role: "лаборатория" }, async ({ osm }) => {
-  const { page: p } = await team(osm, "lab", "/admin/quality/checks");
+  const { page: p } = await team(osm, "lab", "/admin/reviews");
+  /** Своя ссылка: на странице рядом стоят ещё готовый набор и задания по языкам. */
+  const own = () => p.locator("form").filter({ has: p.locator('input[name=pair]') });
   await osm.check("Форма: ноль текстов — кнопка неактивна", async () => {
-    await p.goto("/admin/quality/checks");
+    await p.goto("/admin/quality/checks"); // 3А: прежний адрес ведёт на «Задания носителям»
+    await expect(p).toHaveURL(/\/admin\/reviews/);
     await idle(p);
-    await p.locator('input[name=pair][value="ru-kk"]').check();
-    await p.getByLabel(/Имя/).fill("Бота Т.");
-    const make = p.getByRole("button", { name: /Создать ссылку/ });
+    await own().locator('input[name=pair][value="ru-kk"]').check();
+    await own().locator("input[name=reviewer]").fill("Бота Т.");
+    const make = own().getByRole("button", { name: /Создать ссылку/ });
     osm.note(`кнопка при нуле: ${flat(await make.innerText())}, активна: ${await make.isEnabled()}`);
     expect(await make.isEnabled()).toBe(false);
   }, { page: p });
@@ -179,12 +191,12 @@ osmotr("10-79 Проверки: выбор материала, срок, отз�
     const boxes = p.locator("[data-material] input[type=checkbox]:not([disabled])");
     await boxes.nth(0).check();
     await boxes.nth(1).check();
-    const days = p.locator("[name=days]");
+    const days = own().locator("[name=days]");
     if (await days.count()) {
       if ((await days.first().evaluate((e) => e.tagName)) === "SELECT") await days.first().selectOption({ index: 0 });
       else await days.first().fill("3");
     } else osm.note("поля срока с именем days нет");
-    await p.getByRole("button", { name: /Создать ссылку/ }).click();
+    await own().getByRole("button", { name: /Создать ссылку/ }).click();
     await expect(p.getByTestId("check-created")).toBeVisible({ timeout: 40_000 });
     const url = flat((await p.getByTestId("check-url").textContent()) ?? "");
     osm.secret(url);
@@ -194,25 +206,26 @@ osmotr("10-79 Проверки: выбор материала, срок, отз�
     const path = new URL(url).pathname;
     osm.note(`у носителя: ${(await n.goto(path))?.status()}`);
     await osm.step("Страница носителя", async () => undefined, { page: n });
-    await p.getByRole("button", { name: /Ещё ссылку/ }).click();
+    await p.getByTestId("check-created").getByRole("button", { name: /Ещё ссылку/ }).click();
     await idle(p);
     await expect(p.getByTestId("check-created")).toBeHidden();
     osm.note(flat(await p.locator("[data-check-link]").first().innerText()));
-    p.once("dialog", (d) => void d.accept());
-    osm.note(`отозвать: ${await press(p, p.getByRole("button", { name: "Отозвать" }).first())}; ${flat(await p.getByTestId("check-phase").first().innerText())}`);
+    osm.note(`отозвать: ${await pressAsked(p, p.locator("[data-check-link]").first(), "Отозвать", "Да, отозвать")}; ${flat(await p.getByTestId("check-phase").first().innerText())}`);
     osm.note(`после отзыва: ${(await n.goto(path))?.status()} ${await seen(n, "main", 200)}`);
     await osm.step("Отозванная ссылка", async () => undefined, { page: n });
   }, { page: p, shot: false });
 });
 
-osmotr("10-80 Находки: скрыть, вернуть, показать все · 10-81", { role: "лаборатория" }, async ({ osm }) => {
-  const { page: p } = await team(osm, "lab", "/admin/quality/findings");
+osmotr("10-80 Находки: скрыть, вернуть, показать все · 10-81", { role: "суперадмин, лаборатория" }, async ({ osm }) => {
+  const LIST = "/admin/languages/decisions?view=list&pair=ru-kk";
+  const { page: p } = await team(osm, "superadmin", LIST);
+  const { page: lab } = await team(osm, "lab", LIST);
   const a = await finding("скрываемая находка");
   await finding("озвучка вопроса", { component: "voice", fix: { kind: "none", wrong: "ударение", right: "" } });
   await finding("правило проверки", { component: "check_rule" });
   await finding("слабая модель", { component: "model_route" });
   await osm.check("Находки по компонентам", async () => {
-    await p.goto("/admin/quality/findings?pair=ru-kk");
+    await p.goto(LIST);
     await expect(p.getByTestId("quality-findings")).toBeVisible();
     osm.note(flat(await p.getByTestId("findings-summary").innerText()));
     osm.note(`кнопки: ${flat([...new Set(await p.locator("main button").allInnerTexts())].join(" | "))}`);
@@ -220,29 +233,33 @@ osmotr("10-80 Находки: скрыть, вернуть, показать в�
   await osm.check("«Скрыть» → «Показать все, со скрытыми» → «Вернуть»", async () => {
     const row = p.locator("[data-finding]").filter({ hasText: "скрываемая находка" }).first();
     osm.note(`скрыть: ${await press(p, row.getByRole("button", { name: "Скрыть" }))} → ${await statusOf(a)}`);
-    await p.goto("/admin/quality/findings?pair=ru-kk");
+    await p.goto(LIST);
     osm.note(`видна после скрытия: ${await row.count()}`);
     await p.getByText(/Показать все, со скрытыми/).first().click();
     await idle(p);
     osm.note(`со скрытыми: ${await row.count()}; вернуть: ${await press(p, row.getByRole("button", { name: "Вернуть" }))} → ${await statusOf(a)}`);
   }, { page: p });
-  await osm.check("«Разобрать сейчас» и «Завести issue» без ключа GitHub", async () => {
+  await osm.check("«Разобрать сейчас» и «Завести задачу» без ключа GitHub", async () => {
     osm.note(`разбор: ${await press(p, p.getByTestId("digest-now"))}`);
-    const issue = p.getByRole("button", { name: /Завести issue/ });
-    osm.note(`кнопок «Завести issue»: ${await issue.count()}`);
+    const issue = p.getByRole("button", { name: /Завести задачу/ });
+    osm.note(`кнопок «Завести задачу»: ${await issue.count()}`);
     if (await issue.first().isEnabled()) osm.note(await press(p, issue.first()));
     else osm.note("кнопка неактивна");
   }, { page: p });
   await osm.check("10-81: где видна «Принять озвучку» (не нажимаем)", async () => {
-    await p.goto("/admin/quality/findings?pair=ru-kk");
-    osm.note(`лаборатория, «Находки»: ${await p.getByTestId("promote-voice").count()}`);
+    await lab.goto(LIST);
+    await expect(lab.getByTestId("quality-findings")).toBeVisible();
+    await expect(lab.getByRole("button", { name: /^(Скрыть|Вернуть|Собрать правку|Завести задачу)$/ })).toHaveCount(0);
+    await lab.goto("/admin/languages/decisions");
+    await expect(lab.getByTestId("promote-voice")).toHaveCount(0);
     await p.goto("/admin/languages/decisions");
-    osm.note(`лаборатория, «Решения»: ${await p.getByTestId("promote-voice").count()}`);
-  }, { page: p });
+    osm.note(`суперадмин, «По одной»: «Принять озвучку» ${await p.getByTestId("promote-voice").count()}`);
+  }, { page: lab });
 });
 
-osmotr("10-82 / 10-83 / 10-84 Изменения и История", { role: "лаборатория" }, async ({ osm }) => {
-  const { page: p } = await team(osm, "lab", "/admin/quality/changes");
+osmotr("10-82 / 10-83 / 10-84 Изменения и История", { role: "суперадмин, лаборатория" }, async ({ osm }) => {
+  const { page: p } = await team(osm, "superadmin", "/admin/quality/changes");
+  const { page: lab } = await team(osm, "lab", "/admin/quality/changes");
   const make = async (what: string, extra: Record<string, unknown>) => {
     const id = randomUUID();
     const f = await finding(what, { status: "proposed" });
@@ -251,7 +268,7 @@ osmotr("10-82 / 10-83 / 10-84 Изменения и История", { role: "л
     return { id, f, card: p.locator(`#p-${id.slice(0, 8)}`) };
   };
   await osm.check("10-84: пустая «История»", async () => {
-    await p.goto("/admin/quality/history?pair=ru-ko");
+    await p.goto("/admin/quality/changes?view=past&pair=ru-ko");
     osm.note(await seen(p, "main", 300));
   }, { page: p });
   const a = await make("без PR", {});
@@ -265,6 +282,12 @@ osmotr("10-82 / 10-83 / 10-84 Изменения и История", { role: "л
       expect(await ap.isEnabled()).toBe(false);
     }
   }, { page: p });
+  await osm.check("10-82: лаборатории правка видна, выпускает и отклоняет только суперадмин", async () => {
+    await lab.goto(`/admin/quality/changes?pair=ru-kk&id=${a.id}`);
+    const card = lab.locator(`#p-${a.id.slice(0, 8)}`);
+    await expect(card).toContainText("Выпускает и отклоняет правки только суперадмин.");
+    await expect(card.locator('[data-testid="approve"], [data-testid^="reject-"]')).toHaveCount(0);
+  }, { page: lab });
   await osm.check("10-83: без причины кнопки не работают, «Отмена» ничего не меняет", async () => {
     await p.goto(`/admin/quality/changes?pair=ru-kk&id=${a.id}`);
     await idle(p);
@@ -289,7 +312,7 @@ osmotr("10-82 / 10-83 / 10-84 Изменения и История", { role: "л
     osm.note(`${await press(p, b.card.getByTestId("reject-yes"))} → находка ${await statusOf(b.f)}`);
   }, { page: p });
   await osm.check("10-84: «История», пара, «Было / стало подробно»", async () => {
-    await p.goto("/admin/quality/history?pair=ru-kk");
+    await p.goto("/admin/quality/changes?view=past&pair=ru-kk");
     osm.note(`строк: ${await p.getByTestId("history-row").count()}; ${flat(await p.getByTestId("history-pairs").innerText().catch(() => ""))}`);
     const more = p.getByText(/Было \/ стало подробно/).first();
     if (await more.count()) await more.click();

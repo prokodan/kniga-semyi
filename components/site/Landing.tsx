@@ -66,15 +66,13 @@ export async function Landing({ demoListen, fromKzt }: Props) {
         <p className="text-ink-soft">
           {t("home.voice.text")}
         </p>
-        {demoListen ? (
+        {demoListen && (
           <>
             <Link href={demoListen} className={buttonCls("secondary", "lg", "w-full sm:w-fit")} data-testid="demo-listen">
               {t("home.voice.listen")}
             </Link>
             <p className="text-sm text-muted">{t("home.voice.demoNote")}</p>
           </>
-        ) : (
-          <p className="text-sm text-muted">{t("home.voice.soon")}</p>
         )}
       </section>
 

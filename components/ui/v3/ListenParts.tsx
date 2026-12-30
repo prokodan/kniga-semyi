@@ -3,6 +3,8 @@
 import type { ReactNode } from "react";
 import s from "./Listen.module.css";
 import type { BookLang } from "@/lib/types";
+import { fill } from "@/lib/i18n/fill";
+import { LISTEN } from "@/lib/i18n/listen-dict";
 import { LOCALES, type Locale } from "@/lib/i18n/locales";
 import { translate, type Key, type Vars } from "@/lib/i18n/translate";
 
@@ -12,7 +14,10 @@ import { translate, type Key, type Vars } from "@/lib/i18n/translate";
  */
 export function listenT(lang: BookLang | null | undefined = "ru"): (key: Key, vars?: Vars) => string {
   const l: Locale = (LOCALES as readonly string[]).includes(lang ?? "") ? (lang as Locale) : "ru";
-  return (key, vars) => translate(l, key, vars);
+  return (key, vars) => {
+    const own = LISTEN[l][key]; // П3 № 6: в браузере словарь — только языка страницы, а подписи голоса нужны на языке книги
+    return own === undefined ? translate(l, key, vars) : fill(own, vars, l);
+  };
 }
 
 export function ListenScreen({ tagline, lang, book = "ru", children }: { tagline: string | null; lang: string | null; book?: BookLang; children: ReactNode }) {

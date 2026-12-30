@@ -8,6 +8,7 @@ import { DEFAULT_CULTURE_PACKS } from "@/lib/types";
 import { db, fill, must } from "../rod-support";
 import { emailHmac } from "../../lib/auth/core";
 import { promoHash } from "../../lib/payments/promo/core";
+import { openPromo } from "../plan-shop";
 import { E2E_ENV, skipWelcome } from "../support";
 import { expect, type Osm } from "./stand";
 
@@ -48,6 +49,20 @@ export const uchastnik = async (email: string, familyId: string, role: "editor" 
 /** Вход был давно: действия со свежим кодом должны попросить его снова. */
 export const davno = async (email: string) => must("старый вход", db().from("auth_sessions").update({ reauth_at: new Date(Date.now() - 11 * 60_000).toISOString() }).eq("account_id", await akk(email)));
 export { akk };
+
+/**
+ * Открыть адрес сразу после действия. Страница после ответа обновляется сама; оборвём её загрузку — Next откроет прежний адрес
+ * поверх нашего (так на iPhone и iPad), и переход «перебит». Это только переход: один повтор, проверки остаются прежними.
+ */
+export async function otkryt(page: Page, url: string) {
+  try {
+    return await page.goto(url);
+  } catch (e) {
+    if (!/interrupted by another navigation/.test(String(e))) throw e;
+    await page.waitForLoadState("load").catch(() => undefined);
+    return page.goto(url);
+  }
+}
 
 /** Флаги одной семьи, как в /admin/families: "!имя" — выключить. */
 export const flagi = (id: string, labs: string[]) => must("флаги семьи", db().from("families").update({ labs }).eq("id", id));
@@ -183,7 +198,7 @@ export async function poPromokodu(page: Page, osm: Osm, token: string) {
   osm.secret(code);
   await must("промокод", db().from("promo_codes").insert({ campaign_id: c!.id, code_hash: promoHash(E2E_ENV.AUTH_PEPPER, code), max_uses: 1 }));
   await page.goto(`/checkout/${token}?plan=digital-2`);
-  await page.getByTestId("promo-open").click();
+  await openPromo(page);
   await page.locator("#promo-code").fill(code);
   await page.getByTestId("promo-apply").click();
   await expect(page.getByTestId("promo-status")).toBeVisible();

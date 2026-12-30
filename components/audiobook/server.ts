@@ -2,7 +2,7 @@ import "server-only";
 // А3 (флаг audiobook_v1, #1552): данные экранов аудиокниги поверх порта А1 (lib/audiobook) — дорожки семьи, главы с подписями
 // «Глава N. Название» на языке дорожки и ссылки на час. Права проверяет вызывающий (страница — токен семьи через lib/authz,
 // страница родных — подпись ссылки lib/book/qr). Пути хранилища наружу не уходят.
-import { chapters as audiobookChapterList, status as listAudiobooks, urls as audiobookUrls, type AudiobookView } from "@/lib/audiobook";
+import { chapters as audiobookChapterList, isRefunded, status as listAudiobooks, urls as audiobookUrls, type AudiobookView } from "@/lib/audiobook";
 import { audiobookChapters, chapterLabel } from "@/lib/audiobook/intro";
 import { audiobookLangName } from "@/lib/payments/audiobook";
 import { isEdition } from "@/content/editions";
@@ -14,6 +14,12 @@ import { orderTracks, purchased } from "./order";
 export async function audiobookRows(familyId: string): Promise<AudiobookView[]> {
   const rows = await listAudiobooks(familyId).catch(() => [] as AudiobookView[]);
   return rows.filter(purchased);
+}
+
+/** #1981: аудиокнига была, деньги вернули, другой нет — экран говорит про возврат, а не «аудиокниги пока нет». */
+export async function audiobookRefunded(familyId: string): Promise<boolean> {
+  const rows = await listAudiobooks(familyId).catch(() => [] as AudiobookView[]);
+  return rows.some(isRefunded) && !rows.some(purchased);
 }
 
 export const toProgress = (v: AudiobookView): ProgressRow => ({

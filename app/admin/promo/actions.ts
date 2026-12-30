@@ -6,10 +6,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireActor } from "@/lib/authz/server";
 import { findSku } from "@/lib/payments/catalog";
-import { personalCode, prettyCode, PROMO_GROUPS, type PromoKind } from "@/lib/payments/promo/core";
+import { prettyCode, PROMO_GROUPS, type PromoKind } from "@/lib/payments/promo/core";
 import { mailPromoCode, promoEmailHash, promoLink, promoService } from "@/lib/payments/promo/server";
 import { PromoError } from "@/lib/payments/promo/service";
 import { promoStore } from "@/lib/db/promo";
+import { repeatFormId } from "@/lib/repeat-key";
+import { confirmed } from "../_lib/confirm";
 import { adminActorId } from "../_lib/privacy";
 
 export interface CreatePromoState {
@@ -21,6 +23,8 @@ export interface CreatePromoState {
   campaignCode?: string;
   link?: string;
   mailed?: boolean;
+  /** Эта кампания создана — ключ формы пора сменить (RepeatKey used), следующая будет новой */
+  id?: string;
 }
 
 const num = (v: FormDataEntryValue | null): number | null => {
@@ -46,6 +50,7 @@ export async function createPromoAction(_prev: CreatePromoState | null, fd: Form
   if (!["campaign", "personal", "gift"].includes(kind)) return { ok: false, message: "Выберите тип кода." };
   const dk = str(fd.get("discountKind"));
   const discountKind = kind === "gift" ? "free" : dk === "kzt" ? "kzt" : dk === "free" ? "free" : "pct";
+  if (discountKind === "free" && !confirmed(fd)) return { ok: false, message: "Код на 100 % отдаёт покупку бесплатно — отметьте «Да, отдаём бесплатно»." };
   const value = num(fd.get("value"));
   const days = num(fd.get("days"));
   const maxUses = num(fd.get("maxUses"));
@@ -61,8 +66,13 @@ export async function createPromoAction(_prev: CreatePromoState | null, fd: Form
   const email = str(fd.get("email")).toLowerCase();
   if (email && !isEmail(email)) return { ok: false, message: "Почта указана с ошибкой." };
   if (email && kind === "campaign") return { ok: false, message: "Привязка к почте — у личных кодов и подарков." };
+  // #2051: id кампании и коды выводятся из ключа формы и её содержимого — повтор после потерянного ответа покажет тот же набор
+  const id = repeatFormId(fd);
   try {
+    const text = kind === "campaign" ? str(fd.get("code")) || `KNIGA-${promo.codeFor(id).slice(0, 4)}` : "";
+    if (text) await promo.assertCodeFree(text, id);
     const campaign = await promo.createCampaign({
+      id,
       kind,
       title: str(fd.get("title")),
       discountKind,
@@ -78,19 +88,19 @@ export async function createPromoAction(_prev: CreatePromoState | null, fd: Form
     });
     revalidatePath("/admin/promo");
     if (kind === "campaign") {
-      const text = str(fd.get("code")) || `KNIGA-${personalCode().slice(0, 4)}`;
       const code = await promo.addCampaignCode(campaign, text);
-      return { ok: true, message: `Кампания «${campaign.title}» создана.`, campaignCode: code.code_text!, link: promoLink(code.code_text!) };
+      return { ok: true, message: `Кампания «${campaign.title}» создана.`, campaignCode: code.code_text!, link: promoLink(code.code_text!), id: campaign.id };
     }
     const emailHash = email ? await promoEmailHash(email) : null;
     const codes: string[] = [];
-    for (let i = 0; i < count; i++) codes.push((await promo.issueCode({ campaign, emailHash })).code);
+    for (let i = 0; i < count; i++) codes.push((await promo.issueCode({ campaign, emailHash, repeat: id ? `${id}:${i}` : null })).code);
     const mailed = email && fd.get("sendMail") === "on" ? await mailPromoCode(email, codes[0]!, campaign, str(fd.get("mailLang"))) : false;
     return {
       ok: true,
       message: `Кампания «${campaign.title}» создана, кодов: ${codes.length}. Скопируйте их сейчас — больше они не покажутся.`,
       codes: codes.map(prettyCode),
       mailed,
+      id: campaign.id,
     };
   } catch (e) {
     if (e instanceof PromoError) return { ok: false, message: e.message };

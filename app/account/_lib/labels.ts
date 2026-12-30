@@ -44,6 +44,8 @@ const LOG_ACTION_KEY: Record<string, Key> = {
   // А5-2 (#1120): сотрудник смотрел данные книги в админке, пока доступ был открыт (одна запись на показ раздела)
   read: "acc.log.read",
   move_rollback: "acc.log.move_rollback",
+  // Ф5 (#1717): письмо владельцу перед переездом
+  move_notice: "acc.log.move_notice",
   // Т10 (#1099): журнал приглашений и доступа
   invite: "acc.log.invite",
   invite_accept: "acc.log.invite_accept",
@@ -58,6 +60,8 @@ const LOG_ACTION_KEY: Record<string, Key> = {
   owner_transfer_cancel: "acc.log.owner_transfer_cancel",
   // Р5е (rod_v1): «уберите меня» — ответили просившему или закрыли просьбу (/admin/rod-requests)
   person_request: "acc.log.person_request",
+  // 3А (#2065): суперадмин включил или выключил функцию одной книге (/admin/families)
+  family_flag: "acc.log.family_flag",
 };
 /** Что сделал сотрудник; код, которого здесь нет, — нейтральное «выполнил действие сервиса». */
 export const logActionText = (t: T, action: string): string => t(LOG_ACTION_KEY[action] ?? "acc.log.unknown");

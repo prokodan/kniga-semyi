@@ -107,7 +107,7 @@ describe("согласие", () => {
 });
 
 describe("включение и пределы", () => {
-  it("rodService: выключен — null; включён на staging — есть; Production без ответа юриста — null, даже из FLAGS_ON", () => {
+  it("rodService: выключен — null; включён на staging — есть; Production без базы — null", () => {
     vi.stubEnv("DATABASE_URL", "");
     vi.stubEnv("FLAGS_ON", "none");
     vi.stubEnv("VERCEL_ENV", "");

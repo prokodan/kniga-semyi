@@ -4,8 +4,7 @@ import { PinForm } from "@/components/kiosk/PinForm";
 import { KioskBrandV3 } from "@/components/kiosk/BrandV3";
 import { KV3 } from "@/components/kiosk/v3";
 import { kioskT } from "@/lib/centers/kiosk/brand";
-import { kioskNow } from "@/lib/centers/kiosk/tablet";
-import { centersOn } from "@/lib/centers/on";
+import { kioskByCenters, kioskNow } from "@/lib/centers/kiosk/tablet";
 import { orgTitle } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +12,7 @@ export const dynamic = "force-dynamic";
 // /kiosk/code — «Введите свой код» (docs/v3/CENTERS.md §12.3). Сюда ведут «Записать рассказ» без открытого дня, «Выйти» из «Показа» и «Чтения», а
 // пока они идут — и главный экран, и прямой адрес очереди. У общего PIN вместо кода — PIN ещё раз.
 export default async function KioskCodePage() {
-  if (!centersOn()) notFound();
+  if (!(await kioskByCenters())) notFound();
   const k = await kioskNow();
   if (k.kind === "tablet") {
     if (k.mode === "work" && k.day && !k.overdue) redirect("/kiosk/queue");

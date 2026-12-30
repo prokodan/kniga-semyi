@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { LinkNotFound } from "@/app/(family)/_ui/LinkNotFound";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
 import { getFamilyByToken } from "@/lib/db/access";
@@ -12,7 +13,7 @@ import { getT } from "@/lib/i18n/server";
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("acc.claim.meta"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+  return { title: t("acc.claim.meta"), robots: { index: false, follow: false }, referrer: "same-origin" };
 }
 
 // S1б (флаг accounts_v1): «Сделать меня владельцем» для книги, открытой по ссылке (Р8: почта плательщика → почта из
@@ -22,7 +23,7 @@ export default async function ClaimPage({ params }: { params: Promise<{ token: s
   const { token } = await params;
   await toFamilyRegion(token, `/account/claim/${token}`); // А2г-2 (#982): аккаунт — в регионе семьи, привязка — на его хосте
   const view = await getFamilyByToken(token);
-  if (!view) notFound();
+  if (!view) return <LinkNotFound token={token} />; // #1975: ссылку заменили — «Эта ссылка устарела», как на остальных страницах книги
   const a = authService();
   const notice = a.ok ? await a.service.ownerNotice(view.family.id).catch(() => null) : null;
   const me = await currentAccount();

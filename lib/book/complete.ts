@@ -54,7 +54,10 @@ export function bookCompletion(input: BookCompletionInput): BookCompletion {
   const skippedRaw = [...main.filter((s) => s.status === "skipped").map((s) => s.question_id!), ...(input.skipped ?? [])];
   const skipped = skippedRaw.map(baseQuestionId);
   const packs = recordedPacks(input.packs);
-  const counted = (g: { item: string }) => Boolean(input.spine) || !V2_ONLY.has(g.item);
+  // #1902: ничего ещё не рассказано — впереди весь костяк (первый вопрос заводит его в сессии): считаем все темы сразу, иначе
+  // после первого рассказа «осталось» вырастает на три. Книга банка v1 с рассказами и без костяка — как раньше.
+  const fresh = main.length === 0 && !input.covered?.length && !input.skipped?.length;
+  const counted = (g: { item: string }) => Boolean(input.spine) || fresh || !V2_ONLY.has(g.item);
   const all = spineGaps({ packs, spine: input.spine ?? null, answered, skipped });
   const gaps = all.filter((g) => g.reason === "нет рассказа" && counted(g));
   const by = new Map<LifeBlock, number>();

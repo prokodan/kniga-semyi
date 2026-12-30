@@ -1,7 +1,7 @@
 // Ц4: рабочий день планшета — 03:00 по часам центра, идущая запись, чужой и выключенный волонтёр.
 import { describe, expect, it } from "vitest";
 import type { TabletSession } from "@/lib/db/centers/desk/types";
-import { dayOpen, nextDayEnd, RECORDING_SILENT_MS } from "./day";
+import { dayOpen, dayStart, nextDayEnd, RECORDING_SILENT_MS } from "./day";
 
 describe("ближайшие 03:00 по часам центра", () => {
   it.each([
@@ -14,6 +14,18 @@ describe("ближайшие 03:00 по часам центра", () => {
     ["America/New_York", "2026-10-31T20:00:00Z", "2026-11-01T08:00:00.000Z"], // и обратно на зимнее
     ["Нет/Такого", "2026-12-24T10:00:00Z", "2026-12-25T03:00:00.000Z"],
   ])("%s, сейчас %s", (tz, now, end) => expect(nextDayEnd(new Date(now), tz).toISOString()).toBe(end));
+});
+
+describe("полночь по часам центра (#1993)", () => {
+  it.each([
+    ["Asia/Almaty", "2026-11-23T20:30:00Z", "2026-11-23T19:00:00.000Z"], // уже 24.11 в Алматы
+    ["Asia/Almaty", "2026-11-23T18:30:00Z", "2026-11-22T19:00:00.000Z"],
+    ["America/New_York", "2026-12-24T20:00:00Z", "2026-12-24T05:00:00.000Z"], // 15:00 там; по Алматы день начался бы в 19:00 UTC
+    ["America/New_York", "2026-12-25T04:30:00Z", "2026-12-24T05:00:00.000Z"],
+    ["America/New_York", "2026-11-01T18:00:00Z", "2026-11-01T04:00:00.000Z"], // день перевода часов: полночь ещё по летнему
+    ["Europe/Kyiv", "2027-03-28T12:00:00Z", "2027-03-27T22:00:00.000Z"],
+    ["Нет/Такого", "2026-12-24T10:00:00Z", "2026-12-24T00:00:00.000Z"],
+  ])("%s, сейчас %s", (tz, at, start) => expect(dayStart(new Date(at), tz).toISOString()).toBe(start));
 });
 
 const now = new Date("2026-12-24T10:00:00Z");

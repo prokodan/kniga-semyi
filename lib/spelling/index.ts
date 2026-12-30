@@ -7,7 +7,7 @@ import { createSpeller, NO_SPELLING, spellingRules, type Speller } from "./match
 import { loadSpellings, saveSpelling, type NewSpelling } from "./store";
 
 export { NO_SPELLING, type Speller } from "./match";
-export { grandchildrenChanged, NAMES_CHANGED_NOTE, spellChapterRow, spellingEditOf, spellStory, spellStoryText, spellTaleText, spellTaleView } from "./apply";
+export { grandchildrenChanged, NAMES_CHANGED_NOTE, spellChapterRow, spellChapterVoices, spellingEditOf, spellStory, spellStoryText, spellTaleText, spellTaleView } from "./apply";
 
 /** Замены написания семьи для показа; правок нет или сбой чтения — тексты как есть. */
 export async function familySpeller(ctx: FlagCtx): Promise<Speller> {

@@ -1,34 +1,81 @@
 "use client";
 // Л1f: «Новая кампания» — минимум полей, умолчания решений 16.12 (кампания — 50 использований и 30 дней; личный и подарок —
 // одно использование). Личные коды и подарки показываются один раз — после создания, здесь же.
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { ActionForm, RepeatKey, SubmitButton, useAnswer } from "@/components/ui/form";
+import { useLast } from "@/components/admin/useLast";
 import { createPromoAction, type CreatePromoState } from "./actions";
 
 const label = "flex flex-col gap-1 text-sm";
 const check = "flex min-h-12 items-center gap-3";
 
-export function CreateForm({ groups, gifts }: { groups: readonly { id: string; title: string }[]; gifts: { id: string; title: string; print: boolean }[] }) {
-  const [state, action, pending] = useActionState<CreatePromoState | null, FormData>(createPromoAction, null);
+type Props = { groups: readonly { id: string; title: string }[]; gifts: { id: string; title: string; print: boolean }[] };
+
+export function CreateForm(props: Props) {
+  const [state, form] = useAnswer<CreatePromoState | null>(createPromoAction, null);
+  // отказ — введённое на месте; получилось — поля пустые и ключ новый: второе нажатие не выпустит ещё один набор
+  const made = useLast(state?.ok ? state.id : null);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(text);
+    } catch {
+      setCopied(null);
+    }
+  };
+
+  return (
+    <ActionForm {...form} keep className="flex flex-col gap-3" data-testid="promo-create">
+      <Fields key={made} {...props} />
+
+      <SubmitButton busy="create" className={btnCls}>
+        Создать
+      </SubmitButton>
+
+      {state && (
+        <div role="status" className={`flex flex-col gap-2 rounded-card border p-3 ${state.ok ? "border-success" : "border-danger"}`} data-testid="promo-created">
+          <p className={state.ok ? "text-success" : "text-danger"}>{state.message}</p>
+          {state.campaignCode && (
+            <p className="flex flex-wrap items-center gap-2">
+              Код: <span className="font-mono text-lg">{state.campaignCode}</span>
+              <button type="button" className={btnGhostCls} onClick={() => void copy(state.link ?? "")}>
+                {copied === state.link ? "Ссылка скопирована ✓" : "Скопировать ссылку"}
+              </button>
+            </p>
+          )}
+          {state.codes && state.codes.length > 0 && (
+            <>
+              <ul className="flex flex-col gap-1 font-mono text-lg" data-testid="promo-codes">
+                {state.codes.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+              <button type="button" className={btnGhostCls} onClick={() => void copy(state.codes!.join("\n"))}>
+                {copied === state.codes!.join("\n") ? "Скопировано ✓" : "Скопировать коды"}
+              </button>
+              {state.mailed ? <p className="text-sm text-muted">Первый код отправлен письмом.</p> : null}
+            </>
+          )}
+        </div>
+      )}
+    </ActionForm>
+  );
+}
+
+function Fields({ groups, gifts }: Props) {
   const [kind, setKind] = useState<"campaign" | "personal" | "gift">("campaign");
   const [discountKind, setDiscountKind] = useState("pct");
   const [giftSku, setGiftSku] = useState(gifts[0]?.id ?? "");
   const [freePrint, setFreePrint] = useState(false);
   const full = kind === "gift" || discountKind === "free";
   const giftIsPrint = gifts.find((g) => g.id === giftSku)?.print ?? false;
-  const [copied, setCopied] = useState(false);
-
-  const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  };
 
   return (
-    <form action={action} className="flex flex-col gap-3" data-testid="promo-create">
+    <>
+      <RepeatKey name="repeat" />
       <fieldset className="flex flex-wrap gap-2">
         <legend className="mb-1 text-sm text-muted">Тип</legend>
         {(
@@ -154,36 +201,12 @@ export function CreateForm({ groups, gifts }: { groups: readonly { id: string; t
         </div>
       )}
 
-      <button type="submit" disabled={pending} className={btnCls}>
-        {pending ? "Создаём…" : "Создать"}
-      </button>
-
-      {state && (
-        <div role="status" className={`flex flex-col gap-2 rounded-card border p-3 ${state.ok ? "border-success" : "border-danger"}`} data-testid="promo-created">
-          <p className={state.ok ? "text-success" : "text-danger"}>{state.message}</p>
-          {state.campaignCode && (
-            <p className="flex flex-wrap items-center gap-2">
-              Код: <span className="font-mono text-lg">{state.campaignCode}</span>
-              <button type="button" className={btnGhostCls} onClick={() => void copy(state.link ?? "")}>
-                {copied ? "Ссылка скопирована ✓" : "Скопировать ссылку"}
-              </button>
-            </p>
-          )}
-          {state.codes && state.codes.length > 0 && (
-            <>
-              <ul className="flex flex-col gap-1 font-mono text-lg" data-testid="promo-codes">
-                {state.codes.map((c) => (
-                  <li key={c}>{c}</li>
-                ))}
-              </ul>
-              <button type="button" className={btnGhostCls} onClick={() => void copy(state.codes!.join("\n"))}>
-                {copied ? "Скопировано ✓" : "Скопировать коды"}
-              </button>
-              {state.mailed ? <p className="text-sm text-muted">Первый код отправлен письмом.</p> : null}
-            </>
-          )}
-        </div>
+      {full && (
+        <label className={`${check} rounded-button border border-warning px-3`}>
+          <input type="checkbox" name="confirm" value="yes" required className="size-5 accent-seal" />
+          <span>Да, отдаём бесплатно: семья с этим кодом не платит ничего. Выключить код можно, вернуть уже оплаченное им — нет.</span>
+        </label>
       )}
-    </form>
+    </>
   );
 }

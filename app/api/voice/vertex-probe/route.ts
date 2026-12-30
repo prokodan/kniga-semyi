@@ -10,9 +10,12 @@ import { processVoice } from "@/lib/voice/audio";
 import { FEMALE_VOICE, MALE_CANDIDATES, narratorStyle } from "@/lib/audiobook/narrator";
 import { LANG_CODES, isStyleLang, styleFor } from "@/lib/voice/settings";
 import { getAiMode, getAiStore } from "@/lib/ai";
-import { schemaFor, VERTEX_SCHEMAS, vertexEnv, vertexToken, vertexTts, type VertexCall, type VertexSchema } from "@/lib/ai/providers/vertex";
+import { aiPolicyFor } from "@/lib/ai/region-policy";
+import { schemaFor, VERTEX_SCHEMAS, vertexEnv, vertexProvider, vertexToken, vertexTts, type VertexCall, type VertexSchema } from "@/lib/ai/providers/vertex";
+import { dataRegion } from "@/lib/hosting";
 import { jsonResponse } from "@/lib/http/json";
 import { reportServerError } from "@/lib/observability/server";
+import { isRegionId } from "@/lib/regions";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -49,6 +52,10 @@ export async function POST(req: Request) {
   const started = Date.now();
   const url = new URL(req.url);
   if (url.searchParams.get("mode") === "compare-cleanup") return cleanup();
+  // #1749: проба зовёт Google напрямую — правило региона выкладки действует и на неё (kz1: закрыто, пока нет согласия v3)
+  const own = dataRegion();
+  const closed = isRegionId(own) ? (aiPolicyFor([own])?.(vertexProvider) ?? null) : `регион ${own} не из реестра`;
+  if (closed) return json({ error: "region_closed", message: closed }, 403);
   if (url.searchParams.get("mode") === "sample") return sample(req, started);
   const { creds, project } = vertexEnv();
   const present = { credentials: Boolean(process.env.GOOGLE_VERTEX_CREDENTIALS?.trim()), parsed: Boolean(creds), project: Boolean(project) };

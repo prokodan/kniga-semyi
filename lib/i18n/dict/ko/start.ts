@@ -74,6 +74,10 @@ export const start: Partial<Record<keyof typeof RU, string>> = {
   "start.created.text": "메일로 받은 코드를 입력해 주세요 — 책이 계정에 저장되고 소유자가 돼요.",
   "start.created.skip": "나중에 확인하고 책 열기",
   // Л2f (#1298): ключи экрана /start v3 из Л1
+  // П1 (start_short): короткая форма
+  "start.short.fit": "이렇게 골랐어요. 맞나요?",
+  "start.short.packs": "전통: {packs}",
+  "start.short.more": "태어난 해와 곳, 사진, 선물할 날",
   "start.v3.card": "책은 이렇게 만들어져요",
   "start.v3.picked": "보내 주신 링크를 보고 골랐어요. 확인해 주세요",
   "start.v3.change": "바꾸기",

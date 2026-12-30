@@ -1,15 +1,17 @@
 import "server-only";
 // Р5а (флаг rod_v1, docs/v3/ROD.md §8): вход в Род для экранов, писем и задач. Правила состояний — lib/rod/state.ts, что видно родне —
-// lib/rod/rules.ts, таблицы — lib/db/rod. Флаг выключен или закрыт до ответа юриста — rodService() отдаёт null, базу не читаем.
+// lib/rod/rules.ts, таблицы — lib/db/rod. Флаг выключен — rodService() отдаёт null, базу не читаем. Кому Род открыт (Ф3) — ./shown.ts: семья не
+// из списка для остальных не существует, а сама ничего не может. Служебное (удаление, передача, переезд, срок запроса) идёт у всех.
 //
 // Кто вызывает, уже проверен lib/authz (роль и свежий код — чат Р5б); здесь ещё раз сверяется, что книга и вправду этого владельца.
 // Имён и текстов здесь нет: на входе и выходе только id.
 import { randomUUID } from "node:crypto";
 import { inviteTokens, rodStore, type InviteTokens, type RodAwayInfo, type RodReader, type RodStore, type WorldScope } from "@/lib/db/rod";
-import { flag } from "@/lib/flags";
 import type { RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember, RodMode } from "@/lib/types";
+import { repeatId } from "@/lib/repeat-key";
 import { INVITE_MS, REQUEST_MS, rodLimits, type RodLimits } from "./limits";
 import { consentValid, ROD_TEXT_VERSIONS } from "./rules";
+import { rodBuilt, rodOpenNow, type RodOpen } from "./shown";
 import { applyOps, joinedBy, RodError, RodPlan, rodsIn, type RodLine, type RodTeller, type RodOp, type RodWorld } from "./state";
 
 /** Кто действует: владелец и его книга */
@@ -46,6 +48,8 @@ export interface RodServiceDeps {
   shown?: (viewer: string, to: PersonOf) => Promise<boolean>;
   /** Р6а: «Да, это наши» записано — книгу могли оплатить раньше, тогда семье положен зачёт. Ошибок не бросает. */
   onConfirmed?: (familyId: string) => Promise<void>;
+  /** Ф3: кому открыт Род (закрытый показ). Не передали — всем: так считают тесты правил. */
+  open?: () => Promise<RodOpen>;
   now?: () => Date;
   newId?: () => string;
 }
@@ -110,7 +114,21 @@ export class RodService {
   }
   private over = (store: RodStore): RodService => new RodService({ ...this.d, onConfirmed: undefined, store, tokens: { ...this.d.tokens, created: async () => undefined } });
 
+  /** Ф3: все ли эти семьи видят Род. Нет — ответ тот же, что про несуществующее. */
+  private async opened(families: readonly string[]): Promise<void> {
+    const open = await this.d.open?.();
+    if (!open || open.all) return;
+    const { owners } = await this.d.store.world({ families: [...families] });
+    if (!families.every((f) => open.to(owners.get(f)))) throw new RodError("not_found");
+  }
+  /** Решение человека: обе стороны должны видеть Род. Служебное зовёт run напрямую. */
+  private async act(scope: WorldScope & { families: string[] }, decide: (p: RodPlan) => void, o?: Parameters<RodService["run"]>[2]): Promise<void> {
+    await this.opened(scope.families);
+    return this.run(scope, decide, o);
+  }
+
   private async own(by: RodActor): Promise<void> {
+    await this.opened([by.familyId]);
     if ((await this.d.store.world({ families: [by.familyId] })).owners.get(by.familyId) !== by.accountId) throw new RodError("not_owner");
   }
   private static async person(r: RodReader, family: string, person: string) {
@@ -183,11 +201,11 @@ export class RodService {
 
   // ---------------- приглашение, запрос, подтверждение ----------------
 
-  /** Ссылка на 14 дней. rod — в какой Род (если книга в нескольких); separate — «Отдельный Род» (случай 11). */
-  async invite(by: RodActor, o: { anchor: string; rod?: string | null; separate?: boolean }): Promise<{ id: string; token: string; expiresAt: string }> {
+  /** Ссылка на 14 дней. rod — в какой Род (если книга в нескольких); separate — «Отдельный Род» (случай 11); key — ключ формы: повтор даёт ту же ссылку. */
+  async invite(by: RodActor, o: { anchor: string; rod?: string | null; separate?: boolean; key?: string }): Promise<{ id: string; token: string; expiresAt: string }> {
     await this.needWarning(by.familyId);
     const now = this.now();
-    const id = this.newId();
+    const id = repeatId(o.key ?? "", by.familyId, o.anchor, o.rod ?? null, o.separate ?? false) ?? this.newId();
     const token = this.d.tokens.of(id);
     const row: RodInvite = {
       id,
@@ -202,7 +220,7 @@ export class RodService {
       used_at: null,
       used_by: null,
     };
-    await this.run({ families: [by.familyId], rods: o.rod ? [o.rod] : [] }, (p) => p.createInvite(by, row, this.d.limits), {
+    await this.act({ families: [by.familyId], rods: o.rod ? [o.rod] : [] }, (p) => p.createInvite(by, row, this.d.limits), {
       check: (r) => RodService.person(r, by.familyId, o.anchor),
       hashes: new Map([[id, this.d.tokens.hash(token)!]]),
     });
@@ -221,14 +239,22 @@ export class RodService {
   }
 
   revokeInvite(by: RodActor, id: string): Promise<void> {
-    return this.run({ families: [by.familyId] }, (p) => p.revokeInvite(by, id));
+    return this.act({ families: [by.familyId] }, (p) => p.revokeInvite(by, id));
   }
 
   /** Открыли ссылку без входа: больше, чем «действует / нет», не отвечаем (§10.1). */
   async inviteActive(token: string): Promise<boolean> {
     const v = await this.byToken(token, this.d.store);
     if (!v || !RodPlan.inviteOpen(v, this.now())) return false;
-    return (await this.d.store.world({ families: [v.family_id] })).owners.has(v.family_id);
+    const owner = (await this.d.store.world({ families: [v.family_id] })).owners.get(v.family_id);
+    return owner !== undefined && ((await this.d.open?.())?.to(owner) ?? true);
+  }
+  /** Эта книга уже просилась по этой ссылке: второе нажатие «Отправить запрос» — не «ссылка погасла» (#1924) */
+  async alreadyAsked(by: RodActor, token: string): Promise<boolean> {
+    const v = await this.byToken(token, this.d.store);
+    if (!v) return false;
+    const world = await this.d.store.world({ families: [by.familyId, v.family_id] });
+    return world.owners.get(by.familyId) === by.accountId && new RodPlan({ world, now: this.now(), newId: this.newId, lines: new Map() }).requestedBy(v, by.familyId);
   }
   private async byToken(token: string, r: RodReader): Promise<RodInvite | null> {
     const hash = this.d.tokens.hash(token);
@@ -240,14 +266,16 @@ export class RodService {
     await this.needWarning(by.familyId);
     const v = await this.byToken(token, this.d.store);
     if (!v) throw new RodError("expired");
-    await this.run({ families: [by.familyId, v.family_id], rods: v.rod_id ? [v.rod_id] : [] }, (p) => p.request(by, v, { secondOk: o.secondOk ?? false }));
+    await this.act({ families: [by.familyId, v.family_id], rods: v.rod_id ? [v.rod_id] : [] }, (p) => p.request(by, v, { secondOk: o.secondOk ?? false }));
   }
 
   /** Кто просится к этой книге: id книг, старшие запросы первыми. Имя и почту маской добавляет экран (§8.3). */
   async requests(by: RodActor): Promise<{ familyId: string; at: string; anchorPerson: string | null }[]> {
     await this.own(by);
     const w = await this.d.store.world({ families: [by.familyId] });
+    const open = await this.d.open?.();
     return w.members
+      .filter((m) => !open || open.all || open.to(w.owners.get(m.family_id)))
       .filter((m) => m.state === "requested" && m.sponsor_family === by.familyId && this.live(m.requested_at))
       .sort((a, b) => a.requested_at.localeCompare(b.requested_at))
       .map((m) => ({ familyId: m.family_id, at: m.requested_at, anchorPerson: w.invites.find((v) => v.family_id === by.familyId && joinedBy(v, m))?.anchor_person ?? null }));
@@ -264,12 +292,12 @@ export class RodService {
   async confirm(by: RodActor, familyId: string, o: { secondOk?: boolean; rod?: string | null; separate?: boolean } = {}): Promise<void> {
     await this.needWarning(by.familyId);
     if (!(await this.warned(familyId))) throw new RodError("warning_theirs"); // текст сменился, пока запрос ждал: приглашённый примет новый
-    await this.run({ families: [by.familyId, familyId] }, (p) => p.confirm(by, familyId, this.d.limits, { secondOk: o.secondOk ?? false, rod: o.rod, separate: o.separate }));
+    await this.act({ families: [by.familyId, familyId] }, (p) => p.confirm(by, familyId, this.d.limits, { secondOk: o.secondOk ?? false, rod: o.rod, separate: o.separate }));
     await this.d.onConfirmed?.(familyId);
   }
   /** «Не знаю этих людей» */
   decline(by: RodActor, familyId: string): Promise<void> {
-    return this.run({ families: [by.familyId, familyId] }, (p) => p.decline(by, familyId));
+    return this.act({ families: [by.familyId, familyId] }, (p) => p.decline(by, familyId));
   }
 
   /** Погасить запросы старше 14 дней (задача по расписанию — чат Р5д). Сколько погашено. */
@@ -288,7 +316,7 @@ export class RodService {
   async addBook(by: RodActor, rod: string, book: string, anchor: { person: string; to: PersonOf } | null, o: { secondOk?: boolean } = {}): Promise<void> {
     await this.needWarning(book);
     const kin = anchor && (await this.kin(by.familyId, anchor.to));
-    await this.run({ families: [by.familyId, book], rods: [rod] }, (p) => p.addBook(by, rod, book, anchor, this.d.limits, { secondOk: o.secondOk ?? false }), {
+    await this.act({ families: [by.familyId, book], rods: [rod] }, (p) => p.addBook(by, rod, book, anchor, this.d.limits, { secondOk: o.secondOk ?? false }), {
       check: async (r) => {
         if (!anchor) return;
         await RodService.person(r, book, anchor.person);
@@ -307,12 +335,14 @@ export class RodService {
     const me = inside(by.familyId);
     const v = me && w.invites.find((x) => joinedBy(x, me));
     if (!v || !inside(v.family_id)) return null;
+    const open = await this.d.open?.();
+    if (open && !open.all && !open.to(w.owners.get(v.family_id))) return null;
     if ((await this.d.store.hidden([v.family_id])).some((h) => h.person_id === v.anchor_person)) return null;
     return { family: v.family_id, person: v.anchor_person };
   }
   /** «Это он» */
   attachAnchor(by: RodActor, rod: string, person: string): Promise<void> {
-    return this.run({ families: [by.familyId], rods: [rod] }, (p) => p.attachAnchor(by, rod, person), { check: (r) => RodService.person(r, by.familyId, person) });
+    return this.act({ families: [by.familyId], rods: [rod] }, (p) => p.attachAnchor(by, rod, person), { check: (r) => RodService.person(r, by.familyId, person) });
   }
   /** «Это один человек»: ждёт вторую семью */
   proposeLink(by: RodActor, rod: string, person: string, to: PersonOf): Promise<void> {
@@ -324,24 +354,26 @@ export class RodService {
   }
   private async pair(by: RodActor, rod: string, person: string, to: PersonOf, act: (p: RodPlan) => void): Promise<void> {
     const kin = await this.kin(by.familyId, to);
-    return this.run({ families: [by.familyId], rods: [rod] }, act, {
+    return this.act({ families: [by.familyId], rods: [rod] }, act, {
       check: async (r) => {
         await RodService.person(r, by.familyId, person);
         await kin(r);
       },
     });
   }
-  confirmLink(by: RodActor, id: string): Promise<void> {
-    return this.run({ families: [by.familyId] }, (p) => p.confirmLink(by, id));
+  async confirmLink(by: RodActor, id: string): Promise<void> {
+    const link = (await this.d.store.world({ families: [by.familyId] })).links.find((l) => l.id === id);
+    if (link) await this.opened([link.family_a, link.family_b]);
+    return this.act({ families: [by.familyId] }, (p) => p.confirmLink(by, id));
   }
   /** «Нет, разные» и «Разъединить» */
   unlink(by: RodActor, id: string): Promise<void> {
-    return this.run({ families: [by.familyId] }, (p) => p.unlink(by, id));
+    return this.act({ families: [by.familyId] }, (p) => p.unlink(by, id));
   }
   /** «Кто он вашему рассказчику?» (случай 10) */
   async setKin(by: RodActor, rod: string, storytellerId: string, to: PersonOf, kin: string): Promise<void> {
     const known = await this.kin(by.familyId, to);
-    return this.run({ families: [by.familyId], rods: [rod] }, (p) => p.setKin(by, rod, storytellerId, to, kin), {
+    return this.act({ families: [by.familyId], rods: [rod] }, (p) => p.setKin(by, rod, storytellerId, to, kin), {
       check: async (r) => {
         if (!(await r.hasStoryteller(by.familyId, storytellerId))) throw new RodError("wrong_person");
         await known(r);
@@ -349,22 +381,22 @@ export class RodService {
     });
   }
   dropKin(by: RodActor, id: string): Promise<void> {
-    return this.run({ families: [by.familyId] }, (p) => p.dropKin(by, id));
+    return this.act({ families: [by.familyId] }, (p) => p.dropKin(by, id));
   }
 
   // ---------------- показ, выход, исключение ----------------
 
   setMode(by: RodActor, rod: string, mode: RodMode): Promise<void> {
-    return this.run({ families: [by.familyId], rods: [rod] }, (p) => p.setMode(by, rod, mode));
+    return this.act({ families: [by.familyId], rods: [rod] }, (p) => p.setMode(by, rod, mode));
   }
   setHideChildren(by: RodActor, rod: string, hide: boolean): Promise<void> {
-    return this.run({ families: [by.familyId], rods: [rod] }, (p) => p.setHideChildren(by, rod, hide));
+    return this.act({ families: [by.familyId], rods: [rod] }, (p) => p.setHideChildren(by, rod, hide));
   }
   leave(by: RodActor, rod: string): Promise<void> {
-    return this.run({ families: [by.familyId], rods: [rod] }, (p) => p.leave(by, rod));
+    return this.act({ families: [by.familyId], rods: [rod] }, (p) => p.leave(by, rod));
   }
   exclude(by: RodActor, rod: string, familyId: string): Promise<void> {
-    return this.run({ families: [by.familyId, familyId], rods: [rod] }, (p) => p.exclude(by, rod, familyId));
+    return this.act({ families: [by.familyId, familyId], rods: [rod] }, (p) => p.exclude(by, rod, familyId));
   }
 
   /** Книгу сейчас удалят (задание кабинета): выход из всех Родов. */
@@ -388,15 +420,30 @@ export class RodService {
     return this.d.store.awayRods(familyId);
   }
 
-  /** Роды, где книга состоит. Пока запрос не подтверждён — пусто: чужого до «Да, это наши» здесь нет. */
+  /**
+   * Роды, где книга состоит. Пока запрос не подтверждён — пусто: чужого до «Да, это наши» здесь нет. Закрытый показ (Ф3): книга владельца
+   * не из списка — пусто, а чужая такая книга сюда не попадает ни участником, ни скрепкой.
+   */
   async forBook(familyId: string): Promise<RodSnapshot[]> {
-    const w = await this.d.store.world({ families: [familyId] });
+    const w = this.visible(await this.d.store.world({ families: [familyId] }), await this.d.open?.());
     const mine = w.members.filter((m) => m.family_id === familyId && m.state !== "requested").sort((a, b) => a.requested_at.localeCompare(b.requested_at) || a.rod_id.localeCompare(b.rod_id));
     if (!mine.length) return [];
     const books = [...new Set(w.members.filter((m) => m.state !== "requested" && mine.some((x) => x.rod_id === m.rod_id)).map((m) => m.family_id))];
     const [hidden, deceased, consents] = await Promise.all([this.d.store.hidden(books), this.d.store.deceased(books), this.d.store.consents(books)]);
     const plan = new RodPlan({ world: w, now: this.now(), newId: this.newId });
     return mine.map((me) => this.snapshot(w, plan, me, new Set(hidden.map((h) => h.person_id)), deceased, consents));
+  }
+  private visible(w: RodWorld, open: RodOpen | undefined): RodWorld {
+    if (!open || open.all) return w;
+    const sees = (f: string) => open.to(w.owners.get(f));
+    return {
+      ...w,
+      members: w.members.filter((m) => sees(m.family_id)),
+      links: w.links.filter((l) => sees(l.family_a) && sees(l.family_b)),
+      claims: w.claims.filter((c) => sees(c.family_id) && sees(c.target_family)),
+      invites: w.invites.filter((v) => sees(v.family_id)),
+      hints: w.hints.filter((h) => sees(h.from_family) && sees(h.to_family)),
+    };
   }
   private snapshot(w: RodWorld, plan: RodPlan, me: RodMember, hidden: ReadonlySet<string>, deceased: ReadonlySet<string>, consents: readonly RodConsent[]): RodSnapshot {
     const rod = me.rod_id;
@@ -451,9 +498,9 @@ const treeShown: RodServiceDeps["shown"] = async (viewer, to) => (await import("
 
 const onConfirmed = async (familyId: string) => (await import("@/lib/payments/rod/server")).rodConfirmed(familyId);
 
-/** null — Рода нет: флаг выключен, закрыт до письменного ответа юриста (ROD_LEGAL_OK) или в Production не настроена база. */
+/** null — Рода нет: флаг выключен или в Production не настроена база. Кому он открыт — список и ROD_LEGAL_OK, ./shown.ts. */
 export function rodService(o: { lineOf?: LineOf } = {}): RodService | null {
-  if (!flag("rod_v1")) return null;
+  if (!rodBuilt()) return null;
   const store = rodStore();
-  return store ? new RodService({ store, tokens: inviteTokens, limits: rodLimits(), lineOf: o.lineOf ?? treeLine, shown: treeShown, onConfirmed }) : null;
+  return store ? new RodService({ store, open: rodOpenNow, tokens: inviteTokens, limits: rodLimits(), lineOf: o.lineOf ?? treeLine, shown: treeShown, onConfirmed }) : null;
 }
