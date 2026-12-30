@@ -12,7 +12,7 @@ import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { enqueueJob } from "@/lib/jobs/client";
 import type { Book } from "@/lib/types";
 import { IDLE_PROGRESS as IDLE } from "./progress";
-import { bookHead, composeInput, latestBook, loadSource, saveBook, setMemoryPdf, spelled } from "./build";
+import { bookHead, composeInput, latestBook, loadSource, preparePhotoCaptions, saveBook, setMemoryPdf, spelled } from "./build";
 import type { BookInput } from "./pdf/model";
 import { renderBook } from "./pdf/render";
 import { stateOf, type BookProgress, type BuildState, type PdfStep } from "./progress";
@@ -97,12 +97,13 @@ async function pdfExists(path: string | null | undefined): Promise<boolean> {
   return Boolean(await store.head(BUCKETS.books, path).catch(() => null));
 }
 
-async function prepare(familyId: string, origin: string) {
+async function prepare(familyId: string, origin: string, captions = false) {
   const raw = await loadSource(familyId);
   if (!raw) return null;
   const { src, spell } = await spelled(raw);
   const book = await latestBook(familyId);
   const { title, elder } = bookHead(src, book);
+  if (captions) await preparePhotoCaptions(src); // Ф3 (#2170): переводы описаний фото — до хэша состава
   const { input, assembled } = await composeInput(src, spell, familyId, { origin, title, elder });
   return { book, title, input, assembled, hash: bookInputHash(input) };
 }
@@ -136,7 +137,7 @@ async function saveStep(familyId: string): Promise<PdfStepResult> {
 /** Один этап. Исключение — повтор по backoff; на последней попытке книга помечается failed (тёплый текст), исключение уходит дальше. */
 async function runStep(familyId: string, step: PdfStep, run: PdfRun): Promise<PdfStepResult> {
   if (step === "save") return saveStep(familyId);
-  const p = await prepare(familyId, run.origin);
+  const p = await prepare(familyId, run.origin, step === "chapters");
   if (!p) {
     await failBook(familyId);
     return { note: { skipped: "no_family" }, next: null };

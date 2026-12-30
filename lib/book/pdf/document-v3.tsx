@@ -23,6 +23,8 @@ import type { BookDocumentProps, BookSize, PageMap } from "./document";
 import { EMBLEM, MEMOROOTS, type BrandMark } from "./brand";
 import { coverFamilyLine, coverFontSize } from "./cover-v3";
 import { FAMILY_V3, FAMILY_V3_KO, FAMILY_V3_SMALL } from "./fonts-v3";
+import { ChapterPhoto } from "./photo-view";
+import { textHeight, type PagePhoto, type PhotoPages } from "./photos";
 import { COLOR_V3 as C, PAGE_V3 as PAGE, TYPE_V3 as T } from "./theme-v3";
 import { branchTitle, familyTreeNote, treeNote } from "./tree-note";
 
@@ -633,9 +635,11 @@ function Chapter({
   second,
   collect,
   recipes,
+  photo,
   size,
 }: Sized & {
   ch: BookChapter;
+  photo?: PagePhoto;
   legacy: boolean;
   /** Номер главы крупно; null — без номера («Слова внукам», истории рядом с главами-разделами) */
   number: number | null;
@@ -662,6 +666,7 @@ function Chapter({
           {ch.titleKo && <Text style={{ ...s.h1second, fontFamily: font }}>{ch.titleKo}</Text>}
           {ch.source && <Text style={{ ...s.small, marginTop: 4 }}>{ch.source}</Text>}
           <View style={s.rule} />
+          <ChapterPhoto photo={photo} head={headHeight({ number, kicker: legacy, title: ch.title, second: ch.titleKo, source: ch.source })} />
           {ch.quote && <Quote text={ch.quote} lang="ru" big={legacy} />}
           <VoiceBox url={ch.voiceUrl} gender={gender} ko={ko} />
           {paraRu.map((p, i) =>
@@ -701,6 +706,18 @@ function Chapter({
     </>
   );
 }
+
+// ---------------- фото главы (Ф3, #2170) ----------------
+
+const RULE_H = 1 + 14 * 2;
+/** Высота номера и заголовка главы над фото: оно встаёт под ними на той же странице */
+const headHeight = (o: { number?: number | null; kicker?: boolean; title: string; second?: string | null; source?: string | null }): number =>
+  (o.number == null ? 0 : T.number + 6) +
+  (o.kicker ? T.kicker * 1.3 + 4 : 0) +
+  textHeight(o.title, T.title * 1.1, 1.2 / 1.1) + // жирный заголовок шире
+  (o.second ? textHeight(o.second, 13, 1.4) + 3 : 0) +
+  (o.source ? textHeight(o.source, 10, 1.4) + 4 : 0) +
+  RULE_H;
 
 // ---------------- «Рецепт семьи» (#452) ----------------
 
@@ -807,8 +824,9 @@ function SectionChapterPage({
   second,
   collect,
   recipes,
+  photo,
   size,
-}: Sized & { sec: SectionChapter; gender: NarratorGender; second: SecondLang | null; collect?: Collect; recipes?: readonly RecipeCard[] }) {
+}: Sized & { sec: SectionChapter; photo?: PagePhoto; gender: NarratorGender; second: SecondLang | null; collect?: Collect; recipes?: readonly RecipeCard[] }) {
   const ko = second === "ko";
   const font = fontOf(second);
   const hasSecond = Boolean(second && (sec.second || sec.secondStories.length));
@@ -823,6 +841,7 @@ function SectionChapterPage({
           <Text style={s.h1}>{sec.ru.title ?? sec.blockRu}</Text>
           {sec.second?.title && <Text style={{ ...s.h1second, fontFamily: font }}>{sec.second.title}</Text>}
           <View style={s.rule} />
+          <ChapterPhoto photo={photo} head={headHeight({ number: sec.number, title: sec.ru.title ?? sec.blockRu, second: sec.second?.title })} />
           <Epigraph body={sec.ru} lang="ru" />
           <VoiceBox url={sec.voiceUrl} gender={gender} ko={ko} caption={chapterVoiceCaption(gender)} />
           <Pieces pieces={sec.ru.pieces} lang="ru" recipes={at} />
@@ -962,7 +981,7 @@ function FamilyRecipePages({ book, collect, size }: { book: BookModel; collect?:
  * В2a (#1487, флаг book_editions): «Внуки спрашивают» — пара на страницу: вопрос цитатой (кто спросил, возраст), под ним
  * ответ словами рассказчика (расшифровка как есть, без перестановок и мостиков), QR на голос ответа.
  */
-function KinAskPages({ book, collect, size }: { book: BookModel; collect?: Collect } & Sized) {
+function KinAskPages({ book, collect, photo, size }: { book: BookModel; collect?: Collect; photo?: PagePhoto } & Sized) {
   const list = book.inserts.kinAsks ?? [];
   if (!list.length) return null;
   const ko = book.second === "ko";
@@ -981,6 +1000,7 @@ function KinAskPages({ book, collect, size }: { book: BookModel; collect?: Colle
                 {second ? <Text style={{ ...s.h1second, fontFamily: fontOf(second) }}>{KIN_TITLE[second]}</Text> : null}
                 <View style={s.rule} />
                 <Text style={{ fontSize: 11, color: C.inkSoft, lineHeight: 1.45, marginBottom: 12 }}>{KIN_LEAD.ru}</Text>
+                <ChapterPhoto photo={photo} head={headHeight({ kicker: true, title: KIN_TITLE.ru, second: second && KIN_TITLE[second] }) + textHeight(KIN_LEAD.ru, 11, 1.45) + 12} />
               </>
             ) : null}
             <Quote text={k.question} lang="ru" />
@@ -995,7 +1015,7 @@ function KinAskPages({ book, collect, size }: { book: BookModel; collect?: Colle
 }
 
 /** В2b (#1485, флаг book_editions): «Голоса семьи» — цитаты родных с подписью «Имя, кто» и QR к каждому голосу. */
-function FamilyVoicesPage({ book, collect, size }: { book: BookModel; collect?: Collect } & Sized) {
+function FamilyVoicesPage({ book, collect, photo, size }: { book: BookModel; collect?: Collect; photo?: PagePhoto } & Sized) {
   const fv = book.inserts.familyVoices;
   if (!fv?.voices.length) return null;
   return (
@@ -1006,6 +1026,7 @@ function FamilyVoicesPage({ book, collect, size }: { book: BookModel; collect?: 
         <Text style={{ ...s.h1, marginTop: 4 }}>{fv.title}</Text>
         <Text style={{ fontSize: 11, color: C.inkSoft, lineHeight: 1.45, marginTop: 4 }}>{fv.lead}</Text>
         <View style={s.rule} />
+        <ChapterPhoto photo={photo} head={headHeight({ kicker: true, title: fv.title }) + textHeight(fv.lead, 11, 1.45) + 4} />
         {fv.voices.map((v) => (
           <View key={v.id} style={{ marginBottom: 14 }}>
             <View style={s.quote}>
@@ -1159,14 +1180,14 @@ type RecipesOf = { ofStory: (id: string) => RecipeCard[] | undefined; ofSection:
  * Главы одного рассказчика по порядку страниц и «Слова внукам» (Ф2, #1614: у книги нескольких рассказчиков — у каждого свои,
  * номера глав — внутри части). У книги одного рассказчика — те же страницы, что раньше.
  */
-function NarratorPages({ body, second, collect, size, ofStory, ofSection }: Sized & RecipesOf & { body: NarratorBody; second: SecondLang | null; collect?: Collect }) {
+function NarratorPages({ body, second, collect, photos, size, ofStory, ofSection }: Sized & RecipesOf & { body: NarratorBody; second: SecondLang | null; collect?: Collect; photos?: PhotoPages }) {
   const gender = body.gender;
   const numbers = storyNumbers(body);
   return (
     <>
       {body.units.map((u) =>
         u.kind === "section" ? (
-          <SectionChapterPage size={size} key={u.section.key} sec={u.section} gender={gender} second={second} collect={collect} recipes={ofSection(u.section)} />
+          <SectionChapterPage size={size} key={u.section.key} sec={u.section} photo={photos?.get(u.section.key)} gender={gender} second={second} collect={collect} recipes={ofSection(u.section)} />
         ) : (
           <Chapter
             size={size}
@@ -1178,6 +1199,7 @@ function NarratorPages({ body, second, collect, size, ofStory, ofSection }: Size
             second={second}
             collect={collect}
             recipes={ofStory(u.chapter.id)}
+            photo={photos?.get(u.chapter.id)}
           />
         ),
       )}
@@ -1187,10 +1209,10 @@ function NarratorPages({ body, second, collect, size, ofStory, ofSection }: Size
         </BookPage>
       )}
       {body.legacy.section && (
-        <SectionChapterPage size={size} sec={body.legacy.section} gender={gender} second={second} collect={collect} recipes={ofSection(body.legacy.section)} />
+        <SectionChapterPage size={size} sec={body.legacy.section} photo={photos?.get(body.legacy.section.key)} gender={gender} second={second} collect={collect} recipes={ofSection(body.legacy.section)} />
       )}
       {body.legacy.chapters.map((ch) => (
-        <Chapter size={size} key={ch.id} ch={ch} legacy number={null} gender={gender} second={second} collect={collect} recipes={ofStory(ch.id)} />
+        <Chapter size={size} key={ch.id} ch={ch} photo={photos?.get(ch.id)} legacy number={null} gender={gender} second={second} collect={collect} recipes={ofStory(ch.id)} />
       ))}
     </>
   );
@@ -1207,7 +1229,7 @@ function PartPage({ caption, place, collect, size }: Sized & { caption: Narrator
   );
 }
 
-export function BookDocumentV3({ book, pages = {}, collect, size = "A5" }: BookDocumentProps) {
+export function BookDocumentV3({ book, pages = {}, collect, size = "A5", photos }: BookDocumentProps) {
   const ko = book.second === "ko";
   const second = book.second;
   const recipes = book.inserts.recipes ?? [];
@@ -1242,16 +1264,16 @@ export function BookDocumentV3({ book, pages = {}, collect, size = "A5" }: BookD
       {book.parts?.length ? (
         <>
           <PartPage caption={book.narrator!} place={book.storyteller.birth_place} collect={collect} size={size} />
-          <NarratorPages body={book} second={second} collect={collect} size={size} ofStory={ofStory} ofSection={ofSection} />
+          <NarratorPages body={book} second={second} collect={collect} photos={photos} size={size} ofStory={ofStory} ofSection={ofSection} />
           {book.parts.map((p: NarratorPart) => (
             <Fragment key={p.id}>
               <PartPage caption={p.caption} place={p.storyteller.birth_place} collect={collect} size={size} />
-              <NarratorPages body={p} second={second} collect={collect} size={size} ofStory={ofStory} ofSection={ofSection} />
+              <NarratorPages body={p} second={second} collect={collect} photos={photos} size={size} ofStory={ofStory} ofSection={ofSection} />
             </Fragment>
           ))}
         </>
       ) : (
-        <NarratorPages body={book} second={second} collect={collect} size={size} ofStory={ofStory} ofSection={ofSection} />
+        <NarratorPages body={book} second={second} collect={collect} photos={photos} size={size} ofStory={ofStory} ofSection={ofSection} />
       )}
       <WordsPage size={size} book={book} collect={collect} />
       {book.extras.flatMap((part: ExtraPart) => [
@@ -1269,9 +1291,9 @@ export function BookDocumentV3({ book, pages = {}, collect, size = "A5" }: BookD
       {/* Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — после «Наказа внукам», перед выходными данными */}
       <FamilyRecipePages size={size} book={book} collect={collect} />
       {/* В2a (флаг book_editions): «Внуки спрашивают» — вопрос родных и ответ словами рассказчика, QR на голос ответа */}
-      <KinAskPages size={size} book={book} collect={collect} />
+      <KinAskPages size={size} book={book} collect={collect} photo={photos?.get("kin")} />
       {/* В2b (флаг book_editions): «Голоса семьи» — после «Рецептов», перед выходными данными; нет голосов — страницы нет */}
-      <FamilyVoicesPage size={size} book={book} collect={collect} />
+      <FamilyVoicesPage size={size} book={book} collect={collect} photo={photos?.get("voices")} />
       <BookPage size={size} head={pageHead("Выходные данные")} collect={collect}>
         <Colophon book={book} />
       </BookPage>

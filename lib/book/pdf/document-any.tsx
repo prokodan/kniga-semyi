@@ -23,12 +23,16 @@ import { FAMILY_V3, FAMILY_V3_KO, FAMILY_V3_SMALL } from "./fonts-v3";
 import { COLOR, PAGE, TYPE } from "./theme";
 import { COLOR_V3, TYPE_V3 } from "./theme-v3";
 import type { RecipeTr } from "../level/recipe";
+import { ChapterPhoto } from "./photo-view";
+import { textHeight, type PagePhoto, type PhotoPages } from "./photos";
 
 export interface AnyDocumentProps {
   book: AnyBookModel;
   pages?: PageMap;
   collect?: PageCollector;
   size?: BookSize;
+  /** Ф3 (флаг book_photos_v1): фото глав по страницам — только вид v3; нет — книга байт в байт как раньше */
+  photos?: PhotoPages;
 }
 
 /** Ключи вставок в карте страниц (оглавление). */
@@ -370,7 +374,13 @@ function Piece({ p, lang, th, s }: { p: ChapterPiece; lang: BookLang; th: Theme;
   return <Text style={ko ? { ...s.para, fontSize: th.bodyKo, lineHeight: 1.75, textAlign: "left" } : s.para}>{p.text}</Text>;
 }
 
-function Body({ b, voiceUrl, first, number, th, s }: { b: AnyBody; voiceUrl: string | null; first: boolean; number: number; th: Theme; s: S }) {
+/** Ф3: высота заголовка главы и раздела над фото (styles: h1, sub, h1second, kicker, rule) */
+const chapterHead = (b: AnyBody): number =>
+  TYPE_V3.number + 6 + TYPE_V3.kicker * TYPE_V3.leading + 4 + textHeight(b.heading, TYPE_V3.title * 1.1, 1.25 / 1.1) + 6 + (b.title ? textHeight(b.title, 15, TYPE_V3.leading) + 10 : 0);
+const insertHead = (titles: readonly AnyLine[], lead: string, size: number, leading: number): number =>
+  TYPE_V3.kicker * TYPE_V3.leading + 4 + titles.reduce((h, t, i) => h + (i ? textHeight(t.text, 13, 1.4) + 2 : textHeight(t.text, TYPE_V3.title * 1.1, 1.25 / 1.1) + 6), 0) + 25 + textHeight(lead, size, leading) + 12;
+
+function Body({ b, voiceUrl, first, number, photo, th, s }: { b: AnyBody; photo?: PagePhoto; voiceUrl: string | null; first: boolean; number: number; th: Theme; s: S }) {
   return (
     <View style={{ fontFamily: fontOf(th, b.lang) }} break={!first}>
       {/* v3: номер главы крупно — печатью на основном языке, нефритом на втором (как у прежней книги v3) */}
@@ -378,6 +388,7 @@ function Body({ b, voiceUrl, first, number, th, s }: { b: AnyBody; voiceUrl: str
       <Text style={s.kicker}>{upperIn(b.label, b.lang)}</Text>
       <Text style={s.h1}>{b.heading}</Text>
       {b.title ? <Text style={s.sub}>{b.title}</Text> : null}
+      {first ? <ChapterPhoto photo={photo} head={chapterHead(b)} /> : null}
       {b.epigraph ? <Text style={s.epigraph}>{b.epigraph}</Text> : null}
       {first && voiceUrl ? (
         <View wrap={false} style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 }}>
@@ -411,13 +422,13 @@ function PartPage({ book, part, collect, size, s }: { book: AnyBookModel; part: 
   );
 }
 
-function ChapterPage({ book, c, collect, size, s }: { book: AnyBookModel; c: AnyChapter; collect?: PageCollector; size: BookSize; s: S }) {
+function ChapterPage({ book, c, collect, photo, size, s }: { book: AnyBookModel; c: AnyChapter; photo?: PagePhoto; collect?: PageCollector; size: BookSize; s: S }) {
   const th = themeOf(book);
   return (
     <BookPage book={book} s={s} collect={collect} size={size}>
       <PageMark id={c.key} collect={collect} th={th} />
       {c.bodies.map((b, i) => (
-        <Body key={b.lang} b={b} voiceUrl={c.voiceUrl} first={i === 0} number={c.number} th={th} s={s} />
+        <Body key={b.lang} b={b} voiceUrl={c.voiceUrl} first={i === 0} number={c.number} photo={photo} th={th} s={s} />
       ))}
     </BookPage>
   );
@@ -592,7 +603,7 @@ function RecipePages({ book, collect, size, s }: { book: AnyBookModel; collect?:
 }
 
 /** В2a (#1487, флаг book_editions): «Внуки спрашивают» — вопрос родных, кто спросил, ответ словами рассказчика, QR ответа. */
-function KinPages({ book, collect, size, s }: { book: AnyBookModel; collect?: PageCollector; size: BookSize; s: S }) {
+function KinPages({ book, collect, photo, size, s }: { book: AnyBookModel; photo?: PagePhoto; collect?: PageCollector; size: BookSize; s: S }) {
   const list = book.inserts.kin ?? [];
   if (!list.length) return null;
   const th = themeOf(book);
@@ -604,6 +615,7 @@ function KinPages({ book, collect, size, s }: { book: AnyBookModel; collect?: Pa
           {i === 0 ? <Text style={s.kicker}>{book.storyteller.name}</Text> : null}
           {i === 0 ? <InsertHead th={th} s={s} titles={titlesOf(book, ANY_INSERT_TITLE.kin)} /> : null}
           {i === 0 ? <Text style={{ color: th.inkSoft, marginBottom: 10 }}>{KIN_LEAD[book.main]}</Text> : null}
+          {i === 0 ? <ChapterPhoto photo={photo} head={insertHead(titlesOf(book, ANY_INSERT_TITLE.kin), KIN_LEAD[book.main], th.body, th.leading)} /> : null}
           <Text style={{ marginBottom: 2 }}>{`«${k.question}»`}</Text>
           <Text style={{ fontSize: th.note, color: th.inkSoft, marginBottom: 10 }}>{`— ${kinAsker(k.by, k.age, book.main)}`}</Text>
           <Text style={{ marginBottom: 10 }}>{k.answer}</Text>
@@ -615,7 +627,7 @@ function KinPages({ book, collect, size, s }: { book: AnyBookModel; collect?: Pa
 }
 
 /** В2b (#1485, флаг book_editions): «Голоса семьи» — цитаты родных с подписью «Имя, кто» и QR к каждому голосу. */
-function FamilyVoicesPage({ book, collect, size, s }: { book: AnyBookModel; collect?: PageCollector; size: BookSize; s: S }) {
+function FamilyVoicesPage({ book, collect, photo, size, s }: { book: AnyBookModel; photo?: PagePhoto; collect?: PageCollector; size: BookSize; s: S }) {
   const fv = book.inserts.voices;
   if (!fv?.voices.length) return null;
   const th = themeOf(book);
@@ -625,6 +637,7 @@ function FamilyVoicesPage({ book, collect, size, s }: { book: AnyBookModel; coll
       <Text style={s.kicker}>{book.storyteller.name}</Text>
       <InsertHead th={th} s={s} titles={[{ lang: book.main, text: fv.title }]} />
       <Text style={{ ...s.small, color: th.inkSoft, marginBottom: 12 }}>{fv.lead}</Text>
+      <ChapterPhoto photo={photo} head={insertHead([{ lang: book.main, text: fv.title }], fv.lead, th.note, 1.4)} />
       {fv.voices.map((v) => {
         const lang = (v.lang ?? book.main) as BookLang;
         return (
@@ -658,7 +671,7 @@ function Colophon({ book, size, s }: { book: AnyBookModel; size: BookSize; s: S 
   );
 }
 
-export function BookDocumentAny({ book, pages, collect, size = "A5" }: AnyDocumentProps) {
+export function BookDocumentAny({ book, pages, collect, size = "A5", photos }: AnyDocumentProps) {
   const s = styles(themeOf(book));
   return (
     <Document title={book.title} author={book.storyteller.name} language={book.main}>
@@ -670,17 +683,17 @@ export function BookDocumentAny({ book, pages, collect, size = "A5" }: AnyDocume
         c.part ? (
           <Fragment key={c.key}>
             <PartPage book={book} part={c.part} collect={collect} size={size} s={s} />
-            <ChapterPage book={book} c={c} collect={collect} size={size} s={s} />
+            <ChapterPage book={book} c={c} photo={photos?.get(c.key)} collect={collect} size={size} s={s} />
           </Fragment>
         ) : (
-          <ChapterPage key={c.key} book={book} c={c} collect={collect} size={size} s={s} />
+          <ChapterPage key={c.key} book={book} c={c} photo={photos?.get(c.key)} collect={collect} size={size} s={s} />
         ),
       )}
       <WordsPage book={book} collect={collect} size={size} s={s} />
       <BehestPage book={book} collect={collect} size={size} s={s} />
       <RecipePages book={book} collect={collect} size={size} s={s} />
-      <KinPages book={book} collect={collect} size={size} s={s} />
-      <FamilyVoicesPage book={book} collect={collect} size={size} s={s} />
+      <KinPages book={book} photo={photos?.get("kin")} collect={collect} size={size} s={s} />
+      <FamilyVoicesPage book={book} photo={photos?.get("voices")} collect={collect} size={size} s={s} />
       <Colophon book={book} size={size} s={s} />
     </Document>
   );

@@ -36,6 +36,8 @@ export interface BookDocumentProps {
    * («Рецепт семьи») помещаются и на большом листе, и для печати дома.
    */
   size?: BookSize;
+  /** Ф3 (флаг book_photos_v1): фото глав по страницам — только вид v3 (./document-v3.tsx). Нет — книга байт в байт как раньше. */
+  photos?: import("./photos").PhotoPages;
 }
 
 export type BookSize = "A5" | "A4";
