@@ -292,6 +292,11 @@ async function main() {
         appendFileSync(values.comment, `\n---\n\n${line}\n`, "utf8");
         console.log(line);
       }
+    } else {
+      const line = "### 🌐 Языки двумя путями\n\n🟡 набор не запускался: выключен для этого прогона (EVAL_LANG_PATHS=0; в PR — строка «eval-langs=off» в описании). Главы на kk, ko, en, uk и tr этим прогоном не проверены.";
+      appendFileSync(values.comment, `\n---\n\n${line}\n`, "utf8");
+      appendFileSync(out, `\n\n---\n\n${line}\n`, "utf8");
+      console.log(line);
     }
     // #232: строка «Носители: ближе N / дальше M» — сверка с золотым набором eval/golden (только в прогоне «после»)
     const gp = values["golden-pair"]?.trim();

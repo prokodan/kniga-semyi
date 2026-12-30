@@ -198,6 +198,9 @@ jobs:
       EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
       EVAL_CACHE_FILE: ${{ github.workspace }}/eval-cache/cache.json
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      # Правки-1: набор «Языки двумя путями» без кэша стоит ≈ $2–3. По умолчанию идёт; строка «eval-langs=off» в описании PR
+      # выключает его только у этого PR, и комментарий eval говорит об этом сам (scripts/eval.ts)
+      EVAL_LANG_PATHS: ${{ contains(github.event.pull_request.body, 'eval-langs=off') && '0' || '1' }}
     steps:
       - uses: actions/checkout@v7
         with:
