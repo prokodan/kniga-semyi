@@ -303,6 +303,7 @@ describe("edit v2 (#426)", () => {
       "audit-823-koryo-korean",
       "audit-823-koryo-russian",
       "audit-823-kazakh",
+      "ammai-2017", // Правки-1: «аммай» рядом с «омани»
     ]);
     // U3: склейки, оговорки и бытовые слова с заглавной — как на staging / как должно быть
     const u3 = EDIT_V2_CASES.find((x) => x.id === "kim-posyet-u3")!;
