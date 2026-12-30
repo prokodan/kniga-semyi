@@ -127,8 +127,8 @@ export async function shownOrder(order: Parameters<typeof printStatusOf>[0] & { 
   return { orderId: order.id, state, copies: run.copies, tracking: away ? run.tracking : null, carrier: away ? run.carrier : null };
 }
 
-/** Заказ в кабинете: шаги вместо прежней строки. Флаг выключен или хранилище молчит — null, кабинет остаётся прежним. */
+/** Заказ в кабинете: шаги вместо прежней строки. Флаг выключен, тиража у партнёров нет или хранилище молчит — null, кабинет остаётся прежним. */
 export async function cabinetPrint(order: Parameters<typeof shownOrder>[0]): Promise<PrintOrderShown | null> {
   if (!printPartnersOn()) return null;
-  return shownOrder(order).catch((e: unknown) => (console.warn("[print] заказ в кабинете:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"), null));
+  return shownOrder(order).then((o) => (o?.copies ? o : null)).catch((e: unknown) => (console.warn("[print] заказ в кабинете:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"), null));
 }
