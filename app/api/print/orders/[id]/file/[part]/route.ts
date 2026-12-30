@@ -1,7 +1,7 @@
 // П2 (docs/v3/PRINT.md §5): файл тиража для типографии. С «Принят» и до 14 дней после доставки; каждое открытие — строка print_access до
 // выдачи. Чужой заказ, закрытый шаг, нет файла — одно и то же 404 без подробностей.
-import { NextResponse } from "next/server";
 import { AuthzError, authzStatus, requirePartner } from "@/lib/authz/server";
+import { jsonResponse } from "@/lib/http/json";
 import { isPartnerId } from "@/lib/print/partners";
 import { handOutFile } from "@/lib/print/partner/files";
 
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const NO_STORE = { "cache-control": "private, no-store" };
-const no = (status: number) => NextResponse.json({ error: status === 401 ? "login" : status === 503 ? "later" : "not_found" }, { status, headers: NO_STORE });
+const no = (status: number) => jsonResponse({ error: status === 401 ? "login" : status === 503 ? "later" : "not_found" }, { status, headers: NO_STORE });
 
 const CHUNK = 256 * 1024;
 /** Потоком, а не одним куском: у готового ответа функции Vercel предел 4,5 МБ, а блок книги с фото бывает больше. */

@@ -4,7 +4,8 @@
 //   3) карточка: два человека сразу — один шаг; весь путь до доставки; переписка; причина у проблемы;
 //   4) адрес — только с «Готов» и только по нажатию, каждый показ — строка журнала;
 //   5) чужой заказ и чужой файл — 404, наших денег и ссылки на книгу нет ни в одном ответе;
-//   6) сняли сотрудника — следующий запрос не пускает.
+//   6) тариф: предложение, отзыв, встречная цена, калькулятор;
+//   7) сняли сотрудника — следующий запрос не пускает.
 // Типографии, почты, семья и адрес выдуманные, свои на каждый прогон, база локальная.
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
@@ -61,7 +62,7 @@ const note = (page: Page) => page.getByTestId("order-note");
 const main = (page: Page) => page.getByTestId("order-main");
 
 test("кабинет типографии: люди, список, карточка, адрес, чужое", async ({ page, browser, baseURL }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(420_000);
   const partner = async (name: string) =>
     (await must<{ id: string }>("типография", db().from("print_partners").insert({ name, status: "active", file_note: "Имя файла начинайте с номера заказа." }).select("id").single())).id;
   const [mine, other] = [await partner(`Тестовая типография ${run}`), await partner(`Другая типография ${run}`)];
@@ -240,9 +241,47 @@ test("кабинет типографии: люди, список, карточ�
     }
   });
 
-  await test.step("тариф: руководитель видит раздел", async () => {
+  await test.step("тариф: предложили, отозвали, ответили своей ценой, посчитали", async () => {
+    const form = page.getByTestId("terms-form");
+    const fill = async (o: Record<string, string>) => {
+      for (const [name, v] of Object.entries(o)) await form.locator(`[name=${name}]`).fill(v);
+    };
+    const said = page.getByTestId("tariff-note");
+    const offer = page.getByTestId("tariff-offer");
     await page.goto("/print/tariff");
-    await look(page, "13-tariff");
+    await fill({ included: "120", bw: "15", color: "40", photo: "60", packaging: "800", delivery: "2200", lead: "7", minPages: "24", maxPages: "300" });
+    await page.getByTestId("terms-send").click();
+    await expect(page.getByTestId("terms-fault")).toHaveAttribute("data-field", "base"); // ошибка у своего поля, остальное не стёрлось
+    await expect(form.locator("[name=photo]")).toHaveValue("60");
+    await look(page, "13-tariff-form");
+    await fill({ base: "5 500" });
+    await page.getByTestId("terms-send").click();
+    await expect(said).toHaveAttribute("data-note", "sent");
+    await expect(offer).toHaveAttribute("data-by", "partner");
+    await page.getByTestId("tariff-withdraw").click();
+    await expect(said).toHaveAttribute("data-note", "withdrawn");
+
+    const body = { shape: "pages", base: 5_000, includedPages: 120, extraBw: 12, extraColor: 35, photoPage: 50, runDiscounts: [{ from: 10, bp: 500 }], packaging: 700, delivery: [{ zone: "main", price: 2_000 }] };
+    await must("наше предложение", db().from("print_tariffs").insert({ partner_id: mine, country: "KZ", kind: "standard", version: 2, proposed_by: "us", author: "team", lead_days: 7, min_pages: 24, max_pages: 300, body, comment: "Так вышло бы и вам, и нам удобно." }));
+    await page.goto("/print/tariff");
+    await expect(offer).toHaveAttribute("data-by", "us");
+    await look(page, "14-tariff-offer");
+    await page.getByTestId("tariff-counter").locator("summary").click();
+    await fill({ base: "5300", photo: "60", packaging: "800", delivery: "2200" });
+    await page.getByTestId("terms-send").click();
+    await expect(said).toHaveAttribute("data-note", "sent");
+    await expect(offer).toHaveAttribute("data-by", "partner");
+    await expect(page.getByTestId("tariff-history").locator("[data-status=countered]")).toHaveCount(1);
+
+    await must("мы приняли", db().from("print_tariffs").update({ status: "accepted", valid_from: day(0), decided_at: day(0), decided_by: "team" }).eq("partner_id", mine).eq("status", "proposed"));
+    await page.goto("/print/tariff");
+    const calc = page.getByTestId("tariff-calc");
+    for (const [name, v] of Object.entries({ bw: "110", color: "2", photo: "8", copies: "2" })) await calc.locator(`[name=${name}]`).fill(v);
+    await calc.getByRole("button", { name: "Посчитать" }).click();
+    await expect(page.getByTestId("calc-sum")).toContainText(/15\s360/); // (5300 + 8 × 60) × 2 + 800 × 2 + 2200
+    await look(page, "15-tariff-live");
+    const seen = await page.content();
+    for (const n of Object.values(OURS)) expect(seen).not.toContain(String(n));
   });
 
   await test.step("сняли сотрудника — следующий запрос не пускает", async () => {
