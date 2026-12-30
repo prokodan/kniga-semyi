@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 vi.mock("server-only", () => ({}));
 
-import type { Db } from "@/lib/db/sql/core";
+import { json, type Db } from "@/lib/db/sql/core";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
 import type { PrintAdminStore } from "@/lib/print/admin/store";
 import type { PrintKind, PrintOrderStatus } from "@/lib/print/types";
@@ -79,7 +79,7 @@ const kits: [string, () => Kit][] = [
         const rule = await db.selectFrom("print_price_rules").select("id").where("scope", "=", "family").limit(1).executeTakeFirstOrThrow();
         await db
           .insertInto("print_quotes")
-          .values({ ...quoteRow(id, q, rule.id), snapshot: JSON.stringify({}) })
+          .values({ ...quoteRow(id, q, rule.id), snapshot: json({}) })
           .execute();
         return id;
       },
