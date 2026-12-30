@@ -252,6 +252,8 @@ test("все входы к печати говорят одну цену «от�
   await page.emulateMedia({ reducedMotion: "reduce" }); // карточки въезжают при прокрутке: контраст меряем у готового вида
   await page.goto("/pricing");
   await expect(page.locator('[data-offer="print-1"]')).toContainText(new RegExp(`от\\s${prices[0]!.replace(/\B(?=(\d{3})+(?!\d))/g, "\\s")}\\s₸`));
+  // фото у глав включены — каждая версия называет, сколько их поместится (число — по составу версии)
+  await expect(page.getByTestId("offer-photos")).toHaveText(["Фото к главам: до 5", "Фото к главам: до 8", "Фото к главам: до 10"]);
   const later = page.getByTestId("photobook-later");
   await expect(later).toContainText("Доступно позже");
   await expect(later.locator("a, button")).toHaveCount(0);
