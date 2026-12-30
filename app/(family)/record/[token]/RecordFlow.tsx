@@ -50,6 +50,7 @@ import { useLeave } from "./useLeave";
 import { spokenPrompt } from "./kk-voice";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 import { RecipeInvite } from "./RecipeInvite";
+import { PhotoStoryInvite, PhotoStoryLink } from "./PhotoStoryInvite";
 import { PaywallCard, useNarratorFinish } from "./PaywallCard";
 import { StoryLocale } from "./StoryLocale";
 import type { Locale } from "@/lib/i18n/locales";
@@ -182,6 +183,8 @@ export function RecordFlow(props: {
   v3?: boolean;
   /** Д8b (флаг family_recipe_v2): после «Спасибо» — приглашение записать рецепт семьи. Не задано — как раньше. */
   recipeInvite?: boolean;
+  /** Ф2 (флаг photo_story_v1, вид v3): рассказать по снимку — строка под вопросом и карточка после «Спасибо». Не задано — как раньше. */
+  photoStory?: boolean;
   /** Л2d (флаги spoken_en / spoken_uk): вопросы только текстом — у языка нет голоса (реестр). Не задан — как раньше. */
   textOnly?: boolean;
   /**
@@ -758,6 +761,7 @@ export function RecordFlow(props: {
             <div className="flex flex-col gap-4">
               <p className={REC_V3.thanks}>{tr("record.thanks", { name: storyteller.name })}</p>
               {props.recipeInvite && <RecipeInvite token={token} v3 {...(props.askLang ? { lang: props.askLang } : {})} />}
+              {props.photoStory && <PhotoStoryInvite token={token} />}
               <Link href={`/f/${token}`} className={REC_V3.primary}>
                 {tr("nav.toBook")}
               </Link>
@@ -809,6 +813,7 @@ export function RecordFlow(props: {
               )}
 
               <MicHint v3 />
+              {props.photoStory && !recording && !autoBusy && !pending && <PhotoStoryLink token={token} block={current.question.block} />}
               </div>
 
               {/* З1 (#2): запись — закреплена внизу экрана над панелью Safari (safe-area): кнопка видна без прокрутки */}
