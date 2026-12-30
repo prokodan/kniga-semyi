@@ -1,0 +1,197 @@
+{
+ "scenario": "Печать: страна без печати, фотоальбом, цены на сайте",
+ "file": "p4-pechat",
+ "role": "семья",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Создать книгу",
+   "status": "прошёл",
+   "ms": 2642,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-sozdat-knigu.jpg",
+    "01-sozdat-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Страна без печати",
+   "status": "прошёл",
+   "ms": 477,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "02-strana-bez-pechati.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "axe: страна",
+   "status": "прошёл",
+   "ms": 366,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "03-axe-strana.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Сообщить мне",
+   "status": "прошёл",
+   "ms": 174,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "04-soobschit-mne.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Тариф и покупки",
+   "status": "прошёл",
+   "ms": 301,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "05-tarif-i-pokupki.jpg",
+    "05-tarif-i-pokupki-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "axe: покупки",
+   "status": "упал",
+   "ms": 283,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "06-axe-pokupki-upal.jpg",
+    "06-axe-pokupki-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "axe: label-content-name-mismatch: .max-w-5xl (Fix any of the following: Text inside the element is not included in the accessible name)"
+  },
+  {
+   "n": 7,
+   "title": "Цены на сайте",
+   "status": "прошёл",
+   "ms": 543,
+   "page": "/pricing",
+   "shots": [
+    "07-ceny-na-sayte.jpg",
+    "07-ceny-na-sayte-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "axe: цены",
+   "status": "прошёл",
+   "ms": 222,
+   "page": "/pricing",
+   "shots": [
+    "08-axe-ceny.jpg",
+    "08-axe-ceny-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Заказ отправлен: шаги и трек-номер",
+   "status": "прошёл",
+   "ms": 696,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "09-zakaz-otpravlen-shagi-i-trek-nomer.jpg",
+    "09-zakaz-otpravlen-shagi-i-trek-nomer-ves.jpg"
+   ],
+   "remarks": [
+    "заказов: 0; адрес вымышленный"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "axe: шаги заказа",
+   "status": "упал",
+   "ms": 237,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "10-axe-shagi-zakaza-upal.jpg",
+    "10-axe-shagi-zakaza-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "axe: label-content-name-mismatch: .max-w-5xl (Fix any of the following: Text inside the element is not included in the accessible name) | .block (Fix any of the following: Text inside the element is not included in the accessible name)"
+  },
+  {
+   "n": 11,
+   "title": "Экран печати, язык kk",
+   "status": "прошёл",
+   "ms": 623,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "11-ekran-pechati-yazyk-kk.jpg",
+    "11-ekran-pechati-yazyk-kk-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран печати, язык en",
+   "status": "прошёл",
+   "ms": 202,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "12-ekran-pechati-yazyk-en.jpg",
+    "12-ekran-pechati-yazyk-en-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран печати, язык ko",
+   "status": "прошёл",
+   "ms": 267,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "13-ekran-pechati-yazyk-ko.jpg",
+    "13-ekran-pechati-yazyk-ko-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран печати, язык uk",
+   "status": "прошёл",
+   "ms": 292,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "14-ekran-pechati-yazyk-uk.jpg",
+    "14-ekran-pechati-yazyk-uk-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран печати, язык tr",
+   "status": "прошёл",
+   "ms": 223,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "15-ekran-pechati-yazyk-tr.jpg",
+    "15-ekran-pechati-yazyk-tr-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "1f875884"
+ ],
+ "site": []
+}

@@ -1,0 +1,235 @@
+{
+ "scenario": "Печать: примерная цена, макет, подтверждение, доставка",
+ "file": "p4-pechat",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Создать книгу",
+   "status": "прошёл",
+   "ms": 2773,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-sozdat-knigu.jpg",
+    "01-sozdat-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Примерная цена, тираж две книги",
+   "status": "прошёл",
+   "ms": 412,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "02-primernaya-cena-tirazh-dve-knigi.jpg",
+    "02-primernaya-cena-tirazh-dve-knigi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "axe: примерная цена",
+   "status": "прошёл",
+   "ms": 289,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "03-axe-primernaya-cena.jpg",
+    "03-axe-primernaya-cena-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Вход с выбора тарифа",
+   "status": "прошёл",
+   "ms": 282,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "04-vhod-s-vybora-tarifa.jpg",
+    "04-vhod-s-vybora-tarifa-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "axe: выбор тарифа",
+   "status": "упал",
+   "ms": 246,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "05-axe-vybor-tarifa-upal.jpg",
+    "05-axe-vybor-tarifa-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "axe: label-content-name-mismatch: .max-w-5xl (Fix any of the following: Text inside the element is not included in the accessible name)"
+  },
+  {
+   "n": 6,
+   "title": "Электронная книга оплачена, рассказы готовы",
+   "status": "прошёл",
+   "ms": 364,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "06-elektronnaya-kniga-oplachena-rasskazy-go.jpg",
+    "06-elektronnaya-kniga-oplachena-rasskazy-go-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Вход со страницы книги",
+   "status": "прошёл",
+   "ms": 381,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "07-vhod-so-stranicy-knigi.jpg",
+    "07-vhod-so-stranicy-knigi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "axe: страница книги",
+   "status": "упал",
+   "ms": 260,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "08-axe-stranica-knigi-upal.jpg",
+    "08-axe-stranica-knigi-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "axe: label-content-name-mismatch: .max-w-5xl (Fix any of the following: Text inside the element is not included in the accessible name) | .block (Fix any of the following: Text inside the element is not included in the accessible name)"
+  },
+  {
+   "n": 9,
+   "title": "Назад к печатной книге",
+   "status": "прошёл",
+   "ms": 249,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "09-nazad-k-pechatnoy-knige.jpg",
+    "09-nazad-k-pechatnoy-knige-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Попросили макет",
+   "status": "прошёл",
+   "ms": 1379,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "10-poprosili-maket.jpg",
+    "10-poprosili-maket-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Макет готов, точная цена",
+   "status": "прошёл",
+   "ms": 18,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "11-maket-gotov-tochnaya-cena.jpg",
+    "11-maket-gotov-tochnaya-cena-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "axe: макет",
+   "status": "прошёл",
+   "ms": 259,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "12-axe-maket.jpg",
+    "12-axe-maket-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Страницы макета",
+   "status": "прошёл",
+   "ms": 103,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "13-stranicy-maketa.jpg",
+    "13-stranicy-maketa-ves.jpg",
+    "13-pdf-str-01.jpg",
+    "13-pdf-str-02.jpg",
+    "13-pdf-str-03.jpg",
+    "13-pdf-str-04.jpg",
+    "13-pdf-str-05.jpg",
+    "13-pdf-str-06.jpg",
+    "13-pdf-str-07.jpg",
+    "13-pdf-str-08.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 8"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Обложка макета",
+   "status": "прошёл",
+   "ms": 89,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "14-oblozhka-maketa.jpg",
+    "14-oblozhka-maketa-ves.jpg",
+    "14-pdf-str-01.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 1"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Подтвердили макет, доставка и оплата",
+   "status": "прошёл",
+   "ms": 367,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "15-podtverdili-maket-dostavka-i-oplata.jpg",
+    "15-podtverdili-maket-dostavka-i-oplata-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "axe: оплата",
+   "status": "прошёл",
+   "ms": 200,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "16-axe-oplata.jpg",
+    "16-axe-oplata-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Правка после макета: просим собрать заново",
+   "status": "прошёл",
+   "ms": 256,
+   "page": "/print-book/<скрыто>",
+   "shots": [
+    "17-pravka-posle-maketa-prosim-sobrat-zanovo.jpg",
+    "17-pravka-posle-maketa-prosim-sobrat-zanovo-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "c178dfdf"
+ ],
+ "site": []
+}
