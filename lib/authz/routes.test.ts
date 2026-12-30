@@ -24,6 +24,7 @@ const AUTHZ: [string, RegExp][] = [
   ["киоск: requireKioskApi", /\brequireKioskApi\(/],
   ["родной: requireVoiceLink (В2b, только «записать свой голос»)", /\brequireVoiceLink\(/],
   ["центр и планшет: requireOrg / requireTablet, команда: requireOrgsStaff (Ц2)", /\brequire(Org|Tablet|OrgsStaff)\(/],
+  ["типография: requirePartner, команда: requirePrintStaff (П0)", /\brequire(Partner|PrintStaff)\(/],
   ["сотрудник: isAdmin / isLab / requireActor", /\b(isAdmin|isLab|requireActor)\(/],
 ];
 

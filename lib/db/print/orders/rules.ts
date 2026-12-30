@@ -1,0 +1,77 @@
+// П0: правила перехода заказа печати — одни для памяти и Kysely. Чистые функции: хранилище читает строку под замком, спрашивает здесь
+// и записывает ответ.
+import { canMove, dueAt, MOVES } from "@/lib/print/flow";
+import type { PrintMoveInput, PrintMoveRefusal, PrintOrderRow } from "@/lib/print/orders";
+
+export type OrderPatch = Partial<Omit<PrintOrderRow, "id" | "number">>;
+
+const clip = (v: string | null | undefined, max: number): string | null => v?.trim().slice(0, max) || null;
+
+export function planMove(o: PrintOrderRow, i: PrintMoveInput, now: Date): { ok: true; patch: OrderPatch; reason: string | null } | { ok: false; code: PrintMoveRefusal } {
+  if (i.partnerId !== undefined && o.partner_id !== i.partnerId) return { ok: false, code: "not_found" };
+  if (i.side === "partner" && i.partnerId === undefined) return { ok: false, code: "not_found" }; // партнёр без своего id не ходит
+  if (i.rev !== undefined && i.rev !== o.rev) return { ok: false, code: "stale" };
+  if (!canMove(i.move, o.status, i.side)) return { ok: false, code: "not_allowed" };
+  const reason = clip(i.reason, 500);
+  if (MOVES[i.move].reason && !reason) return { ok: false, code: "need_reason" };
+
+  const at = now.toISOString();
+  const patch: OrderPatch = { status: MOVES[i.move].to, rev: o.rev + 1, changed_at: at };
+  switch (i.move) {
+    case "assign":
+    case "handover": {
+      const a = i.assign;
+      if (!a) return { ok: false, code: "need_partner" };
+      Object.assign(patch, {
+        partner_id: a.partnerId,
+        tariff_id: a.tariffId,
+        partner_sum: a.sum,
+        partner_currency: a.currency,
+        lead_days: a.leadDays,
+        assigned_at: at,
+        accepted_at: null,
+        due_at: null,
+      } satisfies OrderPatch);
+      break;
+    }
+    case "take":
+      Object.assign(patch, { partner_id: null, tariff_id: null, partner_sum: null, partner_currency: null, lead_days: null, assigned_at: null, accepted_at: at, due_at: null } satisfies OrderPatch);
+      break;
+    case "accept":
+      Object.assign(patch, { accepted_at: at, due_at: o.lead_days ? dueAt(now, o.lead_days).toISOString() : null } satisfies OrderPatch);
+      break;
+    case "file_fixed":
+      if (i.file) Object.assign(patch, { file_id: i.file.id, pages: i.file.pages, pages_bw: i.file.bw, pages_color: i.file.color, pages_photo: i.file.photo } satisfies OrderPatch);
+      break;
+    case "start_print":
+      patch.printing_at = at;
+      break;
+    case "ready":
+      patch.ready_at = at;
+      break;
+    case "send": {
+      const tracking = clip(i.tracking, 60);
+      if (!tracking) return { ok: false, code: "need_tracking" };
+      Object.assign(patch, { tracking, carrier: clip(i.carrier, 60), sent_at: at } satisfies OrderPatch);
+      break;
+    }
+    case "deliver":
+      patch.delivered_at = at;
+      break;
+    case "reprint":
+      // та же строка, денег второй раз не берём; прежний трек больше не про эту книгу
+      Object.assign(patch, { reprints: o.reprints + 1, printing_at: at, ready_at: null, sent_at: null, delivered_at: null, tracking: null, carrier: null, due_at: o.lead_days ? dueAt(now, o.lead_days).toISOString() : null } satisfies OrderPatch);
+      break;
+  }
+  return { ok: true, patch, reason };
+}
+
+/** Сначала срок (ближайшие и просроченные), потом без срока; при равенстве — старые первыми. */
+export function byDue(a: PrintOrderRow, b: PrintOrderRow): number {
+  if (a.due_at !== b.due_at) {
+    if (a.due_at === null) return 1;
+    if (b.due_at === null) return -1;
+    return a.due_at < b.due_at ? -1 : 1;
+  }
+  return a.number - b.number;
+}

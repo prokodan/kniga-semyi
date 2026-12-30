@@ -3,6 +3,7 @@
 import {
   FAMILY_ACTIONS,
   ORG_ACTIONS,
+  PARTNER_ACTIONS,
   RELATIVE_ACTIONS,
   SERVICE_ACTIONS,
   type Actor,
@@ -12,10 +13,13 @@ import {
   type Need,
   type OrgAction,
   type OrgNeed,
+  type PartnerAction,
+  type PartnerActorRole,
   type RelativeAction,
   type ServiceAction,
   type Verdict,
 } from "./types";
+import type { PartnerStatus } from "@/lib/print/types";
 import type { OrgStatus } from "@/lib/types";
 
 /** Опасные действия (Р6): только владелец-аккаунт и код не старше 10 минут; оператор — по обращению. */
@@ -45,9 +49,26 @@ const OWNER_ONLY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["settings",
 
 /** Оператор поддержки: действия без содержимого (ADR 0003 §2, AUTH.md §6–§7). */
 const OPERATOR_FAMILY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["manage_links", "transfer_owner", "delete"]);
-const OPERATOR_SERVICE: ReadonlySet<ServiceAction> = new Set<ServiceAction>(["service_view", "service_manage", "refund", "orgs_view", "orgs_manage", "orgs_help"]);
+const OPERATOR_SERVICE: ReadonlySet<ServiceAction> = new Set<ServiceAction>(["service_view", "service_manage", "refund", "orgs_view", "orgs_manage", "orgs_help", "print_orders"]);
 /** А5-1: сотрудник «Лаборатории» — обезличенные панели и инструменты команды; семей, денег и break-glass нет. */
 const LAB_SERVICE: ReadonlySet<ServiceAction> = new Set<ServiceAction>(["service_view", "lab"]);
+
+/**
+ * П0 (docs/v3/PRINT.md §5): кто что может в кабинете типографии. Сотрудник ведёт заказы, руководитель — ещё тариф, взаиморасчёты и людей,
+ * наш сотрудник только смотрит: файла книги, адреса получателя и кнопок у него нет.
+ */
+const PARTNER_ROLE_ALLOWS: Readonly<Record<PartnerActorRole, ReadonlySet<PartnerAction>>> = {
+  print_manager: new Set<PartnerAction>(PARTNER_ACTIONS),
+  print_staff: new Set<PartnerAction>(["print_view", "print_accept", "print_work", "print_file", "print_delivery", "print_chat"]),
+  print_view: new Set<PartnerAction>(["print_view", "print_tariff", "print_settle"]),
+};
+/** Состояние партнёра — сверх роли. На паузе новых заказов не берут, начатые доводят; закрыт — только посмотреть и сверить деньги. */
+export const PARTNER_STATUS_ALLOWS: Readonly<Record<PartnerStatus, ReadonlySet<PartnerAction>>> = {
+  draft: new Set<PartnerAction>(["print_view", "print_tariff", "print_offer", "print_people"]),
+  active: new Set<PartnerAction>(PARTNER_ACTIONS),
+  paused: new Set<PartnerAction>(PARTNER_ACTIONS.filter((a) => a !== "print_accept")),
+  closed: new Set<PartnerAction>(["print_view", "print_settle"]),
+};
 
 /** Фоновые задачи: конвейер, сборщик, удаление, переезд. */
 const SYSTEM_FAMILY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "delete", "move"]);
@@ -115,6 +136,7 @@ function orgActions(actor: CenterActor): ReadonlySet<OrgAction> {
 const isFamilyAction = (a: string): a is FamilyAction => (FAMILY_ACTIONS as readonly string[]).includes(a);
 const isOrgAction = (a: string): a is OrgAction => (ORG_ACTIONS as readonly string[]).includes(a);
 const isRelativeAction = (a: string): a is RelativeAction => (RELATIVE_ACTIONS as readonly string[]).includes(a);
+const isPartnerAction = (a: string): a is PartnerAction => (PARTNER_ACTIONS as readonly string[]).includes(a);
 const isServiceAction = (a: string): a is ServiceAction => (SERVICE_ACTIONS as readonly string[]).includes(a);
 
 /**
@@ -189,6 +211,8 @@ function onFamily(actor: Actor, action: FamilyAction, family: FamilyRef): Verdic
       return "forbidden";
     case "relative":
       return "forbidden"; // В2b: родной по ссылке «Расскажите о…» — ни одного действия семьи
+    case "partner":
+      return "forbidden"; // П0: типография печатает файл, а не открывает книгу семьи
     case "system":
       if (action === "move" && heldByCenter(family)) return "forbidden";
       return SYSTEM_FAMILY.has(action) ? "ok" : "forbidden";
@@ -213,9 +237,16 @@ function onOrg(actor: Actor, action: OrgAction, org: OrgNeed): Verdict {
   return (actor.role === "org_manager" || actor.role === "org_support") && ORG_DANGEROUS.has(action) && !actor.fresh ? "need_reauth" : "ok";
 }
 
+/** П0: свой партнёр × роль × состояние. Чужой — «нельзя», ручка отвечает 404. */
+function onPartner(actor: Actor, action: PartnerAction, partner: { id: string; status: PartnerStatus }): Verdict {
+  if (actor.kind !== "partner" || !partner.id || actor.partnerId !== partner.id) return "forbidden";
+  if (!PARTNER_ROLE_ALLOWS[actor.role]?.has(action) || !PARTNER_STATUS_ALLOWS[partner.status]?.has(action)) return "forbidden";
+  return action === "print_people" && !actor.fresh ? "need_reauth" : "ok";
+}
+
 function onService(actor: Actor, action: ServiceAction): Verdict {
-  // Ц1 (§5.4): «Оплачено» — только сотрудник, вошедший кодом; запасной PIN не подходит
-  if (action === "orgs_paid") {
+  // Ц1 (§5.4), П0: «Оплачено» и цены печати — только сотрудник, вошедший кодом; запасной PIN не подходит
+  if (action === "orgs_paid" || action === "print_prices") {
     if (actor.kind !== "superadmin" || actor.via !== "staff") return "forbidden";
     return actor.fresh ? "ok" : "need_reauth";
   }
@@ -231,7 +262,8 @@ export function can(actor: Actor, need: Need): Verdict {
   if ("family" in need && isFamilyAction(action)) return onFamily(actor, action, need.family);
   if ("family" in need && isRelativeAction(action)) return onRelative(actor, action, need.family);
   if ("org" in need && isOrgAction(action)) return onOrg(actor, action, need.org);
-  if (!("family" in need) && !("org" in need) && isServiceAction(action)) return onService(actor, action);
+  if ("partner" in need && isPartnerAction(action)) return onPartner(actor, action, need.partner);
+  if (!("family" in need) && !("org" in need) && !("partner" in need) && isServiceAction(action)) return onService(actor, action);
   return "forbidden";
 }
 

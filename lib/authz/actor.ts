@@ -14,6 +14,8 @@ import { verifyKioskToken } from "@/app/api/kiosk/_lib/pin";
 import { dayOpen } from "@/lib/centers/kiosk/day";
 import type { SupportPass } from "@/lib/centers/support-token";
 import type { MemberCenter, TabletSession } from "@/lib/db/centers/desk/types";
+import type { PartnerSeat } from "@/lib/print/partners";
+import type { PrintViewPass } from "@/lib/print/view-pass";
 import { revealedSet } from "@/lib/privacy/reveal";
 import { can } from "./can";
 import { CENTER_ORG, type Actor } from "./types";
@@ -60,6 +62,17 @@ export function tabletActor(s: TabletSession, now: Date = new Date()): Actor | n
   if (tablet.revoked_at || tablet.org_id !== org.id || (org.status !== "active" && org.status !== "leaving")) return null;
   if (!dayOpen(s, now)) return { kind: "center", orgId: org.id, role: "org_tablet", via: "tablet", tabletId: tablet.id };
   return { kind: "center", orgId: org.id, role: "volunteer", via: "tablet", tabletId: tablet.id, volunteerId: day!.volunteerId, bookId: tablet.family_id };
+}
+
+/** П0: человек типографии — руководитель или сотрудник своего партнёра. */
+export function partnerActor(seat: PartnerSeat, s: { accountId: string; fresh: boolean }): Actor {
+  return { kind: "partner", partnerId: seat.partner.id, role: seat.role === "manager" ? "print_manager" : "print_staff", accountId: s.accountId, fresh: s.fresh };
+}
+
+/** П0: «Открыть кабинет партнёра» — cookie выдана этому же сотруднику и право print_partners у него есть сейчас. Только просмотр. */
+export function printViewActor(pass: PrintViewPass | null, staff: Actor | null): Actor | null {
+  if (!pass || !staff || !("staffId" in staff) || staff.staffId !== pass.staffId || can(staff, { action: "print_partners" }) !== "ok") return null;
+  return { kind: "partner", partnerId: pass.partnerId, role: "print_view", viewerId: staff.staffId };
 }
 
 /** Админский режим: cookie выдана этому же сотруднику и право orgs_manage у него есть сейчас. */

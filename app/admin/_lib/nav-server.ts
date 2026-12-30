@@ -7,6 +7,7 @@ import { communityOn } from "@/lib/community/server";
 import { getVercelEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { rodBuilt } from "@/lib/rod/shown";
+import { printPartnersOn } from "@/lib/print/on";
 import { supportEmailOn } from "@/lib/staff/email-change-server";
 import { staffOn } from "@/lib/staff/server";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
@@ -15,11 +16,15 @@ import { adminNav, labOnSite, labVisible, type NavRights, type NavSection } from
 export async function navRights(): Promise<NavRights> {
   const staff = staffOn();
   const canLab = await allowed("staff", { action: "lab" });
-  const [manage, people, access, platform] = await Promise.all([
+  const printing = printPartnersOn();
+  const [manage, people, access, platform, print, printPartners, printMoney] = await Promise.all([
     allowed("staff", { action: "service_manage" }),
     staff && allowed("staff", { action: "staff_manage" }),
     staff && allowed("staff", { action: "open_grant" }),
     staff && allowed("staff", { action: "platform_manage" }),
+    printing && allowed("staff", { action: "print_orders" }),
+    printing && allowed("staff", { action: "print_partners" }),
+    printing && allowed("staff", { action: "print_money" }),
   ]);
   const lab = !flag("accounts_v1") ? canLab : staff ? labVisible(canLab, process.env.ADMIN_LAB) : labOnSite(getVercelEnv(), process.env.ADMIN_LAB) && canLab;
   return {
@@ -35,6 +40,9 @@ export async function navRights(): Promise<NavRights> {
     review: flag("review_v2"),
     quality: flag("quality_loop"),
     emailChange: supportEmailOn(),
+    print,
+    printPartners,
+    printMoney,
     tools: getVercelEnv() !== "production",
   };
 }
