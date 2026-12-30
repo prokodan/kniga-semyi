@@ -86,11 +86,14 @@ osmotr("Печать: примерная цена, макет, подтверж�
     await page.waitForURL(/paid=1/);
     await expect(page.getByTestId("hub-print").getByTestId("print-steps")).toHaveAttribute("data-state", "paid");
   });
-  await osm.step("Ещё два экземпляра того же макета: без зачёта", async () => {
+  await osm.step("Ещё два экземпляра: без зачёта", async () => {
     await page.goto(`/print-book/${token}`);
     await expect(page.getByTestId("print-ordered")).toBeVisible();
-    await page.getByTestId("print-more").click();
-    await expect(page.getByTestId("print-total")).toHaveText(kzt(51_800));
+    await expect(page.getByTestId("print-total")).toHaveText(kzt(33_900)); // зачёт уже потрачен
+    await expect(async () => {
+      await page.getByTestId("print-copies").selectOption("2");
+      await expect(page.getByTestId("print-total")).toHaveText(kzt(51_800), { timeout: 5_000 });
+    }).toPass({ timeout: 20_000 });
   });
   await osm.step("Правка после макета: просим собрать заново", async () => {
     await must("правка", db().from("stories").update({ text_ru: "Мы поправили этот рассказ уже после макета.", updated_at: new Date().toISOString() }).eq("family_id", id).eq("question_id", FIXTURE_STORY_SEEDS[0]!.question_id));
@@ -133,7 +136,7 @@ osmotr("Печать: страна без печати, фотоальбом, ц
     const paid = await page.request.post("/api/checkout", { headers: { "x-family-token": token, origin: new URL(page.url()).origin }, data: { plan: "print-1", delivery: DELIVERY } });
     expect(paid.status(), (await paid.text()).slice(0, 200)).toBe(201);
     const { orderId } = (await paid.json()) as { orderId: string };
-    await must("тираж", db().from("print_orders").insert({ source: "family", order_id: orderId, family_id: id, country: "KZ", kind: "standard", copies: 1, status: "sent", tracking: "TEST-0001", carrier: "Тестовая доставка", sent_at: new Date().toISOString() }));
+    await must("тираж", db().from("print_orders").update({ status: "sent", tracking: "TEST-0001", carrier: "Тестовая доставка", sent_at: new Date().toISOString() }).eq("order_id", orderId));
     await page.goto(`/f/${token}`);
     await expect(page.getByTestId("print-steps").first()).toHaveAttribute("data-state", "sent");
   });
