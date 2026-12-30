@@ -64,6 +64,7 @@ export const printFamily: Record<keyof typeof RU, string> = {
   "pf.order": "Ваша друкована книга",
   "pf.order.more": "Потрібні ще примірники? Замовте їх нижче.",
   "pf.tracking": "Трек-номер:",
+  "pf.photos.upTo": "Фото до розділів: до {n}",
   "pf.photobook": "Окремий фотоальбом",
   "pf.photobook.later": "Доступно пізніше",
 };

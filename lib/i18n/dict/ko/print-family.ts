@@ -64,6 +64,7 @@ export const printFamily: Record<keyof typeof RU, string> = {
   "pf.order": "주문하신 인쇄본",
   "pf.order.more": "더 필요하신가요? 아래에서 추가로 주문하세요.",
   "pf.tracking": "송장 번호:",
+  "pf.photos.upTo": "장마다 넣는 사진: 최대 {n}장",
   "pf.photobook": "별도 사진첩",
   "pf.photobook.later": "나중에 만나요",
 };

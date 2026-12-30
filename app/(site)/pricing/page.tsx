@@ -16,6 +16,7 @@ import { PhotobookLater } from "@/components/print-family/PrintEntry";
 import { printFrom } from "@/components/print-family/view";
 import { phrase } from "@/lib/i18n/phrases";
 import { formatKzt } from "@/lib/payments/plans";
+import { bookPhotosOn } from "@/lib/photos/on";
 
 // S2е (флаг landing_v3): цены — из каталога и прайса (lib/payments), один компонент OfferCard. Это витрина: оплата — на /start и в книге.
 export async function generateMetadata(): Promise<Metadata> {
@@ -52,7 +53,7 @@ export default async function PricingPage() {
   if (await designV3()) {
     return (
       <SiteShellV3 showLogin={loginOn()} current="/pricing">
-        <PricingV3 offers={offers} livePrint={from !== null} />
+        <PricingV3 offers={offers} livePrint={from !== null} photos={bookPhotosOn()} />
       </SiteShellV3>
     );
   }

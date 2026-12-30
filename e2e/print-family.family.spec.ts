@@ -249,6 +249,7 @@ test("все входы к печати говорят одну цену «от�
   }
   expect(new Set(prices).size, prices.join(", ")).toBe(1);
 
+  await page.emulateMedia({ reducedMotion: "reduce" }); // карточки въезжают при прокрутке: контраст меряем у готового вида
   await page.goto("/pricing");
   await expect(page.locator('[data-offer="print-1"]')).toContainText(new RegExp(`от\\s${prices[0]!.replace(/\B(?=(\d{3})+(?!\d))/g, "\\s")}\\s₸`));
   const later = page.getByTestId("photobook-later");

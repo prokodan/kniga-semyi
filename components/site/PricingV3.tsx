@@ -7,6 +7,8 @@ import { phrase } from "@/lib/i18n/phrases";
 import { getT } from "@/lib/i18n/server";
 import { DEFAULT_PLAN_ID, formatKzt } from "@/lib/payments/plans";
 import { PhotobookLater } from "@/components/print-family/PrintEntry";
+import { editionOfPlan } from "@/components/edition/edition-view";
+import { photoSlots } from "@/lib/photos/slots";
 import { kindOfPlan } from "@/components/print-family/types";
 import type { OfferView } from "./OfferCard";
 import type { SiteOffers } from "./offers";
@@ -16,11 +18,12 @@ const SECTION = "mx-auto max-w-v3 px-4 pt-14 sm:px-8 md:pt-20";
 const GRID = "mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,16.25rem),1fr))] gap-4";
 const PRICE = "font-display font-semibold whitespace-nowrap";
 
-/** livePrint — П4 (флаг print_partners_v1): цены печати — «от N ₸»: точная зависит от книги */
-export async function PricingV3({ offers, livePrint = false }: { offers: SiteOffers; livePrint?: boolean }) {
+/** livePrint — П4 (флаг print_partners_v1): цены печати — «от N ₸»: точная зависит от книги; photos (флаг book_photos_v1) — сколько фото у глав */
+export async function PricingV3({ offers, livePrint = false, photos = false }: { offers: SiteOffers; livePrint?: boolean; photos?: boolean }) {
   const { locale, t } = await getT();
   const say = (s: string) => phrase(locale, s);
   const price = (o: OfferView) => (o.priceKzt > 0 ? `${formatKzt(o.priceKzt)}${phrase(locale, o.per) ?? ""}` : t("offer.gift"));
+  const photosOf = (o: OfferView) => (photos && editionOfPlan(o.id) ? t("pf.photos.upTo", { n: photoSlots(editionOfPlan(o.id)).length }) : null);
   // Те же названия, что семья увидит на экране «Печатная книга»
   const kindOf = (o: OfferView) => (livePrint ? kindOfPlan(o.id) : null);
   // payments_v2: повышение тарифа и печать после цифры — доплатой; без него этого не обещаем
@@ -55,7 +58,10 @@ export async function PricingV3({ offers, livePrint = false }: { offers: SiteOff
                 <Card as="li" key={o.id} tone={main ? "dark" : "light"} pad="lg" className={`flex flex-col gap-4 ${styles.rise}`} data-offer={o.id}>
                   <h3 className="font-display text-3xl font-bold">{say(o.title)}</h3>
                   <p data-testid="pricing-price" className={`text-5xl leading-none ${PRICE}`}>{price(o)}</p>
-                  <p className={`grow text-base ${main ? "text-on-dark" : "text-ink-soft"}`}>{say(o.note)}</p>
+                  <div className={`flex grow flex-col gap-1 text-base ${main ? "text-on-dark" : "text-ink-soft"}`}>
+                    <p>{say(o.note)}</p>
+                    {photosOf(o) ? <p data-testid="offer-photos">{photosOf(o)}</p> : null}
+                  </div>
                   <ButtonLink href="/start" variant={main ? "primary" : "secondary"} tone={main ? "dark" : "light"} aria-label={name} className="w-full">
                     {main ? name : t("pricing.v3.choose")}
                   </ButtonLink>
