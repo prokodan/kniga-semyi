@@ -577,7 +577,7 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       // проверка текста кодом и один повтор с замечанием — как в продукте; остаётся текст с меньшим числом нарушений
       const full = picked.map((p) => ({ title: p.title ?? "", text_ru: p.text_ru ?? "" }));
       const textCheck = (t: AiOutput<"tale_v2">): TextViolation[] =>
-        checkText(t.pages.map((p) => p.text.trim()), { stories: full, heroes: forText.plan.heroes, allowed: [input.storytellerName, o.persona.name, ...input.grandchildren], ...(lang) });
+        checkText(t.pages.map((p) => p.text.trim()), { stories: full, title: t.title, heroes: forText.plan.heroes, allowed: [input.storytellerName, o.persona.name, ...input.grandchildren], ...(lang) });
       const firstText = textCheck(out);
       const didacticOf = (t: AiOutput<"tale_v2">) => didacticOutsideMoral(t.pages.map((p) => p.text.trim()), o.lang ?? "ru").flatMap((p) => p.hits.map((h) => ({ page: p.page, sentence: h.sentence })));
       didacticFirst = didacticOf(out).length;

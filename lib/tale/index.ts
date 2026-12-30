@@ -1136,7 +1136,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
     // текста с замечанием (следующим шагом задания); после повтора семье уходит текст с меньшим числом нарушений.
     const violations = checkText(
       pages.map((p) => p.text),
-      { stories: stories.map((st) => ({ title: st.title ?? "", text_ru: st.text_ru ?? "" })), heroes, allowed: [storytellerName, job.explicit.storytellerName, ...job.explicit.grandchildren], ...(lang !== "ru" ? { lang } : {}) },
+      { stories: stories.map((st) => ({ title: st.title ?? "", text_ru: st.text_ru ?? "" })), title, heroes, allowed: [storytellerName, job.explicit.storytellerName, ...job.explicit.grandchildren], ...(lang !== "ru" ? { lang } : {}) },
     );
     const current: Tale2Draft = { title, moral: tale.moral.trim(), coverPrompt: tale.coverPrompt.trim(), pages, violations };
     if (!prior && violations.length) {
