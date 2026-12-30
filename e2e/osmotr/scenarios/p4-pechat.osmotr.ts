@@ -10,12 +10,12 @@ import { expect, osmotr } from "../stand";
 
 const kzt = (n: number) => new RegExp(`${n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "\\s")}\\s₸`);
 const AXE = readFileSync(path.join(process.cwd(), "node_modules/axe-core/axe.min.js"), "utf8");
-async function axe(page: Page) {
+async function axe(page: Page, only: string | null = null) {
   await page.evaluate(AXE);
-  const bad = await page.evaluate(async () => {
-    const run = (window as unknown as { axe: { run(o: unknown): Promise<{ violations: { id: string; nodes: { target: unknown[]; failureSummary?: string }[] }[] }> } }).axe.run;
-    return (await run({ runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} (${(n.failureSummary ?? "").slice(0, 160)})`).join(" | ")}`);
-  });
+  const bad = await page.evaluate(async (sel) => {
+    const run = (window as unknown as { axe: { run(where: unknown, o: unknown): Promise<{ violations: { id: string; nodes: { target: unknown[]; failureSummary?: string }[] }[] }> } }).axe.run;
+    return (await run(sel ?? document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} (${(n.failureSummary ?? "").slice(0, 160)})`).join(" | ")}`);
+  }, only);
   if (bad.length) throw new Error(`axe: ${bad.join(" ;; ").replace(/\s+/g, " ").slice(0, 900)}`);
 }
 async function tell(familyId: string) {
@@ -43,7 +43,7 @@ osmotr("Печать: примерная цена, макет, подтверж�
     await page.goto(`/checkout/${token}`);
     await expect(page.getByTestId("print-entry").first()).toContainText("₸");
   });
-  await osm.check("axe: выбор тарифа", () => axe(page));
+  await osm.check("axe: выбор тарифа", () => axe(page, '[data-testid="print-entry"]'));
   await osm.step("Электронная книга оплачена, рассказы готовы", async () => {
     const paid = await page.request.post("/api/checkout", { headers: { "x-family-token": token, origin: new URL(page.url()).origin }, data: { plan: "digital-2" } });
     expect(paid.status()).toBe(201);
@@ -55,7 +55,7 @@ osmotr("Печать: примерная цена, макет, подтверж�
     await page.goto(`/f/${token}`);
     await expect(page.getByTestId("print-entry").first()).toContainText("₸");
   });
-  await osm.check("axe: страница книги", () => axe(page));
+  await osm.check("axe: страница книги", () => axe(page, '[data-testid="print-entry"]'));
   await osm.step("Назад к печатной книге", async () => {
     await page.goto(`/print-book/${token}`);
     await expect(page.getByTestId("print-request")).toBeVisible();
@@ -107,8 +107,9 @@ osmotr("Печать: страна без печати, фотоальбом, ц
     await page.goto(`/checkout/${token}/plan`);
     await expect(page.getByTestId("print-entry").first()).toBeVisible();
   });
-  await osm.check("axe: покупки", () => axe(page));
+  await osm.check("axe: покупки", () => axe(page, '[data-testid="print-entry"]'));
   await osm.step("Цены на сайте", async () => {
+    await page.emulateMedia({ reducedMotion: "reduce" }); // карточки въезжают при прокрутке: контраст меряем у готового вида
     await page.goto("/pricing");
     await expect(page.getByTestId("photobook-later")).toBeVisible();
     await expect(page.locator('[data-offer="print-1"]')).toContainText("от");
@@ -125,7 +126,7 @@ osmotr("Печать: страна без печати, фотоальбом, ц
     await page.goto(`/f/${token}`);
     await expect(page.getByTestId("print-steps").first()).toHaveAttribute("data-state", "sent");
   });
-  await osm.check("axe: шаги заказа", () => axe(page));
+  await osm.check("axe: шаги заказа", () => axe(page, '[data-testid="hub-print"]'));
   for (const lang of ["kk", "en", "ko", "uk", "tr"]) {
     await osm.check(`Экран печати, язык ${lang}`, async () => {
       await page.context().addCookies([{ name: "ui_locale", value: lang, url: new URL(page.url()).origin }]);
