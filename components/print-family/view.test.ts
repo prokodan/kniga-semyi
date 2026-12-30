@@ -6,7 +6,7 @@ vi.mock("server-only", () => ({}));
 import type { OwnedBook } from "@/lib/payments/books";
 import type { PrintFiles, PrintFileView } from "@/lib/print/file";
 import type { PriceAsk, PrintPrice, PrintPricing, PrintQuote } from "@/lib/print/price";
-import { hasDigital, printBookView, type PrintBookPorts } from "./view";
+import { hasDigital, paidDigital, printBookView, type PrintBookPorts } from "./view";
 
 const ASK: PriceAsk = { country: "KZ", zone: "main", kind: "standard", copies: 2 };
 const FILE: PrintFileView = { id: "f1", kind: "standard", status: "ready", pages: { total: 104, bw: 100, color: 4, photo: 0, blank: 0 }, spineMm: 8, photosSmall: 0, confirmedAt: null, stale: false };
@@ -121,4 +121,12 @@ it("hasDigital: книга другого рассказчика не счита
   expect(hasDigital(DIGITAL)).toBe(true);
   expect(hasDigital([{ ...DIGITAL[0]!, book: "other" }])).toBe(false);
   expect(hasDigital([])).toBe(false);
+});
+
+it("paidDigital: зачёт обещаем, только когда за электронную книгу платили и печати ещё не было", () => {
+  const paid = { sku: "book.digital.standard", paidKzt: 14_900, book: null };
+  expect(paidDigital([paid])).toBe(true);
+  expect(paidDigital([{ ...paid, paidKzt: 0 }])).toBe(false);
+  expect(paidDigital([paid, { sku: "book.print.standard", paidKzt: 19_000, book: null }])).toBe(false);
+  expect(paidDigital([])).toBe(false);
 });
