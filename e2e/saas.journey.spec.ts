@@ -1,7 +1,7 @@
 // S3b: сквозной путь платящей семьи SaaS v3 (FLAGS_ON=*, AI_MODE=mock) — один сценарий от /start до админки:
 //   /start с почтой → код → владелец (согласие — галочкой там же) → интервью (3 ответа) → глава «Корни» собрана →
 //   Ф2: с книги → «Тариф и покупки» (/checkout/<токен>/plan) → цифра «Стандарт» 14 900 → повышение до «Полной» 16 900
-//   (доплата 2 000) → печать «Стандарт» с зачётом всего уплаченного за цифру (39 900 − 16 900 = 23 000) → «Сказка» 6 900
+//   (доплата 2 000) → печать «Стандарт» с зачётом всего уплаченного за цифру (33 900 − 16 900 = 17 000) → «Сказка» 6 900
 //   там же (купленное — в «Дополнениях») → «Записать книгу для ещё одного родственника» —
 //   вторая книга −20 % (14 900 → 11 920) → /account: демо-чек, заявка на возврат «Сказки», архив собран (ZIP), удаление →
 //   ссылка семьи — «Книга удаляется» → отмена → книга открывается → «Деньги → Оплаты и возвраты»: заявка видна → «Вернуть и снять права» →
@@ -218,11 +218,11 @@ test("путь платящей семьи: книга → интервью → 
     });
   });
 
-  await test.step("печать «Стандарт» 39 900 ₸ с зачётом уплаченного за цифру (14 900 + 2 000) → 23 000 ₸", async () => {
+  await test.step("печать «Стандарт» 33 900 ₸ с зачётом уплаченного за цифру (14 900 + 2 000) → 17 000 ₸", async () => {
     await payFromPlan(page, token, "print-1", {
-      cta: new RegExp(`^Заказать печать «Стандарт» · 23${S}000${S}₸$`),
+      cta: new RegExp(`^Заказать печать «Стандарт» · 17${S}000${S}₸$`),
       note: new RegExp(`Зачтём 16${S}900${S}₸`),
-      total: 23_000,
+      total: 17_000,
       line: { label: "Зачтена оплаченная цифровая книга", kzt: 16_900 },
     });
     // после печати цифровые тарифы не предлагаются — цифровая версия входит в печатную
@@ -328,10 +328,10 @@ test("путь платящей семьи: книга → интервью → 
 
     const orders = page.getByTestId("order");
     await expect(orders).toHaveCount(4);
-    for (const kzt of [14_900, 2_000, 23_000, 6_900]) await expect(orders.filter({ hasText: KZT(kzt) }).first()).toBeVisible();
+    for (const kzt of [14_900, 2_000, 17_000, 6_900]) await expect(orders.filter({ hasText: KZT(kzt) }).first()).toBeVisible();
     for (const o of await orders.all()) await expect(o).toContainText("оплачен");
 
-    const print = orders.filter({ hasText: KZT(23_000) }).first();
+    const print = orders.filter({ hasText: KZT(17_000) }).first();
     printOrder = (await print.getAttribute("data-order")) ?? "";
     expect(printOrder).toMatch(/^\d+$/);
     await expect(print.getByTestId("print-status")).toHaveAttribute("data-print-status", "paid");

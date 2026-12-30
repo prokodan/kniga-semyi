@@ -41,16 +41,22 @@ import { paidCardView, type PaidCardView } from "./paid-card";
 import { langFailPath, paidPath } from "./paths";
 import { startPayment } from "./start";
 import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type Recheck, type ReconcileResult, type RefundPlan, type RightState } from "./service";
-import type { OrderRow, PaymentsStore } from "./store";
+import { netPaidKzt, type OrderRow, type PaymentsStore } from "./store";
 import { withoutCenterBooks } from "@/lib/centers/lock";
+import { KIND_SKU, HOME_COUNTRY, PRINT_KINDS } from "@/lib/print/types";
+import { printPartnersOn } from "@/lib/print/on";
+import { printPricing, type PrintPayments } from "@/lib/print/price";
+import { printCart, tellLowProfit } from "./print-ask";
+import { cancelPrintOf, printAfterPaid, printCatchUp, printRun } from "./print-paid";
 
 /** Новый путь оплаты и новые цены (флаг payments_v2; решается окружением). */
 export function paymentsV2(): boolean {
   return flag("payments_v2");
 }
 
-/** П2 (#1762): цену сверяем перед самой оплатой, новую показываем и просим подтвердить. Решается окружением. */
-export const priceRecheckOn = (): boolean => paymentsV2() && flag("price_recheck");
+/** П2 (#1762): цену сверяем перед самой оплатой, новую показываем и просим подтвердить. Решается окружением. П1: печать по живой цене
+ *  без сверки не продаём — флаг печати включает её для всех заказов. */
+export const priceRecheckOn = (): boolean => paymentsV2() && (flag("price_recheck") || printPartnersOn());
 
 /** П2 (#1055, решение 11.12): первую книгу возвращаем за вычетом скидки второй. Решается окружением. */
 export const refundSecondBookOn = (): boolean => paymentsV2() && flag("refund_second_book");
@@ -70,6 +76,35 @@ export function demoSecret(): string {
 
 /** Прайс на момент: строки prices (последняя по SKU) поверх зеркала миграции; сбой базы — зеркало и предупреждение. */
 export async function loadPriceBook(store: PaymentsStore, at: Date = new Date()): Promise<PriceBook> {
+  const book = await pricesNow(store, at);
+  return printPartnersOn() ? withPrintPrices(book) : book;
+}
+
+/**
+ * П1 (флаг print_partners_v1): печать в прайсе — цена типовой книги из действующих настроек, а не строка prices: витрина, доплата и «сколько
+ * уже уплачено» не спорят с расчётом. Точную цену заказа всё равно считает print-ask.ts. Печать закрыта или не посчиталась — не продаётся.
+ */
+async function withPrintPrices(book: PriceBook): Promise<PriceBook> {
+  const pricing = printPricing();
+  const got = await Promise.all(
+    PRINT_KINDS.map(async (kind) => {
+      const price = await pricing?.estimate({ country: HOME_COUNTRY, kind, copies: 1 }).catch((e: unknown) => {
+        console.warn("[payments] цена печати:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+        return null;
+      });
+      return { sku: KIND_SKU[kind], kzt: price?.state === "ok" ? price.firstKzt : null };
+    }),
+  );
+  const amounts: Record<string, number> = { ...book.amounts };
+  const active: Record<string, boolean> = { ...book.active };
+  for (const g of got) {
+    active[g.sku] = g.kzt !== null;
+    if (g.kzt !== null) amounts[g.sku] = g.kzt;
+  }
+  return { ...book, amounts, active };
+}
+
+async function pricesNow(store: PaymentsStore, at: Date): Promise<PriceBook> {
   const base = defaultPriceBook();
   try {
     const rows = await store.prices(at.toISOString());
@@ -136,6 +171,11 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
     // Л1f: бронь промокода заказа → «оплачено» (до чека: сбой почты не оставит код в брони)
     onPaid: async (order) => {
       await consumePromoFor(order.id);
+      // П1 (#2161): печать по расчёту — заказ типографии со снимком. Не завёлся — тревога, и сверка доведёт
+      await printAfterPaid(order).catch(async (e: unknown) => {
+        console.error(`[payments] заказ печати после оплаты № ${order.number}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`);
+        await sendAccessAlert(`Печать: заказ № ${order.number} оплачен, а заказ печати не завёлся. Повторим сами в течение часа; не появится — проверьте Админка → Печать.`).catch(() => undefined);
+      });
       await afterPaid(order, {
         track: (props) => trackNow("order_paid", order.family_id, props),
         mailReceipt: (params) => mailOwner(order.family_id, "receipt", params),
@@ -165,6 +205,8 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
     },
     // П2 (#1604): возврат доплаты или версии — версия книги сменилась: главы всех рассказчиков на пересборку (тот же хук, что у onPaid)
     onRefunded: async (order) => {
+      // П1: деньги вернул банк — типография не должна печатать; после нашего возврата заказ уже отменён
+      if (printRun(order)) await stopPrint(order);
       if (!order.items.some((l) => /^(?:book\.(?:short|standard|full)|upgrade\.[a-z]+\.[a-z]+)$/.test(l.sku))) return;
       void import("@/lib/book/assemble/refresh").then((m) => m.hookEditionChanged(order.family_id)).catch(() => undefined);
       // П1 (#1602): аудиокнига следует за версией книги — главы Полной убираются, отметка «добавились главы» снимается
@@ -172,6 +214,9 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
     },
     // Р6а (флаг rod_discount): скидка и зачёт Рода; флаг выключен — undefined, цены как раньше
     rod: rodHook(),
+    // П1 (флаг print_partners_v1): цена печати — из расчёта печати; выключен — печать по прайсу, как раньше
+    ...(printPartnersOn() ? { print: printCart, printLow: tellLowProfit } : {}),
+    printCancel: async (order, i) => (printRun(order) ? (await cancelPrintOf(order, { side: "us", reason: i.reason, by: i.by, key: `refund:${order.id}` })).r : "none"),
     centerPrint: centersOn() ? centerPrintOf : undefined,
     priceRecheck: priceRecheckOn(),
     countBooks: countPaidBooks,
@@ -196,6 +241,42 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
   });
   return { ...svc, store, demo };
 }
+
+/** Деньги уже вернули. Печать остановить не вышло (её уже печатают) — решает человек. */
+async function stopPrint(order: OrderRow): Promise<void> {
+  const r = await cancelPrintOf(order, { side: "system", reason: "refund", by: "system:refund", key: `refunded:${order.id}` }).catch((e: unknown) => {
+    console.error(`[payments] отмена печати после возврата № ${order.number}: ${e instanceof Error ? e.message.slice(0, 80) : "ошибка"}`);
+    return null;
+  });
+  // брак и доставленную книгу возвращают осознанно: там отменять нечего
+  if (r && (r.r !== "refused" || ["defect", "sent", "delivered"].includes(r.row?.status ?? ""))) return;
+  await sendAccessAlert(`Печать: деньги за заказ № ${order.number} возвращены, а печать не отменилась. Проверьте: Админка → Печать.`).catch(() => undefined);
+}
+
+/**
+ * П1 (docs/v3/PRINT.md §6): отменить печать и вернуть за неё деньги — зовёт админка печати через порт printPayments(). Сначала «Отменён», потом
+ * деньги; повтор доводит возврат, который не прошёл. В заказе есть и другое (сказка, язык) — возвращаем только строку печати.
+ */
+export const cancelPrintOrder: PrintPayments["cancel"] = async (o) => {
+  const { printOrders } = await import("@/lib/db/print/orders");
+  const p = serverPayments();
+  const row = await printOrders()?.get(o.printOrderId);
+  const order = row?.order_id ? await p.getStatus(row.order_id) : null;
+  if (!order || !printRun(order)) return { ok: false, code: "not_found" };
+  if ((await cancelPrintOf(order, { side: "us", reason: o.reason, by: o.by, key: o.key })).r === "refused") return { ok: false, code: "not_allowed" };
+  const refundKzt = Math.min(netPaidKzt(order), printRun(order)!.totalKzt);
+  if (order.mode === "promo" || order.status === "refunded" || refundKzt <= 0) return { ok: true, refundKzt: 0 };
+  // часть уже вернули этой же отменой — второй раз ту же строку не возвращаем
+  if ((await p.store.refundsOf(order.id)).some((r) => r.status === "done" && r.reason_code === PRINT_CANCEL)) return { ok: true, refundKzt: 0 };
+  try {
+    await p.refund(order.id, PRINT_CANCEL, refundKzt, o.by.slice(0, 80));
+    return { ok: true, refundKzt };
+  } catch (e) {
+    console.error(`[payments] возврат за печать № ${order.number}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`);
+    return { ok: false, code: "refund_failed" };
+  }
+};
+const PRINT_CANCEL = "print_cancel";
 
 /** П1 (#1598): регион данных семьи для порта аудиокниги (без regions_v1 / не в индексе — null: регион по умолчанию). */
 export async function familyDataRegion(familyId: string): Promise<string | null> {
@@ -326,6 +407,8 @@ export function pendingAfterMin(raw: string | undefined = process.env.PAY_PENDIN
 /** Сверка зависших заказов (задание payments.reconcile): статус у провайдера → paid / failed, права, expired. */
 export async function reconcilePayments(): Promise<ReconcileResult> {
   const done = await serverPayments().reconcile({ pendingAfterMin: pendingAfterMin() });
+  // П1 (#2161): оплаченная печать без заказа печати — заводим. Возвращаемые очередь не отдаёт
+  await serverPayments().store.printQueue(500).then((list) => printCatchUp(list)).catch((e: unknown) => console.error("[payments] сверка печати:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
   // 2А (#1910): адреса печати, которые больше не нужны, — стереть; сбой сверку оплат не роняет
   await (await import("./delivery-server")).eraseStaleDeliveries().catch((e: unknown) => console.error("[payments] стирание адресов:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
   return done;
