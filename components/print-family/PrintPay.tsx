@@ -4,12 +4,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DeliveryFields, EMPTY_DELIVERY, focusDelivery } from "@/components/pay/DeliveryFields";
+import { DeliveryFields, focusDelivery } from "@/components/pay/DeliveryFields";
 import { PriceChanged, priceChangeOf, type PriceChange } from "@/components/pay/PriceChanged";
 import { SlowNote } from "@/components/ui/form";
 import { useT } from "@/lib/i18n/client";
 import { answerIn, isLate } from "@/lib/net-error";
-import { checkDelivery, type DeliveryField } from "@/lib/payments/delivery";
+import { checkDelivery, type Delivery, type DeliveryField } from "@/lib/payments/delivery";
 import { formatKzt } from "@/lib/payments/plans";
 import type { QuoteLine } from "@/lib/payments/pricing";
 import { creditLabel, discountLabel, payErrorText, payFailText } from "@/lib/payments/screen";
@@ -48,6 +48,9 @@ export function PrintPay({
   ask,
   fileId,
   initialCode,
+  onCode,
+  delivery,
+  onDelivery,
   waiting,
   onStale,
 }: {
@@ -57,6 +60,11 @@ export function PrintPay({
   ask: { country: string; kind: PrintKind; copies: number };
   fileId: string;
   initialCode: string | null;
+  /** Код сработал: сменят число книг — подставим его снова */
+  onCode: (code: string) => void;
+  /** Адрес живёт выше: смена числа книг его не стирает */
+  delivery: Delivery;
+  onDelivery: (next: (prev: Delivery) => Delivery) => void;
   /** Наверху считается другой выбор — платить пока нельзя */
   waiting: boolean;
   onStale: () => void;
@@ -69,7 +77,6 @@ export function PrintPay({
   const [used, setUsed] = useState<{ as: CodeAs; value: string } | null>(null);
   const [codeSay, setCodeSay] = useState<{ good: boolean; text: string; gift?: string } | null>(null);
   const [checking, setChecking] = useState(false);
-  const [delivery, setDelivery] = useState(EMPTY_DELIVERY);
   const [bad, setBad] = useState<DeliveryField[]>([]);
   const [change, setChange] = useState<PriceChange | null>(null);
   const [busy, setBusy] = useState(false);
@@ -122,6 +129,7 @@ export function PrintPay({
             const kept = as === "promo" ? p!.kept || !p!.applied : !q.lines.some((l) => l.rule?.startsWith("community:") || l.centerPrint);
             setQuote(q);
             setUsed({ as, value });
+            onCode(value);
             setCodeSay({ good: !kept, text: kept ? (p?.message ?? t("api.promo.kept")) : p ? t("pay.promo.applied", { label: p.label, amount: formatKzt(p.discountKzt) }) : t("pf.code.ok") });
             return;
           } catch (e) {
@@ -145,7 +153,7 @@ export function PrintPay({
         setChecking(false);
       }
     },
-    [count, t],
+    [count, onCode, t],
   );
 
   const load = useCallback(async () => {
@@ -236,7 +244,7 @@ export function PrintPay({
       <h2 id="pf-pay" className={c.h2}>
         {t("pf.pay")}
       </h2>
-      <DeliveryFields value={delivery} onChange={setDelivery} bad={bad} v3={v3} id={FIELDS} />
+      <DeliveryFields value={delivery} onChange={onDelivery} bad={bad} v3={v3} id={FIELDS} />
 
       <div className="flex flex-col gap-2">
         <label htmlFor="print-code" className={c.label}>

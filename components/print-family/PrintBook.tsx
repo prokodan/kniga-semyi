@@ -3,6 +3,7 @@
 // оплата. Экран шлёт только выбор: цену каждый раз называет сервер. Ответ на старый выбор не показываем: последний запрос важнее.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { EMPTY_DELIVERY } from "@/components/pay/DeliveryFields";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { SlowNote } from "@/components/ui/form";
@@ -97,6 +98,9 @@ export function PrintBook({ token, v3, kinds, countries, start, initial, noChapt
   const [busy, setBusy] = useState<"request" | "confirm" | "notify" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const turn = useRef(0);
+  // Адрес и код не теряются, когда семья меняет число книг: «Доставка и оплата» тогда считается заново
+  const [delivery, setDelivery] = useState(EMPTY_DELIVERY);
+  const [codeNow, setCodeNow] = useState(code);
 
   const post = useCallback(
     async (path: string, body: unknown) => {
@@ -329,7 +333,10 @@ export function PrintBook({ token, v3, kinds, countries, start, initial, noChapt
           token={token}
           ask={ask}
           fileId={view.file.id}
-          initialCode={code}
+          initialCode={codeNow}
+          onCode={setCodeNow}
+          delivery={delivery}
+          onDelivery={setDelivery}
           waiting={loading}
           onStale={() => void load(ask)}
         />

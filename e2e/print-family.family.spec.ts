@@ -127,6 +127,13 @@ test("от «примерно» до трек-номера: макет, подт
     await expect(page.getByTestId("delivery-name")).toBeFocused();
     await fillDelivery(page);
     await look(page, "03-oplata", [375, 390, 820, 1440]);
+    // передумали с числом книг: сумма другая, а набранный адрес на месте
+    await page.getByTestId("print-copies").selectOption("1");
+    await expect(page.getByTestId("print-total")).toHaveText(kzt(STANDARD.first - DIGITAL));
+    await expect(page.getByTestId("delivery-name")).toHaveValue(DELIVERY.name);
+    await expect(page.getByTestId("delivery-address")).toHaveValue(DELIVERY.address);
+    await page.getByTestId("print-copies").selectOption("2");
+    await expect(page.getByTestId("print-total")).toHaveText(kzt(STANDARD.first + STANDARD.next - DIGITAL));
   });
 
   await test.step("оплачено: заказ с двумя экземплярами, на странице книги — четыре шага", async () => {
