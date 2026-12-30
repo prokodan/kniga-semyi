@@ -2,7 +2,7 @@
 // точная цена и оплата → четыре шага и трек-номер. Страна без печати — «скоро» и «Сообщить мне». Оплата — демо, семья и адрес вымышленные.
 // Снимки — e2e-screens/print-family/ (артефакт CI): 375, 390, планшет 820 и компьютер 1440.
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { db, must } from "./centers-support";
@@ -16,7 +16,7 @@ const STANDARD = { first: 33_900, next: 17_900 };
 const DIGITAL = 14_900;
 
 // axe-core приходит вместе с линтером (jsx-a11y): новой зависимости нет
-const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const AXE = readFileSync(path.join(process.cwd(), "node_modules/axe-core/axe.min.js"), "utf8");
 interface AxeIssue {
   id: string;
   impact: string | null;
@@ -235,14 +235,14 @@ test("все входы к печати говорят одну цену «от�
   const f = await newFamily(page);
   const entry = page.getByTestId("print-entry").first();
   const prices: string[] = [];
-  for (const [path, shot] of [
+  for (const [at, shot] of [
     [`/checkout/${f.token}`, "08-vybor"],
     [`/checkout/${f.token}/plan`, "09-pokupki"],
     [`/f/${f.token}`, "10-kniga"],
   ] as const) {
-    await page.goto(path);
-    await expect(entry, path).toHaveAttribute("href", new RegExp(`^/print-book/${f.token}`));
-    prices.push((await entry.textContent())!.match(/от\s([\d\s]+)₸/)?.[1]?.replace(/\s/g, "") ?? `нет цены на ${path}`);
+    await page.goto(at);
+    await expect(entry, at).toHaveAttribute("href", new RegExp(`^/print-book/${f.token}`));
+    prices.push((await entry.textContent())!.match(/от\s([\d\s]+)₸/)?.[1]?.replace(/\s/g, "") ?? `нет цены на ${at}`);
     await look(page, shot);
   }
   expect(new Set(prices).size, prices.join(", ")).toBe(1);
