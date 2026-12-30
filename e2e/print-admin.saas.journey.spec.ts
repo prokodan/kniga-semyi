@@ -13,8 +13,6 @@ const BOSS = `print-boss-${run}@e2e.test`;
 const HELP = `print-help-${run}@e2e.test`;
 const NAME = `Тестовая типография ${run}`;
 
-test.describe.configure({ mode: "serial" });
-
 const cleanStaff = async () => {
   await pgQuery("delete from public.break_glass_grants");
   await pgQuery("delete from public.support_email_changes");
@@ -29,6 +27,7 @@ test.afterAll(async () => {
   await pgQuery(`update public.print_tariffs set reply_to = null where partner_id in ${mine}`, [NAME]);
   for (const t of ["print_orders", "print_tariffs", "print_invites", "print_partner_countries", "print_log"]) await pgQuery(`delete from public.${t} where partner_id in ${mine}`, [NAME]);
   await pgQuery("delete from public.print_partners where name = $1", [NAME]);
+  await pgQuery("delete from public.orders where idempotency_key like $1", [`print-admin-${run}-%`]);
   await pgQuery("delete from public.print_log where at >= to_timestamp($1)", [started / 1000]);
   await pgQuery("update public.print_price_rules set reverts = null where created_at >= to_timestamp($1)", [started / 1000]);
   await pgQuery("delete from public.print_price_rules where created_at >= to_timestamp($1)", [started / 1000]);
@@ -72,10 +71,15 @@ async function addStaff(page: Page, email: string, role: string) {
 /** Заказ у партнёра — как после оплаты семьи. Просрочен: партнёр не принял его за 24 рабочих часа. */
 async function newOrder(partnerId: string, late = false): Promise<{ id: string; number: number }> {
   const at = new Date(Date.now() - (late ? 30 : 0) * 86_400_000).toISOString();
+  // «В печати» возможно, только пока деньги семьи у нас: нужен оплаченный заказ
+  const [paid] = await pgQuery<{ id: string }>(
+    `insert into public.orders (family_id, status, amount_kzt, price_version, provider, idempotency_key, paid_at) values (gen_random_uuid(), 'paid', 33900, 'e2e', 'mock', $1, now()) returning id`,
+    [`print-admin-${run}-${late}`],
+  );
   const rows = await pgQuery<{ id: string; number: string }>(
     `insert into public.print_orders (source, order_id, demo, country, kind, copies, pages, pages_bw, pages_color, pages_photo, partner_id, partner_sum, partner_currency, lead_days, status, assigned_at, created_at)
-     values ('family', gen_random_uuid(), true, 'KZ', 'standard', 2, 132, 92, 24, 16, $1, 27400, 'KZT', 7, 'new', $2, $2) returning id, number`,
-    [partnerId, at],
+     values ('family', $3, true, 'KZ', 'standard', 2, 132, 92, 24, 16, $1, 27400, 'KZT', 7, 'new', $2, $2) returning id, number`,
+    [partnerId, at, paid!.id],
   );
   return { id: rows[0]!.id, number: Number(rows[0]!.number) };
 }
@@ -97,6 +101,7 @@ async function markFor(page: Page, move: string, o: { reason?: string; fill?: Re
 }
 
 let partnerId = "";
+let boss = false;
 
 test("админка печати: партнёр, заказ по шагам, кабинет, поддержка без цен", async ({ page }) => {
   test.setTimeout(300_000);
@@ -104,6 +109,7 @@ test("админка печати: партнёр, заказ по шагам, �
   await test.step("сотрудники: суперадмин и поддержка", async () => {
     await adminLogin(page, "/admin/staff");
     await addStaff(page, BOSS, "суперадмин");
+    boss = true;
     await staffLogin(page, BOSS, "/admin/staff");
     await addStaff(page, HELP, "поддержка");
   });
@@ -190,10 +196,12 @@ test("админка печати: партнёр, заказ по шагам, �
     await page.getByTestId("move-file_fixed").getByRole("button").click();
     await expect(status(page)).toHaveAttribute("data-status", "accepted");
     await markFor(page, "file_ok");
+    await expect(status(page)).toHaveAttribute("data-status", "file_ok");
     await markFor(page, "start_print");
     await expect(status(page)).toHaveAttribute("data-status", "printing");
     await expect(page.getByTestId("order-cancel")).toHaveCount(0);
     await markFor(page, "ready");
+    await expect(status(page)).toHaveAttribute("data-status", "ready");
     await markFor(page, "send", { fill: { tracking: "KZ000", carrier: "Почта" } });
     await expect(status(page)).toHaveAttribute("data-status", "sent");
     await expect(page.getByText("KZ000")).toBeVisible();
@@ -248,6 +256,16 @@ test("админка печати: партнёр, заказ по шагам, �
 
 test("админка печати: тариф с партнёром, прибыль и цена, режим и возврат к прежнему", async ({ page }) => {
   test.setTimeout(240_000);
+  // Первый тест упал — Playwright начинает файл заново: сотрудника и партнёра заводим сами, чтобы цены проверились в любом случае.
+  if (!boss) {
+    await adminLogin(page, "/admin/staff");
+    await addStaff(page, BOSS, "суперадмин");
+    boss = true;
+  }
+  if (!partnerId) {
+    partnerId = (await pgQuery<{ id: string }>("insert into public.print_partners (name, status) values ($1, 'active') returning id", [NAME]))[0]!.id;
+    await pgQuery("insert into public.print_partner_countries (partner_id, country, kind, priority) values ($1, 'KZ', 'standard', 10), ($1, 'KG', 'standard', 20)", [partnerId]);
+  }
   await staffLogin(page, BOSS, "/admin/print/prices");
   // Цены меняем только у Кыргызстана: в Казахстане на той же базе в это время платит семья из соседнего спека.
   const home = page.locator('[data-rule="family-KZ-standard"]');
