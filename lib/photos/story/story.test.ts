@@ -98,7 +98,7 @@ describe("снимок и рассказ", () => {
     expect((await photoStoryState(family, p.photo.id, id)).state).toBe("pending");
     hear(id, LONG);
     expect(await settlePhotoStory(id)).toEqual({ stop: false });
-    expect(await photoStoryState(family, p.photo.id, id)).toMatchObject({ state: "story", photo: { story: id }, others: [] });
+    expect(await photoStoryState(family, p.photo.id, id)).toMatchObject({ state: "story", photo: { story: true }, others: [] });
     expect(await waitingPhotos(family.id)).toEqual([]);
   });
 

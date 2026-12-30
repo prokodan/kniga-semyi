@@ -48,7 +48,8 @@ interface View {
   slot: string | null;
   inPrint: boolean;
   caption: string | null;
-  story: string | null;
+  /** О снимке рассказали; id рассказа браузер не видит */
+  story: boolean;
 }
 
 async function family(page: Page) {
@@ -108,7 +109,7 @@ test("снимок до записи: подпись, рассказ, выбор
     await expect(page.getByTestId("ps-block")).toHaveText("Корни");
     await expect(page.getByTestId("photo-image")).toBeVisible();
     await expect(page.getByTestId("ps-chapter-other")).toHaveCount(0);
-    expect(await photos()).toMatchObject([{ slot: null, story: null, inPrint: false }]);
+    expect(await photos()).toMatchObject([{ slot: null, story: false, inPrint: false }]);
     await fits(page);
     await shot(page, "3-rasskaz");
   });
@@ -119,7 +120,7 @@ test("снимок до записи: подпись, рассказ, выбор
     await expect(page.getByTestId("ps-caption")).toContainText("Уштобе");
     await fits(page);
     await shot(page, "4-podpis");
-    expect(await photos()).toMatchObject([{ slot: "roots", story: null, inPrint: true }]);
+    expect(await photos()).toMatchObject([{ slot: "roots", story: false, inPrint: true }]);
     const { data } = await db.from("stories").select("status").eq("storyteller_id", storytellerId);
     expect(data).toEqual([{ status: "skipped" }]);
   });
@@ -137,9 +138,10 @@ test("снимок до записи: подпись, рассказ, выбор
     await shot(page, "5-kakoe-pechatat");
     const told = (await photos()).find((p) => p.story)!;
     expect(told).toMatchObject({ slot: "roots", inPrint: false });
-    storyId = told.story!;
+    storyId = (await db.from("book_photos").select("story_id").eq("id", told.id).single()).data!.story_id as string;
+    expect(storyId).toBeTruthy();
     await page.getByTestId("ps-print").click();
-    await expect.poll(async () => (await photos()).map((p) => [p.story !== null, p.inPrint])).toEqual([
+    await expect.poll(async () => (await photos()).map((p) => [p.story, p.inPrint])).toEqual([
       [false, false],
       [true, true],
     ]);
@@ -161,7 +163,7 @@ test("снимок до записи: подпись, рассказ, выбор
     const url = `/api/photo-story/${id}?story=${storyId}`;
     expect((await page.request.get(url, { headers: other.auth })).status()).toBe(404);
     expect((await page.request.get(url)).ok()).toBe(false);
-    expect(await (await page.request.get(url, { headers: auth })).json()).toMatchObject({ state: "story", photo: { story: storyId } });
+    expect(await (await page.request.get(url, { headers: auth })).json()).toMatchObject({ state: "story", photo: { story: true } });
     await db.from("families").delete().eq("access_token", other.token);
   });
 
@@ -170,7 +172,7 @@ test("снимок до записи: подпись, рассказ, выбор
     expect((await page.request.delete(`/api/photos/${caption!.id}`, { headers: auth })).ok()).toBe(true);
     expect((await story(storyId)).status).toBe("ready");
     expect((await db.from("stories").delete().eq("id", storyId)).error).toBeNull();
-    expect(await photos()).toMatchObject([{ id: told!.id, story: null, slot: "roots", inPrint: true }]);
+    expect(await photos()).toMatchObject([{ id: told!.id, story: false, slot: "roots", inPrint: true }]);
   });
 
   await test.step("книга оплачена: глава — на выбор; снимок ждёт рассказа, лишний можно убрать", async () => {
