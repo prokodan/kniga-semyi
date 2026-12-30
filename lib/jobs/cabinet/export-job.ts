@@ -4,7 +4,7 @@
 import { exportMaxBytes } from "@/lib/hosting";
 import type { ExportFailReason } from "@/lib/db/cabinet/sql";
 import { cleanWork, ExportTooBig, runExportChunked } from "./export-chunked";
-import { EXPORT_KEEP_MS, runExport, type CabinetDeps } from "./service";
+import { EXPORT_KEEP_MS, exportInput, runExport, type CabinetDeps } from "./service";
 
 /** Задание, поставленное до включения флага (без runId): один общий прогон. */
 export const LEGACY_RUN = "legacy";
@@ -52,7 +52,7 @@ export async function runExportHeavy(d: CabinetDeps, familyId: string, payload: 
   const run = isRun(payload.run) ? payload.run : LEGACY_RUN;
   const maxBytes = exportMaxBytes();
   try {
-    const step = await runExportChunked({ files: d.files, loadData: () => d.store.exportData(familyId) }, familyId, run, {
+    const step = await runExportChunked({ files: d.files, loadData: () => exportInput(d, familyId) }, familyId, run, {
       now: ctx.now,
       deadline: ctx.deadline,
       attempt: ctx.attempt,

@@ -30,6 +30,7 @@ export function SectionPageV3({
   extra,
   choose = null,
   tx = RU_TX,
+  photo = null,
 }: {
   view: BookView;
   section: SectionView;
@@ -46,6 +47,8 @@ export function SectionPageV3({
   choose?: string | null;
   /** Л9c: подписи на языке интерфейса (семья); без него — по-русски */
   tx?: TX;
+  /** Ф1 (#2166, флаг book_photos_v1): фото главы — под заголовком, над текстом */
+  photo?: React.ReactNode;
 }) {
   const s = section;
   const hub = view.hrefs.hub ? `${view.hrefs.hub}#toc-${s.key}` : null;
@@ -82,6 +85,8 @@ export function SectionPageV3({
         </header>
 
         {fast ? <ChapterProgress token={fast.token} section={s.key} initial={fast.view} pollBackoff={fast.pollBackoff ?? false} multi={fast.multi ?? true} /> : null}
+
+        {photo}
 
         {s.chapter ? (
           <>

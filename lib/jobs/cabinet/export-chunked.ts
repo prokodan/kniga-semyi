@@ -18,8 +18,7 @@
 // Приватность №1: в манифесте — имена записей архива (раздел и номер), размеры и CRC; ни текстов, ни имён людей. Рабочие файлы
 // лежат под папкой семьи — шифруются ключом семьи (files_enc) и уходят вместе с семьёй при удалении.
 import { getBytes, ObjectStoreError, type ObjectStore } from "@/lib/db/storage/types";
-import type { ExportData } from "@/lib/db/cabinet/sql";
-import { exportPlan, EXPORT_BUCKET, exportPath, type ExportFileRef } from "./service";
+import { exportPlan, EXPORT_BUCKET, exportPath, type ExportFileRef, type ExportInput } from "./service";
 import { centralDirectory, descriptorBytes, localHeader, recordBytes, type PartEntry } from "./zip-stream";
 import { CRC32_INIT, crc32, crc32Final, crc32Update, type ZipEntry } from "./zip";
 
@@ -285,7 +284,7 @@ function pieceStream(o: {
 
 // ── шаги ──
 
-async function plan(d: { files: ObjectStore }, data: ExportData, run: ExportRun, runId: string): Promise<{ m: Manifest; small: ZipEntry[] }> {
+async function plan(d: { files: ObjectStore }, data: ExportInput, run: ExportRun, runId: string): Promise<{ m: Manifest; small: ZipEntry[] }> {
   const p = await exportPlan(data, d.files);
   const smallBytes = p.small.reduce((n, e) => n + recordBytes(e.name, e.data.length, false), 0);
   const filesBytes = p.files.reduce((n, f) => n + f.size, 0);
@@ -450,7 +449,7 @@ export async function mergeStream(d: { files: ObjectStore }, familyId: string, m
  * Исключения: ExportTooBig — не повторять (тёплое сообщение); остальные — повтор по правилам задания.
  */
 export async function runExportChunked(
-  d: { files: ObjectStore; loadData: () => Promise<ExportData | null> },
+  d: { files: ObjectStore; loadData: () => Promise<ExportInput | null> },
   familyId: string,
   runId: string,
   run: ExportRun,
