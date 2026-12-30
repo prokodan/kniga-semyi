@@ -29,6 +29,7 @@ test.afterAll(async () => {
   await pgQuery(`update public.print_tariffs set reply_to = null where partner_id in ${mine}`, [NAME]);
   for (const t of ["print_orders", "print_tariffs", "print_invites", "print_partner_countries", "print_log"]) await pgQuery(`delete from public.${t} where partner_id in ${mine}`, [NAME]);
   await pgQuery("delete from public.print_partners where name = $1", [NAME]);
+  await pgQuery("delete from public.print_log where at >= to_timestamp($1)", [started / 1000]);
   await pgQuery("update public.print_price_rules set reverts = null where created_at >= to_timestamp($1)", [started / 1000]);
   await pgQuery("delete from public.print_price_rules where created_at >= to_timestamp($1)", [started / 1000]);
 });
