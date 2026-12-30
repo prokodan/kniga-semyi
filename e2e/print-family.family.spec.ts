@@ -7,12 +7,11 @@ import { expect, test, type Page } from "@playwright/test";
 import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { db, must } from "./centers-support";
 import { DELIVERY, fillDelivery } from "./delivery";
+import { buyDigital, makeLayout, PRINT_STANDARD as STANDARD, tellStories as tell } from "./print-book";
 import { familyIdByToken } from "./support";
 
 const PHONE = { width: 390, height: 844 } as const;
 const kzt = (n: number) => new RegExp(`${n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "\\s")}\\s₸`);
-/** Стартовые цены «Фиксированная» (docs/v3/PRINT.md §3.3): первый и ещё один экземпляр */
-const STANDARD = { first: 33_900, next: 17_900 };
 const DIGITAL = 14_900;
 
 // axe-core приходит вместе с линтером (jsx-a11y): новой зависимости нет
@@ -65,25 +64,6 @@ async function newFamily(page: Page, book = "ru") {
   return { token, id: await familyIdByToken(token) };
 }
 
-/** Три готовых рассказа: книгу можно сверстать. */
-async function tell(familyId: string) {
-  const teller = await must<{ id: string }>("рассказчица", db().from("storytellers").select("id").eq("family_id", familyId).limit(1).single());
-  const rows = FIXTURE_STORY_SEEDS.slice(0, 3).map((s, i) => ({
-    family_id: familyId,
-    storyteller_id: teller.id,
-    block: s.block,
-    question_id: s.question_id,
-    transcript: s.transcript,
-    text_ru: s.edit.text_ru,
-    title: s.edit.title,
-    quote: s.edit.quote,
-    status: "ready",
-    duration_sec: 120,
-    created_at: new Date(Date.now() - (30 - i) * 60_000).toISOString(),
-  }));
-  await must("рассказы", db().from("stories").insert(rows));
-}
-
 const orderRow = (id: string) => must<{ id: string; copies: number; country: string; kind: string; status: string }>("заказ печати", db().from("print_orders").select("id, copies, country, kind, status").eq("family_id", id).single());
 
 test("от «примерно» до трек-номера: макет, подтверждение, два экземпляра, зачёт электронной книги", async ({ page }) => {
@@ -108,16 +88,12 @@ test("от «примерно» до трек-номера: макет, подт
   });
 
   await test.step("электронная книга оплачена, рассказы есть — просим макет и ждём его", async () => {
-    const paid = await page.request.post("/api/checkout", { headers: { "x-family-token": f.token, origin: new URL(page.url()).origin }, data: { plan: "digital-2" } });
-    expect(paid.status(), await paid.text()).toBe(201);
+    await buyDigital(page, f.token, page.url());
     await tell(f.id);
     await page.reload();
     await expect(page.getByTestId("print-digital-first")).toHaveCount(0);
-    await expect(async () => {
-      await page.getByTestId("print-request").click({ timeout: 2_000 });
-      await expect(page.getByTestId("print-request")).toHaveCount(0, { timeout: 5_000 });
-    }).toPass({ timeout: 30_000 });
-    await expect(page.getByTestId("print-pages")).toBeVisible({ timeout: 120_000 });
+    await makeLayout(page);
+    await expect(page.getByTestId("print-pages")).toBeVisible();
   });
 
   await test.step("точная цена на семь дней; до кнопки сказано, что правки в тираж не войдут; оплаты ещё нет", async () => {
@@ -183,15 +159,10 @@ test("книгу поправили после макета: прежний ма
   test.setTimeout(300_000);
   await page.setViewportSize(PHONE);
   const f = await newFamily(page);
-  const paid = await page.request.post("/api/checkout", { headers: { "x-family-token": f.token, origin: new URL(test.info().project.use.baseURL!).origin }, data: { plan: "digital-2" } });
-  expect(paid.status(), await paid.text()).toBe(201);
+  await buyDigital(page, f.token, test.info().project.use.baseURL!);
   await tell(f.id);
   await page.goto(`/print-book/${f.token}`);
-  await expect(async () => {
-    await page.getByTestId("print-request").click({ timeout: 2_000 });
-    await expect(page.getByTestId("print-request")).toHaveCount(0, { timeout: 5_000 });
-  }).toPass({ timeout: 30_000 });
-  await expect(page.getByTestId("print-confirm")).toBeVisible({ timeout: 120_000 });
+  await makeLayout(page);
 
   await must("правка", db().from("stories").update({ text_ru: "Мы поправили этот рассказ уже после макета: бабушка вспомнила имя соседки.", updated_at: new Date().toISOString() }).eq("family_id", f.id).eq("question_id", FIXTURE_STORY_SEEDS[0]!.question_id));
   await page.getByTestId("print-confirm").click(); // экран ещё старый — сервер уже знает о правке

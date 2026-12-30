@@ -40,6 +40,8 @@ export type PrintBookView =
 
 /** Шаги заказа, которые видит семья, — по порядку. */
 export const PRINT_STEPS: readonly FamilyPrintState[] = ["paid", "printing", "sent", "delivered"];
+/** Из двух отметок о заказе — та, что дальше */
+export const laterStep = (a: FamilyPrintState, b: FamilyPrintState): FamilyPrintState => (PRINT_STEPS.indexOf(a) > PRINT_STEPS.indexOf(b) ? a : b);
 
 /** Заказ печати на странице книги. */
 export interface PrintOrderShown {

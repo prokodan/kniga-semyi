@@ -7,6 +7,7 @@ import { expect, test } from "@playwright/test";
 import { LIFE_BLOCKS } from "../lib/types";
 import { bookFromTablet, pairTablet } from "./centers-books-support";
 import { addMember, CENTERS_ON, db, enterByEmail, must, newCenter, tidy } from "./centers-support";
+import { buyDigital, openPrintPay, PRINT_STANDARD, tellStories } from "./print-book";
 import { adminLogin } from "./support";
 
 test.use({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-forwarded-for": "198.51.100.101" } });
@@ -68,19 +69,24 @@ test("семья центра: печать −15 % без кода", async ({ p
   expect(res.status(), await res.text()).toBe(201);
   const { token } = (await res.json()) as { token: string };
   const total = page.getByTestId("checkout-total");
-  await page.goto(`/checkout/${token}?plan=print-1`);
-  await expect(total).toHaveText(kzt(39_900));
-
+  const printTotal = page.getByTestId("print-total");
   const family = await must<{ id: string }>("книга", db().from("families").select("id").eq("name", `Книга семьи E2E А2 ${run}`).single());
-  await must("пришла от центра", db().from("org_families").insert({ family_id: family.id, org_ref: org }));
-  await page.goto(`/checkout/${token}?plan=print-1`);
-  await expect(total).toHaveText(kzt(33_915));
-  await expect(page.locator("#community-code")).toHaveValue("");
-  await tidy(page, "a2-checkout-print");
   await page.goto(`/checkout/${token}?plan=digital-2`);
-  await expect(total).toHaveText(kzt(14_900)); // цифровая — обычная цена
+  await expect(total).toHaveText(kzt(14_900));
+  // П4 (флаг print_partners_v1): печать — на экране «Печатная книга», после электронной книги и макета
+  await buyDigital(page, token, page.url());
+  await tellStories(family.id);
+  await openPrintPay(page, token);
+  await expect(printTotal).toHaveText(kzt(PRINT_STANDARD.first - 14_900));
+
+  await must("пришла от центра", db().from("org_families").insert({ family_id: family.id, org_ref: org }));
+  await openPrintPay(page, token);
+  // −15 % — от того, что осталось заплатить после зачёта электронной книги
+  await expect(printTotal).toHaveText(kzt((PRINT_STANDARD.first - 14_900) * 0.85));
+  await expect(page.locator("#print-code")).toHaveValue("");
+  await tidy(page, "a2-checkout-print");
   await page.goto(`/checkout/${token}/plan`);
-  await expect(page.locator("main")).toContainText(kzt(33_915));
+  await expect(page.getByTestId("print-entry")).toContainText(kzt(PRINT_STANDARD.first)); // «от»: скидку назовём на самом экране печати
   await tidy(page, "a2-plan");
 });
 

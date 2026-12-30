@@ -11,7 +11,7 @@ import { printFiles, type PrintFiles, type PrintFileView } from "@/lib/print/fil
 import { printPartnersOn } from "@/lib/print/on";
 import { printPayments, printPricing, type PriceAsk, type PrintPrice, type PrintPricing } from "@/lib/print/price";
 import { familyState, type FamilyPrintState, type PrintKind } from "@/lib/print/types";
-import type { EstimateWhy, PriceShown, PrintBookView, PrintOrderShown } from "./types";
+import { laterStep, type EstimateWhy, type PriceShown, type PrintBookView, type PrintOrderShown } from "./types";
 
 /**
  * Новая покупка печати: флаг включён, расчёт цены и оплата заказа есть. Иначе — прежние экраны и прежняя цена: без оплаты заказа /api/checkout
@@ -116,13 +116,13 @@ export async function familyPrintOrder(familyId: string): Promise<PrintOrderShow
 export async function shownOrder(order: Parameters<typeof printStatusOf>[0] & { id: string }): Promise<PrintOrderShown | null> {
   const st = printStatusOf(order);
   if (!st || st === "draft") return null;
+  const mark: FamilyPrintState = st === "shipped" ? "sent" : st === "sent_to_print" ? "printing" : "paid";
   const run = await printOrders()?.byOrder(order.id);
-  if (!run) {
-    const state: FamilyPrintState = st === "shipped" ? "sent" : st === "sent_to_print" ? "printing" : "paid";
-    return { orderId: order.id, state, copies: null, tracking: null, carrier: null };
-  }
-  const state = familyState(run.status);
-  if (!state) return null;
+  if (!run) return { orderId: order.id, state: mark, copies: null, tracking: null, carrier: null };
+  const step = familyState(run.status);
+  if (!step) return null;
+  // Команда может отметить печать и по-старому (orders.print_stage), мимо партнёра: семье говорим то, что дальше
+  const state = laterStep(mark, step);
   const away = state === "sent" || state === "delivered";
   return { orderId: order.id, state, copies: run.copies, tracking: away ? run.tracking : null, carrier: away ? run.carrier : null };
 }
