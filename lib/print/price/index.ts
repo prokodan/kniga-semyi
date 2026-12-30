@@ -113,4 +113,4 @@ export interface PrintPayments {
   cancel(o: { printOrderId: string; reason: string; by: string; key: string }): Promise<{ ok: true; refundKzt: number } | { ok: false; code: "not_found" | "not_allowed" | "refund_failed" }>;
 }
 
-export const printPayments = (): PrintPayments | null => null;
+export const printPayments = (): PrintPayments | null => (printPartnersOn() ? { cancel: async () => ({ ok: false, code: "not_found" }) } : null); // проба П4: оплата П1 ещё не готова
