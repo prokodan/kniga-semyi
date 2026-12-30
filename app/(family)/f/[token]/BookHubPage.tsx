@@ -53,6 +53,9 @@ import { PaidCard } from "./PaidCard";
 import { StorytellerPhoto } from "./StorytellerPhoto";
 import { audiobookRows } from "@/components/audiobook/server";
 import { hubState } from "@/components/audiobook/order";
+import { lowestFrom, PrintEntry } from "@/components/print-family/PrintEntry";
+import { PrintSteps } from "@/components/print-family/PrintSteps";
+import { familyPrintOn, familyPrintOrder, printFrom } from "@/components/print-family/view";
 
 // D2: главное действие хаба — primary (печать + тень), ≥ 56 px
 const cta = `button ${buttonCls("primary", "lg", `w-full ${MAIN}`)}`;
@@ -129,7 +132,7 @@ export async function BookHubPage({
   // А3 (флаг audiobook_v1, #1552): карточка «Аудиокнига» — после покупки допа (без покупки строк нет — карточки нет)
   const audiobookFlag = flagFor("audiobook_v1", ctx);
   // П3 (№ 9): всё, что не ждёт друг друга, читаем вместе — страница ждёт самое долгое чтение, а не сумму
-  const [langSheet, canPay, kin, view, photo, gift, langPrice, owned, audiobook] = await Promise.all([
+  const [langSheet, canPay, kin, view, photo, gift, langPrice, owned, audiobook, printed, printPrice] = await Promise.all([
     v3 && !readOnly && langChange && anyLang && langsLocked(fv.stories) ? familyForAction(token, "pay").then(Boolean) : false,
     // #1897: книгу с владельцем рассказчик по ссылке не оплачивает — «Сравнить версии», «Хотите полнее?» и цены языков ему не показываем
     // (то же правило, что на экранах оплаты; сбой проверки — кнопки как раньше)
@@ -144,6 +147,9 @@ export async function BookHubPage({
     // #997 (payments_v2): после оплаченной книги — «Записать книгу для ещё одного родственника» со скидкой на вторую книгу
     paymentsV2() ? ownedBooks(family.id).catch(() => []) : [],
     audiobookFlag ? audiobookRows(family.id).then(hubState) : null,
+    // П4 (флаг print_partners_v1): где сейчас печатная книга и «от N ₸» у входа к ней; флаг выключен — null без запросов
+    readOnly || !paymentsV2() ? null : familyPrintOrder(family.id),
+    readOnly || !paymentsV2() || !familyPrintOn() ? null : printFrom(),
   ]);
   if (!view) return null;
   const hasPaidBook = owned.length > 0;
@@ -188,6 +194,12 @@ export async function BookHubPage({
         </p>
       )}
       {paid ? <PaidCard token={token} view={paid} t={t} cls={{ card: c.created, title: c.createdTitle, soft: c.soft, button: c.skipped }} /> : null}
+      {printed && canPay ? (
+        <section className={c.created} data-testid="hub-print">
+          <h2 className={c.createdTitle}>{t("pf.order")}</h2>
+          <PrintSteps state={printed.state} tracking={printed.tracking} carrier={printed.carrier} t={t} />
+        </section>
+      ) : null}
       {isNew && !readOnly && (
         <section id="invite" className={c.created}>
           <h2 className={c.createdTitle}>{t("book.created")}</h2>
@@ -264,6 +276,7 @@ export async function BookHubPage({
   const abroad = readOnly || !storyteller ? null : await crossBorderAsk(family);
   const bottom = (
     <>
+      {printPrice && canPay && progress.bookCount ? <PrintEntry token={token} from={lowestFrom(printPrice)} t={t} className={c.second} noteCls={c.cardNote} /> : null}
       {audiobook ? (
         <Link href={`/f/${token}/audiobook`} className={c.second} data-testid="hub-audiobook" data-state={audiobook}>
           <span className="flex flex-col">
