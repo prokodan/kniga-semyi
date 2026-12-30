@@ -1,4 +1,4 @@
-// П6 (флаг print_partners_v1): заказ центра на карточке общей очереди (/admin/print/orders/<id>) — общее для сценариев центров.
+// П6 (флаг print_partners_v1): заказ печати на карточке общей очереди (/admin/print/orders/<id>) — общее для сценариев центров и семьи.
 import { expect, type Locator, type Page } from "@playwright/test";
 
 const unfold = async (d: Locator) => {
@@ -8,6 +8,9 @@ const unfold = async (d: Locator) => {
 /** Шаг заказа, который печатаем сами (без партнёра): нажать и дождаться нового состояния. */
 export async function stepOrder(page: Page, move: string, status: string, fill: Record<string, string> = {}) {
   const step = page.getByTestId(`move-${move}`);
+  await expect(step).toHaveCount(1);
+  const partners = page.getByTestId("partner-steps").filter({ has: step }); // у заказа есть партнёр: шаг — «Отметить за партнёра»
+  if (await partners.count()) await unfold(partners);
   await expect(step).toBeVisible();
   if (await step.evaluate((el) => el.tagName === "DETAILS")) await unfold(step);
   for (const [name, value] of Object.entries(fill)) await step.locator(`[name="${name}"]`).fill(value);

@@ -10,6 +10,8 @@ import { PRINT_STATUS_RU } from "@/lib/payments/print";
 import { paymentsV2, serverPayments } from "@/lib/payments/server";
 import { PaymentError } from "@/lib/payments/service";
 import type { Delivery } from "@/lib/payments/delivery";
+import { printOrders } from "@/lib/db/print/orders";
+import { printPartnersOn } from "@/lib/print/on";
 import { eraseDelivery, readDelivery } from "@/lib/payments/delivery-server";
 import type { OrderRow } from "@/lib/payments/store";
 import { clientIp } from "../ai/_lib/attempts";
@@ -44,6 +46,9 @@ async function log(order: OrderRow, action: string, reason: string) {
 const staff = async () => requireActor("staff", { action: "service_manage" }).then(() => true, () => false);
 const orderOf = async (id: string) => (paymentsV2() && /^[0-9a-f-]{36}$/.test(id) ? serverPayments().getStatus(id) : null);
 
+/** П6: заказ печати этой семьи в общей очереди. null — флаг выключен или печать старая: её ведём здесь. */
+const ledBy = async (orderId: string) => (printPartnersOn() ? ((await printOrders()?.byOrder(orderId)) ?? null) : null);
+
 /** 2А (#1910): адрес доставки — по кнопке, после записи в журнал доступа семьи; ни в адрес страницы, ни в логи он не попадает. */
 export async function printAddressAction(orderId: string): Promise<{ delivery: Delivery } | { error: string }> {
   if (!(await staff())) return { error: NO_RIGHT };
@@ -65,6 +70,8 @@ export async function printDeliveredAction(fd: FormData) {
   if (!confirmed(fd)) back(ret, "err", ASK_FIRST); // адрес сотрётся
   const order = await orderOf(String(fd.get("order") ?? ""));
   if (!order) back(ret, "err", "Заказ не найден.");
+  const led = await ledBy(order.id);
+  if (led && led.status !== "delivered") back(ret, "err", `Сначала отметьте «Доставлен» в заказе печати № ${led.number}.`);
   if (order.print_stage !== "shipped") back(ret, "err", "Сначала отметьте «Отправлено семье».");
   try {
     await log(order, "print_delivered", "print");
@@ -88,6 +95,8 @@ export async function printStageAction(fd: FormData) {
   const p = serverPayments();
   const order = await p.getStatus(orderId);
   if (!order) back(ret, "err", "Заказ не найден.");
+  const led = await ledBy(order.id);
+  if (led) back(ret, "err", `Этот заказ ведёт общая очередь: откройте заказ печати № ${led.number}.`);
   try {
     await log(order, "print_stage", stage);
   } catch {

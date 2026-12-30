@@ -148,3 +148,10 @@ export async function ordersOfPrints(ids: readonly string[]): Promise<Map<string
   const rows = orders ? await orders.list({ source: "center", statuses: OPEN, limit: LIMIT }) : [];
   return new Map(rows.filter((o) => o.org_print_id && want.has(o.org_print_id)).map((o) => [o.org_print_id!, o]));
 }
+
+/** Заказы печати семей: заказ оплаты → заказ печати. Нет в списке — печать оплачена до общей очереди, её ведёт прежняя страница. */
+export async function ordersOfFamilies(orderIds: readonly string[]): Promise<Map<string, PrintOrderRow>> {
+  const orders = orderIds.length ? centerOrders() : null;
+  const rows = orders ? await Promise.all(orderIds.map((id) => orders.byOrder(id))) : [];
+  return new Map(rows.flatMap((o) => (o?.order_id ? [[o.order_id, o] as const] : [])));
+}

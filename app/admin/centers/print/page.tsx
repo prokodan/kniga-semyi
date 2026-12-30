@@ -10,7 +10,7 @@ import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { StatusChip } from "@/components/center/StatusChip";
 import { centersOn } from "@/lib/centers/on";
 import { deliveryOf } from "@/lib/centers/print";
-import { ordersOfPrints, syncCenterPrints } from "@/lib/centers/print-orders";
+import { ordersOfFamilies, ordersOfPrints, syncCenterPrints } from "@/lib/centers/print-orders";
 import { STATUS } from "@/lib/centers/status";
 import { countRu } from "@/lib/centers/units-ru";
 import { allowed } from "@/lib/authz/server";
@@ -137,7 +137,8 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
       : null,
   ]);
   const open = [...fresh, ...printing, ...sent];
-  const led = await ordersOfPrints(open.map((p) => p.id));
+  const familyOrders = families && families !== "broken" ? families.orders.map((o) => o.id) : [];
+  const [led, familyLed] = await Promise.all([ordersOfPrints(open.map((p) => p.id)), ordersOfFamilies(familyOrders)]);
   const rest = all.filter((p) => PRINT_NEXT[p.status].length === 0);
   return (
     <SuperShell title="Печать" ok={one(sp.ok)} err={one(sp.err)}>
@@ -147,13 +148,13 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
           <Link href="/admin/print" className="font-semibold underline underline-offset-4">
             Печать, заказы
           </Link>
-          . Здесь остались адреса и отмена заявок центров.
+          . Здесь остались адреса, отмена заявок центров и печать семей, оплаченная до общей очереди.
         </Notice>
       ) : null}
       {families === "broken" ? (
         <Notice tone="err">Заказы семей не прочитались. Обновите страницу через минуту.</Notice>
       ) : families ? (
-        <PrintQueue {...families} returnTo={PAGE} stageAction={printStageAction} deliveredAction={printDeliveredAction} />
+        <PrintQueue {...families} led={familyLed} returnTo={PAGE} stageAction={printStageAction} deliveredAction={printDeliveredAction} />
       ) : null}
       {store ? (
         <>
