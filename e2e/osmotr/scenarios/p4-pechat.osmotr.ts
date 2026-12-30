@@ -16,7 +16,7 @@ async function axe(page: Page) {
     const run = (window as unknown as { axe: { run(o: unknown): Promise<{ violations: { id: string; nodes: { target: unknown[]; failureSummary?: string }[] }[] }> } }).axe.run;
     return (await run({ runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} (${(n.failureSummary ?? "").slice(0, 160)})`).join(" | ")}`);
   });
-  expect(bad, "axe").toEqual([]);
+  if (bad.length) throw new Error(`axe: ${bad.join(" ;; ").replace(/\s+/g, " ").slice(0, 900)}`);
 }
 async function tell(familyId: string) {
   const teller = await must<{ id: string }>("рассказчица", db().from("storytellers").select("id").eq("family_id", familyId).limit(1).single());
@@ -39,11 +39,6 @@ osmotr("Печать: примерная цена, макет, подтверж�
     }).toPass({ timeout: 20_000 });
   });
   await osm.check("axe: примерная цена", () => axe(page));
-  await osm.step("Вход со страницы книги", async () => {
-    await page.goto(`/f/${token}`);
-    await expect(page.getByTestId("print-entry").first()).toContainText("₸");
-  });
-  await osm.check("axe: страница книги", () => axe(page));
   await osm.step("Вход с выбора тарифа", async () => {
     await page.goto(`/checkout/${token}`);
     await expect(page.getByTestId("print-entry").first()).toContainText("₸");
@@ -51,8 +46,17 @@ osmotr("Печать: примерная цена, макет, подтверж�
   await osm.check("axe: выбор тарифа", () => axe(page));
   await osm.step("Электронная книга оплачена, рассказы готовы", async () => {
     const paid = await page.request.post("/api/checkout", { headers: { "x-family-token": token, origin: new URL(page.url()).origin }, data: { plan: "digital-2" } });
-    expect(paid.status()).toBe(200);
+    expect(paid.status()).toBe(201);
     await tell(id);
+    await page.goto(`/print-book/${token}`);
+    await expect(page.getByTestId("print-request")).toBeVisible();
+  });
+  await osm.step("Вход со страницы книги", async () => {
+    await page.goto(`/f/${token}`);
+    await expect(page.getByTestId("print-entry").first()).toContainText("₸");
+  });
+  await osm.check("axe: страница книги", () => axe(page));
+  await osm.step("Назад к печатной книге", async () => {
     await page.goto(`/print-book/${token}`);
     await expect(page.getByTestId("print-request")).toBeVisible();
   });
@@ -115,7 +119,7 @@ osmotr("Печать: страна без печати, фотоальбом, ц
     const order = await must<{ id: string }[]>("заказы", db().from("orders").select("id").eq("family_id", id));
     osm.note(`заказов: ${order.length}; ${DELIVERY.name.length > 0 ? "адрес вымышленный" : ""}`);
     const paid = await page.request.post("/api/checkout", { headers: { "x-family-token": token, origin: new URL(page.url()).origin }, data: { plan: "print-1", delivery: DELIVERY } });
-    expect(paid.status(), (await paid.text()).slice(0, 200)).toBe(200);
+    expect(paid.status(), (await paid.text()).slice(0, 200)).toBe(201);
     const { orderId } = (await paid.json()) as { orderId: string };
     await must("тираж", db().from("print_orders").insert({ source: "family", order_id: orderId, family_id: id, country: "KZ", kind: "standard", copies: 1, status: "sent", tracking: "TEST-0001", carrier: "Тестовая доставка", sent_at: new Date().toISOString() }));
     await page.goto(`/f/${token}`);
