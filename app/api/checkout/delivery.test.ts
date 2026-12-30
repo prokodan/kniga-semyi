@@ -28,6 +28,7 @@ const pay = async (token: string, body: unknown) => {
 const order = async (id: string) => (await memoryPaymentsStore().getOrder(id))!;
 
 beforeEach(() => {
+  vi.stubEnv("FLAGS_ON", "payments_v2"); // печать по расчёту с макетом — lib/payments/print-pay.test.ts
   vi.stubEnv("ACCOUNT_KEY", "a".repeat(64));
   vi.stubEnv("AUTH_PEPPER", "b".repeat(64));
 });

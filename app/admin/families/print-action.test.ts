@@ -22,12 +22,16 @@ const DELIVERY = { name: "Тестовый Получатель", phone: "+7 700
 const URLS = { returnUrl: "/r", failUrl: "/f", resultUrl: "/w" };
 
 async function paidPrint() {
+  vi.stubEnv("FLAGS_ON", "payments_v2"); // покупка по прежней цене: с print_partners_v1 печать без макета не продаём
   const p = serverPayments();
   const { order } = await p.createOrder({ familyId: crypto.randomUUID(), items: [{ sku: "book.print.standard" }], idempotencyKey: crypto.randomUUID() });
   await saveDelivery(order, DELIVERY);
   const start = await p.createPayment(order, URLS);
   if (start.confirmation) await p.handleWebhook("demo", start.confirmation.rawBody, start.confirmation.signature);
-  return (await p.getStatus(order.id))!;
+  const paid = (await p.getStatus(order.id))!;
+  vi.unstubAllEnvs();
+  vi.stubEnv("ADMIN_PIN", "123456");
+  return paid;
 }
 async function delivered(order: string, confirm = "yes") {
   const fd = new FormData();
