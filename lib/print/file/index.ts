@@ -1,7 +1,11 @@
 import "server-only";
-// Порт файла для типографии (docs/v3/PRINT.md §8). Владелец — П5. П0 оставил договор для П1 (страницы в расчёт), П2 (скачать) и П4 (макет перед
-// оплатой). printFiles() = null — сборки или хранилища нет: макета нет, оплата печати не открывается.
+// Порт файла для типографии (docs/v3/PRINT.md §8). Владелец — П5. Зовут П1 (страницы в расчёт), П2 (скачать) и П4 (макет перед
+// оплатой). printFiles() = null — флаг выключен или базы нет: макета нет, оплата печати не открывается.
+import { printPartnersOn } from "../on";
 import type { PrintKind, PrintPages } from "../types";
+import { printFileService } from "./server";
+
+export { payCheck, type PayCheck, type PayStop } from "./pay-check";
 
 export interface PrintFileView {
   id: string;
@@ -13,7 +17,7 @@ export interface PrintFileView {
   /** Фото, у которых для печати мало точек: семью предупредили */
   photosSmall: number;
   confirmedAt: string | null;
-  /** Книга изменилась после сборки: файл надо собрать и подтвердить заново */
+  /** Книга или требования типографии изменились после сборки: файл надо собрать и подтвердить заново. У файла заказа — всегда false */
   stale: boolean;
 }
 
@@ -31,4 +35,4 @@ export interface PrintFiles {
   open(fileId: string, part: PrintFilePart): Promise<{ body: Uint8Array; name: string } | null>;
 }
 
-export const printFiles = (): PrintFiles | null => null;
+export const printFiles = (): PrintFiles | null => (printPartnersOn() ? printFileService() : null);
