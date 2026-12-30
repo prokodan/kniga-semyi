@@ -77,10 +77,21 @@ osmotr("Печать: примерная цена, макет, подтверж�
   await osm.step("Подтвердили макет, доставка и оплата", async () => {
     await page.getByTestId("print-confirm").click();
     await expect(page.getByTestId("print-confirmed")).toBeVisible();
-    await expect(page.getByTestId("print-total")).toBeVisible();
+    await expect(page.getByTestId("print-total")).toHaveText(kzt(19_000));
     await fillDelivery(page);
   });
   await osm.check("axe: оплата", () => axe(page));
+  await osm.step("Оплатили: шаги заказа на странице книги", async () => {
+    await page.getByTestId("print-pay-button").click();
+    await page.waitForURL(/paid=1/);
+    await expect(page.getByTestId("hub-print").getByTestId("print-steps")).toHaveAttribute("data-state", "paid");
+  });
+  await osm.step("Ещё два экземпляра того же макета: без зачёта", async () => {
+    await page.goto(`/print-book/${token}`);
+    await expect(page.getByTestId("print-ordered")).toBeVisible();
+    await page.getByTestId("print-more").click();
+    await expect(page.getByTestId("print-total")).toHaveText(kzt(51_800));
+  });
   await osm.step("Правка после макета: просим собрать заново", async () => {
     await must("правка", db().from("stories").update({ text_ru: "Мы поправили этот рассказ уже после макета.", updated_at: new Date().toISOString() }).eq("family_id", id).eq("question_id", FIXTURE_STORY_SEEDS[0]!.question_id));
     await page.reload();

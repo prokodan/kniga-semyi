@@ -105,16 +105,12 @@ export interface PricingDeps {
   cache?: { get(kind: PrintKind): number | null | undefined; set(kind: PrintKind, v: number | null): void };
 }
 
-<<<<<<< HEAD
-export function createPricing(deps: PricingDeps): PrintPricing {
-=======
 /** То же с расчётом по типовой книге: им пользуется только оплата (lib/payments/print-ask.ts), экранам он не нужен. */
 export interface PayPricing extends PrintPricing {
   quoteTypical(familyId: string, ask: PriceAsk): Promise<PrintQuote>;
 }
 
 export function createPricing(deps: PricingDeps): PayPricing {
->>>>>>> p4-int
   const { store } = deps;
   const clock = deps.clock ?? (() => new Date());
 
@@ -128,8 +124,6 @@ export function createPricing(deps: PricingDeps): PayPricing {
     return { rule, terms, rate: terms ? await rateFor(store, terms.currency, rule.rateDays, now) : null, why: c.why };
   }
 
-<<<<<<< HEAD
-=======
   /** Расчёт, который держится quote_days дней. file.id = null — по типовой книге: вёрстки у семьи ещё нет. */
   async function hold(familyId: string, a: ReturnType<typeof checkAsk>, file: { id: string | null; pages: PrintPages }): Promise<PrintQuote> {
     const { q, review } = await store.locked(`print_quote:${familyId}`, async (s): Promise<{ q: PrintQuote; review?: PriceReview }> => {
@@ -171,7 +165,6 @@ export function createPricing(deps: PricingDeps): PayPricing {
     return q;
   }
 
->>>>>>> p4-int
   return {
     async from(kind) {
       const kept = deps.cache?.get(kind);
@@ -194,52 +187,12 @@ export function createPricing(deps: PricingDeps): PayPricing {
       const a = checkAsk(ask);
       const file = isPartnerId(fileId) && isPartnerId(familyId) ? await store.file(familyId, fileId) : null;
       if (!file || file.kind !== a.kind || (await deps.files?.()?.byId(fileId))?.stale) throw new PrintAskError("file");
-<<<<<<< HEAD
-      const { q, review } = await store.locked(`print_quote:${familyId}`, async (s): Promise<{ q: PrintQuote; review?: PriceReview }> => {
-        const now = clock();
-        const c = await sceneOf(s, "family", a.country, a.kind, now);
-        const { price, sheet } = priceIn(c, { pages: file.pages, copies: a.copies, zone: a.zone });
-        // закрыто — значит закрыто и для обещанной цены: печатать некому
-        if (price.state === "closed" || price.state === "soon" || !c.rule) return { q: { id: "", price, expiresAt: now.toISOString(), beforeKzt: null } };
-
-        const prev = await s.lastQuote({ familyId, ...a });
-        const same = prev !== null && prev.fileId === fileId;
-        // Обещали на quote_days дней — держим, даже если тариф вырос. Стало дешевле — семья платит меньше.
-        if (same && prev.status === "ok" && Date.parse(prev.expiresAt) > now.getTime() && !(price.state === "ok" && price.totalKzt < prev.totalKzt!)) return { q: viewOf(prev) };
-        if (same && prev.status === "review" && price.state === "review" && prev.reviewReason === price.reason) return { q: viewOf(prev) };
-
-        const was = prev?.status === "ok" ? prev.totalKzt : null;
-        const beforeKzt = price.state === "ok" && was !== null && was !== price.totalKzt ? was : null;
-        if (prev) await s.setQuote(prev.id, ["ok", "review"], "replaced");
-        const row = await s.addQuote({
-          familyId,
-          ...a,
-          fileId,
-          status: price.state,
-          reviewReason: price.state === "review" ? price.reason : null,
-          firstKzt: sheet?.firstKzt ?? null,
-          copyKzt: sheet?.copyKzt ?? null,
-          totalKzt: sheet?.totalKzt ?? null,
-          partnerId: c.route?.partner.id ?? null,
-          tariffId: c.route?.tariff.id ?? null,
-          ruleId: c.rule.id,
-          snapshot: snapshotOf({ ...c, rule: c.rule }, { ...a, pages: file.pages }, sheet, beforeKzt),
-          expiresAt: new Date(now.getTime() + c.rule.quoteDays * 86_400_000).toISOString(),
-          createdAt: now.toISOString(),
-        });
-        return { q: viewOf(row), ...(price.state === "review" ? { review: price.reason } : {}) };
-      });
-      // сообщение команде — после записи: сбой бота не отменяет расчёт
-      if (review) await deps.onReview?.({ kind: a.kind, country: a.country, reason: review }).catch(() => undefined);
-      return q;
-=======
       return hold(familyId, a, file);
     },
 
     async quoteTypical(familyId, ask) {
       const a = checkAsk(ask);
       return hold(familyId, a, { id: null, pages: plain(TYPICAL_PAGES[ask.edition ?? (a.kind === "full" ? "full" : "standard")]) });
->>>>>>> p4-int
     },
 
     async route(country, kind) {

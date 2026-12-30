@@ -44,14 +44,10 @@ export interface NewQuote {
   createdAt: string;
 }
 export type QuoteRow = Omit<NewQuote, "status"> & { id: string; status: QuoteStatus };
-<<<<<<< HEAD
-export type QuoteAsk = Pick<NewQuote, "familyId" | "country" | "zone" | "kind" | "copies">;
-=======
 export type QuoteAsk = Pick<NewQuote, "familyId" | "country" | "zone" | "kind" | "copies"> & {
   /** Расчёт по типовой книге (файла ещё нет). С точным не путаем: у них свои «было / стало» */
   typical?: boolean;
 };
->>>>>>> p4-int
 
 export interface PriceFile {
   id: string;
