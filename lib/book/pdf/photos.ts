@@ -139,8 +139,13 @@ export function linesOf(text: string, size: number, width: number): number {
   return lines;
 }
 
-/** Высота строк заголовка и подписей над фото */
+/** Высота строк заголовка и подписей над фото (и цитаты под ним) */
 export const textHeight = (text: string | null | undefined, size: number, leading: number, width = PHOTO_COLUMN): number => (text ? linesOf(text, size, width) * size * leading : 0);
+
+/** Место под фото для цитаты или вопроса, с которых начинается глава: size и leading — их вид, 12 — полоса слева, 14 — отступ */
+export const quoteRoom = (text: string | null | undefined, size: number, leading: number): number => (text ? textHeight(text, size, leading, PHOTO_COLUMN - 12) + 14 : 0);
+/** Длинную цитату целиком под фото не держим: снимок стал бы маркой */
+const MAX_NEXT = 110;
 
 const captionsHeight = (captions: readonly string[], width: number): number =>
   captions.reduce((h, c, i) => {
@@ -159,12 +164,13 @@ export interface PhotoBox {
 
 /**
  * Размер фото на странице. head — высота всего, что уже стоит над ним (номер, заголовок): фото с описанием должно поместиться под ними, иначе
- * оно уехало бы от заголовка главы. Длинное описание уменьшает снимок, но никогда не режет его.
+ * оно уехало бы от заголовка главы. next — высота цитаты под ним (quoteRoom): она остаётся на той же странице, если место есть. Длинное
+ * описание уменьшает снимок, но никогда не режет его.
  */
-export function photoBox(p: Pick<PagePhoto, "width" | "height" | "captions">, head = 0): PhotoBox {
+export function photoBox(p: Pick<PagePhoto, "width" | "height" | "captions">, head = 0, next = 0): PhotoBox {
   const ratio = p.width / p.height;
   const long = Math.max(MIN_LONG, (Math.max(p.width, p.height) / GOOD_DPI) * 72);
-  const room = PAGE_ROOM - head;
+  const room = PAGE_ROOM - head - Math.min(next, MAX_NEXT);
   const at = (max: number, side: boolean): (PhotoBox & { total: number }) | null => {
     const wide = side ? PHOTO_COLUMN - PHOTO_GAP - MIN_SIDE : PHOTO_COLUMN;
     const k = Math.min(max / p.height, wide / p.width, long / Math.max(p.width, p.height));
@@ -184,6 +190,7 @@ export function photoBox(p: Pick<PagePhoto, "width" | "height" | "captions">, he
   const below = fit(false);
   // сбоку — только вертикальному с описанием: горизонтальный рядом с колонкой текста стал бы марки размером
   const side = p.captions.length && ratio < 1 ? fit(true) : null;
+  if (!below && !side && next) return photoBox(p, head);
   const { total: _total, ...box } = (side && (!below || side.height >= below.height * 0.9) ? side : below) ?? at(MIN_H, false)!;
   void _total;
   return box;

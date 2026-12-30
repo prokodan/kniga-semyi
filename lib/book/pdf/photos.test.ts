@@ -42,6 +42,9 @@ describe("размер фото на странице", () => {
     expect(photoBox({ width: 1200, height: 1600, captions: ["Дом у реки"] }).side).toBe(true);
     expect(photoBox({ width: 1200, height: 1600, captions: [] }).side).toBe(false);
     expect(photoBox({ width: 1600, height: 1200, captions: ["Дом у реки"] }).side).toBe(false);
+    // место под цитату уменьшает снимок, а не выталкивает её на другую страницу
+    const tall = { width: 1200, height: 1600, captions: [] };
+    expect(photoBox(tall, 190, 90).height).toBeLessThanOrEqual(photoBox(tall, 190).height - 60);
     const old = photoBox({ width: 600, height: 450, captions: [] });
     expect(old.width).toBeCloseTo((600 / 200) * 72, 1);
     expect(Math.max(...Object.values(photoBox({ width: 200, height: 200, captions: [] })).filter((v) => typeof v === "number").slice(0, 2))).toBeCloseTo(144, 1);
@@ -126,6 +129,9 @@ describe("фото в начале глав: русско-корейская к�
     }
     expect(texts[seen[2]!.page]).toContain(squash("Внуки спрашивают"));
     expect(texts[seen[3]!.page]).toContain(squash("Голоса семьи"));
+    // цитата, с которой начинается страница, осталась под фото
+    expect(texts[seen[2]!.page]).toContain(squash("Во что вы играли во дворе?"));
+    expect(texts[seen[3]!.page]).toContain(squash("Он всегда первым вставал и ставил чайник."));
   }, 180_000);
 
   it("глава нескольких рассказов (без сборщика) — одно фото, у первого", async () => {
@@ -149,6 +155,9 @@ describe("фото в книге на любом языке", () => {
       for (const c of captions) expect(texts[s.page]).toContain(squash(c));
       expect(s.whole).toBe(true);
     }
+    // вопрос внука и первая цитата родных — под фото, а не полоской внизу страницы
+    expect(texts[seen[1]!.page]).toContain(squash("Во что вы играли во дворе?"));
+    expect(texts[seen[2]!.page]).toContain(squash("Он всегда первым вставал и ставил чайник."));
   }, 120_000);
 });
 

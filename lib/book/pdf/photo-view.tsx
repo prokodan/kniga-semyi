@@ -5,16 +5,16 @@ import { FAMILY_V3, FAMILY_V3_KO } from "./fonts-v3";
 import { CAPTION_GAP, captionType, isKorean, PHOTO_GAP, photoBox, type PagePhoto } from "./photos";
 import { COLOR_V3 as C } from "./theme-v3";
 
-/** head — высота номера и заголовка над фото, pt (./photos.ts textHeight) */
-export function ChapterPhoto({ photo, head }: { photo: PagePhoto | undefined; head: number }) {
+/** head — высота номера и заголовка над фото, next — цитаты под ним (./photos.ts textHeight, quoteRoom), top — отступ от заголовка; всё в pt */
+export function ChapterPhoto({ photo, head, next = 0, top = 0 }: { photo: PagePhoto | undefined; head: number; next?: number; top?: number }) {
   if (!photo) return null;
-  const box = photoBox(photo, head);
+  const box = photoBox(photo, head + top, next);
   return (
-    <View wrap={false} style={{ marginBottom: 14, ...(box.side ? { flexDirection: "row", alignItems: "flex-end" } : {}) }}>
+    <View wrap={false} style={{ marginTop: top, marginBottom: 14, ...(box.side ? { flexDirection: "row", alignItems: "flex-start" } : {}) }}>
       {/* eslint-disable-next-line jsx-a11y/alt-text -- Image из react-pdf, не <img> */}
       <Image src={photo.src} style={{ width: box.width, height: box.height }} />
       {photo.captions.length > 0 && (
-        <View style={{ width: box.caption, ...(box.side ? { marginLeft: PHOTO_GAP } : { marginTop: CAPTION_GAP }) }}>
+        <View style={{ width: box.caption, ...(box.side ? { marginLeft: PHOTO_GAP, alignSelf: "flex-end" } : { marginTop: CAPTION_GAP }) }}>
           {photo.captions.map((text, i) => {
             const t = captionType(text, i > 0);
             const ko = isKorean(text);
