@@ -22,18 +22,19 @@ interface AxeIssue {
   impact: string | null;
   nodes: { target: unknown[] }[];
 }
-async function axe(page: Page, name: string) {
+/** only — на чужих экранах проверяем только своё: остальную страницу ведут другие */
+async function axe(page: Page, name: string, only: string | null) {
   await page.evaluate(AXE);
-  const bad = await page.evaluate(async () => {
-    const run = (window as unknown as { axe: { run(o: unknown): Promise<{ violations: AxeIssue[] }> } }).axe.run;
-    return (await run({ runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
-  });
+  const bad = await page.evaluate(async (sel) => {
+    const run = (window as unknown as { axe: { run(where: unknown, o: unknown): Promise<{ violations: AxeIssue[] }> } }).axe.run;
+    return (await run(sel ?? document, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
+  }, only);
   expect.soft(bad, `axe · ${name}`).toEqual([]);
 }
 
 /** Снимок и опрятность на ширинах: ничего не вылезает вбок, кнопки не ниже 48 px. */
-async function look(page: Page, name: string, widths: readonly number[] = [390, 1440]) {
-  await axe(page, name);
+async function look(page: Page, name: string, widths: readonly number[] = [390, 1440], only: string | null = null) {
+  await axe(page, name, only);
   for (const width of widths) {
     await page.setViewportSize({ width, height: width < 800 ? 844 : 1000 });
     await page.screenshot({ path: `e2e-screens/print-family/${test.info().project.name}-${name}-${width}.jpg`, type: "jpeg", quality: 60, fullPage: true });
@@ -163,7 +164,7 @@ test("от «примерно» до трек-номера: макет, подт
     const steps = page.getByTestId("hub-print").getByTestId("print-steps");
     await expect(steps).toHaveAttribute("data-state", "paid");
     await expect(steps.getByRole("listitem")).toHaveText(["Оплачено", "В печати", "Отправлено", "Доставлено"]);
-    await look(page, "04-oplacheno");
+    await look(page, "04-oplacheno", [390, 1440], '[data-testid="hub-print"]');
   });
 
   await test.step("отправлено: трек-номер виден семье", async () => {
@@ -174,7 +175,7 @@ test("от «примерно» до трек-номера: макет, подт
     await expect(steps).toHaveAttribute("data-state", "sent");
     await expect(steps.getByTestId("print-tracking")).toContainText("TEST-0001");
     await expect(page.locator("main")).not.toContainText(DELIVERY.phone);
-    await look(page, "05-otpravleno", [375, 390, 820, 1440]);
+    await look(page, "05-otpravleno", [375, 390, 820, 1440], '[data-testid="hub-print"]');
   });
 });
 
@@ -244,7 +245,7 @@ test("все входы к печати говорят одну цену «от�
     await page.goto(at);
     await expect(entry, at).toHaveAttribute("href", new RegExp(`^/print-book/${f.token}`));
     prices.push((await entry.textContent())!.match(/от\s([\d\s]+)₸/)?.[1]?.replace(/\s/g, "") ?? `нет цены на ${at}`);
-    await look(page, shot);
+    await look(page, shot, [390, 1440], '[data-testid="print-entry"]');
   }
   expect(new Set(prices).size, prices.join(", ")).toBe(1);
 
