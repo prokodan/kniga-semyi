@@ -175,11 +175,14 @@ export function priceRule(fd: Fields, was: PriceRule): PriceRule {
   return rule;
 }
 
+/** Какой сегодня день в Алматы: ГГГГ-ММ-ДД. */
+export const almatyDay = (now: Date = new Date()): string => new Date(now.getTime() + 5 * 3_600_000).toISOString().slice(0, 10);
+
 /**
  * Дата начала — день по Алматы (UTC+5). Сегодня — значит сейчас: задним числом цену не ставим. Вперёд — не дальше года.
  */
 export function startDate(raw: string, now: Date): Date {
-  const today = new Date(now.getTime() + 5 * 3_600_000).toISOString().slice(0, 10);
+  const today = almatyDay(now);
   const day = raw.trim() || today;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) fail("Дата начала: выберите день.");
   if (day < today) fail("Дата начала уже прошла: выберите сегодня или позже.");
@@ -194,7 +197,7 @@ export function rateForm(fd: Fields, now: Date): { currency: string; kztPerUnit:
   if (currency === "KZT") fail("Для тенге курс не нужен.");
   const kztPerUnit = num(fd, "kztPerUnit", "Тенге за единицу", { min: 0.0001, max: 100_000, digits: 4 });
   const asOf = text(fd, "asOf");
-  const today = new Date(now.getTime() + 5 * 3_600_000).toISOString().slice(0, 10);
+  const today = almatyDay(now);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || Number.isNaN(Date.parse(asOf))) fail("Дата курса: выберите день.");
   if (asOf > today) fail("Дата курса — не позже сегодня.");
   return { currency, kztPerUnit, asOf };

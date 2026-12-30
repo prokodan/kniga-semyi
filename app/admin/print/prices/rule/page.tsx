@@ -7,6 +7,7 @@ import { buttonCls } from "@/components/ui/Button";
 import { one, SuperShell, type Search } from "@/app/admin/_ui/SuperShell";
 import { printAdmin } from "@/lib/db/print/admin";
 import { formatKzt } from "@/lib/payments/plans";
+import { almatyDay } from "@/lib/print/admin/forms";
 import { isFresh, quiet } from "@/lib/print/admin/gate";
 import { missingFor, newestVersion, onlyRule, ruleHref, ruleRef, startingRule } from "@/lib/print/admin/rules-page";
 import { whoWas } from "@/lib/print/admin/who";
@@ -56,7 +57,7 @@ export default async function AdminPrintRulePage({ searchParams }: { searchParam
     whoWas(),
   ]);
   const now = new Date();
-  const today = new Date(now.getTime() + 5 * 3_600_000).toISOString().slice(0, 10);
+  const today = almatyDay(now);
   const newest = [...history].sort((a, b) => b.version - a.version);
   const before = live ? newest.find((v) => v.version < live.version) : undefined;
   const here = ruleHref(ref);

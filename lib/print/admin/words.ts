@@ -147,6 +147,7 @@ export function logRef(action: string, ref: string | null): string {
 const REGION = new Intl.DisplayNames(["ru"], { type: "region" });
 /** Код страны → название. Незнакомый код — сам код. */
 export function country(code: string): string {
+  if (code === "KG") return "Кыргызстан"; // как на странице семьи (lib/family-region.ts), а не «Киргизия» из словаря браузера
   try {
     return REGION.of(code) ?? code;
   } catch {

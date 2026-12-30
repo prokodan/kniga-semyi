@@ -6,6 +6,7 @@ import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { one, SuperShell, type Search } from "@/app/admin/_ui/SuperShell";
 import { printAdmin } from "@/lib/db/print/admin";
 import { formatKzt } from "@/lib/payments/plans";
+import { almatyDay } from "@/lib/print/admin/forms";
 import { isFresh, quiet } from "@/lib/print/admin/gate";
 import { missingForTariff, tariffHref } from "@/lib/print/admin/missing";
 import { freshRates, ruleHref } from "@/lib/print/admin/rules-page";
@@ -51,7 +52,7 @@ export default async function AdminPrintPricesPage({ searchParams }: { searchPar
   const waiting = tariffs?.filter((t) => t.waiting === "partner") ?? [];
   const currencies = [...new Set(cards.map((c) => c.partner.currency).filter((c) => c !== "KZT"))];
   const live = rates ? freshRates(rates, RATE_DAYS) : [];
-  const today = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
+  const today = almatyDay();
   /** «По тарифу», а считать не по чему: семья платить не может, фиксированная цена сама не включится — говорим сразу, на списке */
   const stuck = (r: { country: string; kind: PrintKind; live: PriceRuleVersion | null }) =>
     r.live?.mode === "tariff" && tariffs ? missingForTariff({ ...r, cards, tariffs: tariffs.filter((t) => t.country === r.country && t.kind === r.kind), freshRates: live })[0] : undefined;

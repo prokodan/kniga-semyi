@@ -8,6 +8,7 @@ import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { one, SuperShell, type Search } from "@/app/admin/_ui/SuperShell";
 import { printAdmin } from "@/lib/db/print/admin";
+import { almatyDay } from "@/lib/print/admin/forms";
 import { isFresh, quiet } from "@/lib/print/admin/gate";
 import { tariffHref } from "@/lib/print/admin/missing";
 import { ruleHref, ruleRef } from "@/lib/print/admin/rules-page";
@@ -65,7 +66,7 @@ export default async function AdminPrintTariffPage({ searchParams }: { searchPar
   const preview = open ? await quiet("предпросмотр тарифа", () => previewOf(ref, open, live)) : null;
   const newest = [...history].sort((a, b) => b.version - a.version);
   const hidden = { partner: partnerId, country: ref.country, kind: ref.kind, id: open?.id ?? "" };
-  const today = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
+  const today = almatyDay();
   const authors = (t: TariffVersion) => (t.proposedBy === "us" ? "мы" : `«${name}»${t.author ? `, ${t.author}` : ""}`);
   return (
     <SuperShell title={`Тариф: ${place}`} ok={one(sp.ok)} err={one(sp.err)}>
