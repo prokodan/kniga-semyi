@@ -8,6 +8,7 @@ import { ownPaths, PROTECTED_IDS } from "@/lib/db/family-delete/plan";
 import { getBytes, type ObjectStore } from "@/lib/db/storage/types";
 import type { FamilyAction } from "@/lib/authz/types";
 import { IN_PRINT_DELETE_RU, IN_PRINT_REFUND_RU } from "@/lib/payments/print";
+import type { BookPhoto } from "@/lib/photos/types";
 import { zipStore, type ZipEntry } from "./zip";
 
 /** Сколько дней архив экспорта можно скачать. */
@@ -36,6 +37,8 @@ export interface CabinetDeps {
     linkReissued?(familyId: string): Promise<unknown>;
   };
   log?: (line: string) => void;
+  /** Ф1 (#2166): фото у глав — в архив. От флага не зависит: фото уже у семьи, даже если показ выключили. Нет — архив без фото. */
+  photos?(familyId: string): Promise<BookPhoto[]>;
   /** П1 (#1606): семья удалена целиком — подчистить строки без FK на семью (ссылка родных на аудиокнигу) */
   onDeleted?(familyId: string): Promise<unknown>;
   /** Р5а (флаг rod_v1): прямо перед удалением — книга выходит из Рода, семьи Рода об этом узнают. Сбой удаление не останавливает. */
@@ -205,13 +208,14 @@ const extOf = (path: string, fallback: string) => {
 };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "part";
 
-const README = [
+const readme = (photos: boolean) => [
   "Книга семьи — архив вашей книги",
   "",
   "book/      — книга в PDF (если она уже собрана)",
   "chapters/  — тексты глав, по папке на язык (ru — русский, ko — корейский, kk — казахский…); формат Markdown, открывается любым редактором",
   "audio/     — записи рассказов, как их записали",
   "tree.json  — семейное древо: рассказчики, люди и связи между ними",
+  ...(photos ? ["photos/    — фото к главам; подписи к ним, если есть, — в photos/captions.txt"] : []),
   "",
   "Архив собран только из данных вашей книги. Храните его бережно: в нём голос и истории ваших близких.",
   "",
@@ -219,7 +223,30 @@ const README = [
 
 const enc = new TextEncoder();
 
-const readmeEntry = (): ZipEntry => ({ name: "README.txt", data: enc.encode(README) });
+/** Что кладём в архив: данные кабинета и фото у глав (Ф1, своё хранилище lib/db/book-photos). */
+export type ExportInput = ExportData & { photos?: readonly BookPhoto[] };
+
+const readmeEntry = (data: ExportInput): ZipEntry => ({ name: "README.txt", data: enc.encode(readme(Boolean(data.photos?.length))) });
+
+/** Фото семьи по порядку глав: печатное фото места первым — `photos/roots.jpg`, второе — `photos/roots-2.jpg`, без места — `photos/photo-1.jpg`. */
+function photoNames(data: ExportInput): { photo: BookPhoto; name: string }[] {
+  const seen = new Map<string, number>();
+  const order = (p: BookPhoto) => `${p.slot ?? "~"}|${p.in_print ? 0 : 1}|${p.created_at}|${p.id}`;
+  return [...(data.photos ?? [])]
+    .sort((a, b) => (order(a) < order(b) ? -1 : 1))
+    .map((photo) => {
+      const at = photo.slot ? slug(photo.slot) : "photo";
+      const n = (seen.get(at) ?? 0) + 1;
+      seen.set(at, n);
+      return { photo, name: `photos/${at}${photo.slot && n === 1 ? "" : `-${n}`}.jpg` };
+    });
+}
+
+/** photos/captions.txt — подписи семьи и их переводы. */
+function captionEntries(data: ExportInput): ZipEntry[] {
+  const lines = photoNames(data).flatMap(({ photo: p, name }) => (p.caption ? [name, p.caption, ...Object.values(p.captions), ""] : []));
+  return lines.length ? [{ name: "photos/captions.txt", data: enc.encode(lines.join("\n")) }] : [];
+}
 
 /** chapters/<язык>/ — тексты глав (у нескольких рассказчиков — номер рассказчика впереди). */
 function chapterEntries(data: ExportData): ZipEntry[] {
@@ -269,12 +296,14 @@ function treeEntry(data: ExportData): ZipEntry {
 }
 
 /** Файлы семьи, которые идут в архив: только под папкой «<familyId>/» (общие голоса демо и чужие пути — нет). Порядок — как в архиве. */
-function ownFiles(data: ExportData): { kind: "pdf" | "audio"; bucket: string; path: string; name: (n: number) => string }[] {
+type FileKind = "pdf" | "audio" | "photo";
+
+function ownFiles(data: ExportInput): { kind: FileKind; bucket: string; path: string; name: (n: number) => string }[] {
   const fid = data.family.id;
   const own = (p: string | null) => (p ? ownPaths(fid, [p]).own[0] ?? null : null);
   const many = data.storytellers.length > 1;
   const tellerNo = new Map(data.storytellers.map((s, idx) => [s.id, idx + 1]));
-  const out: { kind: "pdf" | "audio"; bucket: string; path: string; name: (n: number) => string }[] = [];
+  const out: { kind: FileKind; bucket: string; path: string; name: (n: number) => string }[] = [];
   for (const b of data.books) {
     const path = own(b.pdf_url);
     if (path) out.push({ kind: "pdf", bucket: "books", path, name: (n) => `book/kniga${data.books.length > 1 ? `-${n}` : ""}.pdf` });
@@ -286,15 +315,19 @@ function ownFiles(data: ExportData): { kind: "pdf" | "audio"; bucket: string; pa
     const prefix = many ? `${tellerNo.get(s.storyteller_id) ?? 0}-` : "";
     out.push({ kind: "audio", bucket: "audio", path, name: (n) => `audio/${prefix}${pad(n)}-${slug(s.block ?? "story")}.${extOf(path, "m4a")}` });
   }
+  for (const { photo, name } of photoNames(data)) {
+    const path = own(photo.print_path);
+    if (path) out.push({ kind: "photo", bucket: "photos", path, name: () => name });
+  }
   return out;
 }
 
 /** Список файлов архива. Только данные этой семьи: строки — по family_id, файлы — только под папкой «<familyId>/». */
-export async function exportEntries(data: ExportData, files: ObjectStore): Promise<{ entries: ZipEntry[]; missing: number }> {
-  const entries: ZipEntry[] = [readmeEntry()];
+export async function exportEntries(data: ExportInput, files: ObjectStore): Promise<{ entries: ZipEntry[]; missing: number }> {
+  const entries: ZipEntry[] = [readmeEntry(data)];
   let missing = 0;
   const refs = ownFiles(data);
-  const load = async (kind: "pdf" | "audio") => {
+  const load = async (kind: FileKind) => {
     let n = 0;
     for (const r of refs.filter((x) => x.kind === kind)) {
       const f = await getBytes(files, r.bucket, r.path);
@@ -309,6 +342,8 @@ export async function exportEntries(data: ExportData, files: ObjectStore): Promi
   await load("pdf"); // book/ — PDF
   entries.push(...chapterEntries(data));
   await load("audio"); // audio/ — записи рассказов
+  await load("photo"); // photos/ — фото у глав
+  entries.push(...captionEntries(data));
   entries.push(treeEntry(data));
   return { entries, missing };
 }
@@ -327,11 +362,11 @@ export interface ExportFileRef {
  * Размер берётся из хранилища без чтения тела (`head`); нет файла — в missing, как в exportEntries. Те же правила имён и тот же
  * «только своё».
  */
-export async function exportPlan(data: ExportData, files: ObjectStore): Promise<{ small: ZipEntry[]; files: ExportFileRef[]; missing: number }> {
-  const small: ZipEntry[] = [readmeEntry(), ...chapterEntries(data), treeEntry(data)];
+export async function exportPlan(data: ExportInput, files: ObjectStore): Promise<{ small: ZipEntry[]; files: ExportFileRef[]; missing: number }> {
+  const small: ZipEntry[] = [readmeEntry(data), ...chapterEntries(data), treeEntry(data), ...captionEntries(data)];
   const out: ExportFileRef[] = [];
   let missing = 0;
-  const counters = { pdf: 0, audio: 0 };
+  const counters: Record<FileKind, number> = { pdf: 0, audio: 0, photo: 0 };
   for (const r of ownFiles(data)) {
     const info = await files.head(r.bucket, r.path);
     if (!info) {
@@ -357,9 +392,15 @@ export async function markExportRequested(d: CabinetDeps, i: { familyId: string;
   await d.store.markExportRequested(i.familyId, nowOf(d));
 }
 
+/** Всё, что войдёт в архив; null — семьи уже нет. */
+export async function exportInput(d: Pick<CabinetDeps, "store" | "photos">, familyId: string): Promise<ExportInput | null> {
+  const data = await d.store.exportData(familyId);
+  return data && d.photos ? { ...data, photos: await d.photos(familyId) } : data;
+}
+
 /** Задание family.export: собрать архив, положить в хранилище, отметить «готов», письмо владельцу. */
 export async function runExport(d: CabinetDeps, familyId: string): Promise<{ files: number; bytes: number; missing: number } | null> {
-  const data = await d.store.exportData(familyId);
+  const data = await exportInput(d, familyId);
   if (!data) return null; // семью уже удалили
   const { entries, missing } = await exportEntries(data, d.files);
   const at = nowOf(d);

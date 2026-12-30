@@ -25,6 +25,7 @@ export function cabinetDeps(origin?: string | null): CabinetDeps | null {
     log: (l) => console.info(l),
     // П1 (#1606): строка номера ссылки родных на аудиокнигу (регион по умолчанию, без FK) уходит вместе с книгой
     onDeleted: async (familyId) => (await import("@/lib/db/audiobook")).audiobookShares()?.remove(familyId),
+    photos: async (familyId) => (await (await import("@/lib/db/book-photos")).bookPhotoStore()?.list(familyId)) ?? [], // Ф1 (#2166)
     beforeDelete: async (familyId) => (await import("@/lib/rod/service")).rodService()?.bookGone(familyId),
     mail: {
       deletionScheduled: (familyId, p) =>
