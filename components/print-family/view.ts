@@ -9,12 +9,15 @@ import { printInterest, type PrintInterestStore } from "@/lib/db/print/interest"
 import { printOrders } from "@/lib/db/print/orders";
 import { printFiles, type PrintFiles, type PrintFileView } from "@/lib/print/file";
 import { printPartnersOn } from "@/lib/print/on";
-import { printPricing, type PriceAsk, type PrintPrice, type PrintPricing } from "@/lib/print/price";
+import { printPayments, printPricing, type PriceAsk, type PrintPrice, type PrintPricing } from "@/lib/print/price";
 import { familyState, type FamilyPrintState, type PrintKind } from "@/lib/print/types";
 import type { EstimateWhy, PriceShown, PrintBookView, PrintOrderShown } from "./types";
 
-/** Новая покупка печати: флаг включён и расчёт цены есть. Иначе — прежние экраны и прежняя цена. */
-export const familyPrintOn = (): boolean => printPartnersOn() && printPricing() !== null;
+/**
+ * Новая покупка печати: флаг включён, расчёт цены и оплата заказа есть. Иначе — прежние экраны и прежняя цена: без оплаты заказа /api/checkout
+ * не знает ни тиража, ни страны и взял бы прежнюю цену каталога.
+ */
+export const familyPrintOn = (): boolean => printPartnersOn() && printPricing() !== null && printPayments() !== null;
 
 export interface PrintBookPorts {
   pricing: PrintPricing | null;
@@ -79,7 +82,7 @@ async function notOk(p: PrintPrice, familyId: string, ask: PriceAsk, interest: P
 
 /** «от N ₸» двух видов для экранов семьи и сайта; печать закрыта или расчёта нет — null. */
 export async function printFrom(): Promise<Record<PrintKind, number | null> | null> {
-  const p = printPartnersOn() ? printPricing() : null;
+  const p = familyPrintOn() ? printPricing() : null;
   if (!p) return null;
   const from = (k: PrintKind) => p.from(k).catch(() => null);
   const [standard, full] = await Promise.all([from("standard"), from("full")]);
