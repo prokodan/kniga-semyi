@@ -1,0 +1,70 @@
+// П3 (#2163): предпросмотр цены для экрана — 80, 120 и 200 страниц: цена семьи, разбор и прибыль после самой большой скидки. Считает П1
+// (printPricing().preview), здесь только раскладываем ответ по столбцам. Без базы и окружения: порт приходит снаружи.
+import type { PrintPrice, PrintPricing } from "../price";
+import type { PriceRule, TariffTerms } from "../price/settings";
+import { DEEPEST_BP, profitAfter, splitFees } from "./math";
+import { SAMPLES } from "./samples";
+import { CLOSED, reviewWord } from "./words";
+
+export interface PriceBreakdown {
+  printKzt: number;
+  packagingKzt: number;
+  deliveryKzt: number;
+  digitalKzt: number;
+  bankKzt: number;
+  taxKzt: number;
+  profitKzt: number;
+  /** После самой большой скидки: сколько заплатит семья и что останется нам */
+  lowKzt: number;
+  lowProfitKzt: number;
+}
+export interface PriceColumn {
+  pages: number;
+  state: PrintPrice["state"];
+  /** Почему цены нет — словами; null, когда цена есть */
+  why: string | null;
+  firstKzt: number | null;
+  copyKzt: number | null;
+  parts: PriceBreakdown | null;
+}
+
+const why = (p: PrintPrice): string | null =>
+  p.state === "ok" ? null : p.state === "review" ? `уточняем цену: ${reviewWord(p.reason)}` : p.state === "closed" ? `оплата закрыта: ${CLOSED[p.reason]}` : "в эту страну ещё не печатаем";
+
+export async function priceColumns(pricing: Pick<PrintPricing, "preview">, o: { rule: PriceRule; terms?: TariffTerms }): Promise<PriceColumn[]> {
+  const { scope, country, kind } = o.rule;
+  const rows = await pricing.preview({ scope, country, kind, copies: 1, pages: SAMPLES, rule: o.rule, ...(o.terms ? { terms: o.terms } : {}) });
+  return SAMPLES.map((pages, i) => {
+    const r = rows[i];
+    if (!r) return { pages: pages.total, state: "review", why: reviewWord("other"), firstKzt: null, copyKzt: null, parts: null };
+    const { price, parts } = r;
+    const first = price.state === "ok" ? price.firstKzt : null;
+    // цены нет, а разбор есть («прибыль ниже минимальной») — сумму восстанавливаем из частей: видно, насколько не сошлось
+    const paid = first ?? (parts ? parts.costKzt + parts.feesKzt + parts.profitKzt : null);
+    const fees = parts && paid !== null ? splitFees(parts.feesKzt, o.rule, paid) : null;
+    const low = parts && paid !== null ? profitAfter({ priceKzt: paid, parts }, DEEPEST_BP[scope]) : null;
+    return {
+      pages: pages.total,
+      state: price.state,
+      why: why(price),
+      firstKzt: first,
+      copyKzt: price.state === "ok" ? price.copyKzt : null,
+      parts:
+        parts && fees && low
+          ? { printKzt: parts.printKzt, packagingKzt: parts.packagingKzt, deliveryKzt: parts.deliveryKzt, digitalKzt: parts.digitalKzt, ...fees, profitKzt: parts.profitKzt, lowKzt: low.priceKzt, lowProfitKzt: low.profitKzt }
+          : null,
+    };
+  });
+}
+
+/** Ответ калькулятора настроек экрану: «сейчас / станет», расчёт по тарифу и обратный расчёт. */
+export interface RulePreview {
+  now: PriceColumn[] | null;
+  next: PriceColumn[];
+  /** Что вышло бы по тарифу с этой прибылью — когда выбран другой режим */
+  byTariff: PriceColumn[] | null;
+  wish: { priceKzt: number; pages: number; profitKzt: number | null; /** Цена не на «…900»: ближайшая сверху */ nextKzt: number | null } | null;
+}
+
+/** «Если прибыль 14 000 ₸, книга в 120 страниц стоит 33 900 ₸» — средний столбец. */
+export const middle = (c: readonly PriceColumn[]): PriceColumn | null => c[1] ?? c[0] ?? null;
