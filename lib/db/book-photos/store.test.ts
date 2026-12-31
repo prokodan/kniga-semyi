@@ -93,6 +93,12 @@ describe.each(kits)("фото у глав: %s", (_, make) => {
     expect(await s.print(f, crypto.randomUUID())).toBe(false);
   });
 
+  it("порядок фото — как добавляли, даже если добавили разом", async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 8; i++) ids.push((await add({ slot: ["roots", "childhood", "love", "work"][i % 4] })).id);
+    expect((await s.list(f)).map((x) => x.id)).toEqual(ids);
+  });
+
   it("сняли печатное — глава без фото, описание стёрто, другое само в печать не встаёт", async () => {
     const a = await add({ caption: "Свадьба", caption_lang: "ru" });
     const b = await add();
