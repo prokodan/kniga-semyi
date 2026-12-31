@@ -123,6 +123,11 @@ export interface BookInput {
    * подписей; рассказы делятся по `stories[].storyteller_id`. Не задано или один — книга как раньше (байт в байт).
    */
   narrators?: readonly NarratorInput[];
+  /**
+   * Ф3 (#2170, флаг book_photos_v1): фото в начале глав и разделов (./photos.ts) — только вид v3. Не задано или пусто — книга как раньше
+   * (байт в байт).
+   */
+  photos?: readonly import("./photos").BookPhotoInput[];
 }
 
 /** А3: QR аудиокниги на обложке. */
