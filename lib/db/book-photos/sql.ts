@@ -2,7 +2,7 @@
 // одной транзакцией под замком книги: два телефона сразу не поставят два печатных фото и не обойдут предел.
 import type { Activated, BookPhotoStore, NewBookPhoto, PhotoPatch } from "@/lib/photos/store";
 import { json, withTx, xactLock, type DbOrTx, type Tx } from "../sql/core";
-import { asPhoto } from "./row";
+import { addedAt, asPhoto } from "./row";
 
 export class SqlBookPhotos implements BookPhotoStore {
   readonly kind = "sql" as const;
@@ -53,7 +53,7 @@ export class SqlBookPhotos implements BookPhotoStore {
         if (rows.length >= o.perSlot) return { ok: false, code: "full" };
       }
       const inPrint = r.slot !== null && !(await this.taken(tx, familyId, r.slot, id));
-      const at = new Date().toISOString();
+      const at = addedAt((await this.live(tx, familyId).orderBy("created_at", "desc").limit(1).execute()).map(asPhoto));
       const row = await this.update(tx, familyId, id).set({ in_print: inPrint, removed_at: null, created_at: at, updated_at: at }).returningAll().executeTakeFirstOrThrow();
       return { ok: true, photo: asPhoto(row), same: false };
     });
