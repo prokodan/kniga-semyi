@@ -334,6 +334,7 @@ test("админка печати: тариф с партнёром, прибы�
     await home.getByRole("link").click();
     await expect(page.getByRole("radio", { name: /По тарифу партнёра/ })).toBeDisabled();
     await expect(page.getByTestId("tariff-missing")).toContainText("ещё не согласован тариф");
+    await expect(page.getByTestId("price-by-tariff")).toContainText("По тарифу пока не посчитать");
     await page.locator('[name="fixedKzt"]').fill("35900");
     await expect(page.getByTestId("rule-check")).toBeEnabled();
     await page.getByTestId("rule-check").click();
