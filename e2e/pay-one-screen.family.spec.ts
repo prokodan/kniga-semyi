@@ -37,7 +37,7 @@ for (const width of [390, 1280]) {
     await test.step("печать не потерялась: раскрыли, выбрали — цена и адрес; вернулись к цифровой", async () => {
       await openFold(page, "print");
       await page.locator('input[name="plan"][value="print-1"]').check();
-      await expect(total).toHaveText(kzt(39_900));
+      await expect(total).toHaveText(kzt(33_900));
       await expect(page.getByTestId("delivery")).toBeVisible();
       await page.locator('input[name="plan"][value="digital-1"]').check();
       await expect(total).toHaveText(kzt(12_900));

@@ -1,7 +1,7 @@
 // Ф1 (#2166): фото у глав в памяти процесса — локально и e2e. Правила те же, что в ./sql.ts (один тест на обе реализации).
 import type { Activated, BookPhotoStore, NewBookPhoto, PhotoPatch } from "@/lib/photos/store";
 import type { PrintMemory, Row } from "../print/memory";
-import { asPhoto } from "./row";
+import { addedAt, asPhoto } from "./row";
 
 type PhotoRow = Row<"book_photos">;
 
@@ -55,8 +55,8 @@ export class MemoryBookPhotos implements BookPhotoStore {
     if (same) return { ok: true, photo: asPhoto(same), same: true };
     if (r.slot && !r.story_id && this.live(familyId).filter((x) => x.slot === r.slot && !x.story_id).length >= o.perSlot) return { ok: false, code: "full" };
     r.in_print = r.slot !== null && !this.taken(familyId, r.slot, id);
+    r.created_at = r.updated_at = addedAt(this.live(familyId).map(asPhoto));
     r.removed_at = null;
-    r.created_at = r.updated_at = new Date().toISOString();
     return { ok: true, photo: asPhoto(r), same: false };
   }
   async print(familyId: string, id: string) {

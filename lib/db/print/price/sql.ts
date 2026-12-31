@@ -108,6 +108,7 @@ export class SqlPriceStore implements PriceStore {
       .where("kind", "=", a.kind)
       .where("copies", "=", a.copies)
       .where("status", "in", ["ok", "review"])
+      .where("file_id", a.typical ? "is" : "is not", null)
       .orderBy("created_at", "desc")
       .limit(1)
       .executeTakeFirst();
