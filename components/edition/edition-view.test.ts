@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { EDITION_ESTIMATES, EDITION_PROFILES, EDITIONS } from "@/content/editions";
 import { DEFAULT_PRICES, PLAN_EDITION } from "@/lib/payments/catalog";
 import { LOCALES } from "@/lib/i18n/locales";
+import { photoSlots } from "@/lib/photos/slots";
 import { edition as RU } from "@/lib/i18n/dict/ru/edition";
 import { edition as EN } from "@/lib/i18n/dict/en/edition";
 import { edition as KK } from "@/lib/i18n/dict/kk/edition";
@@ -70,6 +71,10 @@ describe("версии книги: числа карточек — из проф
     // карточки стены и оплаты читают признак из положения семьи
     for (const c of editionCards({ ...at(null), recipe: false })) expect(c.includes).not.toContain("ed.inc.recipe");
     expect(editionCards({ ...at(null), recipe: true }).find((c) => c.edition === "standard")!.includes).toContain("ed.inc.recipe");
+  });
+  it("П4 (#2164): число фото — по составу версии и только когда фото у глав включены", () => {
+    for (const c of editionCards(at(null))) expect(c.photos).toBeUndefined();
+    expect(editionCards({ ...at(null), photos: true }).map((c) => c.photos)).toEqual(EDITIONS.map((e) => photoSlots(e).length));
   });
   it("тарифы оплаты — те же, что у сервера (PLAN_EDITION)", () => {
     for (const e of EDITIONS) {

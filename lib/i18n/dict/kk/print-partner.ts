@@ -226,7 +226,7 @@ export const printPartner: Record<keyof typeof RU, string> = {
   "pp.t.range.v": "{a}–{b}",
   "pp.t.group.print": "Басу",
   "pp.t.group.rest": "Қаптама, жеткізу, мерзім",
-  "pp.t.currency": "Барлық сома {code} валютасында.",
+  "pp.t.currency": "Барлық сома {code} есебімен.",
   "pp.t.e.lead": "Басу мерзімі: 1–90 жұмыс күні.",
   "pp.t.e.pages": "Кітаптағы беттерді тексеріңіз: төменгі сан жоғарғыдан аспауы керек.",
   "pp.t.e.base": "Кітап бағасын нөлден үлкен санмен жазыңыз.",

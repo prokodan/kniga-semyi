@@ -226,7 +226,7 @@ export const printPartner: Record<keyof typeof RU, string> = {
   "pp.t.range.v": "від {a} до {b}",
   "pp.t.group.print": "Друк",
   "pp.t.group.rest": "Пакування, доставка, строки",
-  "pp.t.currency": "Усі суми у валюті {code}.",
+  "pp.t.currency": "Усі суми в {code}.",
   "pp.t.e.lead": "Строк друку: від 1 до 90 робочих днів.",
   "pp.t.e.pages": "Перевірте сторінки в книзі: «від» не більше за «до».",
   "pp.t.e.base": "Впишіть ціну книги числом, більшим за нуль.",

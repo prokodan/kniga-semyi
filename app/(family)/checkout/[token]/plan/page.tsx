@@ -38,6 +38,8 @@ import { editionCards } from "@/components/edition/edition-view";
 import { familyEditionState } from "../../../_ui/edition-server";
 import { EditionCards } from "./EditionCards";
 import { RodNote } from "../RodNote";
+import { lowestFrom, PrintEntry } from "@/components/print-family/PrintEntry";
+import { familyPrintOn, printFrom } from "@/components/print-family/view";
 import { audiobookItem } from "@/lib/payments/audiobook";
 import { BOOK_ITEM, rodForItem, rodScreenAll } from "@/lib/payments/rod/server";
 import { expects, extraPrice } from "@/lib/payments/rod/view";
@@ -90,7 +92,10 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
   // после печати карточек нет (цифра входит в печать), книга без версии — только прежние строки тарифа
   const editionState = await familyEditionState(family, owned);
   const edCards = editionState && !editionState.printPaid ? pricedEditionCards(editionCards(editionState, family.culture_packs ?? []), tariff) : null;
-  const print = printRows(tariff, locale);
+  // П4 (флаг print_partners_v1): печать — на своём экране (цена по книге, стране и тиражу), здесь «от N ₸» и ссылка; без флага — прежние строки
+  const livePrint = familyPrintOn();
+  const from = livePrint ? await printFrom() : null;
+  const print = livePrint ? [] : printRows(tariff, locale);
   // Л9a (#1416): языки книги и предложения «Добавить язык» — по флагам семьи (book_any_lang: докупленный en / uk виден)
   const langs = familyBookLangs(family);
   const langNames = langs.map((l) => (l === "ru" ? "русский" : LANG_UI[l].name)); // i18n-ok: названия по-русски, экран переводит их через phrase()
@@ -134,7 +139,16 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
       ) : null}
       {/* #1918: версии уже показаны карточками — те же тарифы строками второй раз не повторяем */}
       {edCards ? null : <Section id="tariff" title={t("plan.digital")} rows={digital} t={t} />}
-      <Section id="print" title={t("plan.print")} rows={print} t={t} />
+      {livePrint ? (
+        <section id="print" aria-labelledby="print-title" data-testid="shop-print" className={`flex scroll-mt-4 flex-col ${v3 ? "gap-4" : "gap-3"}`}>
+          <h2 id="print-title" className={v3 ? SHOP_V3.h2 : "font-serif text-2xl"}>
+            {t("plan.print")}
+          </h2>
+          <PrintEntry token={token} from={from && lowestFrom(from)} t={t} {...(v3 ? { className: "press flex min-h-14 items-center justify-between gap-3 rounded-card-v3 border border-gold bg-paper p-6 text-walnut" } : {})} />
+        </section>
+      ) : (
+        <Section id="print" title={t("plan.print")} rows={print} t={t} />
+      )}
       {langList.length ? <Section id="langs" title={t("plan.langs")} rows={langList} t={t} /> : null}
       {abList.length ? <Section id="audiobook" title={t("plan.audiobook")} rows={abList} t={t} /> : null}
       {taleItem ? (

@@ -224,7 +224,7 @@ export const printPartner = {
   "pp.t.range.v": "от {a} до {b}",
   "pp.t.group.print": "Печать",
   "pp.t.group.rest": "Упаковка, доставка, сроки",
-  "pp.t.currency": "Все суммы в валюте {code}.",
+  "pp.t.currency": "Все суммы в {code}.",
   "pp.t.e.lead": "Срок печати: от 1 до 90 рабочих дней.",
   "pp.t.e.pages": "Проверьте страницы в книге: «от» не больше «до».",
   "pp.t.e.base": "Впишите цену книги числом больше нуля.",

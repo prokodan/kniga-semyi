@@ -24,6 +24,8 @@ import { DeliveryFieldsForm } from "@/components/pay/DeliveryFields";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { hasDelivery } from "@/lib/payments/delivery-server";
 import { printStatusOf } from "@/lib/payments/print";
+import { PrintSteps } from "@/components/print-family/PrintSteps";
+import { cabinetPrint } from "@/components/print-family/view";
 import { getT } from "@/lib/i18n/server";
 import { actorText, dateTimeText, dayText, logActionText, orderStatusText, orderTitle, printStatusText, reasonText, refundRequestText, resourceText, ROLE_KEY } from "../../_lib/labels";
 import { rich } from "../../_lib/rich";
@@ -604,7 +606,9 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
   const demo = o.mode === "demo";
   // S3d (#1015): статус печатной книги; после передачи в типографию возврат за печать не принимаем (Р13)
   const print = printStatusOf(o);
-  const printLocked = print === "sent_to_print" || print === "shipped";
+  // П4 (флаг print_partners_v1): шаги тиража и трек-номер; null — прежняя строка статуса
+  const run = print && print !== "draft" ? await cabinetPrint(o) : null;
+  const printLocked = print === "sent_to_print" || print === "shipped" || (run !== null && run.state !== "paid");
   const c = await cls();
   const { t, locale } = await getT();
   // П2 (#1055, флаг refund_second_book): первую книгу возвращаем за вычетом скидки второй — сумму видно до заявки
@@ -622,7 +626,9 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
         <span className={c.muted}>{orderStatusText(t, o.status)}</span>
       </p>
       <p className={c.text}>{orderTitle(t, o.items)}</p>
-      {print && print !== "draft" ? (
+      {run ? (
+        <PrintSteps state={run.state} tracking={run.tracking} carrier={run.carrier} t={t} />
+      ) : print && print !== "draft" ? (
         <p className={c.small} data-testid="print-status" data-print-status={print}>
           {t("acc.book.order.print", { status: printStatusText(t, print) })}
         </p>

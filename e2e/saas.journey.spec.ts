@@ -24,6 +24,7 @@ import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { adminLogin, audioFile, continueAfterChapter, E2E_ENV, familyIdByToken, reloadUntil, SAVED_ANY, SAVED_WAIT, skipOwnerEmail, startFirstStory } from "./support";
 import { pgInsertStories, pgQuery, plainDb } from "./plain-db";
 import { DELIVERY, fillDelivery } from "./delivery";
+import { openPrintPay, PRINT_FULL } from "./print-book";
 import { planOffer } from "./plan-shop";
 import { stepOrder } from "./print-center-support";
 import { enterCode } from "./auth-code";
@@ -218,13 +219,22 @@ test("путь платящей семьи: книга → интервью → 
     });
   });
 
-  await test.step("печать «Стандарт» 33 900 ₸ с зачётом уплаченного за цифру (14 900 + 2 000) → 17 000 ₸", async () => {
-    await payFromPlan(page, token, "print-1", {
-      cta: new RegExp(`^Заказать печать «Стандарт» · 17${S}000${S}₸$`),
-      note: new RegExp(`Зачтём 16${S}900${S}₸`),
-      total: 17_000,
-      line: { label: "Зачтена оплаченная цифровая книга", kzt: 16_900 },
-    });
+  await test.step("печать «Полной» 42 900 ₸: макет, «Всё верно», зачёт уплаченного за цифру (14 900 + 2 000) → 26 000 ₸", async () => {
+    // П4 (флаг print_partners_v1): печать покупают на экране «Печатная книга» — цена зависит от книги, макет смотрят до оплаты;
+    // книга «Полная» печатается только «Полной»: в «Стандарт» её главы и фото не войдут
+    await page.goto(`/checkout/${token}/plan`);
+    await page.getByTestId("print-entry").click();
+    await page.waitForURL(new RegExp(`/print-book/${token}`));
+    await openPrintPay(page, token);
+    await expect(page.getByTestId("print-price")).toHaveText(KZT(PRINT_FULL.first));
+    await expect(page.getByTestId("print-line-credit")).toContainText(KZT(16_900));
+    await expect(page.getByTestId("print-total")).toHaveText(KZT(26_000));
+    await fillDelivery(page);
+    const pay = page.getByTestId("print-pay-button");
+    await keyScreen(page, "02-print-book", [pay]);
+    await pay.click();
+    await page.waitForURL(new RegExp(`/f/${token}\\?paid=1`));
+    await expect(page.getByTestId("hub-print").getByTestId("print-steps")).toHaveAttribute("data-state", "paid");
     // после печати цифровые тарифы не предлагаются — цифровая версия входит в печатную
     await page.goto(`/checkout/${token}/plan`);
     await expect(page.getByTestId("shop-tariff").getByTestId("shop-cta")).toHaveCount(0);
@@ -328,13 +338,13 @@ test("путь платящей семьи: книга → интервью → 
 
     const orders = page.getByTestId("order");
     await expect(orders).toHaveCount(4);
-    for (const kzt of [14_900, 2_000, 17_000, 6_900]) await expect(orders.filter({ hasText: KZT(kzt) }).first()).toBeVisible();
+    for (const kzt of [14_900, 2_000, 26_000, 6_900]) await expect(orders.filter({ hasText: KZT(kzt) }).first()).toBeVisible();
     for (const o of await orders.all()) await expect(o).toContainText("оплачен");
 
-    const print = orders.filter({ hasText: KZT(17_000) }).first();
+    const print = orders.filter({ hasText: KZT(26_000) }).first();
     printOrder = (await print.getAttribute("data-order")) ?? "";
     expect(printOrder).toMatch(/^\d+$/);
-    await expect(print.getByTestId("print-status")).toHaveAttribute("data-print-status", "paid");
+    await expect(print.getByTestId("print-steps")).toHaveAttribute("data-state", "paid");
     await print.getByTestId("receipt").locator("summary").click();
     await expect(print.getByText("Демо-оплата: деньги не списывались.")).toBeVisible();
     await expect(print.getByText(/Скидка и зачёт: −16\s900\s₸/)).toBeVisible();
@@ -730,8 +740,7 @@ test("путь платящей семьи: книга → интервью → 
     await stepOrder(a, "file_ok", "file_ok");
     await stepOrder(a, "start_print", "printing");
     let print = await cabinet();
-    await expect(print.getByTestId("print-status")).toHaveAttribute("data-print-status", "sent_to_print");
-    await expect(print.getByTestId("print-status")).toContainText("передана в типографию");
+    await expect(print.getByTestId("print-steps")).toHaveAttribute("data-state", "printing");
     await expect(print.getByTestId("refund-locked")).toContainText("уже в типографии");
     await expect(print.getByTestId("refund-open")).toHaveCount(0);
     await expect(page.getByTestId("deletion-in-print")).toContainText("сейчас в типографии");
@@ -754,7 +763,7 @@ test("путь платящей семьи: книга → интервью → 
     await expect(inQueue).toHaveCount(0);
     await staff.close();
     print = await cabinet();
-    await expect(print.getByTestId("print-status")).toHaveAttribute("data-print-status", "shipped");
+    await expect(print.getByTestId("print-steps")).toHaveAttribute("data-state", "sent");
     await expect(print.getByTestId("refund-open")).toHaveCount(0); // печать после типографии не возвращается
     await expect(page.getByTestId("deletion-in-print")).toHaveCount(0);
     await expect(page.getByTestId("deletion-request")).toBeVisible();
