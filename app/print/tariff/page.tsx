@@ -145,68 +145,75 @@ export default async function PrintTariffPage({ searchParams }: { searchParams: 
         </section>
       ) : null}
 
-      <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
-        <section className={CV3.card} aria-labelledby="tariff-live" data-testid="tariff-live">
-          <h2 id="tariff-live" className={CV3.h2}>
-            {t("pp.t.live")}
-          </h2>
-          {live ? (
-            <>
-              <p className={SOFT}>{t("pp.t.since", { n: live.version, date: dayYear(live.validFrom ?? live.createdAt, locale) })}</p>
-              {live.validTo ? <p className={SOFT}>{t("pp.t.till", { date: dayYear(live.validTo, locale) })}</p> : null}
-              <TermsList terms={live} />
-            </>
-          ) : (
-            <p className="text-walnut">{t(act ? "pp.t.live.none" : "pp.t.live.none.view")}</p>
-          )}
-        </section>
-
-        {live ? (
-          <section className={CV3.card} aria-labelledby="tariff-calc" data-testid="tariff-calc">
-            <h2 id="tariff-calc" className={CV3.h2}>
-              {t("pp.t.calc")}
+      {live || !offer ? (
+        <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+          <section className={CV3.card} aria-labelledby="tariff-live" data-testid="tariff-live">
+            <h2 id="tariff-live" className={CV3.h2}>
+              {t("pp.t.live")}
             </h2>
-            <p className={SOFT}>{t("pp.t.calc.text")}</p>
-            <form action="/print/tariff#tariff-calc" className="flex flex-col gap-4">
-              <input type="hidden" name="calc" value="1" />
-              {ids()}
-              <div className="grid grid-cols-2 items-end gap-3">
-                {(
-                  [
-                    ["bw", "pp.f.bw", "80"],
-                    ["color", "pp.f.color", "0"],
-                    ["photo", "pp.f.photo", "0"],
-                    ["copies", "pp.f.copies", "1"],
-                  ] as const
-                ).map(([name, label, start]) => (
-                  <label key={name} className="flex min-w-0 flex-col gap-1 text-walnut">
-                    {t(label)}
-                    <input name={name} inputMode="numeric" autoComplete="off" maxLength={5} defaultValue={asked ? get(name) : start} className={CV3.input} />
-                  </label>
-                ))}
-              </div>
-              <button type="submit" className={`${CV3.ghost} self-start`}>
-                {t("pp.t.calc.go")}
-              </button>
-            </form>
-            {asked ? (
-              total !== null ? (
-                <p role="status" className="text-lg text-walnut" data-testid="calc-sum">
-                  {t("pp.t.calc.sum")}: <span className="font-semibold tabular-nums">{money(total, live.currency, locale)}</span>
-                </p>
-              ) : (
-                <p role="alert" className={CV3.error} data-testid="calc-no">
-                  {calc ? t("pp.t.calc.out", { a: live.minPages, b: live.maxPages }) : t("pp.t.calc.bad", { n: COPIES_MAX })}
-                </p>
-              )
-            ) : null}
+            {live ? (
+              <>
+                <p className={SOFT}>{t("pp.t.since", { n: live.version, date: dayYear(live.validFrom ?? live.createdAt, locale) })}</p>
+                {live.validTo ? <p className={SOFT}>{t("pp.t.till", { date: dayYear(live.validTo, locale) })}</p> : null}
+                <TermsList terms={live} />
+              </>
+            ) : (
+              <p className="text-walnut">{t(act ? "pp.t.live.none" : "pp.t.live.none.view")}</p>
+            )}
           </section>
-        ) : null}
-      </div>
+
+          {live ? (
+            <section className={CV3.card} aria-labelledby="tariff-calc" data-testid="tariff-calc">
+              <h2 id="tariff-calc" className={CV3.h2}>
+                {t("pp.t.calc")}
+              </h2>
+              <p className={SOFT}>{t("pp.t.calc.text")}</p>
+              <form action="/print/tariff#tariff-calc" className="flex flex-col gap-4">
+                <input type="hidden" name="calc" value="1" />
+                {ids()}
+                <div className="grid grid-cols-2 items-end gap-3">
+                  {(
+                    [
+                      ["bw", "pp.f.bw", "80"],
+                      ["color", "pp.f.color", "0"],
+                      ["photo", "pp.f.photo", "0"],
+                      ["copies", "pp.f.copies", "1"],
+                    ] as const
+                  ).map(([name, label, start]) => (
+                    <label key={name} className="flex min-w-0 flex-col gap-1 text-walnut">
+                      {t(label)}
+                      <input name={name} inputMode="numeric" autoComplete="off" maxLength={5} defaultValue={asked ? get(name) : start} className={CV3.input} />
+                    </label>
+                  ))}
+                </div>
+                <button type="submit" className={`${CV3.ghost} self-start`}>
+                  {t("pp.t.calc.go")}
+                </button>
+              </form>
+              {asked ? (
+                total !== null ? (
+                  <p role="status" className="text-lg text-walnut" data-testid="calc-sum">
+                    {t("pp.t.calc.sum")}: <span className="font-semibold tabular-nums">{money(total, live.currency, locale)}</span>
+                  </p>
+                ) : (
+                  <p role="alert" className={CV3.error} data-testid="calc-no">
+                    {calc ? t("pp.t.calc.out", { a: live.minPages, b: live.maxPages }) : t("pp.t.calc.bad", { n: COPIES_MAX })}
+                  </p>
+                )
+              ) : null}
+            </section>
+          ) : null}
+        </div>
+      ) : null}
 
       {act && !offer ? (
-        <details className={CV3.card} open={!live} data-testid="tariff-propose">
-          <summary className={`${CV3.h2} flex min-h-12 cursor-pointer items-center`}>{t("pp.t.propose")}</summary>
+        <details className={`${CV3.card} group`} open={!live} data-testid="tariff-propose">
+          <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-4">
+            <span className={CV3.h2}>{t("pp.t.propose")}</span>
+            <span aria-hidden className="text-ink-soft group-open:rotate-180">
+              ▾
+            </span>
+          </summary>
           <TermsForm key={`${kind}-${country}-${live?.id ?? ""}`} kind={kind} country={country} currency={entry.partner.currency} base={live ? plain(live) : null} action={proposeAction} />
         </details>
       ) : null}

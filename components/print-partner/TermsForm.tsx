@@ -61,7 +61,7 @@ export function TermsForm({ kind, country, currency, base, reply, action }: Prop
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="country" value={country} />
       {reply ? <input type="hidden" name="reply" value={reply} /> : null}
-      <p className={HINT}>{t("pp.t.currency", { code: currency })}</p>
+      <p className={HINT}>{t("pp.t.currency", { code: currency === "KZT" ? "₸" : currency })}</p>
 
       <fieldset className="flex flex-col gap-1">
         <legend className={legend}>{t("pp.t.shape")}</legend>
