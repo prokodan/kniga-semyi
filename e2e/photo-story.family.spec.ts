@@ -95,7 +95,7 @@ test("снимок до записи: подпись, рассказ, выбор
       page.evaluate(() => {
         const at = document.querySelector('[data-testid="photo-story-link"]')!.getBoundingClientRect();
         const dock = document.querySelector('[data-testid="record-dock"]')!.getBoundingClientRect();
-        return at.bottom - 8 <= dock.top ? "видна" : at.top >= dock.top - 1 ? "под панелью" : "разрезана";
+        return at.bottom - 12 <= dock.top ? "видна" : at.top >= dock.top - 1 ? "под панелью" : "разрезана";
       });
     await expect.poll(cut).toBe("видна");
     await shot(page, "1-vopros", false);

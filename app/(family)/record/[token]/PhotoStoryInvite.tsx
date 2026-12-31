@@ -10,7 +10,7 @@ import type { LifeBlock } from "@/lib/types";
 const href = (token: string) => `/record/${encodeURIComponent(token)}/photo`;
 
 /** Поле над и под буквами внутри ссылки: на столько её может закрыть панель записи, не задев текст */
-const AIR = 8;
+const AIR = 12;
 
 /**
  * Строка стоит между вопросом и закреплённой панелью записи. Места мало — уводим её под панель целиком (видна при прокрутке): наполовину
@@ -47,7 +47,7 @@ export function PhotoStoryLink({ token, block }: { token: string; block: LifeBlo
       ref={ref}
       href={`${href(token)}?block=${block}`}
       data-testid="photo-story-link"
-      className="press -mt-3 -ml-2 inline-flex min-h-12 items-center self-start rounded-button px-2 text-lg text-on-dark underline underline-offset-4 active:bg-walnut-soft"
+      className="press -mt-5 -ml-2 inline-flex min-h-14 items-center self-start rounded-button px-2 text-lg text-on-dark underline underline-offset-4 active:bg-walnut-soft [[data-ask-tight]_&]:-mt-3"
     >
       {t("ps.link")}
     </Link>
