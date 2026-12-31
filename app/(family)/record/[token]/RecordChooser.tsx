@@ -17,6 +17,7 @@ import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 import { skippedLabel } from "@/lib/book/view/build";
 import type { RecordLoopView } from "@/lib/book/view/types";
 import { RecipeInvite } from "./RecipeInvite";
+import { PhotoStoryInvite } from "./PhotoStoryInvite";
 
 const row = `press ${groupRowCls("md")} active:bg-paper-deep`;
 
@@ -27,6 +28,7 @@ export async function RecordChooser({
   v3 = false,
   recipe = false,
   recipeLang,
+  photoStory = false,
   nav = null,
   locale: storyLoc,
 }: {
@@ -38,6 +40,8 @@ export async function RecordChooser({
   recipe?: boolean;
   /** Л5a (#1362): язык вопросов рассказчика (ko / en / uk) — приглашение на нём */
   recipeLang?: "ko" | "en" | "uk" | "tr";
+  /** Ф2 (флаг photo_story_v1, вид v3): приглашение рассказать по снимку */
+  photoStory?: boolean;
   /** А-шапка (#1663, флаг account_nav): правый край шапки — книга записана, это не экран интервью */
   nav?: ReactNode;
   /** З1 (флаг interview_lang_full): «Ответить на пропущенное» — экран рассказчика, на языке рассказа. Не задан — язык интерфейса. */
@@ -66,6 +70,7 @@ export async function RecordChooser({
           </p>
         </header>
         {recipe && <RecipeInvite token={token} v3 {...(recipeLang ? { lang: recipeLang } : {})} />}
+        {photoStory && <PhotoStoryInvite token={token} />}
 
         {skippedBy.length > 0 && (
           <section aria-labelledby="skipped-title" className="flex flex-col gap-3">

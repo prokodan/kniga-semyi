@@ -11,6 +11,9 @@ import { AudioPartsSchema, partsDurationSec } from "@/lib/pipeline/parts";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
 import { track } from "@/lib/analytics/track";
 import { platformOf } from "@/lib/analytics/props";
+import { makeT } from "@/lib/i18n/translate";
+import { linkPhotoStory } from "@/lib/photos/story/server";
+import { storyLocaleFor } from "@/lib/welcome/server";
 import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +29,8 @@ const Body = z.object({
   parentStoryId: z.string().max(80).nullish(),
   /** #677 D (флаг long_record): запись длиннее 5 минут — файлы-части по порядку; path = путь первой части */
   parts: AudioPartsSchema.nullish(),
+  /** Ф2 (флаг photo_story_v1): рассказ по снимку — id фото, которое ждёт рассказа (/api/photo-story). Без вопроса и разговора, глава — block */
+  photoId: z.string().max(80).nullish(),
 });
 
 /** #1745: разговор с этим номером есть, и он этой книги и этого рассказчика. Без базы — память движка интервью (как components/draft/save.ts). */
@@ -63,10 +68,19 @@ export async function POST(req: Request) {
     // #1745: разговор — только этого рассказчика этой книги (как запись и основная история)
     if (body.sessionId && !(await ownSession(body.sessionId, view.family.id, st.id))) throw new AccessError("bad_request", (await apiT())("api.story.badSession"));
 
+    // Ф2: снимок получает свой рассказ; о снимке, которого уже нет, рассказ остаётся обычным — запись не теряется никогда
+    const link = async (storyId: string) => {
+      if (!body.photoId || body.questionId || body.sessionId || parent) return;
+      await linkPhotoStory(view.family, { photoId: body.photoId, storyId, storytellerId: st.id, block: body.block ?? null, ask: makeT(storyLocaleFor(view) ?? "ru")("ps.ask") });
+    };
+
     // #816: телефон повторил отправку той же записи (ответ потерялся) — рассказ уже есть, второй не создаём. Рассказ, у которого
     // не сохранились части (failed), отправляем заново, как раньше.
     const sent = await getFamilyStore().storyByAudio(view.family.id, st.id, body.path);
-    if (sent) return ok({ storyId: sent.id, status: sent.status }, 201);
+    if (sent) {
+      await link(sent.id);
+      return ok({ storyId: sent.id, status: sent.status }, 201);
+    }
 
     const story = await getFamilyStore().createStory(view.family.id, {
       storyteller_id: st.id,
@@ -81,6 +95,7 @@ export async function POST(req: Request) {
     // #677 D: части — до запуска конвейера (шаг transcribe читает их). Не сохранились — история помечается failed
     // (lib/pipeline saveAudioParts), ручка отвечает ошибкой: запись остаётся на телефоне, «Отправить» можно повторить.
     if (parts) await saveAudioParts(story.id, parts);
+    await link(story.id); // до конвейера: вопрос снимка нужен расшифровке, а решение «рассказ или подпись» — сразу после неё
     // Расшифровку (и дальше по цепочке) запускает сервер — не ждём, пока телефон вызовет /process.
     if (token) continueInBackground(req, story.id, token);
     // #347: запись, которую iPhone < 17 не сыграет (webm / ogg / Opus) → копия AAC сразу, а не ночью
