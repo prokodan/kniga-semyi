@@ -49,7 +49,9 @@ vi.mock("@/lib/auth/server", () => ({
   authService: () => ({ ok: true, service }),
 }));
 vi.mock("@/lib/centers/money-mail", () => ({ mailManagers: async () => 1 }));
-vi.mock("@/lib/centers/mail-account", () => ({ mailManagers: async () => 1, mailTo: async () => 1 }));
+type Letter = [org: { id: string }, p: { kind: string; url: string; vars?: Record<string, string> }, mail?: (...a: unknown[]) => Promise<unknown>];
+const letters = vi.hoisted(() => vi.fn(async (..._a: unknown[]): Promise<number> => 1));
+vi.mock("@/lib/centers/mail-account", () => ({ mailManagers: letters, mailTo: async () => 1 }));
 const staff: { current: { row: Record<string, unknown>; fresh: boolean } | null } = { current: null };
 vi.mock("@/lib/staff/server", async (real) => ({ ...(await real<object>()), currentStaff: async () => staff.current, staffOn: () => true, staffGrants: async () => [], staffHasSuperadmin: async () => true, pinFallbackOn: () => true }));
 /** Файл для типографии: null — ещё собирается, число — готов, столько в нём страниц. */
@@ -80,6 +82,7 @@ import type { PrintMove } from "@/lib/print/flow";
 import { createTariffs } from "@/lib/print/price/tariffs";
 import { LIFE_BLOCKS, type MemberRole, type Story } from "@/lib/types";
 import { createBookIn } from "./create";
+import { mailCenterSent } from "./print-mail";
 import { syncCenterPrints } from "./print-orders";
 
 const OFF = "centers_v1,design_v3,i18n_v1,staff_v1";
@@ -102,6 +105,7 @@ beforeEach(() => {
   staff.current = null;
   file.pages = null;
   file.asked = [];
+  letters.mockReset().mockResolvedValue(1);
   for (const k of ["__centerMemory", "__deskMemory", "__centerBooksMemory", "__centerMoneyMemory", "__centerCareMemory"]) delete (globalThis as Record<string, unknown>)[k];
   resetPrintMemory();
   center = memoryCenterStore()!;
@@ -329,5 +333,48 @@ describe("флаг включили и выключили", () => {
     vi.stubEnv("FLAGS_ON", ON);
     await syncCenterPrints();
     expect(all().map((o) => o.status)).toEqual(["delivered", "cancelled"]);
+  });
+});
+
+describe("письмо «книга в пути» из общей очереди", () => {
+  const ORIGIN = "https://example.test";
+  const mail = () => mailCenterSent({ order: all()[0]!.id, origin: ORIGIN });
+
+  it("руководителям этого центра, с номером книги; ни партнёра, ни номера заказа в письме нет", async () => {
+    const { book: b } = await request();
+    for (const m of ["take", "file_ok", "start_print", "ready"] as const) await go(m);
+    await go("send", { tracking: "KZ1" });
+    expect(await mail()).toEqual({ sent: 1 });
+    const [org, p] = letters.mock.calls[0] as unknown as Letter;
+    expect(org.id).toBe(A);
+    expect(p).toMatchObject({ kind: "print_sent", vars: { n: String(b.number) } });
+    expect(p.url).toBe(`${ORIGIN}/center/print`);
+    expect(Object.keys(p).sort()).toEqual(["center", "kind", "url", "vars"]);
+  });
+
+  it("отправили на прежней странице — письмо ушло оттуда, второго нет", async () => {
+    vi.stubEnv("FLAGS_ON", OFF);
+    const { id } = await request();
+    team();
+    for (const to of ["printing", "sent"]) await went(printStatusAction(form({ id, to })));
+    expect(letters).toHaveBeenCalledTimes(1);
+    vi.stubEnv("FLAGS_ON", ON);
+    await syncCenterPrints();
+    expect(await mail()).toEqual({ skipped: "old_queue" });
+    expect(letters).toHaveBeenCalledTimes(1);
+  });
+
+  it("почта не ответила — задание повторит; писать некому — не повторяет; чужой заказ не трогаем", async () => {
+    await request();
+    letters.mockImplementationOnce(async (...a) => {
+      await (a as unknown as Letter)[2]!("m@example.test", {}, "ru").catch(() => undefined);
+      return 0;
+    });
+    const down = async () => Promise.reject(new Error("нет связи"));
+    await expect(mailCenterSent({ order: all()[0]!.id, origin: ORIGIN }, down)).rejects.toThrow("mail_failed");
+    letters.mockResolvedValueOnce(0);
+    expect(await mail()).toEqual({ skipped: "no_people" });
+    const { order } = await printOrders()!.create({ source: "family", orderId: randomUUID(), familyId: randomUUID(), country: "KZ", kind: "standard", copies: 1 });
+    expect(await mailCenterSent({ order: order.id, origin: ORIGIN })).toEqual({ skipped: "order" });
   });
 });

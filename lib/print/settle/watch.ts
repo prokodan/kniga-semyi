@@ -13,6 +13,8 @@ export const FRESH_DAYS = 2;
 export const KEEP_MAIL_MS = 5 * DAY;
 export const FAMILY_MAIL = "print.family_mail";
 export const PARTNER_MAIL = "print.partner_mail";
+/** П6: руководителям центра — «книга в пути» */
+export const CENTER_SENT_MAIL = "print.center_mail";
 
 export type FamilyStep = "paid" | "printing" | "sent";
 export type PartnerStep = "new_order" | "surcharge_answer" | WarnKind;
@@ -84,6 +86,7 @@ export async function watchPrint(d: WatchDeps, now: Date): Promise<Record<string
     const step = familyStep(e);
     // книгу из пакета центра заказал центр: о ней он расскажет семье сам
     if (step && e.source === "family" && e.familyId) await put({ kind: FAMILY_MAIL, key: `${FAMILY_MAIL}:${e.orderId}:${step}`, payload: { step, order: e.orderId } });
+    if (e.action === "send" && e.source === "center") await put({ kind: CENTER_SENT_MAIL, key: `${CENTER_SENT_MAIL}:${e.orderId}`, payload: { order: e.orderId } });
     if ((e.action === "assign" || e.action === "handover") && e.partnerId) await put(partnerMail("new_order", e.orderId, e.partnerId, String(e.eventId)));
   }
   for (const s of await d.store.decided(since)) await put(partnerMail("surcharge_answer", s.printOrderId, s.partnerId, s.id));

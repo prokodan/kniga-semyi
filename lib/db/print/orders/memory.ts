@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { stageOf } from "@/lib/print/flow";
 import type { NewPrintOrder, PrintMoveInput, PrintMoveResult, PrintOrderFilter, PrintOrderMoney, PrintOrderRow, PrintOrderStore } from "@/lib/print/orders";
 import type { PrintOrderStatus, PrintSide } from "@/lib/print/types";
 import type { PrintMemory, Row } from "../memory";
 import type { CenterActor } from "../../centers/types";
-import { byDue, centerActor, centerRefusal, centerStep, planFile, planMove } from "./rules";
+import { byDue, centerActor, centerRefusal, centerStep, paymentStage, planFile, planMove } from "./rules";
 
 /** Заказ оплаты живёт в другом хранилище: память зовёт его через эту связку (в базе — та же транзакция). */
 export type StageHook = (orderId: string, to: "sent_to_print" | "shipped", at: string) => Promise<boolean>;
@@ -116,7 +115,7 @@ export class MemoryPrintOrders implements PrintOrderStore {
     const plan = planMove(asOrder(row), i, now);
     if (!plan.ok) return plan;
     const rev = row.rev;
-    const stage = stageOf(i.move);
+    const stage = paymentStage(asOrder(row), i.move);
     if (stage && row.order_id && !(await this.stage(row.order_id, stage, now.toISOString())) && stage === "sent_to_print") return { ok: false, code: "order_closed" };
     const center = row.org_print_id ? centerStep(i.move) : null;
     if (center && !(await this.center(row.org_print_id!, center, centerActor(i)))) {

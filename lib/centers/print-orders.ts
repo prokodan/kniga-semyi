@@ -31,6 +31,9 @@ async function countryOf(orgId: string): Promise<string> {
   return /^[A-Z]{2}$/.test(c) ? c : HOME_COUNTRY;
 }
 
+/** Кто двигал заказ, когда он догонял прежнюю очередь: в ней письма и отметки уже были. */
+export const OLD_QUEUE = "old-queue";
+
 const DONE: readonly PrintOrderStatus[] = ["delivered", "cancelled"];
 const OPEN = PRINT_ORDER_STATUSES.filter((s) => !DONE.includes(s));
 /** Дорога заказа, который печатали в прежней очереди: по одному шагу до того места, где заявка уже стоит. */
@@ -43,7 +46,7 @@ async function catchUp(orders: PrintOrderStore, row: PrintOrderRow, at: PrintSta
   let o = row;
   while (goal && o.reprints === 0 && !goal.includes(o.status)) {
     const move = NEXT[o.status];
-    const r = move && (await orders.move({ id: o.id, move, side: "us", key: `old-queue:${move}`, actor: "old-queue", tracking: move === "send" ? "прежняя очередь" : null }));
+    const r = move && (await orders.move({ id: o.id, move, side: "us", key: `old-queue:${move}`, actor: OLD_QUEUE, tracking: move === "send" ? "прежняя очередь" : null }));
     if (!r?.ok || r.repeated) return o;
     o = r.order;
   }
@@ -133,7 +136,7 @@ export async function syncCenterPrints(): Promise<void> {
     for (const [id, o] of byPrint) {
       if (!id) continue;
       const p = await care.teamPrint(id);
-      if (!p || p.status === "cancelled") await closeCenterPrint(id, "us", "old-queue");
+      if (!p || p.status === "cancelled") await closeCenterPrint(id, "us", OLD_QUEUE);
       else if (p.status === "handed") await catchUp(orders, o, "handed").catch((e: unknown) => say("заказ", e));
     }
   } catch (e) {
