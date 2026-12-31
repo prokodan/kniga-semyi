@@ -28,6 +28,8 @@ afterAll(async () => {
 interface Kit {
   orders: PrintOrderStore;
   s: SettleStore;
+  /** То же хранилище вне Production: демо-заказы считаются */
+  demo: SettleStore;
   partner(currency?: string): Promise<string>;
   pay(): Promise<{ orderId: string; familyId: string }>;
   refund(orderId: string, kzt: number, all: boolean): Promise<void>;
@@ -44,9 +46,11 @@ const kits: [string, () => Kit][] = [
       const m = newPrintMemory();
       const gone = new Set<string>();
       const refunds = new Map<string, { status: string; kzt: number }>();
+      const hooks = { refunded: async (id: string) => refunds.get(id) ?? null, familyExists: async (id: string) => !gone.has(id) };
       return {
         orders: new MemoryPrintOrders(m, async () => true),
-        s: new MemorySettleStore(m, { refunded: async (id) => refunds.get(id) ?? null, familyExists: async (id) => !gone.has(id) }),
+        s: new MemorySettleStore(m, hooks),
+        demo: new MemorySettleStore(m, hooks, true),
         async partner(currency = "KZT") {
           const row = partnerRow({ name: "Тестовая типография", currency });
           m.print_partners.push(row);
@@ -64,6 +68,7 @@ const kits: [string, () => Kit][] = [
     () => ({
       orders: new SqlPrintOrders(db),
       s: new SqlSettleStore(db),
+      demo: new SqlSettleStore(db, true),
       partner: async (currency = "KZT") => (await db.insertInto("print_partners").values({ name: "Тестовая типография", status: "active", currency }).returning("id").executeTakeFirstOrThrow()).id,
       async pay() {
         const familyId = crypto.randomUUID();
@@ -147,13 +152,15 @@ describe.each(kits)("расчёты печати: %s", (_name, make) => {
     expect((await k.s.sales()).find((s) => s.id === o.id)).toMatchObject({ refundKzt: 33_900, money: { priceKzt: 33_900, costKzt: 17_150, profitKzt: 14_886 } });
   });
 
-  it("показ центра и отменённые заказы в деньгах не участвуют", async () => {
+  it("демо-заказы и отменённые заказы в деньгах не участвуют; вне Production демо считаем", async () => {
     const p = await k.partner();
     const demo = await order(p, "send", { demo: true });
     const cancelled = await order(p);
     await move(cancelled.id, "cancel");
     expect(await mine(p)).toEqual([]);
     expect((await k.s.sales()).filter((s) => s.id === demo.id || s.id === cancelled.id)).toEqual([]);
+    expect((await k.demo.lines(p)).map((l) => l.id)).toEqual([demo.id]);
+    expect((await k.demo.sales()).filter((s) => s.id === demo.id || s.id === cancelled.id).map((s) => s.id)).toEqual([demo.id]);
   });
 
   it("«оплачено» — один раз, итог замораживается; текущий месяц не закрыть", async () => {

@@ -15,7 +15,11 @@ const lock = (tx: Tx, partnerId: string) => tx.selectFrom("print_partners").sele
 
 export class SqlSettleStore implements SettleStore {
   readonly kind = "sql" as const;
-  constructor(private readonly db: DbOrTx) {}
+  /** withDemo — считать и демо-заказы: вне Production других не бывает */
+  constructor(
+    private readonly db: DbOrTx,
+    private readonly withDemo = false,
+  ) {}
 
   async lines(partnerId?: string) {
     if (partnerId !== undefined && !UUID.test(partnerId)) return [];
@@ -24,8 +28,8 @@ export class SqlSettleStore implements SettleStore {
       .innerJoin("print_partners as p", "p.id", "o.partner_id")
       .innerJoin("print_order_events as e", (j) => j.onRef("e.print_order_id", "=", "o.id").on("e.action", "=", "send"))
       .select(["o.id", "o.number", "o.country", "o.kind", "o.copies", "o.pages", "o.partner_sum", "o.partner_currency", "o.reprints", "o.status", "p.id as partner_id", "p.currency"])
-      .select((eb) => eb.fn.min("e.at").as("sent_at"))
-      .where("o.demo", "=", false);
+      .select((eb) => eb.fn.min("e.at").as("sent_at"));
+    if (!this.withDemo) q = q.where("o.demo", "=", false);
     if (partnerId !== undefined) q = q.where("o.partner_id", "=", partnerId);
     const rows = await q.groupBy(["o.id", "p.id"]).orderBy("o.number").execute();
     return rows.map((r) => ({
@@ -55,7 +59,7 @@ export class SqlSettleStore implements SettleStore {
     if (!UUID.test(o.partnerId)) return false;
     return withTx(this.db, async (tx) => {
       if (!(await lock(tx, o.partnerId))) return false;
-      const s = new SqlSettleStore(tx);
+      const s = new SqlSettleStore(tx, this.withDemo);
       const m = payable(settleMonths(await s.lines(o.partnerId), await s.surcharges({ partnerId: o.partnerId }), await s.paid(o.partnerId), o.now), o);
       if (!m) return false;
       const at = o.now.toISOString();
@@ -153,15 +157,14 @@ export class SqlSettleStore implements SettleStore {
   }
 
   async sales() {
-    const rows = await this.db
+    let q = this.db
       .selectFrom("print_orders as o")
       .leftJoin("print_order_money as m", "m.print_order_id", "o.id")
       .leftJoin("orders as p", "p.id", "o.order_id")
       .select(["o.id", "o.number", "o.source", "o.kind", "o.copies", "o.status", "o.partner_id", "o.created_at", "m.price_kzt", "m.discount_kzt", "m.cost_kzt", "m.profit_kzt", "m.paid_kzt", "p.status as pay_status", "p.refunded_kzt"])
-      .where("o.demo", "=", false)
-      .where("o.status", "<>", "cancelled")
-      .orderBy("o.number", "desc")
-      .execute();
+      .where("o.status", "<>", "cancelled");
+    if (!this.withDemo) q = q.where("o.demo", "=", false);
+    const rows = await q.orderBy("o.number", "desc").execute();
     return rows.map((r) => {
       const { price_kzt, discount_kzt, cost_kzt, profit_kzt, paid_kzt } = r;
       const has = price_kzt !== null && discount_kzt !== null && cost_kzt !== null && profit_kzt !== null && paid_kzt !== null;

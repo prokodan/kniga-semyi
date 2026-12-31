@@ -22,6 +22,7 @@ export class MemorySettleStore implements SettleStore {
   constructor(
     private readonly m: PrintMemory,
     private readonly hooks: SettleHooks = ALONE,
+    private readonly withDemo = false,
   ) {}
 
   private order = (id: string) => this.m.print_orders.find((o) => o.id === id);
@@ -31,7 +32,7 @@ export class MemorySettleStore implements SettleStore {
   async lines(partnerId?: string) {
     return this.m.print_orders.flatMap((o) => {
       const sentAt = this.firstSent(o.id);
-      if (!o.partner_id || o.demo || !sentAt || (partnerId !== undefined && o.partner_id !== partnerId)) return [];
+      if (!o.partner_id || (o.demo && !this.withDemo) || !sentAt || (partnerId !== undefined && o.partner_id !== partnerId)) return [];
       return [
         {
           id: o.id,
@@ -126,7 +127,7 @@ export class MemorySettleStore implements SettleStore {
   async sales() {
     return Promise.all(
       this.m.print_orders
-        .filter((o) => !o.demo && o.status !== "cancelled")
+        .filter((o) => (this.withDemo || !o.demo) && o.status !== "cancelled")
         .map(async (o) => {
           const v = this.m.print_order_money.find((x) => x.print_order_id === o.id);
           return {
