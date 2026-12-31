@@ -45,6 +45,7 @@ async function delivered(order: string, confirm = "yes") {
 
 beforeEach(() => {
   vi.stubEnv("ADMIN_PIN", "123456");
+  vi.stubEnv("FLAGS_ON", "payments_v2"); // прежний путь: печать ещё не в общей очереди (она — в последнем блоке)
   log.mockReset();
   actor.mockReset().mockResolvedValue({ kind: "staff" });
 });
