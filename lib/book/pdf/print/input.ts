@@ -1,15 +1,19 @@
 // П5: из входа экранной книги — вход печатной. Документы вёрстки (../document*.tsx) одни на экран и печать: печать берёт готовую вёрстку и
 // меняет только то, чем бумага отличается от экрана.
 //
-// МЕСТО ДЛЯ Ф3 (фото у глав). Вёрстка глав с фото — в ../document*.tsx, общая для экрана и печати. Если для экрана фото берутся уменьшенными, то
-// ЗДЕСЬ, в blockInput, их надо заменить оригиналами: дальше печать сама уберёт лишние точки (до spec.imageDpi), посчитает мелкие фото
-// (photosSmall) и страницы с фото (pages.photo) — по тому, что реально напечатано. Обложке фото глав не нужны: coverInput их не берёт.
+// Ф3 (#2170), фото у глав: вёрстка одна на экран и печать (../photos.ts), но экран берёт уменьшенные файлы, а блок — оригиналы. Дальше печать
+// сама уберёт лишние точки (до spec.imageDpi), посчитает мелкие фото (photosSmall) и страницы с фото (pages.photo) — по тому, что реально
+// напечатано. Обложке фото глав не нужны.
 import type { ChapterText } from "../../chapters";
 import type { AnyBookInput } from "../any";
 import type { BookInput } from "../model";
 
 /** Блок: первая страница — титул. Портрет рассказчика — на обложке, на титуле его не повторяем: лишняя страница с фото стоит семье денег. */
-export const blockInput = (input: BookInput): BookInput => ({ ...input, photo: null });
+export const blockInput = (input: BookInput): BookInput => ({
+  ...input,
+  photo: null,
+  ...(input.photos ? { photos: input.photos.map((p) => ({ ...p, size: "print" as const })) } : {}),
+});
 
 /** Обложка — первая страница той же книги, с портретом. Тексты глав сокращены до слова: состав прежний, а вёрстка — секунды, не минуты. */
 export function coverInput(input: BookInput): BookInput {
@@ -20,6 +24,7 @@ export function coverInput(input: BookInput): BookInput {
     tree: null,
     inserts: null,
     extraLangs: [],
+    ...(input.photos ? { photos: [] } : {}),
     ...(input.sections ? { sections: input.sections.map(short) } : {}),
     ...(input.narrators ? { narrators: input.narrators.map((n) => ({ ...n, sections: n.sections.map(short) })) } : {}),
     ...(input.any ? { any: shortAny(input.any) } : {}),

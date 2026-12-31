@@ -34,10 +34,12 @@ import { DEMO_BOOK } from "./pdf/demo";
 import { countAddedSections, countAddedSince, countSections, piecesOnlySections } from "./added";
 import { isBookChapter, type BookInput, type BookTree, type Elder, type NarratorInput, type SectionInput } from "./pdf/model";
 import { flag } from "@/lib/flags";
+import { photosOnFor } from "@/lib/photos/server";
 import { flagFor } from "@/lib/source-flag";
 import { loadTree } from "@/lib/tree";
 import { treeForBook } from "@/lib/tree/book";
 import { storytellerPhotoPath } from "./photo";
+import { bookPhotos, photosSignature, splitPhotos, translatePhotoCaptions, withPhotos } from "./pdf/photos-load";
 import { renderBook } from "./pdf/render";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { hasNativeRows, showLangFlags } from "./show-langs";
@@ -332,6 +334,15 @@ export interface VoiceRecipeCard extends RecipeCard {
 
 const ctxOf = (src: BookSource) => ({ familyId: src.family.id, labs: src.family.labs, source: src.family.source });
 
+/** Ф3 (#2170): фото глав — в книге вида v3; флаг выключен — ни запроса, ни поля во входе. */
+const photosOn = (src: BookSource): boolean => flagFor("design_v3", ctxOf(src)) && photosOnFor(src.family);
+const chapterPhotos = async (src: BookSource) => (photosOn(src) ? bookPhotos(src.family, effectiveBookLangs(src.family, showLangFlags(ctxOf(src)))) : []);
+
+/** Ф3: переводы описаний фото, которых ещё нет, — перед сборкой экранной книги (коротко: не успели — печатаем слова семьи). */
+export async function preparePhotoCaptions(src: BookSource, deadline = Date.now() + 20_000): Promise<void> {
+  if (photosOn(src)) await translatePhotoCaptions(src.family, effectiveBookLangs(src.family, showLangFlags(ctxOf(src))), deadline);
+}
+
 /**
  * В1b (#1493, флаг book_editions): версия книги семьи — главы из нескольких разделов (Короткая — 5 глав), строки глав нужного
  * состава, допы версии. Флаг выключен / версии нет — null: книга как раньше (байт в байт).
@@ -524,10 +535,13 @@ export async function getBookView(familyId: string): Promise<BookView> {
   // #517: главы сборщика изменились после последнего PDF — только если PDF уже есть
   let chapters_updated = false;
   if (src?.storyteller && book?.pdf_url && book.status !== "building") {
-    const signature = (book.cover as { assembled?: unknown } | null)?.assembled;
+    const stored = (book.cover as { assembled?: unknown } | null)?.assembled;
+    const signature = splitPhotos(typeof stored === "string" ? stored : null);
     // #1959: правка абзаца семьёй — тоже новая версия главы: подпись — по тексту с правками, как в сборке PDF
     const [chapterRows, edits] = await Promise.all([loadChapterRows(familyId), loadFamilyEdits(familyId)]);
-    chapters_updated = chaptersUpdated(applyFamilyEdits(chapterRows, edits), src.storyteller.id, { builtAt: book.built_at, signature: typeof signature === "string" ? signature : null });
+    chapters_updated = chaptersUpdated(applyFamilyEdits(chapterRows, edits), src.storyteller.id, { builtAt: book.built_at, signature: signature.chapters });
+    // Ф3 (#2170, флаг book_photos_v1): добавили, сменили или убрали фото главы — PDF тоже пора пересобрать
+    if (!chapters_updated && photosOn(src)) chapters_updated = await chapterPhotos(src).then((p) => photosSignature(p) !== signature.photos, () => false);
   }
   // #784: глава из одних перенесённых кусков (#735) — в PDF она есть, значит и в числе глав экрана
   // В1b (флаг book_editions): глава версии из нескольких разделов — одна глава и на экране
@@ -794,6 +808,8 @@ export async function composeInput(
     if (familyVoices) inserts = { ...(inserts ?? { words: [], behest: null }), familyVoices };
     // А3 (#1552, флаг audiobook_v1): QR «Аудиокнига» на обложке — только когда аудиокнига куплена; нет — поля нет (как раньше)
     const audiobook = await coverAudiobook(src.family, langs[0] ?? "ru", origin);
+    // Ф3 (#2170, флаг book_photos_v1): фото в начале глав; фото нет — поля нет (вход и хэш прежние)
+    const photos = await chapterPhotos(src);
   const input: BookInput = {
       title,
       storyteller: {
@@ -828,8 +844,9 @@ export async function composeInput(
       ...(audiobook ? { audiobook } : {}),
       // Ф2 (#1614, флаг book_editions): книга нескольких рассказчиков — частями; один — поля нет (вход и хэш прежние)
       ...(narrators ? { narrators } : {}),
+      ...(photos.length ? { photos } : {}),
     };
-  return { input, assembled };
+  return { input, assembled: withPhotos(assembled, photosSignature(photos)) };
 }
 
 /**
@@ -849,6 +866,7 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
 
   const started = Date.now();
   try {
+    await preparePhotoCaptions(src);
     const { input, assembled } = await composeInput(src, spell, familyId, { origin: opts.origin, title, elder });
     const rendered = await renderBook(input);
     if (rendered.missingKorean.length) console.warn(`[book] ${familyId}: нет в шрифте слогов ${rendered.missingKorean.join("")}`);
