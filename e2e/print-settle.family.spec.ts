@@ -1,5 +1,6 @@
 // П7 (#2168, флаг print_partners_v1): расчёты с типографией. Телефон 390 px, снимки ещё на 820.
 //   1) руководитель видит свои месяцы: сколько напечатано, доплаты отдельно, к выплате; таблица CSV — с защитой от формул;
+//      просит доплату из карточки заказа: одна открытая просьба, после отправки книги просить нельзя;
 //   2) ни нашей прибыли, ни цены семьи, ни чужих заказов нет ни на экране, ни в файле; сотруднику раздел закрыт;
 //   3) команда видит долг, выручку, себестоимость и прибыль; «Оплачено» и ответ на доплату по запасному PIN не нажать.
 // Типографии, почты и заказы выдуманные, свои на каждый прогон, база локальная; после прогона всё своё удаляем.
@@ -72,6 +73,8 @@ test.afterAll(async () => {
   await db().from("print_orders").delete().in("id", orders);
   for (const t of ["print_payouts", "print_members"]) await db().from(t).delete().in("partner_id", partners);
   await db().from("print_partners").delete().in("id", partners);
+  // история и деньги заказа только пополняются (база не даёт их стереть) — тогда хотя бы не оставляем живую типографию соседним спекам
+  await db().from("print_partners").update({ status: "paused" }).in("id", partners);
 });
 
 test("расчёты: месяц типографии, файл, наши деньги", async ({ page, browser, baseURL }) => {
@@ -116,6 +119,25 @@ test("расчёты: месяц типографии, файл, наши ден
     expect(text).toContain("плотная бумага");
     expect(text).not.toMatch(/(^|[;,"\n])=1/);
     clean(text, "файл");
+  });
+
+  await test.step("просьба о доплате из карточки заказа: одна открытая, наших денег на экране нет", async () => {
+    const ask = await order(mine, 15_000, false);
+    await page.goto(`/print/orders/${ask.id}`);
+    const form = page.getByTestId("surcharge-form");
+    await form.locator("[name=amount]").fill("1 250,5");
+    await form.locator("[name=reason]").fill("Обложка из ткани");
+    await form.getByTestId("surcharge-send").click();
+    await expect(page.getByTestId("surcharge-note")).toHaveAttribute("data-note", "asked");
+    await expect(page.getByTestId("surcharge").locator("[data-status=asked]")).toContainText("Обложка из ткани");
+    await expect(form).toHaveCount(0);
+    const rows = await must<{ amount: number | string; status: string }[]>("просьба", db().from("print_surcharges").select("amount, status").eq("print_order_id", ask.id));
+    expect(rows.map((r) => [Number(r.amount), r.status])).toEqual([[1250.5, "asked"]]);
+    clean(await page.content(), "карточка заказа");
+    await tidy(page, "print-order-surcharge");
+    await page.goto(`/print/orders/${done.id}`); // книга уже отправлена: просить поздно, согласованная доплата видна
+    await expect(page.getByTestId("surcharge").locator("[data-status=accepted]")).toContainText(/2\s500/);
+    await expect(form).toHaveCount(0);
   });
 
   await test.step("сотруднику раздел закрыт, постороннему — вход", async () => {
