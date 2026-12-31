@@ -90,8 +90,8 @@ describe("суммы и слова", () => {
 describe("типографии — только её деньги", () => {
   const files = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]));
   it("экран, файл и блок доплаты не берут ни наших денег, ни имён других партнёров", () => {
-    // admin.tsx — экраны команды, остальное видит типография
-    const mine = [...files("app/print/money"), ...files("components/print-settle").filter((f) => !f.endsWith("admin.tsx"))];
+    // admin.tsx и AdminOrder.tsx — экраны команды, остальное видит типография
+    const mine = [...files("app/print/money"), ...files("components/print-settle").filter((f) => !/admin(Order)?\.tsx$/i.test(f))];
     expect(mine.length).toBeGreaterThan(4);
     for (const f of mine) expect(readFileSync(f, "utf8"), f).not.toMatch(/amountKzt|profit|costKzt|revenue|moneyLines|moneyRows|payoutRows|\.money\(|\.names\(|print-settle\/admin|months\(\)|surcharges\(\{\}\)/i);
   });

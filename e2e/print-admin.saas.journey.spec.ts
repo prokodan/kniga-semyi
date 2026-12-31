@@ -23,9 +23,9 @@ test.afterAll(async () => {
   await cleanStaff();
   // Своё убираем целиком: живой тариф и чужая цена сбили бы спеки семьи и типографии на той же базе.
   const mine = `(select id from public.print_partners where name = $1)`;
-  for (const t of ["print_order_events", "print_messages", "print_access", "print_warnings"]) await pgQuery(`delete from public.${t} where print_order_id in (select id from public.print_orders where partner_id in ${mine})`, [NAME]);
+  for (const t of ["print_order_events", "print_messages", "print_access", "print_warnings", "print_surcharges"]) await pgQuery(`delete from public.${t} where print_order_id in (select id from public.print_orders where partner_id in ${mine})`, [NAME]);
   await pgQuery(`update public.print_tariffs set reply_to = null where partner_id in ${mine}`, [NAME]);
-  for (const t of ["print_orders", "print_tariffs", "print_invites", "print_partner_countries", "print_log"]) await pgQuery(`delete from public.${t} where partner_id in ${mine}`, [NAME]);
+  for (const t of ["print_orders", "print_payouts", "print_tariffs", "print_invites", "print_partner_countries", "print_log"]) await pgQuery(`delete from public.${t} where partner_id in ${mine}`, [NAME]);
   await pgQuery("delete from public.print_partners where name = $1", [NAME]);
   for (const t of ["refunds", "payment_events"]) await pgQuery(`delete from public.${t} where order_id in (select id from public.orders where idempotency_key like $1)`, [`print-admin-${run}-%`]);
   await pgQuery("delete from public.orders where idempotency_key like $1", [`print-admin-${run}-%`]);
@@ -233,6 +233,19 @@ test("админка печати: партнёр, заказ по шагам, �
     await old.close();
   });
 
+  // П7 (#2168): деньги меняет только сотрудник со свежим кодом — он вошёл в начале этого спека
+  await test.step("доплата: отвечаем из карточки заказа, вопрос до нажатия", async () => {
+    await pgQuery("insert into public.print_surcharges (print_order_id, partner_id, amount, currency, amount_kzt, reason) values ($1, $2, 3100, 'KZT', 3100, 'Срочная печать')", [late.id, partnerId]);
+    await staffLogin(page, BOSS, `/admin/print/orders/${late.id}`); // код свежий, даже если машина шла медленно
+    const card = page.getByTestId("order-surcharges").locator("[data-surcharge]");
+    await expect(card).toHaveAttribute("data-surcharge", "asked");
+    await unfold(page.getByTestId("surcharge-accept"));
+    await shot(page, "10a-doplata");
+    await page.getByRole("button", { name: "Да, согласиться" }).click();
+    await expect(card).toHaveAttribute("data-surcharge", "accepted");
+    await expect(page.getByTestId("surcharge-accept")).toHaveCount(0);
+  });
+
   await test.step("отмена до печати: спросили, вернули деньги семье, второй раз отменить нечего", async () => {
     const cancel = page.getByTestId("order-cancel");
     await unfold(cancel);
@@ -243,6 +256,27 @@ test("админка печати: партнёр, заказ по шагам, �
     await expect(cancel).toHaveCount(0);
     expect(await pgQuery("select o.status, o.refunded_kzt from public.orders o join public.print_orders p on p.order_id = o.id where p.id = $1", [late.id])).toEqual([{ status: "refunded", refunded_kzt: 33_900 }]);
     await shot(page, "10b-otmenen");
+  });
+
+  await test.step("«Оплачено»: месяц закончился, отметка одна", async () => {
+    const now = new Date();
+    const sent = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 10, 6)).toISOString();
+    const [o] = await pgQuery<{ id: string }>(
+      `insert into public.print_orders (source, order_id, country, kind, copies, pages, partner_id, partner_sum, partner_currency, lead_days, status, assigned_at, created_at, sent_at)
+       values ('family', gen_random_uuid(), 'KZ', 'standard', 2, 132, $1, 31500, 'KZT', 7, 'sent', $2, $2, $2) returning id`,
+      [partnerId, sent],
+    );
+    await pgQuery("insert into public.print_order_events (print_order_id, action, from_status, to_status, side, partner_id, key, at) values ($1, 'send', 'ready', 'sent', 'partner', $2, 'seed', $3)", [o!.id, partnerId, sent]);
+    await page.goto("/admin/print/money");
+    const month = page.getByTestId("print-due").locator(`li[data-month="${sent.slice(0, 7)}"]`, { hasText: NAME });
+    await expect(month).toHaveAttribute("data-status", "closed");
+    await expect(month).toContainText(/31\s500/);
+    await unfold(month.getByTestId("mark-paid"));
+    await shot(page, "10c-oplacheno");
+    await month.getByRole("button", { name: "Да, оплачено" }).click();
+    await expect(month).toHaveCount(0);
+    const paid = await pgQuery<{ status: string; sum: string }>("select status, sum from public.print_payouts where partner_id = $1", [partnerId]);
+    expect(paid.map((r) => [r.status, Number(r.sum)])).toEqual([["paid", 31500]]);
   });
 
   await test.step("кабинет партнёра глазами команды: смотрим и выходим", async () => {
