@@ -126,7 +126,7 @@ export function RuleForm({ rule, liveMode, after, reverts, missing, carts, today
         <div className="flex flex-col gap-3 rounded-card border border-line p-4">
           <NumberField label="Наша прибыль с книги, ₸" hint="Останется нам после печати, доставки, ИИ, банка и налога — до скидок" name="profitKzt" value={rule.profitKzt} required data-testid="profit" />
           <p aria-live="polite" className="text-lg text-ink" data-testid="profit-says">
-            {busy ? "Считаем…" : got?.error ? <span className="text-danger">{got.error}</span> : mid?.firstKzt ? `С этой прибылью книга в ${mid.pages} страниц стоит семье ${formatKzt(mid.firstKzt)}.` : mid?.why ? `Книга в ${mid.pages} страниц: ${mid.why}.` : null}
+            {busy ? "Считаем…" : got?.error ? <span className="text-danger">{got.error}</span> : mid?.firstKzt ? `С этой прибылью книга в ${mid.pages} страниц стоит семье ${formatKzt(mid.firstKzt)}.` : null}
           </p>
           {mode !== "tariff" ? <p className="text-sm text-muted">Прибыль задаёт цену в режиме «По тарифу партнёра». Сейчас выбран другой режим: ниже видно, что вышло бы по тарифу.</p> : null}
           {shown ? (

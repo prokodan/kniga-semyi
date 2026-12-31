@@ -79,5 +79,12 @@ export interface RulePreview {
   wish: { priceKzt: number; pages: number; profitKzt: number | null; /** Цена не на «…900»: ближайшая сверху */ nextKzt: number | null } | null;
 }
 
+/** Почему цены нет — одной фразой на причину: у всех столбцов она одна — без страниц, иначе «Книга в 80 и 120 страниц — …». */
+export function priceNotes(columns: readonly PriceColumn[]): string[] {
+  const by = new Map<string, number[]>();
+  for (const c of columns) if (c.why) by.set(c.why, [...(by.get(c.why) ?? []), c.pages]);
+  return [...by].map(([text, pages]) => (pages.length === columns.length ? `${text.charAt(0).toUpperCase()}${text.slice(1)}.` : `Книга в ${pages.join(" и ")} страниц — ${text}.`));
+}
+
 /** «Если прибыль 14 000 ₸, книга в 120 страниц стоит 33 900 ₸» — средний столбец. */
 export const middle = (c: readonly PriceColumn[]): PriceColumn | null => c[1] ?? c[0] ?? null;
