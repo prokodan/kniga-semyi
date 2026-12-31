@@ -24,7 +24,7 @@ import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { adminLogin, audioFile, continueAfterChapter, E2E_ENV, familyIdByToken, reloadUntil, SAVED_ANY, SAVED_WAIT, skipOwnerEmail, startFirstStory } from "./support";
 import { pgInsertStories, pgQuery, plainDb } from "./plain-db";
 import { DELIVERY, fillDelivery } from "./delivery";
-import { openPrintPay, PRINT_STANDARD } from "./print-book";
+import { openPrintPay, PRINT_FULL } from "./print-book";
 import { planOffer } from "./plan-shop";
 import { enterCode } from "./auth-code";
 
@@ -218,15 +218,16 @@ test("путь платящей семьи: книга → интервью → 
     });
   });
 
-  await test.step("печать «Стандарт» 33 900 ₸: макет, «Всё верно», зачёт уплаченного за цифру (14 900 + 2 000) → 17 000 ₸", async () => {
-    // П4 (флаг print_partners_v1): печать покупают на экране «Печатная книга» — цена зависит от книги, макет смотрят до оплаты
+  await test.step("печать «Полной» 42 900 ₸: макет, «Всё верно», зачёт уплаченного за цифру (14 900 + 2 000) → 26 000 ₸", async () => {
+    // П4 (флаг print_partners_v1): печать покупают на экране «Печатная книга» — цена зависит от книги, макет смотрят до оплаты;
+    // книга «Полная» печатается только «Полной»: в «Стандарт» её главы и фото не войдут
     await page.goto(`/checkout/${token}/plan`);
     await page.getByTestId("print-entry").click();
     await page.waitForURL(new RegExp(`/print-book/${token}`));
     await openPrintPay(page, token);
-    await expect(page.getByTestId("print-price")).toHaveText(KZT(PRINT_STANDARD.first));
+    await expect(page.getByTestId("print-price")).toHaveText(KZT(PRINT_FULL.first));
     await expect(page.getByTestId("print-line-credit")).toContainText(KZT(16_900));
-    await expect(page.getByTestId("print-total")).toHaveText(KZT(17_000));
+    await expect(page.getByTestId("print-total")).toHaveText(KZT(26_000));
     await fillDelivery(page);
     const pay = page.getByTestId("print-pay-button");
     await keyScreen(page, "02-print-book", [pay]);
@@ -336,10 +337,10 @@ test("путь платящей семьи: книга → интервью → 
 
     const orders = page.getByTestId("order");
     await expect(orders).toHaveCount(4);
-    for (const kzt of [14_900, 2_000, 17_000, 6_900]) await expect(orders.filter({ hasText: KZT(kzt) }).first()).toBeVisible();
+    for (const kzt of [14_900, 2_000, 26_000, 6_900]) await expect(orders.filter({ hasText: KZT(kzt) }).first()).toBeVisible();
     for (const o of await orders.all()) await expect(o).toContainText("оплачен");
 
-    const print = orders.filter({ hasText: KZT(17_000) }).first();
+    const print = orders.filter({ hasText: KZT(26_000) }).first();
     printOrder = (await print.getAttribute("data-order")) ?? "";
     expect(printOrder).toMatch(/^\d+$/);
     await expect(print.getByTestId("print-steps")).toHaveAttribute("data-state", "paid");

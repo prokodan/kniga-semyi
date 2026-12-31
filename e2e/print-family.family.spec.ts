@@ -33,6 +33,7 @@ async function axe(page: Page, name: string, only: string | null) {
 
 /** Снимок и опрятность на ширинах: ничего не вылезает вбок, кнопки не ниже 48 px. */
 async function look(page: Page, name: string, widths: readonly number[] = [390, 1440], only: string | null = null) {
+  await page.emulateMedia({ reducedMotion: "reduce" }); // страница проявляется 180 мс: контраст меряем у готового вида
   await axe(page, name, only);
   for (const width of widths) {
     await page.setViewportSize({ width, height: width < 800 ? 844 : 1000 });

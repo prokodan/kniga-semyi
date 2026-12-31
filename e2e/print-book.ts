@@ -5,6 +5,7 @@ import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { db, must } from "./centers-support";
 
 export const PRINT_STANDARD = { first: 33_900, next: 17_900 } as const;
+export const PRINT_FULL = { first: 42_900, next: 24_900 } as const;
 
 /** Три готовых рассказа: книгу можно сверстать. */
 export async function tellStories(familyId: string) {
