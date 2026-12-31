@@ -51,7 +51,7 @@ vi.mock("@/lib/auth/server", () => ({
 vi.mock("@/lib/centers/money-mail", () => ({ mailManagers: async () => 1 }));
 type Letter = [org: { id: string }, p: { kind: string; url: string; vars?: Record<string, string> }, mail?: (...a: unknown[]) => Promise<unknown>];
 const letters = vi.hoisted(() => vi.fn(async (..._a: unknown[]): Promise<number> => 1));
-vi.mock("@/lib/centers/mail-account", () => ({ mailManagers: letters, mailTo: async () => 1 }));
+vi.mock("@/lib/centers/mail-account", async (real) => ({ ...(await real<object>()), mailManagers: letters, mailTo: async () => 1 }));
 const staff: { current: { row: Record<string, unknown>; fresh: boolean } | null } = { current: null };
 vi.mock("@/lib/staff/server", async (real) => ({ ...(await real<object>()), currentStaff: async () => staff.current, staffOn: () => true, staffGrants: async () => [], staffHasSuperadmin: async () => true, pinFallbackOn: () => true }));
 /** Файл для типографии: null — ещё собирается, число — готов, столько в нём страниц. */
