@@ -163,7 +163,7 @@ export default async function AdminPrintOrderPage({ params, searchParams }: { pa
           <Fact name="Книга">
             «{KIND[o.kind]}», {o.copies} экз.
           </Fact>
-          <Fact name="Страниц">{o.pages ? `${o.pages}: ч/б ${o.pages_bw ?? 0}, цветных ${o.pages_color ?? 0}, с фото ${o.pages_photo ?? 0}` : "файл ещё собирается"}</Fact>
+          <Fact name="Страниц">{o.pages ? `${o.pages}: ч/б ${o.pages_bw ?? 0}, цветных ${o.pages_color ?? 0}, с\u00a0фото ${o.pages_photo ?? 0}` : "файл ещё собирается"}</Fact>
           <Fact name="Страна">{country(o.country)}</Fact>
           <Fact name="Чей заказ">{o.source === "center" ? "центра" : "семьи"}{o.demo ? ", пробный" : ""}</Fact>
           <Fact name="Партнёр">

@@ -46,6 +46,11 @@ test.beforeEach(async ({ page }, info) => {
 async function shot(page: Page, name: string) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(wide, `${name}: горизонтальная прокрутка`).toBeLessThanOrEqual(0);
+  // таблица шире своей карточки прокрутки не даёт, а рамку перечёркивает
+  const tables = await page.evaluate(() => [...document.querySelectorAll("table")].filter((t) => t.parentElement && t.offsetParent && t.getBoundingClientRect().right > t.parentElement.getBoundingClientRect().right + 1).length);
+  expect(tables, `${name}: таблица вылезла за карточку`).toBe(0);
+  // раскрытие «Согласиться», «Пауза» (240 мс) доигрывает: иначе на снимке половина блока. Конца анимаций не ждём: полоса загрузки может не кончиться
+  await page.waitForTimeout(400);
   mkdirSync("e2e-screens/print-admin", { recursive: true });
   await page.screenshot({ path: `e2e-screens/print-admin/${phone ? "390" : "1280"}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true, animations: "disabled" });
 }

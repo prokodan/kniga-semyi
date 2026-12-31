@@ -11,7 +11,7 @@ import { partnerSpec, priceRule, rateForm, startDate, parsed, numberOf, tariffTe
 import { fitsTail, nextTail, profitAfter, splitFees } from "./math";
 import { missingForTariff } from "./missing";
 import { lateBy } from "./overdue";
-import { middle, priceColumns, profitForPrice } from "./preview";
+import { middle, priceColumns, priceNotes, profitForPrice } from "./preview";
 import { SAMPLES, samplePages } from "./samples";
 import type { PartnerCard } from "./store";
 import { termsDiff } from "./tariff-words";
@@ -275,5 +275,17 @@ describe("слова", () => {
   it("тип тарифа подходит словам", () => {
     const t: TariffTerms = tariffTerms(form(TARIFF_FORM), "KZT");
     expect(termsDiff(null, t).find((l) => l.name === "НДС")?.next).toBe("в цене, 16 %");
+  });
+});
+
+describe("почему цены нет", () => {
+  const column = (pages: number, why: string | null) => ({ pages, state: "closed" as const, why, firstKzt: null, copyKzt: null, parts: null });
+  it("одна причина у всех — одна фраза, разные — со страницами", () => {
+    expect(priceNotes([80, 120, 200].map((n) => column(n, "оплата закрыта: нет действующего тарифа")))).toEqual(["Оплата закрыта: нет действующего тарифа."]);
+    expect(priceNotes([column(80, null), column(120, "уточняем цену: цена выше нашей верхней границы"), column(200, "уточняем цену: страниц больше, чем в тарифе")])).toEqual([
+      "Книга в 120 страниц — уточняем цену: цена выше нашей верхней границы.",
+      "Книга в 200 страниц — уточняем цену: страниц больше, чем в тарифе.",
+    ]);
+    expect(priceNotes([column(80, null)])).toEqual([]);
   });
 });

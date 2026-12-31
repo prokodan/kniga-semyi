@@ -44,10 +44,10 @@ export function TariffForm({ partnerId, partnerName, currency, place, terms, ans
       <input type="hidden" name="kind" value={place.kind} />
       <input type="hidden" name="currency" value={currency} />
       {answerTo ? <input type="hidden" name="id" value={answerTo} /> : null}
-      <Field label="Как считаем книгу">
+      <Field label="Как считаем книгу" hint={shape === "pages" ? "Цена книги и доплата за каждую страницу сверх" : "Книга до 100 страниц — одна цена, до 160 — другая"}>
         <select name="shape" value={shape} onChange={(e) => setShape(e.target.value === "steps" ? "steps" : "pages")} className={inputCls}>
-          <option value="pages">По страницам: книга и каждая страница сверх</option>
-          <option value="steps">Ступенями: до стольких страниц — столько</option>
+          <option value="pages">По страницам</option>
+          <option value="steps">Ступенями</option>
         </select>
       </Field>
       {shape === "pages" ? (

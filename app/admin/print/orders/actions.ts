@@ -79,7 +79,7 @@ export async function moveAction(fd: FormData): Promise<void> {
   );
   if (!r) backWith(path, "err", NO_STORE);
   if (!r.ok) backWith(path, "err", REFUSAL[r.code]);
-  backWith(path, "ok", move === "file_fixed" ? (file ? "Отдали партнёру новый файл. Он проверит его заново." : "Вернули партнёру на проверку тот же файл: нового, подтверждённого семьёй, нет.") : `Готово: ${EVENT[move]?.toLowerCase() ?? move}.`);
+  backWith(path, "ok", move === "file_fixed" ? (file ? "Отдали партнёру новый файл. Он проверит его заново." : "Вернули партнёру на проверку тот же файл: нового, подтверждённого семьёй, нет.") : `Отметили: ${EVENT[move]?.toLowerCase() ?? move}.`);
 }
 
 const CANCEL_NO = {
