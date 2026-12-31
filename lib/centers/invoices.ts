@@ -7,6 +7,7 @@ import { env } from "@/lib/env";
 import { loadPriceBook, serverPayments } from "@/lib/payments/server";
 import type { OrgInvoiceRow, OrgRow } from "@/lib/types";
 import { printableBook } from "./print";
+import { packageRows } from "./print-package";
 import { PRINT_ADD_SKU, paidForBook, printAddOf, type PrintAdd } from "./print-add";
 import { EXTRA_SKUS, orderLines, priceList, totalOf, type ItemKey, type Order, type PriceItem } from "./prices";
 
@@ -18,7 +19,7 @@ export async function centerPrices(orgId: string, d: { store?: MoneyStore; now?:
   try {
     const now = d.now ?? new Date();
     const [rows, book] = await Promise.all([(d.store ?? requireMoneyStore()).prices(orgId, now.toISOString()), loadPriceBook(serverPayments().store, now)]);
-    return rows.length ? priceList(rows, Object.fromEntries(EXTRA_SKUS.map((s) => [s, book.amounts[s]]))) : null;
+    return rows.length ? priceList(await packageRows(orgId, rows), Object.fromEntries(EXTRA_SKUS.map((s) => [s, book.amounts[s]]))) : null;
   } catch (e) {
     console.error("[centers] прайс:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
     return null;

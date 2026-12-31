@@ -5,7 +5,7 @@ import { movePrint } from "@/lib/centers/balance";
 import type { Family, OrgPrintRow, OrgTicketRow, PrintStatus, Story, Storyteller, TicketStatus } from "@/lib/types";
 import type { MemoryCenterStore } from "../memory";
 import type { CenterActor } from "../types";
-import { askedAt, onlyCounted, PRINT_NEXT, readyAt } from "./rules";
+import { askedAt, onlyCounted, PRINT_NEXT, printPath, readyAt } from "./rules";
 import {
   authorRef, ownTicket, printable,
   type BookMark, type CareStore, type CenterPrint, type CenterTicket, type NewMessage, type NewPrint, type NewTicket, type TeamPrint, type TeamTicket, type TicketMessage,
@@ -183,6 +183,16 @@ export class MemoryCareStore implements CareStore {
     Object.assign(p, { status: to, changed_at: now(), ...(to === "handed" || to === "cancelled" ? { delivery_enc: "" } : {}) });
     this.write(p.org_id, actor, `print_${to}`, `print:${id}`);
     return "ok" as const;
+  }
+
+  /** П6: двойник followPrint из ./sql.ts — заявка идёт за заказом печати. */
+  async followPrint(id: string, to: PrintStatus, actor: CenterActor): Promise<boolean> {
+    const p = this.printMap.get(id);
+    if (!p) return to !== "printing";
+    const path = printPath(p.status, to);
+    if (!path) return false;
+    for (const next of path) if ((await this.movePrintTo(id, next, actor)) !== "ok") return false;
+    return true;
   }
 
   async teamTickets(status: TicketStatus | null, limit: number) {

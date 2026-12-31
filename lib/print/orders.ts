@@ -146,6 +146,8 @@ export interface PrintOrderStore {
   list(f: PrintOrderFilter): Promise<PrintOrderRow[]>;
   count(f: Omit<PrintOrderFilter, "limit" | "offset">): Promise<number>;
   move(i: PrintMoveInput): Promise<PrintMoveResult>;
+  /** П6: файл собрался позже заказа — записать его один раз, до печати. false — файл уже есть или поздно. */
+  attachFile(id: string, file: NonNullable<NewPrintOrder["file"]>, overPackage: boolean, now?: Date): Promise<boolean>;
   events(id: string): Promise<PrintOrderEvent[]>;
   /** Наши деньги: только админка с правом print_money. */
   money(id: string): Promise<PrintOrderMoney | null>;

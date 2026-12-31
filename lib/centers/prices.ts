@@ -31,6 +31,19 @@ export const MAX_QTY = 500;
 const KEY: Readonly<Record<string, ItemKey>> = { "center.print": "print", "center.set": "set", "center.audio": "audio", "extra.tale2": "tale", "extra.lang": "lang" };
 export const itemOf = (sku: string): ItemKey | null => (isDigital(sku) ? "book" : Object.hasOwn(KEY, sku) ? KEY[sku]! : null);
 
+export const PRINT_SKU = "center.print";
+export const SET_SKU = "center.set";
+
+/**
+ * П6: печать и комплект в прайсе — по правилам пакета. contract — строки договора этого центра, которые нам подходят; остальным центрам
+ * цена общая. null — сейчас не продаём. Строка договора, которая не подошла, общей ценой не подменяется: договорились о другой.
+ */
+export function withPackage<R extends Pick<OrgPriceRow, "sku" | "amountKzt" | "minQty" | "own">>(rows: readonly R[], common: { print: number | null; set: number | null }, contract: readonly R[]): (R | Pick<OrgPriceRow, "sku" | "amountKzt" | "minQty" | "own">)[] {
+  const has = (sku: string) => rows.some((r) => r.own && r.sku === sku);
+  const row = (sku: string, amountKzt: number | null) => (amountKzt === null || has(sku) ? [] : [{ sku, amountKzt, minQty: 1, own: false }]);
+  return [...rows.filter((r) => r.sku !== PRINT_SKU && r.sku !== SET_SKU), ...contract, ...row(PRINT_SKU, common.print), ...row(SET_SKU, common.set)];
+}
+
 /** Прайс для экрана. Нет цены книги от одной штуки — прайса нет (null): счёт не делаем и ничего не выдумываем. */
 export function priceList(rows: readonly Pick<OrgPriceRow, "sku" | "amountKzt" | "minQty">[], extras: Readonly<Record<string, number | undefined>> = {}): PriceItem[] | null {
   const all = [...rows.filter((r) => !(EXTRA_SKUS as readonly string[]).includes(r.sku))];

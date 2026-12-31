@@ -9,6 +9,7 @@ import { StatusChip } from "@/components/center/StatusChip";
 import { CV3 } from "@/components/center/v3";
 import { centerPage } from "@/lib/centers/gate";
 import { deliveryOf } from "@/lib/centers/print";
+import { ordersOfPrints } from "@/lib/centers/print-orders";
 import { STATUS } from "@/lib/centers/status";
 import { requireCareStore } from "@/lib/db/centers/care";
 import { getT } from "@/lib/i18n/server";
@@ -25,6 +26,8 @@ const SMALL = "text-body-v3 text-ink-soft";
 export default async function PrintPage({ searchParams }: { searchParams: Promise<{ r?: string }> }) {
   const { org } = await centerPage("org_money");
   const [{ r }, { t, tp, locale }, orders] = await Promise.all([searchParams, getT(), requireCareStore().prints(org.id)]);
+  // П6: заказ в общей очереди — наш и типографии; центру из него нужно одно: доплачивать за толстую книгу не придётся
+  const led = await ordersOfPrints(orders.map((p) => p.id));
   const day = (at: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: org.tz }).format(new Date(at));
 
   return (
@@ -54,6 +57,11 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
                   <span className="text-lg text-walnut">{tp("cd.p.copies", p.copies)}</span>
                 </div>
                 <StatusChip status={STATUS.print[p.status]} t={t} />
+                {led.get(p.id)?.over_package ? (
+                  <p className={SMALL} data-testid="print-long">
+                    {t("pc.long")}
+                  </p>
+                ) : null}
                 {to ? (
                   <address className="wrap-anywhere text-walnut not-italic">
                     {to.name}

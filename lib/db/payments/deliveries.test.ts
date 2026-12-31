@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import type { Db } from "@/lib/db/sql/core";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
+import type { PrintMove } from "@/lib/print/flow";
+import { SqlPrintOrders } from "../print/orders/sql";
 import { SqlDeliveryStore } from "./deliveries";
 import { SqlPaymentsStore } from "./sql";
 
@@ -74,6 +76,31 @@ describe("print_deliveries", () => {
     for (const r of rows) await s.put({ ...r, delivery_enc: "e1:1:x" });
     expect(await s.eraseStale(STALE)).toBe(cases.filter(([, live]) => !live).length);
     expect(await Promise.all(rows.map(async (r) => (await s.get(r.order_id)) !== null))).toEqual(cases.map(([, live]) => live));
+  });
+
+  it("П6: заказ общей очереди — 30 дней от последней отправки; перепечатке адрес ещё нужен", async () => {
+    const orders = new SqlPrintOrders(db);
+    const SEND = ["take", "file_ok", "start_print", "ready", "send"] as const;
+    const cases: [string, [PrintMove, number][], boolean][] = [
+      ["в печати давно", SEND.slice(0, 3).map((m) => [m, 90]), true],
+      ["отправлен 29 дней назад", SEND.map((m) => [m, 29]), true],
+      ["отправлен 31 день назад", SEND.map((m) => [m, 31]), false],
+      ["доставлен, отправлен 31 день назад", [...SEND.map((m): [PrintMove, number] => [m, 31]), ["deliver", 25]], false],
+      ["брак: перепечатывают, первая отправка давно", [...SEND.map((m): [PrintMove, number] => [m, 40]), ["defect", 12], ["reprint", 10]], true],
+      ["перепечатали и отправили 5 дней назад", [...SEND.map((m): [PrintMove, number] => [m, 60]), ["defect", 40], ["reprint", 39], ["ready", 6], ["send", 5]], true],
+      ["перепечатали и отправили 31 день назад", [...SEND.map((m): [PrintMove, number] => [m, 60]), ["defect", 40], ["reprint", 39], ["ready", 32], ["send", 31]], false],
+    ];
+    for (const [name, moves, live] of cases) {
+      const o = await printOrder({ status: "paid" });
+      await s.put({ ...o, delivery_enc: "e1:1:x" });
+      const { order } = await orders.create({ source: "family", orderId: o.order_id, familyId: o.family_id, country: "KZ", kind: "standard", copies: 1 });
+      for (const [i, [move, days]] of moves.entries()) {
+        const r = await orders.move({ id: order.id, move, side: "us", key: `k${i}`, now: new Date(ago(days)), reason: "проверка", tracking: "T-1" });
+        expect(r.ok, `${name}: ${move}`).toBe(true);
+      }
+      await s.eraseStale(STALE);
+      expect((await s.get(o.order_id)) !== null, name).toBe(live);
+    }
   });
 
   it("семью удалили — адреса нет, а заказ (без личных данных) остался", async () => {

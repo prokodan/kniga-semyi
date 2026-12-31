@@ -1,6 +1,6 @@
 // П0: правила перехода заказа печати — одни для памяти и Kysely. Чистые функции: хранилище читает строку под замком, спрашивает здесь
 // и записывает ответ.
-import { canMove, dueAt, MOVES } from "@/lib/print/flow";
+import { cancellable, canMove, dueAt, MOVES, stageOf } from "@/lib/print/flow";
 import type { PrintMoveInput, PrintMoveRefusal, PrintOrderRow } from "@/lib/print/orders";
 
 export type OrderPatch = Partial<Omit<PrintOrderRow, "id" | "number">>;
@@ -64,6 +64,26 @@ export function planMove(o: PrintOrderRow, i: PrintMoveInput, now: Date): { ok: 
       break;
   }
   return { ok: true, patch, reason };
+}
+
+/**
+ * П6: отметка заказа оплаты за этим переходом. Перепечатка уже отправленной книги обновляет день отметки: адрес семьи живёт 30 дней от неё
+ * (lib/payments/delivery-server.ts), и новой посылке он ещё понадобится.
+ */
+export const paymentStage = (o: Pick<PrintOrderRow, "sent_at">, m: PrintMoveInput["move"]): ReturnType<typeof stageOf> => (m === "reprint" && o.sent_at ? "shipped" : stageOf(m));
+
+/** П6: куда за этим переходом идёт заявка центра (org_prints). Брак и перепечатка её не трогают: единицы уже потрачены один раз. */
+export const centerStep = (m: PrintMoveInput["move"]): "printing" | "sent" | "handed" | "cancelled" | null =>
+  m === "start_print" ? "printing" : m === "send" ? "sent" : m === "deliver" ? "handed" : m === "cancel" ? "cancelled" : null;
+/** Центр не согласен — перехода нет: печатать нечего или отменять поздно. «Отправлен» и «Доставлен» не держим: книга уже в пути. */
+export const centerRefusal = (step: ReturnType<typeof centerStep>): "order_closed" | "not_allowed" | null => (step === "printing" ? "order_closed" : step === "cancelled" ? "not_allowed" : null);
+/** Кто сделал — для журнала центра. Партнёра центр не видит: для него это команда. */
+export const centerActor = (i: Pick<PrintMoveInput, "side" | "actor">): { kind: "support" | "job"; ref: string | null } => (i.side === "system" ? { kind: "job", ref: null } : { kind: "support", ref: i.side === "us" ? (i.actor ?? null) : null });
+
+/** П6: файл появился у заказа позже самого заказа. Дополняем строку, пока файла нет и печать не началась. */
+export function planFile(o: PrintOrderRow, f: NonNullable<PrintMoveInput["file"]>, overPackage: boolean, now: Date): OrderPatch | null {
+  if (o.file_id !== null || !cancellable(o.status)) return null;
+  return { file_id: f.id, pages: f.pages, pages_bw: f.bw, pages_color: f.color, pages_photo: f.photo, over_package: overPackage, rev: o.rev + 1, changed_at: now.toISOString() };
 }
 
 /** Сначала срок (ближайшие и просроченные), потом без срока; при равенстве — старые первыми. */

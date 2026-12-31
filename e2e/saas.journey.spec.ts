@@ -26,6 +26,7 @@ import { pgInsertStories, pgQuery, plainDb } from "./plain-db";
 import { DELIVERY, fillDelivery } from "./delivery";
 import { openPrintPay, PRINT_FULL } from "./print-book";
 import { planOffer } from "./plan-shop";
+import { stepOrder } from "./print-center-support";
 import { enterCode } from "./auth-code";
 
 const DIR = "e2e-screens/saas";
@@ -715,16 +716,15 @@ test("путь платящей семьи: книга → интервью → 
     const staff = await browser.newContext();
     const a = await staff.newPage();
     await adminLogin(a, "/admin");
-    // 3А: заказы семей — на странице «Печать»; необратимый шаг сначала спрашивает (yes — «Да, …»)
-    const mark = async (label: string, want: string, statusRu: string, yes?: string) => {
+    // П6: печать ведёт общая очередь; на прежней странице — адрес и ссылка на заказ печати, своих отметок у заказа там нет
+    const inQueue = a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`);
+    const open = async () => {
       await a.goto("/admin/centers/print");
-      const row = a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`);
-      const btn = yes ? row.locator("summary", { hasText: label }) : row.getByRole("button", { name: label });
-      expect((await btn.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
-      await btn.click();
-      if (yes) await row.getByRole("button", { name: yes }).click();
-      await expect(a.getByText(`Заказ № ${printOrder}: печать — ${statusRu}`)).toBeVisible();
-      await expect(a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`)).toHaveAttribute("data-print-status", want);
+      await expect(inQueue.getByText("Передано в типографию")).toHaveCount(0);
+      const link = inQueue.getByTestId("print-led");
+      expect((await link.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
+      await link.click();
+      await expect(a.getByTestId("order-state")).toBeVisible();
     };
     const cabinet = async () => {
       await page.goto("/account");
@@ -733,7 +733,12 @@ test("путь платящей семьи: книга → интервью → 
       return page.locator(`[data-order="${printOrder}"]`);
     };
 
-    await mark("Передано в типографию", "sent_to_print", "передана в типографию", "Да, книга в типографии");
+    await open();
+    const state = await a.getByTestId("order-state").getAttribute("data-status");
+    if (state === "new") await stepOrder(a, "accept", "accepted"); // есть партнёр — заказ ушёл ему сам
+    else await stepOrder(a, "take", "accepted");
+    await stepOrder(a, "file_ok", "file_ok");
+    await stepOrder(a, "start_print", "printing");
     let print = await cabinet();
     await expect(print.getByTestId("print-steps")).toHaveAttribute("data-state", "printing");
     await expect(print.getByTestId("refund-locked")).toContainText("уже в типографии");
@@ -742,19 +747,23 @@ test("путь платящей семьи: книга → интервью → 
     await expect(page.getByTestId("deletion-request")).toHaveCount(0);
     await keyScreen(page, "07-in-print");
 
-    // 2А (#1910): адрес — по кнопке и с записью в журнал; «Вручена» стирает его, и заказ уходит из очереди
-    const inQueue = a.getByTestId("admin-print-queue").locator(`[data-print-order="${printOrder}"]`);
+    // 2А (#1910): адрес — по кнопке и с записью в журнал; «Стереть адрес» — у доставленного, и заказ уходит с этой страницы
+    await a.goto("/admin/centers/print");
     await expect(inQueue).not.toContainText(DELIVERY.phone);
     await inQueue.getByTestId("print-address-show").click();
     await expect(inQueue.getByTestId("print-address")).toContainText(DELIVERY.address);
-    await mark("Отправлено семье", "shipped", "отправлена вам");
-    await inQueue.locator("summary", { hasText: "Вручена" }).click();
-    await inQueue.getByRole("button", { name: "Да, вручена" }).click();
+    await open();
+    await stepOrder(a, "ready", "ready");
+    await stepOrder(a, "send", "sent", { tracking: "KZ000000002" });
+    await stepOrder(a, "deliver", "delivered");
+    await a.goto("/admin/centers/print");
+    await inQueue.locator("summary", { hasText: "Стереть адрес" }).click();
+    await inQueue.getByRole("button", { name: "Да, стереть" }).click();
     await expect(a.getByText(`Заказ № ${printOrder}: вручена, адрес доставки стёрт`)).toBeVisible();
     await expect(inQueue).toHaveCount(0);
     await staff.close();
     print = await cabinet();
-    await expect(print.getByTestId("print-steps")).toHaveAttribute("data-state", "sent");
+    await expect(print.getByTestId("print-steps")).toHaveAttribute("data-state", "delivered");
     await expect(print.getByTestId("refund-open")).toHaveCount(0); // печать после типографии не возвращается
     await expect(page.getByTestId("deletion-in-print")).toHaveCount(0);
     await expect(page.getByTestId("deletion-request")).toBeVisible();

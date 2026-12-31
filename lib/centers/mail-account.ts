@@ -13,6 +13,20 @@ import { centerMayMail } from "./shown";
 
 export type Mail = typeof sendCenterMail;
 
+/** П6: та же отправка, но помнит, что письмо не ушло из-за сбоя: заданию печати есть что повторить. Кому можно писать, решает mailTo. */
+export function watchedMail(mail: Mail = sendCenterMail): { send: Mail; failed(): boolean } {
+  let failed = false;
+  const send: Mail = async (...a) => {
+    try {
+      return await mail(...a);
+    } catch (e) {
+      failed = true;
+      throw e;
+    }
+  };
+  return { send, failed: () => failed };
+}
+
 /** Ф3 (§20): письмо от центра уходит, только если центр работает, а адресат его видит. */
 export async function mailTo(orgId: string, accountId: string, p: CenterMailParams, lang: string | null, mail: Mail = sendCenterMail): Promise<boolean> {
   try {

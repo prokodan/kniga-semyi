@@ -57,7 +57,7 @@ const kits: [string, () => Kit][] = [
           m.print_quotes.push(quoteRow(id, q, m.print_price_rules[0]!.id) as (typeof m.print_quotes)[number]);
           return id;
         },
-        order: (partnerId, status) => placed(orders, partnerId, status),
+        order: (partnerId, status) => placed(orders, partnerId, status, { orderId: crypto.randomUUID(), familyId: crypto.randomUUID() }),
         async interest(country, family_id) {
           m.print_interest.push({ country, family_id, created_at: new Date().toISOString(), notified_at: null });
         },
@@ -83,7 +83,7 @@ const kits: [string, () => Kit][] = [
           .execute();
         return id;
       },
-      order: (partnerId, status) => placed(new SqlPrintOrders(db), partnerId, status),
+      order: async (partnerId, status) => placed(new SqlPrintOrders(db), partnerId, status, await paid()),
       async interest(country, family_id) {
         await db.insertInto("print_interest").values({ country, family_id }).execute();
       },
@@ -115,8 +115,16 @@ function quoteRow(id: string, q: QuoteIn, rule_id: string) {
   };
 }
 
-async function placed(orders: MemoryPrintOrders | SqlPrintOrders, partnerId: string, status: keyof typeof steps): Promise<string> {
-  const { order } = await orders.create({ source: "center", orgPrintId: crypto.randomUUID(), orgRef: "Т-1", familyId: null, country: "KZ", kind: "standard", copies: 1, assign: { partnerId, tariffId: null, sum: 15_400, currency: "KZT", leadDays: 5 } });
+/** Оплаченный заказ семьи: печать начинается, только пока деньги у нас. */
+async function paid(): Promise<{ orderId: string; familyId: string }> {
+  const familyId = crypto.randomUUID();
+  await db.insertInto("families").values({ id: familyId, name: "Тест" }).execute();
+  const values = { family_id: familyId, status: "paid", amount_kzt: 33_900, price_version: "2026-12-05", provider: "demo", idempotency_key: `k-${crypto.randomUUID()}` } as const;
+  return { orderId: (await db.insertInto("orders").values(values).returning("id").executeTakeFirstOrThrow()).id, familyId };
+}
+
+async function placed(orders: MemoryPrintOrders | SqlPrintOrders, partnerId: string, status: keyof typeof steps, by: { orderId: string; familyId: string }): Promise<string> {
+  const { order } = await orders.create({ source: "family", ...by, country: "KZ", kind: "standard", copies: 1, assign: { partnerId, tariffId: null, sum: 15_400, currency: "KZT", leadDays: 5 } });
   for (const move of steps[status]) {
     const r = await orders.move({ id: order.id, move, side: "us", key: crypto.randomUUID(), reason: "проверка" });
     if (!r.ok) throw new Error(`${move}: ${r.code}`);
