@@ -29,9 +29,9 @@ export async function TermsList({ terms: v }: { terms: TariffTerms }) {
   return (
     <dl className="flex flex-col">
       {rows.map(([k, value], i) => (
-        <div key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-line py-2 last:border-b-0">
+        <div key={i} className="flex items-baseline justify-between gap-x-4 border-b border-line py-2 last:border-b-0">
           <dt className="min-w-0 text-ink-soft">{k}</dt>
-          <dd className="font-semibold text-walnut tabular-nums">{value}</dd>
+          <dd className="shrink-0 text-right font-semibold text-walnut tabular-nums">{value}</dd>
         </div>
       ))}
     </dl>

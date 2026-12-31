@@ -9,6 +9,7 @@ import type { TreeSource } from "@/lib/tree/build";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
 import { familyIdByToken, skipWelcome } from "./support";
 import { enterCode } from "./auth-code";
+import { openPrintPay, PRINT_STANDARD, tellStories } from "./print-book";
 
 const VIEW = { width: 390, height: 844 };
 test.use({ viewport: VIEW });
@@ -238,9 +239,10 @@ test("заплатили раньше подтверждения: разница
     await expect(row).toContainText(kzt(AUDIO - CREDIT));
     await expect(row).toContainText("с зачётом Рода");
     await shot(guest, "05-credit-active");
-    await guest.goto(`/checkout/${b.token}?plan=print-1`);
-    await expect(guest.getByTestId("rod-credit-line")).toContainText(kzt(CREDIT));
-    await expect(guest.getByTestId("checkout-total")).toHaveText(kzt(33_900 - FULL - CREDIT));
+    await tellStories(b.id); // печать — после макета, а макет собирают из рассказов
+    await openPrintPay(guest, b.token);
+    await expect(guest.getByTestId("print-line-rod")).toContainText(kzt(CREDIT));
+    await expect(guest.getByTestId("print-total")).toHaveText(kzt(PRINT_STANDARD.first - FULL - CREDIT));
     await quiet(guest, h);
     await shot(guest, "06-print-credit");
   });
@@ -258,10 +260,9 @@ test("заплатили раньше подтверждения: разница
   });
 
   await test.step("зачёт потрачен: печать — по обычной цене, о зачёте ни слова", async () => {
-    await guest.goto(`/checkout/${b.token}?plan=print-1`);
-    await expect(guest.getByTestId("checkout-total")).toHaveText(kzt(33_900 - FULL));
-    await expect(guest.getByTestId("rod-credit")).toHaveCount(0);
-    await expect(guest.getByTestId("rod-credit-line")).toHaveCount(0);
+    await openPrintPay(guest, b.token);
+    await expect(guest.getByTestId("print-total")).toHaveText(kzt(PRINT_STANDARD.first - FULL));
+    await expect(guest.getByTestId("print-line-rod")).toHaveCount(0);
   });
   await guest.context().close();
 });
