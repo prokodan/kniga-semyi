@@ -1,6 +1,5 @@
 // П0 (docs/v3/PRINT.md §6): заказы печати на Kysely. Переход — одна транзакция: строка под замком, ключ повтора, правила (rules.ts), запись,
 // история и отметка заказа оплаты. Порядок замков всегда один: print_orders → orders; у заявки центра — print_orders → orgs → org_prints.
-import { stageOf } from "@/lib/print/flow";
 import type { NewPrintOrder, PrintMoveInput, PrintMoveResult, PrintOrderFilter, PrintOrderMoney, PrintOrderRow, PrintOrderStore } from "@/lib/print/orders";
 import type { PrintOrderStatus, PrintSide } from "@/lib/print/types";
 import { NO_PRINT_REASONS, PAID_STATUSES } from "@/lib/payments/store";
@@ -8,7 +7,7 @@ import type { Selectable } from "kysely";
 import type { DB } from "../../sql/schema";
 import { json, withTx, type DbOrTx, type Tx } from "../../sql/core";
 import { followPrint } from "../../centers/care/sql";
-import { centerActor, centerRefusal, centerStep, planFile, planMove } from "./rules";
+import { centerActor, centerRefusal, centerStep, paymentStage, planFile, planMove } from "./rules";
 
 const asOrder = (r: Selectable<DB["print_orders"]>): PrintOrderRow => ({ ...r, partner_sum: r.partner_sum === null ? null : Number(r.partner_sum) }) as PrintOrderRow;
 
@@ -142,7 +141,7 @@ export class SqlPrintOrders implements PrintOrderStore {
       if (seen) return { ok: true, order: o, repeated: true };
       const plan = planMove(o, i, now);
       if (!plan.ok) return plan;
-      const stage = stageOf(i.move);
+      const stage = paymentStage(o, i.move);
       // отказ — до записи: транзакция закончится, ничего не изменив
       if (stage && o.order_id && !(await markPayment(tx, o.order_id, stage, at)) && stage === "sent_to_print") return { ok: false, code: "order_closed" };
       const center = o.org_print_id ? centerStep(i.move) : null;
@@ -184,6 +183,7 @@ export class SqlPrintOrders implements PrintOrderStore {
 /**
  * Отметка заказа оплаты (orders.print_stage) в той же транзакции. «В печати» — только пока деньги у нас: заказ оплачен, возврат не идёт,
  * платёж не лишний. Отметка уже стоит (её поставили в прежней очереди) — это «да». «Отправлен» после возврата не мешает идти дальше.
+ * Отправили ещё раз — день отметки новый: от него считается срок адреса.
  */
 async function markPayment(tx: Tx, orderId: string, to: "sent_to_print" | "shipped", at: string): Promise<boolean> {
   const o = await tx.selectFrom("orders").select(["status", "print_stage", "refund_request_reason"]).where("id", "=", orderId).forUpdate().executeTakeFirst();
@@ -192,7 +192,7 @@ async function markPayment(tx: Tx, orderId: string, to: "sent_to_print" | "shipp
     const open = await tx.selectFrom("refunds").select("id").where("order_id", "=", orderId).where("status", "=", "requested").executeTakeFirst();
     if (open) return false;
     if (o.print_stage !== null) return true;
-  } else if (o.print_stage === "shipped") return true;
+  }
   await tx.updateTable("orders").set({ print_stage: to, print_stage_at: at, updated_at: at }).where("id", "=", orderId).execute();
   return true;
 }

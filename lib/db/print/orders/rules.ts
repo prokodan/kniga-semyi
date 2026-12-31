@@ -1,6 +1,6 @@
 // П0: правила перехода заказа печати — одни для памяти и Kysely. Чистые функции: хранилище читает строку под замком, спрашивает здесь
 // и записывает ответ.
-import { cancellable, canMove, dueAt, MOVES } from "@/lib/print/flow";
+import { cancellable, canMove, dueAt, MOVES, stageOf } from "@/lib/print/flow";
 import type { PrintMoveInput, PrintMoveRefusal, PrintOrderRow } from "@/lib/print/orders";
 
 export type OrderPatch = Partial<Omit<PrintOrderRow, "id" | "number">>;
@@ -65,6 +65,12 @@ export function planMove(o: PrintOrderRow, i: PrintMoveInput, now: Date): { ok: 
   }
   return { ok: true, patch, reason };
 }
+
+/**
+ * П6: отметка заказа оплаты за этим переходом. Перепечатка уже отправленной книги обновляет день отметки: адрес семьи живёт 30 дней от неё
+ * (lib/payments/delivery-server.ts), и новой посылке он ещё понадобится.
+ */
+export const paymentStage = (o: Pick<PrintOrderRow, "sent_at">, m: PrintMoveInput["move"]): ReturnType<typeof stageOf> => (m === "reprint" && o.sent_at ? "shipped" : stageOf(m));
 
 /** П6: куда за этим переходом идёт заявка центра (org_prints). Брак и перепечатка её не трогают: единицы уже потрачены один раз. */
 export const centerStep = (m: PrintMoveInput["move"]): "printing" | "sent" | "handed" | "cancelled" | null =>

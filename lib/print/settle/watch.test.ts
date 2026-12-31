@@ -11,7 +11,7 @@ import { CENTER_MAIL, centerMailText } from "@/lib/mail/centers";
 import { PRINT_FAMILY } from "@/lib/mail/print/family";
 import { PRINT_ORDERS } from "@/lib/mail/print/orders";
 import type { PrintMove } from "../flow";
-import { FAMILY_MAIL, KEEP_MAIL_MS, FRESH_DAYS, PARTNER_MAIL, trackingForMail, watchPrint, type WatchDeps } from "./watch";
+import { CENTER_SENT_MAIL, FAMILY_MAIL, KEEP_MAIL_MS, FRESH_DAYS, PARTNER_MAIL, trackingForMail, watchPrint, type WatchDeps } from "./watch";
 
 const FRI = new Date("2027-01-15T10:00:00Z"); // пятница, 15:00 в Алматы
 const at = (iso: string) => new Date(iso);
@@ -124,6 +124,14 @@ describe("задание печати", () => {
     await r.order("center");
     await watchPrint(r.d, at("2027-01-15T11:00:00Z"));
     expect(r.steps()).toEqual([`${PARTNER_MAIL}/new_order`]);
+  });
+
+  it("П6: центру — «книга в пути», один раз и на перепечатку не повторяется; о книге семьи центру не пишем", async () => {
+    const [o, mine] = [await r.order("center"), await r.order()];
+    for (const id of [o.id, mine.id]) for (const m of ["accept", "file_ok", "start_print", "ready", "send", "defect", "reprint", "ready", "send"] as const) await r.move(id, m, FRI);
+    for (const t of ["2027-01-15T11:00:00Z", "2027-01-15T11:10:00Z"]) await watchPrint(r.d, at(t));
+    const sent = [...r.queue.values()].filter((s) => s.kind === CENTER_SENT_MAIL);
+    expect(sent.map((s) => s.payload)).toEqual([{ order: o.id }]);
   });
 
   it("книгу удалили до печати: заказ отменён, просьба о доплате снята, о сроках больше не пишем", async () => {
