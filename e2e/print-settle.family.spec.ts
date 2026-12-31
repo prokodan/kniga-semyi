@@ -132,7 +132,7 @@ test("расчёты: месяц типографии, файл, наши ден
     await expect(page.getByTestId("surcharge").locator("[data-status=asked]")).toContainText("Обложка из ткани");
     await expect(form).toHaveCount(0);
     const rows = await must<{ amount: number | string; status: string }[]>("просьба", db().from("print_surcharges").select("amount, status").eq("print_order_id", ask.id));
-    expect(rows.map((r) => [Number(r.amount), r.status])).toEqual([[1250.5, "asked"]]);
+    expect(rows.map((r) => [Number(r.amount), r.status])).toEqual([[1251, "asked"]]); // тенге без тиынов: округляем до целого
     clean(await page.content(), "карточка заказа");
     await tidy(page, "print-order-surcharge");
     await page.goto(`/print/orders/${done.id}`); // книга уже отправлена: просить поздно, согласованная доплата видна
