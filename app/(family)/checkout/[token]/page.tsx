@@ -12,6 +12,7 @@ import { ContinueRecording } from "./ContinueRecording";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, plansForLangs, SOON_EXTRAS } from "@/lib/payments/plans";
+import { bookRelation } from "@/lib/payments/books";
 import { payFailed } from "@/lib/payments/paths";
 import { familyBookLangs, familyShowLangs } from "@/lib/pipeline/book-langs";
 import { flagFor } from "@/lib/source-flag";
@@ -19,6 +20,9 @@ import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, pl
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { centerPrintScreen } from "@/lib/centers/print-price";
 import { orgCodeForFamily } from "@/lib/community/server";
+import { lowestFrom, PhotobookLater, PrintEntry } from "@/components/print-family/PrintEntry";
+import { digitalOnly, kindOfPlan, printBookPath } from "@/components/print-family/types";
+import { familyPrintOn, printFrom } from "@/components/print-family/view";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { AccountNav } from "@/components/account-nav/AccountNav";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
@@ -70,7 +74,14 @@ export default async function CheckoutPage({
   // П1 (#2064, флаг pay_one_screen): пока книга не куплена — версии и оплата на одном экране, остальное свёрнуто. С книги (плитка
   // «Тариф и покупки») сюда приходят все: у кого книга уже есть, тому нужны дополнения — экран «Тариф и покупки».
   const compact = Boolean(offer && !offer.ownedBooks.length && flagFor("pay_one_screen", { familyId: view.family.id, labs: view.family.labs, source: view.family.source }));
+  // П4 (флаг print_partners_v1): печать — на своём экране: цена зависит от книги, страны и тиража. Здесь — только «от N ₸» и ссылка туда
+  const printOn = v2 && familyPrintOn();
+  const printKind = printOn ? kindOfPlan(initialPlan) : null;
+  if (printKind) redirect(printBookPath(token, { kind: printKind, failed, promo: promoFromInput(sp.promo) }));
   if (offer?.ownedBooks.length && sp.from === "book" && !initialPlan) redirect(`/checkout/${token}/plan`);
+  // самая полная книга уже есть — выбирать здесь нечего: печать и дополнения на «Тариф и покупки»
+  if (printOn && !initialPlan && !recordHref && !failed && offer && bookRelation(offer.ownedBooks, "book.digital.full").kind === "owned") redirect(`/checkout/${token}/plan`);
+  const from = printOn ? await printFrom() : null;
   // #556: с хорошим голосом нажатие «Продолжить запись» заранее разблокирует звук для первого вопроса
   const legacyPaid = v2 ? null : await getDemoOrderStore().latestPaid(view.family.id);
   // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра — код общины центра (−15 %) подставлен в поле
@@ -144,9 +155,15 @@ export default async function CheckoutPage({
         <CheckoutForm
           v3={v3}
           token={token}
-          plans={plansForLangs(offer.plans, familyBookLangs(view.family).length)}
+          plans={plansForLangs(printOn ? digitalOnly(offer.plans) : offer.plans, familyBookLangs(view.family).length)}
           extras={[]}
-          soon={offer.soon}
+          soon={printOn ? offer.soon.filter((s) => s.id !== "extra.copy") : offer.soon}
+          {...(printOn
+            ? {
+                printEntry: <PrintEntry token={token} from={from && lowestFrom(from)} t={t} {...(v3 ? { className: ENTRY_V3 } : {})} />,
+                soonMore: <PhotobookLater t={t} className={v3 ? SHOP_V3.card : cardCls("paper", "md", "flex flex-col gap-1")} />,
+              }
+            : {})}
           v2={{ priceBook: offer.priceBook, paidBooks: offer.paidBooks, owned: offer.owned, ownedBooks: offer.ownedBooks, gift: offer.gift }}
           {...(initialPlan ? { initialPlan } : {})}
           {...(orgCode ? { initialCommunity: orgCode } : {})}
@@ -195,6 +212,8 @@ export default async function CheckoutPage({
     </main>
   );
 }
+
+const ENTRY_V3 = "press flex min-h-14 items-center justify-between gap-3 rounded-card-v3 border border-gold bg-paper p-6 text-walnut";
 
 /** S1а: витрина по прайсу (prices или зеркало миграции), сколько книг уже оплачено, оплаченная книга. */
 async function checkoutOfferV2(familyId: string, t: T, locale: Locale, has: { kk: boolean }) {

@@ -28,6 +28,8 @@ import { AUDIOBOOK_SKU, audiobookHref, audiobookLangName } from "@/lib/payments/
 import { rodScreen } from "@/lib/payments/rod/server";
 import { expects, extraPrice } from "@/lib/payments/rod/view";
 import { audiobookOn, audiobookShop } from "@/lib/payments/audiobook-server";
+import { PhotobookLater } from "@/components/print-family/PrintEntry";
+import { printPartnersOn } from "@/lib/print/on";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -111,6 +113,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
         langs={extraBookLangs(view.family).map((l) => phrase(locale, LANG_UI[l].name))}
         audiobook={audiobook}
         ownerPays={ownerPays}
+        photobook={printPartnersOn()}
         v3={v3}
         t={t}
       />
@@ -300,6 +303,7 @@ function Additions({
   little,
   langs,
   audiobook = null,
+  photobook = false,
   ownerPays,
   v3,
   t,
@@ -320,6 +324,8 @@ function Additions({
   langs: string[];
   /** А4 (флаг audiobook_v1) */
   audiobook?: AudiobookItem | null;
+  /** П4 (флаг print_partners_v1): строка «фотоальбом — доступно позже», без цены и кнопки */
+  photobook?: boolean;
   /** Т10 (#1098): не владелец — вместо «Тариф и покупки» тёплый текст «оплачивает владелец». */
   ownerPays: { masked: string | null } | null;
 }) {
@@ -410,6 +416,8 @@ function Additions({
           </Link>
         </section>
       ) : null}
+
+      {photobook ? <PhotobookLater t={t} className={v3 ? SHOP_V3.card : cardCls("paper", "md", "flex flex-col gap-1", "border-line")} nameCls={name} /> : null}
 
       {ownerPays ? (
         <OwnerPaysNote token={token} masked={ownerPays.masked} next={`/checkout/${token}/plan`} />
