@@ -763,7 +763,7 @@ test("путь платящей семьи: книга → интервью → 
     await expect(inQueue).toHaveCount(0);
     await staff.close();
     print = await cabinet();
-    await expect(print.getByTestId("print-steps")).toHaveAttribute("data-state", "sent");
+    await expect(print.getByTestId("print-steps")).toHaveAttribute("data-state", "delivered");
     await expect(print.getByTestId("refund-open")).toHaveCount(0); // печать после типографии не возвращается
     await expect(page.getByTestId("deletion-in-print")).toHaveCount(0);
     await expect(page.getByTestId("deletion-request")).toBeVisible();
