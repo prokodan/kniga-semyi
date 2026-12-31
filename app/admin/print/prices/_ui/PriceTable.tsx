@@ -1,0 +1,76 @@
+// П3 (#2163): цена семьи на 80, 120 и 200 страниц с разбором. was задан — «сейчас / станет». Общий для настройки цены и тарифа.
+import { Fragment } from "react";
+import type { PriceBreakdown, PriceColumn } from "@/lib/print/admin/preview";
+import { DEEPEST_BP } from "@/lib/print/admin/math";
+import type { PriceScope } from "@/lib/print/types";
+import { formatKzt } from "@/lib/payments/plans";
+
+const PARTS: readonly [keyof PriceBreakdown, string][] = [
+  ["printKzt", "Печать"],
+  ["packagingKzt", "Упаковка"],
+  ["deliveryKzt", "Доставка"],
+  ["digitalKzt", "ИИ и хранение"],
+  ["bankKzt", "Банк"],
+  ["taxKzt", "Налог"],
+];
+const cell = "py-2 pl-2 text-right align-baseline tabular-nums";
+const kzt = (n: number | null | undefined) => (n === null || n === undefined ? "—" : formatKzt(n));
+
+export function PriceTable({ next, was, scope, partner, testId = "price-table" }: { next: readonly PriceColumn[]; was?: readonly PriceColumn[] | null; scope: PriceScope; partner?: readonly (string | null)[]; testId?: string }) {
+  const notes = next.filter((c) => c.why);
+  const row = (name: string, values: readonly string[], strong = false) => (
+    <tr className="border-t border-line">
+      <th scope="row" className={`py-2 text-left font-normal ${strong ? "font-medium text-ink" : "text-ink-soft"}`}>
+        {name}
+      </th>
+      {values.map((v, i) => (
+        <td key={next[i]?.pages ?? i} className={`${cell} ${strong ? "font-semibold text-ink" : "text-ink-soft"}`}>
+          {v}
+        </td>
+      ))}
+    </tr>
+  );
+  return (
+    <div className="flex flex-col gap-3" data-testid={testId}>
+      <table className="w-full text-sm sm:text-base">
+        <thead>
+          <tr className="text-muted">
+            <th scope="col" className="py-2 text-left font-normal">
+              Страниц
+            </th>
+            {next.map((c) => (
+              <th key={c.pages} scope="col" className="py-2 pl-2 text-right font-normal">
+                {c.pages}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {was ? row("Семья платит сейчас", was.map((c) => kzt(c.firstKzt))) : null}
+          {row(was ? "Станет" : "Семья платит", next.map((c) => kzt(c.firstKzt)), true)}
+          {row("Следующая книга", next.map((c) => kzt(c.copyKzt)))}
+          {partner ? row("Партнёру", partner.map((v) => v ?? "—")) : null}
+          {next.some((c) => c.parts) ? (
+            <>
+              {PARTS.map(([k, name]) => (
+                <Fragment key={k}>{row(name, next.map((c) => kzt(c.parts?.[k])))}</Fragment>
+              ))}
+              {was ? row("Прибыль сейчас", was.map((c) => kzt(c.parts?.profitKzt))) : null}
+              {row("Наша прибыль", next.map((c) => kzt(c.parts?.profitKzt)), true)}
+              {row(`Прибыль со скидкой −${DEEPEST_BP[scope] / 100} %`, next.map((c) => kzt(c.parts?.lowProfitKzt)))}
+            </>
+          ) : null}
+        </tbody>
+      </table>
+      {notes.length ? (
+        <ul className="flex flex-col gap-1 text-base text-danger" data-testid="price-notes">
+          {notes.map((c) => (
+            <li key={c.pages}>
+              {c.pages} страниц: {c.why}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
