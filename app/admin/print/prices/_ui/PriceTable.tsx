@@ -18,8 +18,8 @@ const cell = "py-2 pl-2 text-right align-baseline tabular-nums";
 const bare = (s: string) => s.replace(/\u00a0₸$/, "");
 const kzt = (n: number | null | undefined) => (n === null || n === undefined ? "—" : bare(formatKzt(n)));
 
-export function PriceTable({ next, was, scope, partner, testId = "price-table" }: { next: readonly PriceColumn[]; was?: readonly PriceColumn[] | null; scope: PriceScope; partner?: readonly (string | null)[]; testId?: string }) {
-  const notes = priceNotes(next);
+export function PriceTable({ next, was, scope, partner, estimate, testId = "price-table" }: { next: readonly PriceColumn[]; was?: readonly PriceColumn[] | null; scope: PriceScope; partner?: readonly (string | null)[]; /** Не действующая цена, а «что вышло бы» */ estimate?: boolean; testId?: string }) {
+  const notes = priceNotes(next, estimate);
   // ни цены, ни разбора, сравнивать не с чем — одни прочерки: хватит причины
   const blank = !was && next.every((c) => c.firstKzt === null && !c.parts);
   // валюта партнёра — в названии строки: «Партнёру, USD»
@@ -65,7 +65,7 @@ export function PriceTable({ next, was, scope, partner, testId = "price-table" }
                 ))}
                 {was ? row("Прибыль сейчас", was.map((c) => kzt(c.parts?.profitKzt))) : null}
                 {row("Наша прибыль", next.map((c) => kzt(c.parts?.profitKzt)), true)}
-                {row(`Прибыль со скидкой −${DEEPEST_BP[scope] / 100} %`, next.map((c) => kzt(c.parts?.lowProfitKzt)))}
+                {row(`Прибыль со скидкой −${DEEPEST_BP[scope] / 100}\u00a0%`, next.map((c) => kzt(c.parts?.lowProfitKzt)))}
               </>
             ) : null}
           </tbody>

@@ -80,9 +80,13 @@ export interface RulePreview {
 }
 
 /** Почему цены нет — одной фразой на причину: у всех столбцов она одна — без страниц, иначе «Книга в 80 и 120 страниц — …». */
-export function priceNotes(columns: readonly PriceColumn[]): string[] {
+export function priceNotes(columns: readonly PriceColumn[], estimate = false): string[] {
   const by = new Map<string, number[]>();
-  for (const c of columns) if (c.why) by.set(c.why, [...(by.get(c.why) ?? []), c.pages]);
+  for (const c of columns) {
+    // прикидка «что вышло бы по тарифу» при фиксированной цене: семьи платят как платили, «оплата закрыта» тут неправда
+    const text = estimate ? c.why?.replace(/^оплата закрыта: /, "по тарифу пока не посчитать: ") : c.why;
+    if (text) by.set(text, [...(by.get(text) ?? []), c.pages]);
+  }
   return [...by].map(([text, pages]) => (pages.length === columns.length ? `${text.charAt(0).toUpperCase()}${text.slice(1)}.` : `Книга в ${pages.join(" и ")} страниц — ${text}.`));
 }
 

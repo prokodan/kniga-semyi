@@ -131,7 +131,7 @@ export function RuleForm({ rule, liveMode, after, reverts, missing, carts, today
           {mode !== "tariff" ? <p className="text-sm text-muted">Прибыль задаёт цену в режиме «По тарифу партнёра». Сейчас выбран другой режим: ниже видно, что вышло бы по тарифу.</p> : null}
           {shown ? (
             <div className={busy ? "opacity-50" : ""}>
-              <PriceTable next={shown} scope={rule.scope} testId="price-by-tariff" />
+              <PriceTable next={shown} scope={rule.scope} estimate={mode !== "tariff"} testId="price-by-tariff" />
             </div>
           ) : null}
         </div>
