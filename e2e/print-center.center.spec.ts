@@ -129,14 +129,6 @@ test("печать центра: цена пакета, одна очередь,
     expect(await units()).toEqual([3, 0]);
   });
 
-  // заказы печати своего центра убираем: прочие спеки на той же базе считают очередь
-  await pgClean(org);
+  // заказы за собой не убираем: у них есть история, а её база стереть не даёт — очередь считают только по своему центру
   await adminCtx.close();
 });
-
-async function pgClean(org: string) {
-  const rows = await must<{ id: string }[]>("заказы", db().from("print_orders").select("id").eq("org_ref", org));
-  const ids = rows.map((r) => r.id);
-  await must("история", db().from("print_order_events").delete().in("print_order_id", ids));
-  await must("уборка", db().from("print_orders").delete().in("id", ids));
-}
