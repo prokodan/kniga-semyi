@@ -7,12 +7,13 @@ import { randomUUID } from "node:crypto";
 import type { ReactNode } from "react";
 import { Confirm } from "@/components/admin/Confirm";
 import { Badge, btnCls, btnGhostCls, fmtTime, inputCls, Notice, Section } from "@/components/admin/ui";
+import { AdminOrderSurcharges } from "@/components/print-settle/AdminOrder";
 import { ActionForm, SubmitButton } from "@/components/ui/form";
 import { one, SuperShell, type Search } from "@/app/admin/_ui/SuperShell";
 import { printAdmin } from "@/lib/db/print/admin";
 import { printOrders } from "@/lib/db/print/orders";
 import { formatKzt } from "@/lib/payments/plans";
-import { quiet } from "@/lib/print/admin/gate";
+import { isFresh, quiet } from "@/lib/print/admin/gate";
 import { deadline, lateBy } from "@/lib/print/admin/overdue";
 import { statusTone } from "@/lib/print/admin/status-tone";
 import { whoWas } from "@/lib/print/admin/who";
@@ -285,6 +286,8 @@ export default async function AdminPrintOrderPage({ params, searchParams }: { pa
           )}
         </Section>
       ) : null}
+
+      {seesMoney ? <AdminOrderSurcharges orderId={o.id} fresh={isFresh(staff)} /> : null}
 
       <Section id="chat" title="Переписка с партнёром">
         {!o.partner_id ? (
