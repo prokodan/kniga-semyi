@@ -22,6 +22,9 @@ export const metadata: Metadata = { title: "Настройка цены · ад�
 
 const says = (v: PriceRuleVersion) => (v.mode === "fixed" && v.fixedKzt ? `${MODE.fixed}: ${formatKzt(v.fixedKzt)}` : v.mode === "tariff" ? `${MODE.tariff}, прибыль ${formatKzt(v.profitKzt)}` : MODE[v.mode]);
 
+/** Первую настройку записала миграция («П0»): это не человек, и её пометка тут лишняя. */
+const seeded = (v: PriceRuleVersion) => !v.author || v.author === "П0";
+
 export default async function AdminPrintRulePage({ searchParams }: { searchParams: Search }) {
   const staff = await printStaffPage("print_money");
   const sp = await searchParams;
@@ -90,9 +93,9 @@ export default async function AdminPrintRulePage({ searchParams }: { searchParam
                   {v.id === live?.id ? <Badge tone="ok">Действует</Badge> : Date.parse(v.validFrom) > now.getTime() ? <Badge tone="info">Начнётся {dateOf(v.validFrom)}</Badge> : null}
                 </span>
                 <span className="text-sm text-muted">
-                  с {dateOf(v.validFrom)}, {v.author ? who("us", v.author) : "стартовая настройка"}
+                  с {dateOf(v.validFrom)}, {seeded(v) ? "стартовая настройка" : who("us", v.author)}
                   {v.reverts ? ", возврат к прежней" : ""}
-                  {v.note ? `. ${v.note}` : ""}
+                  {v.note && !seeded(v) ? `. ${v.note}` : ""}
                 </span>
                 {v.id !== live?.id ? (
                   <Link href={ruleHref(ref, v.id)} className="inline-flex min-h-12 items-center self-start text-ink underline underline-offset-4">

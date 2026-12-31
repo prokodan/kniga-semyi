@@ -99,6 +99,9 @@ describe("POST /api/checkout — без флага payments_v2", () => {
 // S1а: флаг payments_v2 включён окружением (в тестах FLAGS_ON не задан → все флаги, кроме Production).
 describe("POST /api/checkout — флаг payments_v2", () => {
   const mem = () => memoryPaymentsStore();
+  // Печать без макета продаём только без print_partners_v1; печать по расчёту — lib/payments/print-pay.test.ts
+  const OLD_PRINT = "payments_v2,book_editions";
+  afterEach(() => vi.unstubAllEnvs());
   const familyOf = async (token: string) => (await (await pay(token, { plan: "digital-2", preview: true })).json()) as { preview: { amountKzt: number } };
 
   it("флаг включён вне Production", () => {
@@ -159,14 +162,16 @@ describe("POST /api/checkout — флаг payments_v2", () => {
   });
 
   it("двойной тап без ключа — один заказ", async () => {
+    vi.stubEnv("FLAGS_ON", OLD_PRINT);
     const { token } = await newFamily();
     const [r1, r2] = await Promise.all([pay(token, { plan: "print-2", delivery: DELIVERY }), pay(token, { plan: "print-2", delivery: DELIVERY })]);
     const [a, b] = [await r1.json(), await r2.json()];
     expect(a.orderId).toBe(b.orderId);
-    expect(a.amountKzt).toBe(42_900);
+    expect(a.amountKzt).toBe(59_900);
   });
 
   it("повышение тарифа — доплата разницы, печать после цифры — зачёт (не вторая книга); код общины −15 %, чужой код — 400", async () => {
+    vi.stubEnv("FLAGS_ON", OLD_PRINT);
     const { token } = await newFamily();
     expect((await familyOf(token)).preview.amountKzt).toBe(14_900);
     await pay(token, { plan: "digital-1", idempotencyKey: crypto.randomUUID() }); // «Короткая» 12 900
@@ -175,7 +180,7 @@ describe("POST /api/checkout — флаг payments_v2", () => {
     const second = await (await pay(token, { plan: "digital-2", idempotencyKey: crypto.randomUUID() })).json();
     expect(second).toMatchObject({ amountKzt: 2_000, discountKzt: 12_900, status: "paid" });
     const print = await (await pay(token, { plan: "print-1", delivery: DELIVERY, idempotencyKey: crypto.randomUUID() })).json();
-    expect(print).toMatchObject({ amountKzt: 19_000, discountKzt: 14_900, status: "paid" });
+    expect(print).toMatchObject({ amountKzt: 25_000, discountKzt: 14_900, status: "paid" });
 
     const other = (await newFamily()).token;
     const pv = await (await pay(other, { plan: "digital-2", code: " акнц ", preview: true })).json();
@@ -195,6 +200,7 @@ describe("POST /api/checkout — флаг payments_v2", () => {
   });
 
   it("режим redirect: страница оплаты демо → «Оплатить (демо)» проводит уведомление; чужой заказ — 404", async () => {
+    vi.stubEnv("FLAGS_ON", OLD_PRINT);
     vi.stubEnv("PAY_DEMO_FLOW", "redirect");
     try {
       const { token } = await newFamily();

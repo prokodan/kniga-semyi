@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { AddressCard } from "@/components/print-partner/AddressCard";
 import { PrintEmpty, PrintShell } from "@/components/print-partner/Shell";
+import { SurchargeBlock } from "@/components/print-settle/SurchargeBlock";
 import { CV3 } from "@/components/center/v3";
 import { ActionForm, RepeatKey, SubmitButton } from "@/components/ui/form";
 import { can } from "@/lib/authz/can";
@@ -35,9 +36,9 @@ type SideMove = (typeof SIDE_MOVES)[number];
 /** Шаги, которых в «состояниях» нет: у перехода своё слово. */
 const EVENT_KEY: Readonly<Record<string, Key>> = { assign: "pp.e.assign", handover: "pp.e.assign", file_fixed: "pp.e.file_fixed", reprint: "pp.e.reprint" };
 
-export default async function PrintOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ r?: string }> }) {
+export default async function PrintOrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ r?: string; s?: string }> }) {
   const entry = await partnerPage("print_view");
-  const [{ id }, { r }, { t, locale }] = await Promise.all([params, searchParams, getT()]);
+  const [{ id }, { r, s: asked }, { t, locale }] = await Promise.all([params, searchParams, getT()]);
   if (!isPartnerId(id)) notFound();
   const store = printOrders();
   if (!store) {
@@ -234,6 +235,8 @@ export default async function PrintOrderPage({ params, searchParams }: { params:
           )}
         </div>
       </div>
+
+      <SurchargeBlock order={{ id: o.id, status: o.status, currency: o.currency }} partner={{ id: entry.partner.id, currency: entry.partner.currency }} may={talk} note={asked} />
 
       {talk ? (
         <section id="chat" className={CV3.card} aria-labelledby="order-chat">
