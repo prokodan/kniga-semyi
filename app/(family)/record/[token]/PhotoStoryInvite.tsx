@@ -47,7 +47,7 @@ export function PhotoStoryLink({ token, block }: { token: string; block: LifeBlo
       ref={ref}
       href={`${href(token)}?block=${block}`}
       data-testid="photo-story-link"
-      className="press -mt-5 -ml-2 inline-flex min-h-14 items-center self-start rounded-button px-2 text-lg text-on-dark underline underline-offset-4 active:bg-walnut-soft [[data-ask-tight]_&]:-mt-3"
+      className="press -mt-3 -ml-2 inline-flex min-h-14 items-center self-start rounded-button px-2 text-lg text-on-dark underline underline-offset-4 active:bg-walnut-soft portrait:-mt-5 [[data-ask-tight]_&]:-mt-3"
     >
       {t("ps.link")}
     </Link>
