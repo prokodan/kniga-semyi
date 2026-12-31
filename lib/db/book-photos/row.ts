@@ -29,3 +29,8 @@ export function asPhoto(r: Selectable<BookPhotos>): BookPhoto {
     removed_at: r.removed_at ? iso(r.removed_at) : null,
   };
 }
+
+/** Время нового фото: строго позже прежних фото книги — порядок «как добавляли» не сбивается, даже если два пришли в одну миллисекунду. */
+export function addedAt(before: readonly { created_at: string }[]): string {
+  return new Date(Math.max(Date.now(), ...before.map((p) => Date.parse(p.created_at) + 1))).toISOString();
+}
