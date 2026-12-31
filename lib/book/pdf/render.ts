@@ -9,6 +9,7 @@ import { primeV3Fonts, registerV3Fonts } from "./fonts-v3";
 import { composeBook, isBookChapter, piecesText, type BookInput, type BookModel } from "./model";
 import { composeAnyBook, type AnyBookModel } from "./any";
 import { BookDocumentAny } from "./document-any";
+import { anySpots, bookSpots, loadPhotos, placePhotos, type PagePhoto } from "./photos";
 import { printable } from "./print-text";
 
 export interface RenderedBook {
@@ -60,8 +61,11 @@ export async function renderBook(raw: BookInput, opts: { fontsDir?: string; /** 
     },
   };
   const size = opts.size ? { size: opts.size } : {};
-  await renderToBuffer(doc({ book, collect, ...size }, input.design));
-  const pdf = await renderToBuffer(doc({ book, pages, ...size }, input.design));
+  // Ф3 (#2170): фото глав — только вид v3; нет ни одного — документ получает то же, что раньше
+  const pics = input.design === "v3" && input.photos?.length ? await loadPhotos(placePhotos(input.photos, bookSpots(book, input.narrators?.[0]?.id))) : null;
+  const photos = pics?.size ? { photos: pics } : {};
+  await renderToBuffer(doc({ book, collect, ...size, ...photos }, input.design));
+  const pdf = await renderToBuffer(doc({ book, pages, ...size, ...photos }, input.design));
 
   // Хангыль ищем во всех текстах: после #97 он печатается и внутри русского («고맙습니다»).
   const koText =
@@ -82,7 +86,8 @@ export async function renderBook(raw: BookInput, opts: { fontsDir?: string; /** 
     // #452: «Рецепт семьи» по-корейски (заголовок, подписи, перевод)
     ` ${(book.inserts.recipes ?? []).map((r) => (r.tr.ko ? `우리 집 요리법 만든 사람 재료 만드는 법 이야기 속 말 그대로 ${r.tr.ko.dish ?? ""} ${r.tr.ko.cook ?? ""} ${r.tr.ko.ingredients.join(" ")} ${r.tr.ko.steps.join(" ")}` : "")).join(" ")}` +
     // #340: докупленный корейский — та же проверка подмножества шрифта
-    book.extras.flatMap((p) => (p.lang === "ko" ? p.chapters.map((c) => ` ${c.title} ${c.quote ?? ""} ${c.text}`) : [])).join("");
+    book.extras.flatMap((p) => (p.lang === "ko" ? p.chapters.map((c) => ` ${c.title} ${c.quote ?? ""} ${c.text}`) : [])).join("") +
+    captionText(pics);
   return {
     pdf,
     pageCount: total || countPages(pdf),
@@ -111,9 +116,12 @@ async function renderAnyBook(input: BookInput & { any: NonNullable<BookInput["an
       total = Math.max(total, t ?? n);
     },
   };
+  // Ф3 (#2170): фото глав — как у прежней книги v3
+  const pics = book.v3 && input.photos?.length ? await loadPhotos(placePhotos(input.photos, anySpots(book.chapters, input.any.narrators))) : null;
+  const photos = pics?.size ? { photos: pics } : {};
   const el = (p: Parameters<typeof BookDocumentAny>[0]) => createElement(BookDocumentAny, p) as unknown as ReactElement<DocumentProps>;
-  await renderToBuffer(el({ book, collect, size }));
-  const pdf = await renderToBuffer(el({ book, pages, size }));
+  await renderToBuffer(el({ book, collect, size, ...photos }));
+  const pdf = await renderToBuffer(el({ book, pages, size, ...photos }));
   const text = book.chapters.flatMap((c) => c.bodies.map((b) => `${b.heading} ${b.title ?? ""} ${b.epigraph ?? ""} ${piecesText(b.pieces)}`)).join(" ");
   return {
     pdf,
@@ -121,10 +129,13 @@ async function renderAnyBook(input: BookInput & { any: NonNullable<BookInput["an
     chapters: book.chapters.length,
     sections: book.chapters.length,
     stories: input.stories.filter(isBookChapter).length,
-    missingKorean: missingKorean(`${text} ${book.storyteller.name_ko ?? ""}`, fontsDir),
+    missingKorean: missingKorean(`${text} ${book.storyteller.name_ko ?? ""}${captionText(pics)}`, fontsDir),
     ms: Date.now() - started,
   };
 }
+
+/** Ф3: описания фото — та же проверка подмножества корейского шрифта */
+const captionText = (photos: ReadonlyMap<string, PagePhoto> | null): string => [...(photos?.values() ?? [])].map((p) => ` ${p.captions.join(" ")}`).join("");
 
 /** #415: корейское на страницах древа — подписи рядов, имена, «лесенка» */
 function treeKoText(tree: BookModel["tree"]): string {
