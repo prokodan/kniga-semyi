@@ -29,9 +29,9 @@ function base() {
   return createClient(url!, key!, { auth: { persistSession: false } });
 }
 
-async function shot(page: Page, name: string) {
+async function shot(page: Page, name: string, fullPage = true) {
   mkdirSync(DIR, { recursive: true });
-  await page.screenshot({ path: `${DIR}/${test.info().project.name}-${page.viewportSize()?.width}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true });
+  await page.screenshot({ path: `${DIR}/${test.info().project.name}-${page.viewportSize()?.width}-${name}.jpg`, type: "jpeg", quality: 60, fullPage, animations: "disabled" });
 }
 
 /** Без прокрутки вбок; кнопки экрана — не ниже 48 px. */
@@ -90,7 +90,20 @@ test("снимок до записи: подпись, рассказ, выбор
   await test.step("вход — тихая строка под вопросом интервью", async () => {
     await page.goto(`/record/${token}?welcome=done`);
     await expect(page.getByTestId("photo-story-link")).toBeVisible({ timeout: 45_000 });
-    await shot(page, "1-vopros");
+    // строка видна целиком; на экране пониже — видна или спрятана под панелью записи, но не разрезана
+    const cut = () =>
+      page.evaluate(() => {
+        const at = document.querySelector('[data-testid="photo-story-link"]')!.getBoundingClientRect();
+        const dock = document.querySelector('[data-testid="record-dock"]')!.getBoundingClientRect();
+        return at.bottom - 8 <= dock.top ? "видна" : at.top >= dock.top - 1 ? "под панелью" : "разрезана";
+      });
+    await expect.poll(cut).toBe("видна");
+    await shot(page, "1-vopros", false);
+    for (const height of [820, 790, 760, 720, 664]) {
+      await page.setViewportSize({ width: 390, height });
+      await expect.poll(cut, { message: `высота ${height}` }).not.toBe("разрезана");
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.getByTestId("photo-story-link").click();
     await expect(flow).toHaveAttribute("data-step", "home", { timeout: 30_000 });
     await fits(page);

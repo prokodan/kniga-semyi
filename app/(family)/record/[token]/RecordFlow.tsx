@@ -812,8 +812,8 @@ export function RecordFlow(props: {
                 <p className={REC_V3.info}>{tr("record.restored", { prompt: pending.restored.prompt })}</p>
               )}
 
-              <MicHint v3 />
               {props.photoStory && !recording && !autoBusy && !pending && <PhotoStoryLink token={token} block={current.question.block} />}
+              <MicHint v3 />
               </div>
 
               {/* З1 (#2): запись — закреплена внизу экрана над панелью Safari (safe-area): кнопка видна без прокрутки */}

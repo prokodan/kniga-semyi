@@ -164,7 +164,7 @@ export function PhotoStoryFlow({ token, storytellerId, waiting, blocks, asked, f
   const rival = result?.others.length ? result : null;
 
   return (
-    <div className={REC_V3.page} data-testid="photo-story" data-step={step} data-design="v3">
+    <div lang={locale} className={REC_V3.page} data-testid="photo-story" data-step={step} data-design="v3">
       <SiteHeaderV3 variant="family" tone="dark" locale={false} />
       <main className={REC_V3.main}>
         <Link href={back.href} className={REC_V3.back} data-testid="ps-back" onClick={(e) => (sending || !leaveTake()) && e.preventDefault()}>
