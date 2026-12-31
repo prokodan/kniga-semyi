@@ -13,12 +13,6 @@ import { HOME_COUNTRY, kindOfSku, MAIN_ZONE, type PrintKind } from "@/lib/print/
 import type { PrintOffer } from "./pricing";
 import { PaymentError } from "./service";
 
-/**
- * Требовать подтверждённый макет у каждой платной печати. false — пока старый экран оплаты продаёт печать без макета: цену берём по типовой
- * книге, заказ ждёт файла в нашей очереди. Экран семьи (П4) макет присылает всегда.
- */
-export const PRINT_FILE_REQUIRED = false;
-
 export interface PrintAskDeps {
   desk: { pricing: Pick<PayPricing, "quote" | "quoteTypical">; store: Pick<PriceStore, "quote"> } | null;
   files: Pick<PrintFiles, "byId" | "current"> | null;
@@ -59,9 +53,9 @@ export async function printCart(i: PrintCartAsk, d: PrintAskDeps = { desk: print
   if (!d.desk) throw PaymentError.of("print_closed", "pf.closed");
   const m = i.meta ?? {};
   const ask = { country: m.country ?? HOME_COUNTRY, zone: m.zone ?? MAIN_ZONE, kind, copies: Number(m.copies ?? 1) };
-  // Назвали файл — только он. Не назвали (подарок, старый экран) — печатаем тот макет, что семья уже подтвердила.
+  // Назвали файл — только он. Не назвали — тот макет, что семья уже подтвердила. Без макета отдаём только подарок по коду.
   const fileId = confirmed(await (m.file ? d.files?.byId(m.file) : d.files?.current(i.familyId, kind)) ?? null, kind);
-  if (!fileId && (m.file || (PRINT_FILE_REQUIRED && !i.gift))) throw noFile();
+  if (!fileId && (m.file || !i.gift)) throw noFile();
 
   const q = await (fileId ? d.desk.pricing.quote(i.familyId, ask, fileId) : d.desk.pricing.quoteTypical(i.familyId, ask)).catch((e: unknown) => {
     if (!(e instanceof PrintAskError)) throw e;

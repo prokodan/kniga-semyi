@@ -28,7 +28,7 @@ import { createRules } from "@/lib/print/price/rules";
 import type { PriceRule, TariffTerms } from "@/lib/print/price/settings";
 import { createTariffs } from "@/lib/print/price/tariffs";
 import type { PrintKind } from "@/lib/print/types";
-import { maxDiscount } from "./print-ask";
+import { maxDiscount, printCart } from "./print-ask";
 import { promoService } from "./promo/server";
 import { cancelPrintOrder, loadPriceBook, recheckOrder, reconcilePayments, serverPayments } from "./server";
 
@@ -269,6 +269,19 @@ describe("клиент ничего не подложит", () => {
     printMemory().print_partners[0]!.status = "active";
     await rule({ mode: "closed" });
     expect((await look(b, what(f))).body.error).toBe("print_closed");
+  });
+
+  it("без макета печать не продаём ни по прежней ссылке, ни без номера файла; подарок по коду — отдаём", async () => {
+    const b = await newBook();
+    const old = await send(checkout, "/api/checkout", b, { plan: "print-1", idempotencyKey: crypto.randomUUID(), delivery: DELIVERY });
+    expect(old).toMatchObject({ http: 400, body: { error: "print_file" } });
+    expect((await order(b, { country: "KZ", zone: "main", copies: 1 }, STD)).http).toBe(400);
+    expect(runs()).toEqual([]);
+    const ask = { familyId: b.familyId, sku: "book.print.standard" };
+    await expect(printCart({ ...ask, gift: false })).rejects.toMatchObject({ code: "print_file" });
+    const gift = await printCart({ ...ask, gift: true });
+    expect(gift.offer).toMatchObject({ unitKzt: STD, firstKzt: STD });
+    expect(gift.meta.file).toBeUndefined();
   });
 
   it("скидка съедает минимальную прибыль — «уточняем цену», оплаты нет; предел скидки точный до тенге", async () => {
