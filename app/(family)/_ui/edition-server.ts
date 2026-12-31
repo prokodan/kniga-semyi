@@ -6,6 +6,7 @@ import "server-only";
 import { editionOfOwned, isPrintSku, usesEditions, type OwnedBook } from "@/lib/payments/books";
 import { loadPriceBook, ownedBooks, paymentsV2, serverPayments } from "@/lib/payments/server";
 import { flag } from "@/lib/flags";
+import { bookPhotosOn } from "@/lib/photos/on";
 import { editionPrices, upgradedFromOf, type EditionSituation } from "@/components/edition/edition-view";
 
 export interface FamilyEditionState extends EditionSituation {
@@ -34,6 +35,7 @@ export async function familyEditionState(
       prices: editionPrices(priceBook.amounts),
       // П2 (#1600): «Рецепт семьи» в составе версий — только когда рецепт у семьи включён
       recipe: flag("family_recipe", { familyId: family.id, labs: family.labs ?? null }),
+      photos: bookPhotosOn({ familyId: family.id, labs: family.labs ?? null }),
     };
   } catch (e) {
     console.warn("[editions] положение семьи:", e instanceof Error ? e.message : e);

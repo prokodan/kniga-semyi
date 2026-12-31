@@ -6,6 +6,10 @@ import { ButtonLink, Card, SectionHeading } from "@/components/ui/v3";
 import { phrase } from "@/lib/i18n/phrases";
 import { getT } from "@/lib/i18n/server";
 import { DEFAULT_PLAN_ID, formatKzt } from "@/lib/payments/plans";
+import { PhotobookLater } from "@/components/print-family/PrintEntry";
+import { editionOfPlan } from "@/components/edition/edition-view";
+import { photoSlots } from "@/lib/photos/slots";
+import { kindOfPlan } from "@/components/print-family/types";
 import type { OfferView } from "./OfferCard";
 import type { SiteOffers } from "./offers";
 import styles from "./PricingV3.module.css";
@@ -14,12 +18,17 @@ const SECTION = "mx-auto max-w-v3 px-4 pt-14 sm:px-8 md:pt-20";
 const GRID = "mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,16.25rem),1fr))] gap-4";
 const PRICE = "font-display font-semibold whitespace-nowrap";
 
-export async function PricingV3({ offers }: { offers: SiteOffers }) {
+/** livePrint — П4 (флаг print_partners_v1): цены печати — «от N ₸»: точная зависит от книги; photos (флаг book_photos_v1) — сколько фото у глав */
+export async function PricingV3({ offers, livePrint = false, photos = false }: { offers: SiteOffers; livePrint?: boolean; photos?: boolean }) {
   const { locale, t } = await getT();
   const say = (s: string) => phrase(locale, s);
   const price = (o: OfferView) => (o.priceKzt > 0 ? `${formatKzt(o.priceKzt)}${phrase(locale, o.per) ?? ""}` : t("offer.gift"));
+  const photosOf = (o: OfferView) => (photos && editionOfPlan(o.id) ? t("pf.photos.upTo", { n: photoSlots(editionOfPlan(o.id)).length }) : null);
+  // Те же названия, что семья увидит на экране «Печатная книга»
+  const kindOf = (o: OfferView) => (livePrint ? kindOfPlan(o.id) : null);
   // payments_v2: повышение тарифа и печать после цифры — доплатой; без него этого не обещаем
-  const credit = offers.printTopUp;
+  const topUp = offers.printTopUp;
+  const credit = topUp !== null || livePrint;
   const discounts = offers.secondBookPct !== null || offers.communityPct !== null;
   const faq = [
     { q: t("pricing.v3.faq.free.q"), a: t("pricing.v3.faq.free.a") },
@@ -49,7 +58,10 @@ export async function PricingV3({ offers }: { offers: SiteOffers }) {
                 <Card as="li" key={o.id} tone={main ? "dark" : "light"} pad="lg" className={`flex flex-col gap-4 ${styles.rise}`} data-offer={o.id}>
                   <h3 className="font-display text-3xl font-bold">{say(o.title)}</h3>
                   <p data-testid="pricing-price" className={`text-5xl leading-none ${PRICE}`}>{price(o)}</p>
-                  <p className={`grow text-base ${main ? "text-on-dark" : "text-ink-soft"}`}>{say(o.note)}</p>
+                  <div className={`flex grow flex-col gap-1 text-base ${main ? "text-on-dark" : "text-ink-soft"}`}>
+                    <p>{say(o.note)}</p>
+                    {photosOf(o) ? <p data-testid="offer-photos">{photosOf(o)}</p> : null}
+                  </div>
                   <ButtonLink href="/start" variant={main ? "primary" : "secondary"} tone={main ? "dark" : "light"} aria-label={name} className="w-full">
                     {main ? name : t("pricing.v3.choose")}
                   </ButtonLink>
@@ -71,16 +83,16 @@ export async function PricingV3({ offers }: { offers: SiteOffers }) {
               {offers.print.map((o) => (
                 <li key={o.id} data-offer={o.id} className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line pt-4 ${styles.rise}`}>
                   <div className="min-w-0 flex-[1_1_12rem]">
-                    <h3 className="font-display text-2xl font-bold">{say(o.title)}</h3>
-                    <p className="text-base text-ink-soft">{say(o.note)}</p>
+                    <h3 className="font-display text-2xl font-bold">{kindOf(o) ? t(`pf.kind.${kindOf(o)!}`) : say(o.title)}</h3>
+                    <p className="text-base text-ink-soft">{kindOf(o) ? t(`pf.kind.${kindOf(o)!}Note`) : say(o.note)}</p>
                   </div>
-                  <p data-testid="pricing-price" className={`text-4xl ${PRICE}`}>{price(o)}</p>
+                  <p data-testid="pricing-price" className={`text-4xl ${PRICE}`}>{livePrint ? t("pf.from", { price: price(o) }) : price(o)}</p>
                 </li>
               ))}
             </ul>
             {credit && (
               <p data-testid="pricing-print-credit" className={`rounded-card-v3 bg-linen px-5 py-4 text-base ${styles.rise}`}>
-                {t("pricing.v3.printTopUp", { name: say(credit.fromTitle), price: formatKzt(credit.priceKzt) })}
+                {topUp ? t("pricing.v3.printTopUp", { name: say(topUp.fromTitle), price: formatKzt(topUp.priceKzt) }) : t("pf.credit.site")}
               </p>
             )}
           </div>
@@ -102,6 +114,11 @@ export async function PricingV3({ offers }: { offers: SiteOffers }) {
                 <p className="text-base text-ink-soft">{say(o.note)}</p>
               </Card>
             ))}
+            {livePrint && (
+              <li className={styles.rise}>
+                <PhotobookLater t={t} className="flex h-full flex-col gap-2 rounded-card-v3 border border-line bg-paper p-6" nameCls="font-display text-2xl font-bold" noteCls="text-base text-ink-soft" />
+              </li>
+            )}
             {discounts && (
               <Card as="li" className={`flex flex-col gap-2 ${styles.rise}`} data-testid="pricing-discounts">
                 <h3 className="font-display text-2xl font-bold">{t("pricing.v3.discounts")}</h3>

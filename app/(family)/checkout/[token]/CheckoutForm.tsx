@@ -88,6 +88,8 @@ export function CheckoutForm({
   korean = true,
   v3 = false,
   compact = false,
+  printEntry = null,
+  soonMore = null,
 }: {
   /** Д3c: флаг design_v3 — вид v3; поля, кнопки и поток оплаты те же */
   v3?: boolean;
@@ -134,6 +136,10 @@ export function CheckoutForm({
    * дополнения — ссылкой. Цены, расчёт и запрос на оплату те же. Нет — экран как раньше.
    */
   compact?: boolean;
+  /** П4 (флаг print_partners_v1): печать продаётся на своём экране — здесь вместо её тарифов карточка со ссылкой. Нет — экран как раньше */
+  printEntry?: ReactNode;
+  /** П4: строки «скоро» без цены (фотоальбом) */
+  soonMore?: ReactNode;
 }) {
   const c = v3 ? V3 : LEGACY;
   const { t, locale } = useT();
@@ -532,7 +538,7 @@ export function CheckoutForm({
   );
   const later = (
     <>
-      {soon.length > 0 && (
+      {(soon.length > 0 || soonMore) && (
         <section aria-labelledby="soon-title" className="flex flex-col gap-3">
           <h2 id="soon-title" className={c.h2}>
             {t("pay.soon")}
@@ -566,6 +572,7 @@ export function CheckoutForm({
                 <span className="self-start rounded-button bg-paper-deep px-3 py-1 text-sm text-muted">{t("pay.soon.badge")}</span>
               </li>
             ))}
+            {soonMore ? <li className="min-w-0">{soonMore}</li> : null}
           </ul>
         </section>
       )}
@@ -576,7 +583,9 @@ export function CheckoutForm({
   return (
     <div className="flex flex-col gap-6">
       {GROUPS.map((g) =>
-        compact && g.product === "print" ? (
+        printEntry && g.product === "print" ? (
+          <Fragment key={g.product}>{printEntry}</Fragment>
+        ) : compact && g.product === "print" ? (
           Number.isFinite(printFrom) ? (
             <Fold key={g.product} id="print" title={t("pay.one.print", { price: formatKzt(printFrom) })} open={printed} v3={v3}>
               {group(g)}
@@ -627,7 +636,7 @@ export function CheckoutForm({
           <Fold id="codes" title={t(promo ? "pay.one.code" : "pay.community.label")} open={Boolean(initialCommunity || promo?.initial)} v3={v3}>
             {codes}
           </Fold>
-          {v2?.gift || soon.length ? (
+          {v2?.gift || soon.length || soonMore ? (
             <Fold id="more" title={t("pay.one.more")} v3={v3}>
               {gift}
               {later}

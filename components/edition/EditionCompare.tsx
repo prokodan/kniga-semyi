@@ -109,6 +109,7 @@ export function EditionCompare(props: LinkMode | RadioMode) {
                   ? t("ed.card.timeUpTo", { to: hours.format(card.hours[1]) })
                   : t("ed.card.time", { from: hours.format(card.hours[0]), to: hours.format(card.hours[1]) })}
               </li>
+              {card.photos !== undefined && <li data-testid="edition-photos">{t("pf.photos.upTo", { n: card.photos })}</li>}
             </ul>
             <ul className={`flex list-disc flex-col gap-1 pl-5 ${c.soft(on)}`}>
               {card.includes.map((k) => (

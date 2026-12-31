@@ -8,6 +8,7 @@
 //   • Апгрейд — только вверх; после оплаченной печати апгрейда нет (решение Данила по #1491, 18.12): строки не показываем,
 //     карточки выше текущей — «после печати версия не меняется».
 import { addedByUpgrade, EDITION_ESTIMATES, EDITION_PROFILES, EDITIONS, FREE_CHAPTER, editionRank, questionInEdition, type BookExtra, type Edition, type EditionProfile, type NewChapter, type EditionText } from "@/content/editions";
+import { photoSlots } from "@/lib/photos/slots";
 import { QUESTIONS } from "@/content/questions/bank";
 import type { LifeBlock } from "@/lib/types";
 
@@ -33,6 +34,8 @@ export interface EditionFacts {
   /** часы записи [от, до] без пересечений между версиями — content/editions.ts EDITION_ESTIMATES (В3b #1505); страниц нет до #1515 */
   hours: readonly [number, number];
   includes: IncludeKey[];
+  /** П4 (флаг book_photos_v1): мест для фото у глав и разделов — из состава версии; фото у семьи не включены — поля нет */
+  photos?: number;
 }
 
 /** Сколько вопросов (вне «Корней») задаёт версия при пакетах традиций семьи. */
@@ -47,6 +50,7 @@ export function questionsOf(edition: Edition, packs: readonly string[] = []): nu
  */
 export interface FactsOptions {
   recipe?: boolean;
+  photos?: boolean;
 }
 
 export function editionFacts(edition: Edition, packs: readonly string[] = [], o: FactsOptions = {}): EditionFacts {
@@ -63,6 +67,7 @@ export function editionFacts(edition: Edition, packs: readonly string[] = [], o:
     kinChapters: p.newChapters.length,
     hours: est.hours,
     includes: [`ed.inc.${p.depth}`, ...extras.map((x) => `ed.inc.${x}` as const), ...p.newChapters.map((x) => `ed.inc.${x}` as const)],
+    ...(o.photos ? { photos: photoSlots(edition).length } : {}),
   };
 }
 
@@ -117,11 +122,13 @@ export interface EditionSituation {
   from?: Edition | null;
   /** П2 (#1600): рецепт у семьи включён (флаг family_recipe); false — строки «Рецепт семьи» в составе версий нет */
   recipe?: boolean;
+  /** П4: фото у глав включены (флаг book_photos_v1) — карточка называет, сколько их поместится */
+  photos?: boolean;
 }
 
 export function editionCards(s: EditionSituation, packs: readonly string[] = []): EditionCard[] {
   return EDITIONS.map((e): EditionCard => {
-    const facts = editionFacts(e, packs, { recipe: s.recipe });
+    const facts = editionFacts(e, packs, { recipe: s.recipe, photos: s.photos });
     const price = s.prices[e] ?? null;
     const base = { ...facts, priceKzt: price, recommended: e === RECOMMENDED };
     if (s.current === e) return { ...base, state: "owned", payKzt: 0 };
