@@ -1,12 +1,15 @@
 import { errorResponse as authzError } from "@/app/api/_family/http";
 import { requireFamilyLink } from "@/lib/authz/server";
 import { AccessError } from "@/lib/db/access";
+import { after } from "next/server";
 import { z } from "zod";
 import { hookStoryReady } from "@/lib/book/assemble/refresh";
 import { familyToken, ok, readJson } from "@/lib/interview/http";
 import { pipeline, PIPELINE_STEPS } from "@/lib/pipeline";
 import { chainDepth, continueInBackground, retryQueuedLater } from "@/lib/pipeline/chain";
 import { pipelineError } from "@/lib/pipeline/http";
+import { translateCaption } from "@/lib/photos/caption";
+import { settlePhotoStory } from "@/lib/photos/story/server";
 import { foreignTokenRegion, logElsewhere } from "@/lib/regions/background";
 import { apiT } from "@/app/api/_lib/t";
 
@@ -56,6 +59,17 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const res = body.from
       ? await pipeline.rebuild(id, body.from, { token })
       : await pipeline.runStep(id, { step: body.step, token, restart: body.restart });
+    // Ф2 (флаг photo_story_v1): рассказ по снимку расшифрован — несколько слов станут подписью, «не помню» не станет ничем; главу тогда не
+    // собираем. Сбой — обычная история, конвейер идёт дальше.
+    if (res.ran === "transcribe" || (res.ran && res.status === "skipped")) {
+      const photo = await settlePhotoStory(id).catch((e: unknown) => {
+        console.warn(`[photo-story] ${id.slice(0, 8)}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`);
+        return null;
+      });
+      const caption = photo?.caption;
+      if (caption) after(() => translateCaption(caption.family, caption.id, startedAt + 55_000).catch(() => undefined));
+      if (photo?.stop) return ok({ ...res, status: "skipped", next: null, done: true });
+    }
     if (res.next && !res.queued && !res.running && !res.waiting && res.status !== "failed") continueInBackground(req, id, token, chainDepth(req));
     // #166: ИИ недоступен — сервер сам повторит шаг через ~30 с (не ждём экран и kick-stuck)
     // #1925: кончился бюджет ИИ — через 30 с он не появится: дальше раз в час пробует подстраховка (lib/pipeline/kick.ts);

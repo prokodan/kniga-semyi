@@ -27,6 +27,7 @@ export const ALLOWED_SKIPS: readonly AllowedSkip[] = [
   pixelOnce("editions-ui.family.spec.ts", /^версии книги: «Корни» → стена/),
   pixelOnce("interview-walk.family.spec.ts", /^интервью «дедушки» от \/start до «Слов внукам»/),
   pixelOnce("pdf-v3.family.spec.ts", /^PDF v3: снимки страниц/),
+  pixelOnce("photo-pdf.family.spec.ts", /^Ф3: фото главы в PDF › добавили фото/, "файл PDF от телефона не зависит"),
   pixelOnce("review-checks.family.spec.ts", /^экраны \/review 2\.0/),
   pixelOnce("rukr-chapter-screens.family.spec.ts", /^RU \+ KR: (глава и \/listen|словарь имён)/),
   pixelOnce("rukr-screens.family.spec.ts", /^RU \+ KR: снимки/),

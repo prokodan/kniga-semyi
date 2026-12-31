@@ -38,6 +38,7 @@ import { familyEditionState } from "../../_ui/edition-server";
 import { editionCards } from "@/components/edition/edition-view";
 import { phrase } from "@/lib/interview/phrases";
 import { atCenter } from "@/lib/centers/row";
+import { photoStoryFor } from "@/lib/photos/story/server";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -125,6 +126,7 @@ export default async function RecordPage({
     (await recipeState(view.family.id, view.stories, st.id)
       .then((r) => Boolean(r.ask || r.canMore))
       .catch(() => false));
+  const photoStory = v3 && !center && photoStoryFor(view.family); // Ф2 (флаг photo_story_v1): рассказ по снимку
   if (!target && sp.resume !== "1") {
     const uiLocale = (await getT()).locale;
     let loop = await recordLoopView(view, uiLocale).catch(() => null);
@@ -144,6 +146,7 @@ export default async function RecordPage({
             v3={v3}
             recipe={recipeOn && loop.complete}
             {...(recipeLang ? { recipeLang } : {})}
+            {...(photoStory && loop.complete ? { photoStory: true } : {})}
             {...(skippedLoc ? { locale: skippedLoc } : {})}
             nav={<AccountNav family={view.family} token={token} />}
           />
@@ -219,6 +222,7 @@ export default async function RecordPage({
       showKk={showKk}
       {...(kkVoice ? { kkVoice } : {})}
       {...(recipeOn ? { recipeInvite: true } : {})}
+      {...(photoStory ? { photoStory: true } : {})}
       {...(langChip ? { langChip } : {})}
       // #816: «Готово» само отправляет рассказ (10 секунд на «Отменить»)
       {...(flagFor("send_on_done", langCtx) ? { autoSend: true } : {})}
