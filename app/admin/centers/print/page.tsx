@@ -146,7 +146,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
         <Notice tone="info">
           Все заказы — семей и центров — теперь в одной очереди:{" "}
           <Link href="/admin/print" className="font-semibold underline underline-offset-4">
-            Печать, заказы
+            Заказы партнёрам
           </Link>
           . Здесь остались адреса, отмена заявок центров и печать семей, оплаченная до общей очереди.
         </Notice>

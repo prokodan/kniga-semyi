@@ -1,10 +1,11 @@
 // П3 (docs/v3/PRINT.md §5–§6, флаг print_partners_v1): заказы печати у всех партнёров — что просрочено, где проблема, что дальше. Без цен: экран
-// видит и поддержка. Очередь семей и центров на прежних страницах — её переносит П6.
+// видит и поддержка. П6: здесь заказы и семей, и центров; заявки центров сводим с очередью при каждом взгляде.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Badge, btnGhostCls, fmtTime, inputCls, Notice, Section } from "@/components/admin/ui";
 import { one, SuperShell, type Search } from "@/app/admin/_ui/SuperShell";
+import { syncCenterPrints } from "@/lib/centers/print-orders";
 import { printAdmin } from "@/lib/db/print/admin";
 import { printOrders } from "@/lib/db/print/orders";
 import { quiet } from "@/lib/print/admin/gate";
@@ -30,6 +31,7 @@ const EMPTY: Readonly<Record<QueueTab, string>> = {
 
 export default async function AdminPrintPage({ searchParams }: { searchParams: Search }) {
   await printStaffPage("print_orders");
+  await syncCenterPrints();
   const sp = await searchParams;
   const partnerId = isPartnerId(one(sp.partner)) ? one(sp.partner) : undefined;
   const wanted = QUEUE_TABS.find((t) => t === one(sp.tab)) ?? null;
@@ -119,7 +121,7 @@ export default async function AdminPrintPage({ searchParams }: { searchParams: S
                 })}
               </ul>
             ) : (
-              <p className="text-ink-soft">{EMPTY[queue.tab]} {Object.values(queue.counts).some(Boolean) ? "" : "Первый заказ появится, когда семья оплатит печать. Прежняя очередь семей и центров — в пункте «Печать»."}</p>
+              <p className="text-ink-soft">{EMPTY[queue.tab]} {Object.values(queue.counts).some(Boolean) ? "" : "Первый заказ появится, когда семья оплатит печать или центр закажет её. Печать, которую оплатили раньше, — в пункте «Печать»."}</p>
             )}
             {queue.page > 1 || queue.more ? (
               <div className="flex gap-2">
